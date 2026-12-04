@@ -400,6 +400,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
             const fn no_place<T>(value: T) -> bool requires !bump(var T) => true
             const fn constant<T>(value: T) -> bool requires bump(const T, T) => true
+            const fn numeric_constant() -> bool requires bump(const i64, i64) => true
+            operator getattr_<S, V>(value: S, const name: str) -> V
+            const fn named_constant<T>(value: T) -> bool requires getattr_(T, const str) => true
+            const fn bare_const(const: bool) -> bool requires bump(const) => true
         """)
     }
 
