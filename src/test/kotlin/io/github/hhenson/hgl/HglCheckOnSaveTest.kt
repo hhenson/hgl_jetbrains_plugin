@@ -127,6 +127,123 @@ class HglCheckOnSaveTest : HglEditorFixture() {
         }
     }
 
+    fun testWindowSizeKindDiagnosticUnderlinesTheRuntimeMinimumAndShowsTheRelatedMaximum() {
+        val dir = Files.createDirectory(Path.of(project.basePath!!, "window"))
+        Files.writeString(dir.resolve("local.hgl"), "module audit.window_min\n")
+        val root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)!!
+        PsiTestUtil.addContentRoot(module, root)
+        val file = root.findChild("local.hgl")!!
+        myFixture.configureFromExistingVirtualFile(file)
+        val document = myFixture.editor.document
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        val service = project.service<HglCheckService>()
+        try {
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), dir.fileName.toString()))
+            WriteCommandAction.runWriteCommandAction(project) {
+                document.insertString(document.textLength, """
+                    fn local_min(width: i64) -> i64 {
+                        let local = width
+                        var w: rolling_window<i64, 3us, local>
+                        return 0
+                    }
+                """.trimIndent())
+            }
+            FileDocumentManager.getInstance().saveDocument(document)
+            PlatformTestUtil.waitWithEventsDispatching("missing rolling_window.size_kind diagnostic", {
+                service.diagnostics(file, document).any { "rolling_window.size_kind" in it.message }
+            }, 15)
+            val error = myFixture.doHighlighting(HighlightSeverity.ERROR).single { "rolling_window.size_kind" in it.description.orEmpty() }
+            assertEquals(document.text.lastIndexOf("local"), error.startOffset)
+            assertEquals("local", document.text.substring(error.startOffset, error.endOffset))
+            assertTrue(error.toolTip, "TYPE-11" in error.toolTip.orEmpty() &&
+                Regex("""local\.hgl:4:32 — the maximum""").containsMatchIn(error.toolTip.orEmpty()))
+        } finally {
+            service.reset()
+            settings.loadState(before)
+        }
+    }
+
+    fun testWrittenLiteralAgainstALaterGenericTypeUnderlinesTheLiteral() {
+        val dir = Files.createDirectory(Path.of(project.basePath!!, "generics"))
+        Files.writeString(dir.resolve("written_value.hgl"), "module example.written_value\n")
+        val root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)!!
+        PsiTestUtil.addContentRoot(module, root)
+        val file = root.findChild("written_value.hgl")!!
+        myFixture.configureFromExistingVirtualFile(file)
+        val document = myFixture.editor.document
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        val service = project.service<HglCheckService>()
+        try {
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), dir.fileName.toString()))
+            WriteCommandAction.runWriteCommandAction(project) {
+                document.insertString(document.textLength, """
+                    const fn later<const Key: T, T>(weight: T) -> T => weight
+                    const fn earlier<T, const Key: T>(weight: T) -> T => weight
+                    test wrong_later { assert later<"bid", i64>(4) == 4 }
+                    test wrong_earlier { assert earlier<i64, "bid">(4) == 4 }
+                    test right_later { assert later<"bid", str>("bid") == "bid" }
+                    test right_earlier { assert earlier<str, "bid">("bid") == "bid" }
+                """.trimIndent())
+            }
+            FileDocumentManager.getInstance().saveDocument(document)
+            PlatformTestUtil.waitWithEventsDispatching("missing type.mismatch diagnostics", {
+                service.diagnostics(file, document).count { "type.mismatch" in it.message } == 2
+            }, 15)
+            val errors = myFixture.doHighlighting(HighlightSeverity.ERROR).filter { "type.mismatch" in it.description.orEmpty() }
+            assertEquals(2, errors.size)
+            for (error in errors) {
+                assertEquals("\"bid\"", document.text.substring(error.startOffset, error.endOffset))
+                assertTrue(error.toolTip, "EXPR-5" in error.toolTip.orEmpty())
+            }
+        } finally {
+            service.reset()
+            settings.loadState(before)
+        }
+    }
+
+    fun testAClosedFileBrokenByASaveShowsItsDiagnosticWhenOpenedAndDropsItWhenEdited() {
+        val dir = Files.createDirectory(Path.of(project.basePath!!, "parts"))
+        Files.writeString(dir.resolve("first.hgl"), "module m\nfn scale() {}\nfn other() {}\n")
+        Files.writeString(dir.resolve("second.hgl"), "module m part second\nfn other() {}\n")
+        val root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)!!
+        PsiTestUtil.addContentRoot(module, root)
+        val first = root.findChild("first.hgl")!!
+        val second = root.findChild("second.hgl")!!
+        myFixture.configureFromExistingVirtualFile(first)
+        val document = myFixture.editor.document
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        val service = project.service<HglCheckService>()
+        try {
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), dir.fileName.toString()))
+            // Renaming first.hgl's scale duplicates second.hgl's other. Only first.hgl is open:
+            // the report's diagnostic on second.hgl arrives while its file is closed.
+            WriteCommandAction.runWriteCommandAction(project) { document.setText(document.text.replace("scale", "other")) }
+            FileDocumentManager.getInstance().saveDocument(document)
+            PlatformTestUtil.waitWithEventsDispatching("missing first.hgl duplicate", {
+                service.diagnostics(first, document).any { "name.duplicate" in it.message }
+            }, 15)
+            assertTrue(myFixture.doHighlighting(HighlightSeverity.ERROR).any { "name.duplicate" in it.description.orEmpty() })
+
+            // Opening the broken file without saving shows its diagnostic.
+            myFixture.configureFromExistingVirtualFile(second)
+            val secondDocument = myFixture.editor.document
+            val duplicate = myFixture.doHighlighting(HighlightSeverity.ERROR).single { "name.duplicate" in it.description.orEmpty() }
+            assertEquals("other", secondDocument.text.substring(duplicate.startOffset, duplicate.endOffset))
+            assertTrue(duplicate.toolTip, "first.hgl:2:4" in duplicate.toolTip.orEmpty() && "first declared here" in duplicate.toolTip.orEmpty())
+
+            // Editing the opened file hides the diagnostic without a save.
+            WriteCommandAction.runWriteCommandAction(project) { secondDocument.setText(secondDocument.text.replace("other", "scale")) }
+            assertTrue(service.diagnostics(second, secondDocument).isEmpty())
+            assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
+        } finally {
+            service.reset()
+            settings.loadState(before)
+        }
+    }
+
     fun testFormatSpecifierDiagnosticUnderlinesTheWrittenSpecifier() = checkDiagnosticRange(
         """const fn text() -> str => format("😀\n{price:x}", price: 2.5)""", "format.specifier", "x}", "x", "FMT-4"
     )
