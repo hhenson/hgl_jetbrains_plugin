@@ -18,8 +18,11 @@ import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildAction
 import io.github.hhenson.hgl.project.HglBuildFile
 import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import io.github.hhenson.hgl.run.HglProjectTargets
@@ -31,6 +34,7 @@ import io.github.hhenson.hgl.run.HglRunTestsAction
 import io.github.hhenson.hgl.run.HglRunIntegrationTestsAction
 import io.github.hhenson.hgl.run.HglTestSettings
 import java.io.File
+import java.nio.file.Files
 
 /** Opt in with HGL_TEST_CLI and the native hgraph SDK. */
 class HglCompilerRunTest : HglEditorFixture() {
@@ -55,7 +59,7 @@ class HglCompilerRunTest : HglEditorFixture() {
             myFixture.configureFromExistingVirtualFile(VfsUtil.findFileByIoFile(checks, true)!!)
             for (case in listOf("ordinary", "live", "broken")) {
                 val leaf = myFixture.file.findElementAt(source.indexOf(" $case {") + 1)!!
-                val output = runInConsole(runConfigurationAt(leaf)) { view ->
+                val output = runInConsole(runConfigurationAt(leaf)) { view, _ ->
                     val root = view.resultsViewer.testsRootNode
                     PlatformTestUtil.waitWithEventsDispatching("missing test result", { root.isFinal && root.children.isNotEmpty() }, 10)
                     val result = root.children.single()
@@ -70,6 +74,123 @@ class HglCompilerRunTest : HglEditorFixture() {
                 assertTrue(output.stdout, cases.single().trimStart().startsWith(expected, ignoreCase = true))
                 assertEquals(output.stdout + output.stderr, case != "broken", output.exitCode == 0)
             }
+        } finally {
+            settings.loadState(before)
+        }
+    }
+
+    fun testFailingEvalShowsTheCompilersExpectedAndActualLine() {
+        val source = """
+            module checkout.evals
+            fn ticks(tick: i64) -> i64 {
+                when { return tick * 10 }
+            }
+            test wrong {
+                assert eval ticks(tick: [1, 2, 3]) == [10, 20, 99]
+            }
+        """.trimIndent()
+        val root = File(project.basePath!!, "eval sources").apply { mkdirs() }
+        val file = root.resolve("evals.hgl").apply { writeText(source) }
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        try {
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), root.path))
+            myFixture.configureFromExistingVirtualFile(VfsUtil.findFileByIoFile(file, true)!!)
+            val leaf = myFixture.file.findElementAt(source.indexOf(" wrong {") + 1)!!
+            val output = runInConsole(runConfigurationAt(leaf)) { view, output ->
+                val tree = view.resultsViewer.testsRootNode
+                PlatformTestUtil.waitWithEventsDispatching("missing failing eval result", {
+                    tree.isFinal && tree.children.isNotEmpty()
+                }, 10)
+                val result = tree.children.single()
+                assertEquals("checkout.evals::wrong", result.name)
+                assertTrue(result.isDefect)
+                val detail = output.stdout.lines().single { it.startsWith("    ") }.removePrefix("    ")
+                assertTrue(detail, "the eval has 30" in detail && "the trace written out has 99" in detail)
+                assertEquals("the failed node must show the compiler's line unchanged", detail, result.errorMessage)
+            }
+            assertEquals(output.stdout + output.stderr, 1, output.exitCode)
+        } finally {
+            settings.loadState(before)
+        }
+    }
+
+    fun testCompileErrorGivesARunnerErrorAndNoCase() {
+        val source = """
+            module checkout.broken
+            test broken {
+                assert 1
+            }
+        """.trimIndent()
+        val root = File(project.basePath!!, "broken sources").apply { mkdirs() }
+        val file = root.resolve("broken.hgl").apply { writeText(source) }
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        try {
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), root.path))
+            myFixture.configureFromExistingVirtualFile(VfsUtil.findFileByIoFile(file, true)!!)
+            val leaf = myFixture.file.findElementAt(source.indexOf(" broken {") + 1)!!
+            val output = runInConsole(runConfigurationAt(leaf)) { view, output ->
+                val tree = view.resultsViewer.testsRootNode
+                PlatformTestUtil.waitWithEventsDispatching("missing runner error", {
+                    tree.isFinal && tree.children.isNotEmpty()
+                }, 10)
+                val error = tree.children.single()
+                assertEquals("hgl test", error.name)
+                assertTrue(error.isDefect)
+                assertTrue(error.errorMessage.orEmpty(), "error[type/type.mismatch]" in error.errorMessage.orEmpty())
+                assertTrue(error.errorMessage.orEmpty(), "an `assert` takes a `bool`" in error.errorMessage.orEmpty())
+                assertTrue(output.stdout, "no case was run" in output.stdout)
+                assertTrue(output.stdout, output.stdout.lines().none { "executable " in it })
+            }
+            assertEquals(output.stdout + output.stderr, 1, output.exitCode)
+        } finally {
+            settings.loadState(before)
+        }
+    }
+
+    fun testLinkedSourceRootRunsItsTestsAndReportsTheWrittenPath() {
+        val base = File(project.basePath!!)
+        val real = base.resolve("real sources").apply { mkdirs() }
+        real.resolve("checks.hgl").writeText("""
+            module checkout.linked
+            test passing { assert true }
+            test failing { assert false }
+        """.trimIndent())
+        val linked = base.resolve("linked sources")
+        Files.createSymbolicLink(linked.toPath(), real.toPath())
+        val linkedRoot = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(linked.toPath())!!
+        assertEquals(linked.path, linkedRoot.path)
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        try {
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), "linked sources"))
+            val configuration = HglRunTestsAction().settingsFor(project, linkedRoot).configuration
+            val output = runInConsole(configuration) { view, output ->
+                val tree = view.resultsViewer.testsRootNode
+                PlatformTestUtil.waitWithEventsDispatching("missing linked-root results", {
+                    tree.isFinal && tree.children.size == 2
+                }, 10)
+                assertEquals(setOf("checkout.linked::passing", "checkout.linked::failing"),
+                    tree.children.map { it.name }.toSet())
+                assertTrue(tree.children.single { it.name.endsWith("::passing") }.isPassed)
+                val failed = tree.children.single { it.name.endsWith("::failing") }
+                assertTrue(failed.isDefect)
+                val detail = output.stdout.lines().single { it.startsWith("    ") }.removePrefix("    ")
+                assertEquals(detail, failed.errorMessage)
+                val location = Regex("""^(.*):(\d+):(\d+): """).find(detail)!!
+                val written = File(base, location.groupValues[1])
+                assertEquals("the compiler must report the path written in the root", "linked sources/checks.hgl",
+                    location.groupValues[1])
+                val file = LocalFileSystem.getInstance().refreshAndFindFileByPath(written.path)!!
+                assertEquals(written.path, file.path)
+                assertEquals(real.resolve("checks.hgl").canonicalPath, file.canonicalPath)
+                OpenFileDescriptor(project, file, location.groupValues[2].toInt() - 1,
+                    location.groupValues[3].toInt() - 1).navigate(true)
+                assertEquals(listOf(file), FileEditorManager.getInstance(project).selectedFiles.toList())
+            }
+            assertEquals(output.stdout + output.stderr, 1, output.exitCode)
+            assertTrue(output.stdout, "executable cases: 1 passed, 1 failed, 0 not run" in output.stdout)
         } finally {
             settings.loadState(before)
         }
@@ -98,7 +219,7 @@ class HglCompilerRunTest : HglEditorFixture() {
             val config = HglTestType().createTemplateConfiguration(project)
             for (example in listOf("checkout.suite::[part checks]#example-2", "examples.properties::Meter.if#example-1")) {
                 config.selector = example
-                val output = runInConsole(config) { view ->
+                val output = runInConsole(config) { view, _ ->
                     val tree = view.resultsViewer.testsRootNode
                     PlatformTestUtil.waitWithEventsDispatching("missing documentation test result", {
                         tree.isFinal && tree.children.isNotEmpty()
@@ -277,7 +398,7 @@ class HglCompilerRunTest : HglEditorFixture() {
         shared.save(HglBuild(compiler = System.getenv("HGL_TEST_CLI")), null)
         val folder = VfsUtil.findFileByIoFile(src, true)!!
         val configuration = HglRunTestsAction().settingsFor(project, folder).configuration
-        val output = runInConsole(configuration) { view ->
+        val output = runInConsole(configuration) { view, _ ->
             val root = view.resultsViewer.testsRootNode
             PlatformTestUtil.waitWithEventsDispatching("missing ordinary test results", { root.isFinal && root.children.size == 2 }, 10)
             assertEquals(setOf("outer::first", "inner::second"), root.children.map { it.name }.toSet())
@@ -318,7 +439,7 @@ class HglCompilerRunTest : HglEditorFixture() {
         for (target in listOf(selected, selected.parent)) {
             for ((action, test) in listOf(HglRunTestsAction() to "ordinary", HglRunIntegrationTestsAction() to "live")) {
                 val settings = action.settingsFor(project, target)
-                val output = runInConsole(settings.configuration) { view ->
+                val output = runInConsole(settings.configuration) { view, _ ->
                     val root = view.resultsViewer.testsRootNode
                     PlatformTestUtil.waitWithEventsDispatching("missing scope results", { root.isFinal && root.children.isNotEmpty() }, 10)
                     val modules = if (target.isDirectory) listOf("features", "nested") else listOf("features")
@@ -350,7 +471,7 @@ class HglCompilerRunTest : HglEditorFixture() {
         assertFalse(manager.allSettings.any { it.name == "library — Tests" })
         for (name in listOf("checks — Tests", "All HGL Tests")) {
             val config = manager.allSettings.single { it.name == name }.configuration
-            val result = runInConsole(config) { view ->
+            val result = runInConsole(config) { view, _ ->
                 val root = view.resultsViewer.testsRootNode
                 PlatformTestUtil.waitWithEventsDispatching("Missing selected test result", { root.isFinal && root.children.isNotEmpty() }, 10)
                 assertEquals("checks::selected", root.children.single().name)
@@ -398,7 +519,7 @@ class HglCompilerRunTest : HglEditorFixture() {
         )
         for ((name, expected) in groups) {
             val configuration = target(name)
-            val result = runInConsole(configuration) { view ->
+            val result = runInConsole(configuration) { view, _ ->
                 val tree = view.resultsViewer.testsRootNode
                 PlatformTestUtil.waitWithEventsDispatching("missing toolbar results", { tree.isFinal && tree.children.isNotEmpty() }, 10)
                 assertEquals(expected, tree.children.map { it.name }.toSet())
@@ -408,7 +529,10 @@ class HglCompilerRunTest : HglEditorFixture() {
         }
     }
 
-    private fun runInConsole(configuration: RunConfiguration, inspect: ((SMTRunnerConsoleView) -> Unit)? = null): ProcessOutput {
+    private fun runInConsole(
+        configuration: RunConfiguration,
+        inspect: ((SMTRunnerConsoleView, ProcessOutput) -> Unit)? = null,
+    ): ProcessOutput {
         val executor = DefaultRunExecutor.getRunExecutorInstance()
         val environment = ExecutionEnvironmentBuilder.create(executor, configuration).build()
         val result = configuration.getState(executor, environment)!!.execute(executor, environment.runner)!!
@@ -418,7 +542,7 @@ class HglCompilerRunTest : HglEditorFixture() {
             handler.addProcessListener(CapturingProcessAdapter(output))
             handler.startNotify()
             PlatformTestUtil.waitWithEventsDispatching("hgl timed out", { handler.isProcessTerminated }, 150)
-            inspect?.invoke(result.executionConsole as SMTRunnerConsoleView)
+            inspect?.invoke(result.executionConsole as SMTRunnerConsoleView, output)
             output.exitCode = handler.exitCode!!
             return output
         } finally {
