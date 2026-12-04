@@ -513,16 +513,16 @@ class HglPlatformTest : HglEditorFixture() {
             fn helper(x: str) -> str => x
             fn render(value: str) -> str => <caret>
         """.trimIndent())
-        assertContainsElements(names, "if", "fn", "true", "false", "null", "delta", "bytes", "any", "error",
+        assertContainsElements(names, "if", "fn", "true", "false", "null", "delta", "error",
             "value", "helper")
         assertDoesntContain(names, "module", "integration_test", "operator", "native", "export", "struct", "requires",
-            "const", "eval", "run", "str", "list", "i64", "let", "return")
+            "const", "eval", "run", "str", "list", "i64", "let", "return", "bytes", "any")
     }
 
     fun testTextConversionCompletion() {
         val operand = completionsInModule("const fn text(x: i64) -> str { return <caret> }")
-        assertContainsElements(operand, "bytes", "any", "error", "x")
-        assertDoesntContain(operand, "str")
+        assertContainsElements(operand, "error", "x")
+        assertDoesntContain(operand, "str", "bytes", "any")
         assertDoesntContain(completionsInModule("test text { <caret> }"), "str")
         val call = "const fn text(x: i64) -> str => convert<<caret>>(x)"
         assertContainsElements(completionsInModule(call), "str")

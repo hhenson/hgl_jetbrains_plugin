@@ -1,2 +1,35 @@
-operator combined<T>(a: T, b: T) -> T
-    properties<i64, f64> { associative, commutative, identity = 0 }
+module examples.field_types
+
+abstract struct Tagged {
+    tag: bytes
+}
+
+struct Row {
+    x: i64
+}
+
+struct Raw {
+    x: bytes
+}
+
+struct Empty {}
+
+struct Entry : Tagged {
+    count: i64
+}
+
+operator leaf<T>(value: T) -> str
+impl const fn leaf(value: i64) -> str => "an integer"
+
+operator shown<T>(value: T) -> str
+impl const fn shown<S>(value: S) -> str
+    requires S in struct && each T in field_types(S) { leaf(T) -> str }
+    => "a struct"
+
+const fn has_text<T>(value: T) -> bool requires shown(T) -> str => true
+
+test fields {
+    assert shown(Row(x: 7)) == "a struct"
+    assert shown(Empty()) == "a struct"
+    assert has_text(Row(x: 7))
+}

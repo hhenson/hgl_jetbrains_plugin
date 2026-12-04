@@ -1,0 +1,37 @@
+module core_conformance.cmp_result_ordering
+
+/**
+Declaring a user order on `CmpResult` does not recurse in core's OPS-12
+comparison defaults, for `CmpResult` itself or for another ordered type.
+The candidate is declared inside this test in its own module so TST-1
+isolates it from the rest of `core_conformance`.
+
+Rules:
+    OPS-12, OPS-3, TST-1
+
+Status:
+    agreed
+*/
+test cmp_result_user_order_does_not_recurse {
+    struct IsolatedRank {
+        value: i64
+    }
+
+    impl const fn compare_(lhs: CmpResult, rhs: CmpResult) -> CmpResult =>
+        convert<i64>(lhs) <=> convert<i64>(rhs)
+
+    impl const fn compare_(lhs: IsolatedRank, rhs: IsolatedRank) -> CmpResult =>
+        lhs.value <=> rhs.value
+
+    assert CmpResult.less == CmpResult.less
+    assert CmpResult.less != CmpResult.greater
+    assert CmpResult.less < CmpResult.equivalent
+    assert CmpResult.equivalent <= CmpResult.greater
+    assert CmpResult.unordered > CmpResult.greater
+    assert CmpResult.unordered >= CmpResult.unordered
+
+    let low = IsolatedRank(value: 1)
+    let high = IsolatedRank(value: 2)
+    assert low < high && low <= high && high > low && high >= low
+    assert low == low && low != high && !(low == high)
+}

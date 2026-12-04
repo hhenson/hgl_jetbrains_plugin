@@ -198,6 +198,12 @@ Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
 
+Constraint membership admits `abstract struct` as well as `struct` and `enum`.
+Constraint-call operands may carry `var` or `const`. Compound assignments may
+carry operator configuration after the compound token; plain `=` may not.
+`error(...)` is the only scalar-keyword expression constructor: `bytes` and
+`any` remain type spellings, not expression starters.
+
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
 `src/main/gen` and are rebuilt from the grammar.

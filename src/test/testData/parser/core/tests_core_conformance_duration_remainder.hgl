@@ -1,0 +1,101 @@
+module core_conformance part duration_remainder
+
+/**
+The remainder of two durations follows floor division and carries the
+divisor's sign when nonzero.
+
+Rules:
+    OPS-13, OPS-1, NUM-1
+
+Status:
+    agreed
+*/
+test duration_remainder_signs_and_identity {
+    assert 7m % 3m == 1m
+    assert -7m % 3m == 2m
+    assert 7m % -3m == -2m
+    assert -7m % -3m == -1m
+    assert 6m % 3m == 0m
+    assert -6m % 3m == 0m
+    assert 6m % -3m == 0m
+    assert 0s % 3m == 0s
+    assert 0s % -3m == 0s
+    assert mod_(7m, 3m) == 1m
+    assert 1500ms % 1s == 500ms
+    assert -1500ms % 1s == 500ms
+
+    assert (7m // 3m) * 3m + 7m % 3m == 7m
+    assert (-7m // 3m) * 3m + -7m % 3m == -7m
+    assert (7m // -3m) * -3m + 7m % -3m == 7m
+    assert (-7m // -3m) * -3m + -7m % -3m == -7m
+    assert (6m // -3m) * -3m + 6m % -3m == 6m
+}
+
+/**
+The remainder of two durations uses the exact quotient, so the least
+duration modulo `-1us` is zero even though `//` overflows.
+
+Rules:
+    OPS-13, NUM-2
+
+Status:
+    agreed
+*/
+test least_duration_remainder_by_minus_one_microsecond {
+    let least_duration: duration = 1us * (-9223372036854775807 - 1)
+    assert least_duration % -1us == 0us
+    assert least_duration % 1us == 0us
+    assert least_duration % 3us == 1us
+    assert least_duration % -3us == -2us
+}
+
+/**
+A zero duration divisor follows the `zero` policy: `.fail` (the default)
+raises `numeric.division_by_zero`, and `.error` returns a `result`.
+
+Rules:
+    OPS-13, NUM-9, NUM-10, NUM-12
+
+Status:
+    agreed
+*/
+test duration_remainder_zero_policies {
+    assert raises("numeric.division_by_zero") { 7m % 0s }
+    assert raises("numeric.division_by_zero") { -7m % 0s }
+    assert raises("numeric.division_by_zero") { 7m %{zero: .fail} 0s }
+    assert (7m %{zero: .fail} 3m) == 1m
+
+    let failure: result<duration, error> = 7m %{zero: .error} 0s
+    assert is_err(failure)
+    if is_err(failure) {
+        assert failure.error.code == "numeric.division_by_zero"
+    }
+
+    let success: result<duration, error> = -7m %{zero: .error} 3m
+    assert is_ok(success)
+    if is_ok(success) {
+        assert success.value == 2m
+    }
+
+    let wrapper_failure: result<duration, error> = mod_{zero: .error}(7m, 0s)
+    assert is_err(wrapper_failure)
+}
+
+fn lifted_duration_remainder(lhs: duration, rhs: duration) -> duration => lhs % rhs
+
+/**
+In a graph, the remainder of two durations lifts over ticks and keeps
+silence until both operands hold a value.
+
+Rules:
+    OPS-13, NUM-8, FN-6
+
+Status:
+    agreed
+*/
+test duration_remainder_in_graph {
+    assert eval lifted_duration_remainder(
+        lhs: [7m, _, -7m, 7m],
+        rhs: [_, 3m, _, -3m],
+    ) == [_, 1m, 2m, -2m]
+}

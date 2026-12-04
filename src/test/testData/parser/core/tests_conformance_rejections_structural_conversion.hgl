@@ -1,7 +1,7 @@
 module conformance.rejections part structural_conversion
 
 struct UnwrittenCollectionPart {
-    id: i64
+    id: bytes
 }
 
 /**
@@ -19,7 +19,7 @@ const fn collection_without_part_conversion(value: list<UnwrittenCollectionPart?
     return convert<str>(value)
 }
 
-struct FallibleTextPart { id: i64 }
+struct FallibleTextPart { id: bytes }
 
 impl const fn convert(value: Marked<FallibleTextPart>) -> result<str, error> => ok("text")
 
