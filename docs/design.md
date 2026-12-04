@@ -303,7 +303,10 @@ A separate JVM loads the packaged plugin using each IDE’s boot classpath and
 resolves its debugger extensions with their installed plugin class loaders.
 
 CI pins the compiler independently and exercises both IDEs with the native hgraph SDK.
-Set `HGL_TEST_CLI`, `HGL_HGRAPH_SDK` and `HGL_HGRAPH_DEPS` to run those process
+The pin lives in `tools/test-compiler.pin`; `tools/build_test_compiler.sh` checks
+out that revision, provisions the SDK named by its `HGRAPH_TAG` and builds
+`hgl`, printing the `HGL_TEST_CLI` path. Set `HGL_TEST_CLI`,
+`HGL_HGRAPH_SDK` and `HGL_HGRAPH_DEPS` to run those process
 tests locally. Both IDEs build the starter and verify that its compilation database
 includes the module and application. CLion also imports both generated C++ units.
 In both IDEs the pinned compiler runs ordinary and integration tests separately
