@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Check out the pinned hgl-compiler revision, provision the hgraph SDK named
+# by its HGRAPH_TAG, build hgl and print the HGL_TEST_CLI path. Runs on
+# Linux and on macOS, under bash 3.2 or later.
+#
+# Usage: tools/build_test_compiler.sh [DEST]
+#
+#   DEST  where the compiler is checked out. Default: build/test-compiler
+#         under this repository. An existing checkout is moved to the pin.
+#
+# Environment:
+#
+#   HGL_TEST_COMPILER_REPO  the compiler repository to clone
+#                           (default: https://github.com/hhenson/hgl-compiler.git).
+#   HGL_HGRAPH_SDK          where the hgraph SDK is installed
+#                           (default: .hgraph/sdk under this repository).
+#   HGL_HGRAPH_DEPS         the dependency prefix the SDK is built against
+#                           (default: .hgraph/deps under this repository).
+#                           Made with micromamba where it does not exist.
+#   CARGO_TARGET_DIR        where cargo puts build artifacts; without it the
+#                           checkout's own target/ directory is used.
+#
+# CXX, HGL_BUILD_JOBS, MAMBA_EXE, HGL_HGRAPH_WORK_DIR, HGL_HGRAPH_INSTALL_RPATH
+# and HGL_HGRAPH_BUILD_TYPE pass through to the compiler's
+# scripts/provision-hgraph-sdk.sh, which describes them.
+#
+# Progress goes to stderr; stdout holds one line, the value of HGL_TEST_CLI.
+
+set -euo pipefail
+
+here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+root=$(cd -- "$here/.." && pwd -P)
+
+pin=$(cat -- "$here/test-compiler.pin")
+[[ $pin =~ ^[0-9a-f]{40}$ ]] || {
+    echo "build_test_compiler: $here/test-compiler.pin holds no full revision" >&2
+    exit 1
+}
+
+say() {
+    echo "build_test_compiler: $*" >&2
+}
+
+# `$1` as an absolute path.
+absolute() {
+    case $1 in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s/%s\n' "$PWD" "$1" ;;
+    esac
+}
+
+main() {
+    [[ $# -le 1 ]] || {
+        echo "usage: $0 [DEST]" >&2
+        exit 1
+    }
+    local dest repo sdk deps tag
+    dest=$(absolute "${1:-$root/build/test-compiler}")
+    repo=${HGL_TEST_COMPILER_REPO:-https://github.com/hhenson/hgl-compiler.git}
+    sdk=$(absolute "${HGL_HGRAPH_SDK:-$root/.hgraph/sdk}")
+    deps=$(absolute "${HGL_HGRAPH_DEPS:-$root/.hgraph/deps}")
+    export HGL_HGRAPH_SDK=$sdk
+    export HGL_HGRAPH_DEPS=$deps
+
+    # The compiler at the pin, with its submodules.
+    if [[ ! -d $dest/.git ]]; then
+        say "cloning $repo into $dest"
+        git clone --quiet "$repo" "$dest"
+    fi
+    git -C "$dest" fetch --quiet origin "$pin"
+    git -C "$dest" checkout --quiet --detach "$pin"
+    git -C "$dest" submodule update --init --recursive --quiet
+
+    # The SDK named by the compiler's own tag file. A whole SDK the
+    # provisioning script installed for the tag is kept as it is.
+    tag=$(cat -- "$dest/HGRAPH_TAG")
+    say "provisioning hgraph $tag's SDK into $sdk"
+    (cd "$dest" && scripts/provision-hgraph-sdk.sh "$tag" "$sdk")
+
+    # The hgl binary the editor tests run.
+    say "building hgl at $pin"
+    (cd "$dest" && cargo build --locked --bin hgl)
+
+    local hgl
+    if [[ -n ${CARGO_TARGET_DIR:-} ]]; then
+        hgl=$(absolute "$CARGO_TARGET_DIR")/debug/hgl
+    else
+        hgl=$dest/target/debug/hgl
+    fi
+    [[ -x $hgl ]] || {
+        echo "build_test_compiler: no $hgl after the build" >&2
+        exit 1
+    }
+    printf 'HGL_TEST_CLI=%s\n' "$hgl"
+}
+
+main "$@"
