@@ -43,6 +43,15 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     private static final TokenSet TRIVIA = TokenSet.create(
             TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
 
+    private static final TokenSet CONSTRAINT_TYPE_START = TokenSet.create(
+            HglTypes.IDENTIFIER, HglTypes.TENOR_KW, HglTypes.BYTES_KW, HglTypes.ANY_KW,
+            HglTypes.BOOL_KW, HglTypes.I64_KW, HglTypes.F64_KW, HglTypes.STR_KW, HglTypes.DATE_KW,
+            HglTypes.TIME_KW, HglTypes.DATETIME_KW, HglTypes.DURATION_KW, HglTypes.CIVIL_DATETIME_KW,
+            HglTypes.ZONED_DATETIME_KW, HglTypes.ZONED_TIME_KW, HglTypes.TIMEZONE_KW,
+            HglTypes.TUPLE_KW, HglTypes.LIST_KW, HglTypes.SET_KW, HglTypes.DICT_KW,
+            HglTypes.ROLLING_WINDOW_KW, HglTypes.ATOMIC_KW, HglTypes.ENDPOINT_KW, HglTypes.SIGNAL_KW,
+            HglTypes.RESULT_KW, HglTypes.ERROR_KW, HglTypes.DELTA_KW);
+
     /** Contextual keyword tokens by name; the grammar passes the name because Grammar-Kit passes a token reference as a parser. */
     private static final Map<String, IElementType> CONTEXTUAL_KEYWORDS = Map.ofEntries(
             Map.entry("APPLICATION_KW", HglTypes.APPLICATION_KW), Map.entry("WITHOUT_KW", HglTypes.WITHOUT_KW),
@@ -84,6 +93,13 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (keyword == HglTypes.CONST_KW && b.lookAhead(1) != HglTypes.FN_KW &&
                 b.lookAhead(1) != HglTypes.IDENTIFIER) return false;
         return remapAndAdvance(b, keyword);
+    }
+
+    /** Consume `const` as a constraint modifier only when a type follows. */
+    public static boolean constraintConst(PsiBuilder b, int level) {
+        if (!isIdentifierWithText(b, HglTypes.CONST_KW) ||
+                !CONSTRAINT_TYPE_START.contains(b.lookAhead(1))) return false;
+        return remapAndAdvance(b, HglTypes.CONST_KW);
     }
 
     /** {@link #kw} restricted to an identifier directly followed by {@code <}. */

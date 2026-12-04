@@ -1,3 +1,0 @@
-module examples.generic
-
-fn same<T>(left: T, right: T) -> T => left

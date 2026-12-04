@@ -3,10 +3,11 @@ module core part graph_formatting
 /**
 Format the current scalar inputs when one of them publishes.
 
-Supply `require_valid` explicitly to select this graph candidate. It takes
-at least one positional or named input of type `i64`, `f64`, `bool` or
-`str`. In a marked place, a retained input keeps its value and a newly
-published input gets the tick prefix.
+A call that gives a temporal argument selects this graph candidate (FMT-6).
+It takes at least one positional or named input of type `i64`, `f64`,
+`bool` or `str`; a call over other types lifts the value candidate. In a
+marked place, a retained input keeps its value and a newly published input
+gets the tick prefix.
 
 Type Args:
     As: The positional input payload types, in order.
@@ -18,8 +19,8 @@ Args:
     kwargs: Inputs for named places.
 
 Options:
-    - `require_valid`: Write `format{require_valid: true}` to wait for
-      every input, or `format{require_valid: false}` to show missing values.
+    - `require_valid`: Waits for every input unless
+      `format{require_valid: false}` shows missing values. Defaults to `true`.
     - `not_valid`: Text for an invalid input. Defaults to `"<not valid>"`.
     - `ticked`: Prefix for a modified input in a marked place. Defaults to `"*"`.
 
@@ -35,8 +36,10 @@ Validity:
 
 Examples:
     ~~~hgl
+    fn both(bid: i64, ask: i64) -> str => format("{*} / {*ask}", bid, ask: ask)
     fn quote(bid: i64, ask: i64) -> str =>
         format{require_valid: false}("{*} / {*ask}", bid, ask: ask)
+    assert eval both(bid: [3, _, 4], ask: [_, 5, _]) == [_, "3 / *5", "*4 / 5"]
     assert eval quote(bid: [3, _, _], ask: [_, 5, _]) == [
         "*3 / <not valid>", "3 / *5", _,
     ]
@@ -46,7 +49,7 @@ Rules:
     FMT-7, FMT-8, FMT-9
 */
 impl fn format<...As, ...Ks>{
-    const require_valid: bool,
+    const require_valid: bool = true,
     const not_valid: str = "<not valid>",
     const ticked: str = "*",
 }(const fmt_str: str, args: ...As, kwargs: ...{Ks}) -> str

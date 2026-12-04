@@ -41,3 +41,185 @@ test text_boolean_and_duration_order {
     assert false < true
     assert -5m < 0s
 }
+
+struct Version {
+    major: i64
+    minor: i64
+}
+
+impl const fn compare_(lhs: Version, rhs: Version) -> CmpResult {
+    if lhs.major != rhs.major { return lhs.major <=> rhs.major }
+    return lhs.minor <=> rhs.minor
+}
+
+struct Grade {
+    label: str
+    rank: i64?
+}
+
+impl const fn compare_(lhs: Grade, rhs: Grade) -> CmpResult {
+    if lhs.rank == null || rhs.rank == null { return .unordered }
+    return lhs.rank <=> rhs.rank
+}
+
+struct LeftMark {
+    value: i64
+}
+
+struct RightMark {
+    value: i64
+}
+
+impl const fn compare_(lhs: LeftMark, rhs: RightMark) -> CmpResult =>
+    lhs.value <=> rhs.value
+
+struct EqOnly {
+    tag: str
+    code: i64
+}
+
+impl const fn eq_(lhs: EqOnly, rhs: EqOnly) -> bool => lhs.code == rhs.code
+
+struct EqOnlyRight {
+    code: i64
+}
+
+impl const fn eq_(lhs: EqOnly, rhs: EqOnlyRight) -> bool => lhs.code == rhs.code
+
+enum OrderedRank {
+    low,
+    mid,
+    high,
+}
+
+impl const fn compare_(lhs: OrderedRank, rhs: OrderedRank) -> CmpResult =>
+    convert<i64>(lhs) <=> convert<i64>(rhs)
+
+fn version_below(lhs: Version, rhs: Version) -> bool => lhs < rhs
+fn version_equal(lhs: Version, rhs: Version) -> bool => lhs == rhs
+fn version_unequal(lhs: Version, rhs: Version) -> bool => lhs != rhs
+
+/**
+A type that declares `<=>` alone has the six Boolean comparisons.
+Equality reads the declared outcome, not the fields.
+
+Rules:
+    OPS-12, OPS-3
+
+Status:
+    agreed
+*/
+test full_comparison_gives_the_boolean_comparisons {
+    let old = Version(major: 1, minor: 9)
+    let new = Version(major: 2, minor: 0)
+    assert old < new && old <= new && new > old && new >= old
+    assert !(new < old) && !(old > new)
+    assert old == old && old != new && !(old == new)
+    assert old <= old && old >= old
+    let pass = Grade(label: "pass", rank: 1)
+    let merit = Grade(label: "merit", rank: 1)
+    assert pass == merit && !(pass != merit)
+    assert pass <= merit && pass >= merit && !(pass < merit) && !(pass > merit)
+}
+
+/**
+An unordered outcome makes every Boolean comparison but `!=` false.
+
+Rules:
+    OPS-12, NUM-5, NUM-6, TEN-3
+
+Status:
+    agreed
+*/
+test unordered_outcome_is_only_unequal {
+    let nan: f64 = 0.0 /{zero: .nan} 0.0
+    assert (nan <=> 1.0) == .unordered
+    assert !(nan < 1.0) && !(nan <= 1.0) && !(nan > 1.0) && !(nan >= 1.0)
+    assert !(nan == nan) && nan != nan
+    assert !(1M < 1B) && !(1M <= 1B) && !(1M > 1B) && !(1M >= 1B)
+    assert !(1M == 1B) && 1M != 1B
+    let pass = Grade(label: "pass", rank: 1)
+    let absent = Grade(label: "absent", rank: null)
+    assert (absent <=> pass) == .unordered
+    assert !(absent == absent) && absent != absent
+    assert !(absent < pass) && !(absent <= pass) && !(absent > pass) && !(absent >= pass)
+}
+
+/**
+Mixed-type `<=>` gives all six Boolean comparisons, and `eq_` alone gives
+`!=` as its complement.
+
+Rules:
+    OPS-12, OPS-3
+
+Status:
+    agreed
+*/
+test mixed_type_and_eq_only_defaults {
+    let low = LeftMark(value: 1)
+    let equal = RightMark(value: 1)
+    let high = RightMark(value: 2)
+    assert low < high && low <= high && !(low > high) && !(low >= high)
+    assert !(low == high) && low != high
+    assert low == equal && !(low != equal) && low <= equal && low >= equal
+    assert !(low < equal) && !(low > equal)
+
+    let first = EqOnly(tag: "a", code: 7)
+    let second = EqOnly(tag: "b", code: 7)
+    let third = EqOnly(tag: "a", code: 8)
+    assert first == second && !(first != second)
+    assert !(first == third) && first != third
+    assert first == EqOnlyRight(code: 7) && !(first != EqOnlyRight(code: 7))
+    assert !(first == EqOnlyRight(code: 8)) && first != EqOnlyRight(code: 8)
+}
+
+/**
+Contextual literals resolve against core's same-type comparison defaults,
+and mixed numeric comparisons preserve integer literals.
+
+Rules:
+    OPS-12, OPS-2, NUM-4, NUM-6, EXPR-5, GEN-5
+
+Status:
+    agreed
+*/
+test contextual_literals_with_comparison_defaults {
+    let items: list<i64> = [1]
+    assert items != [] && !(items == [])
+    let outcome = 1 <=> 2
+    assert outcome == .less && outcome != .greater
+    assert .less == outcome && .greater != outcome
+
+    let rank = OrderedRank.mid
+    assert rank == .mid && rank != .high
+    assert rank < .high && rank <= .mid && rank > .low && rank >= .mid
+    assert .low < rank && .mid == rank && .high != rank
+
+    let maybe: Version? = null
+    assert maybe == null && !(maybe != null) && null == maybe && !(null != maybe)
+    let current = Version(major: 1, minor: 0)
+    let held: Version? = current
+    assert held == current && current == held
+    assert !(held != current) && !(current != held)
+
+    let price: f64 = 1.5
+    assert price > 1 && 1 < price && price <= 2 && 2 >= price
+    assert price != 1 && 1 != price && !(price == 1) && !(1 == price)
+}
+
+/**
+A graph has OPS-12's comparison defaults by lifting the value candidates.
+
+Rules:
+    OPS-12, FN-6
+
+Status:
+    agreed
+*/
+test lifted_comparison_defaults_in_a_graph {
+    let old = Version(major: 1, minor: 9)
+    let new = Version(major: 2, minor: 0)
+    assert eval version_below(lhs: [old, new], rhs: [new, _]) == [true, false]
+    assert eval version_equal(lhs: [old, new], rhs: [new, _]) == [false, true]
+    assert eval version_unequal(lhs: [old, new], rhs: [new, _]) == [true, false]
+}

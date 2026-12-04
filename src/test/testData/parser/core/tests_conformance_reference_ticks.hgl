@@ -5,14 +5,14 @@ fn selected_price(key: str, changed_key: str, price: i64?) -> i64 =>
 
 /**
 Switching a live key selection samples the new child and follows its publications.
-Both prices exist before the switch. The proposed selection behavior makes
-the later A-only change silent after the reader switches to B.
+Both prices exist before the switch. The later A-only change is silent after
+the reader switches to B.
 
 Rules:
-    TYPE-9, TYPE-16, EXPR-7, TIME-10
+    TYPE-9, TYPE-16, IDX-6, GEN-19, GEN-21, TIME-10
 
 Status:
-    proposed
+    agreed
 */
 test switching_keys_follows_the_new_child {
     assert eval selected_price(
@@ -62,6 +62,37 @@ test a_reader_is_undisturbed_by_a_designation_given_again {
 
 fn item_is_valid(probe: bool, item: i64) -> bool {
     when modified(probe) && valid(probe) { return valid(item) }
+}
+
+fn selected_price_is_valid(probe: bool, key: str, changed_key: str, price: i64?) -> bool =>
+    item_is_valid(probe, selected_price(key, changed_key, price))
+
+/**
+A live dictionary key selection is invalid while its key or entry is absent, and resumes when the entry exists.
+The key starts invalid and then selects missing B. After B publishes 20,
+an update to unselected A stays silent; switching to A samples its held 8,
+and repeating that selection stays silent. Removing A makes the selection
+invalid, updating B does not resume it, and adding A publishes 9. The second
+assertion samples validity with an independent probe in every cycle.
+
+Rules:
+    TYPE-9, TYPE-16, IDX-6, GEN-19, GEN-21, TIME-10
+
+Status:
+    agreed
+*/
+test a_live_key_selection_is_valid_only_while_its_entry_exists {
+    assert eval selected_price(
+        key:         [ _,   "B",    _,    _,  "A",  "A",     _,     _,    _],
+        changed_key: ["A",    _,  "B",  "A",    _,    _,   "A",   "B",  "A"],
+        price:       [  7,    _,   20,    8,    _,    _,  null,    21,    9],
+    )  ==            [  _,    _,   20,    _,    8,    _,     _,     _,    9]
+    assert eval selected_price_is_valid(
+        probe:       [ true,  true,  true,  true,  true,  true,  true,  true,  true],
+        key:         [    _,   "B",     _,     _,   "A",   "A",     _,     _,     _],
+        changed_key: [  "A",     _,   "B",   "A",     _,     _,   "A",   "B",   "A"],
+        price:       [    7,     _,    20,     8,     _,     _,  null,    21,     9],
+    )  ==            [false, false,  true,  true,  true,  true, false, false,  true]
 }
 
 fn picked_is_valid(probe: bool, flag: bool, low: i64, high: i64) -> bool =>

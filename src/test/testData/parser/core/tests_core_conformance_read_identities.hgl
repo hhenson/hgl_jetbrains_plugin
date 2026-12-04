@@ -1,0 +1,158 @@
+module core_conformance part read_identities
+
+/**
+A client module can declare test-local value candidates for `getitem_`
+and `getattr_` and call both exported identities by name.
+
+Rules:
+    IDX-1, IDX-6, GEN-19
+
+Status:
+    agreed
+*/
+test explicit_read_identities_dispatch_to_test_local_candidates {
+    struct FlagBox {
+        flag: bool
+    }
+
+    impl const fn getitem_(container: FlagBox, key: bool) -> bool => key
+
+    impl const fn getattr_(value: FlagBox, const name: str) -> bool => value.flag
+
+    let enabled = FlagBox(flag: true)
+    let disabled = FlagBox(flag: false)
+    assert getitem_(enabled, true)
+    assert !getitem_(enabled, false)
+    assert getattr_(enabled, "flag")
+    assert !getattr_(disabled, "flag")
+}
+
+/**
+When a user type declares both value and temporal `getitem_` candidates,
+value code calls the value candidate and graph composition selects the
+temporal candidate. The container-only tick on cycle 1 stays silent because
+the temporal candidate returns `key`.
+
+Rules:
+    IDX-1, IDX-6, GEN-5, GEN-19
+
+Status:
+    agreed
+*/
+test explicit_getitem_selects_temporal_candidate_in_graph {
+    struct DualReadBox {
+        offset: i64
+    }
+
+    impl const fn getitem_(container: DualReadBox, key: i64) -> i64 => container.offset + key
+
+    impl fn getitem_(container: DualReadBox, key: i64) -> i64 => key
+
+    fn read_dual(container: DualReadBox, key: i64) -> i64 => getitem_(container, key)
+
+    assert getitem_(DualReadBox(offset: 10), 2) == 12
+    assert eval read_dual(
+        container: [DualReadBox(offset: 10), DualReadBox(offset: 11), _],
+        key:       [2, _, 4],
+    ) == [2, _, 4]
+}
+
+/**
+When a user type declares only value `getitem_` candidates, graph
+composition lifts them over a key connection and repeats on retained
+container state across silent cycles.
+
+Rules:
+    IDX-3, IDX-4, IDX-6, GEN-19, ERR-6, EXPR-7, FN-6, FN-11, FN-12
+
+Status:
+    agreed
+*/
+test lifted_value_getitem_reads_lookup_and_repeat {
+    struct StrictReadBox {
+        present: i64
+    }
+
+    impl const fn getitem_(container: StrictReadBox, key: str) -> i64 {
+        let table: dict<str, i64> = ["a": container.present, "b": container.present + 10]
+        return table[key]
+    }
+
+    impl const fn getitem_(container: StrictReadBox, key: i64) -> i64 {
+        let items: list<i64> = [container.present, container.present + 5]
+        return items[key]
+    }
+
+    fn read_entry(box: StrictReadBox, key: str) -> i64 => getitem_(box, key)
+
+    fn read_item(box: StrictReadBox, key: i64) -> i64 => getitem_(box, key)
+
+    assert eval read_entry(
+        box: [StrictReadBox(present: 10), _, _],
+        key: ["a", _, "a"],
+    ) == [10, _, 10]
+    assert eval read_item(
+        box: [StrictReadBox(present: 10), _, _],
+        key: [1, _, 1],
+    ) == [15, _, 15]
+}
+
+/**
+A lifted value `getitem_` candidate fails its graph node when the strict
+dictionary or list read fails on an absent key or out-of-range index.
+
+Rules:
+    IDX-3, IDX-4, IDX-6, GEN-19, GEN-21, ERR-6, EXPR-7, CEVAL-6
+
+Status:
+    agreed
+*/
+test lifted_value_getitem_failures_raise_expected_codes {
+    struct StrictReadBox {
+        present: i64
+    }
+
+    impl const fn getitem_(container: StrictReadBox, key: str) -> i64 {
+        let table: dict<str, i64> = ["a": container.present, "b": container.present + 10]
+        return table[key]
+    }
+
+    impl const fn getitem_(container: StrictReadBox, key: i64) -> i64 {
+        let items: list<i64> = [container.present, container.present + 5]
+        return items[key]
+    }
+
+    fn read_entry(box: StrictReadBox, key: str) -> i64 => getitem_(box, key)
+
+    fn read_item(box: StrictReadBox, key: i64) -> i64 => getitem_(box, key)
+
+    assert raises("value.missing_key") {
+        eval read_entry(
+            box: [StrictReadBox(present: 10), _],
+            key: ["a", "missing"],
+        )
+    }
+    assert raises("value.index_out_of_range") {
+        eval read_item(
+            box: [StrictReadBox(present: 10), _],
+            key: [1, 2],
+        )
+    }
+}
+
+/**
+Projecting a non-negative constant index from a growing `list<i64>` selects
+the child connection without creating a node, remaining silent until that
+position becomes available.
+
+Rules:
+    IDX-3, IDX-6, GEN-19, GEN-21, EXPR-7
+
+Status:
+    agreed
+*/
+test growing_list_index_projects_constant_nonnegative_slot {
+    fn second_item(values: list<i64>) -> i64 => values[1]
+
+    assert eval second_item(values: [[3], [3, 8], _]) == [_, 8, _]
+}

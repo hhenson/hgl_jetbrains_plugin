@@ -1,0 +1,51 @@
+module core_conformance.cmp_result_always_equal
+
+/**
+A program-defined `eq_(CmpResult, CmpResult)` that always returns true
+does not interfere with core's OPS-12 comparison defaults: ordered types
+still distinguish `<`, `<=`, `>`, `>=`, `==` and `!=`, and an unordered
+outcome still makes every Boolean comparison except `!=` false. The
+candidate is declared inside this test in its own module so TST-1
+isolates it from the rest of `core_conformance`.
+
+Rules:
+    OPS-12, OPS-3, TST-1
+
+Status:
+    agreed
+*/
+test cmp_result_always_equal_does_not_affect_defaults {
+    struct OrderedPair {
+        n: i64
+    }
+
+    struct UnorderedPair {
+        id: i64
+    }
+
+    impl const fn eq_(lhs: CmpResult, rhs: CmpResult) -> bool => true
+
+    impl const fn compare_(lhs: OrderedPair, rhs: OrderedPair) -> CmpResult =>
+        lhs.n <=> rhs.n
+
+    impl const fn compare_(lhs: UnorderedPair, rhs: UnorderedPair) -> CmpResult =>
+        .unordered
+
+    assert CmpResult.less == CmpResult.greater
+    assert 1 < 2 && !(2 < 1) && 1 <= 2 && !(2 <= 1)
+    assert 2 > 1 && !(1 > 2) && 2 >= 1 && !(1 >= 2)
+    assert "a" < "b" && "a" <= "b" && !("b" <= "a")
+    assert "b" > "a" && "b" >= "a" && !("a" >= "b")
+    assert "a" == "a" && !("a" == "b") && "a" != "b"
+
+    let low = OrderedPair(n: 1)
+    let high = OrderedPair(n: 2)
+    assert low < high && low <= high && !(high <= low)
+    assert high > low && high >= low && !(low >= high)
+    assert low == low && !(low == high) && low != high
+
+    let item = UnorderedPair(id: 1)
+    assert !(item == item) && item != item
+    assert !(item < item) && !(item <= item)
+    assert !(item > item) && !(item >= item)
+}

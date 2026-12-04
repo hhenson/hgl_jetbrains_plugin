@@ -1,5 +1,2 @@
-operator read_one<X, Y>(left: X, right: Y) -> i64
-
-impl const fn read_one<T, U>(left: T, right: U) -> i64
-    requires (T in {result<i64, error>} && U in {i64})
-          || (T in {i64} && U in {result<i64, error>}) => 0
+struct Scaled<const k: f64> { value: f64 }
+const fn reciprocal<const k: f64>() -> f64 => 1.0 / k

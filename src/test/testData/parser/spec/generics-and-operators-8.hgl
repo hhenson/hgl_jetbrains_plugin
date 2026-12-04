@@ -1,6 +1,8 @@
-const fn climb<const N: i64>(x: i64) -> i64 {
-    if x <= 0 { return N }
-    return climb<N + 1>(x - 1)
-}
+module examples.tuple_specificity
 
-const fn climbed() -> i64 => climb<0>(3)
+operator p<T>(value: T) -> str
+impl const fn p<...Ts>(value: tuple<Ts>) -> str => "pack"
+impl const fn p<A, B>(value: tuple<A, B>) -> str => "pair"
+
+test pair { assert p((1, "a")) == "pair" }
+test pack { assert p((1, "a", true)) == "pack" }

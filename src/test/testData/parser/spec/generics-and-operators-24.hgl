@@ -1,13 +1,10 @@
-operator tick<V>(value: V) -> V
+module examples.rooms
 
-impl fn tick(value: i64) -> i64 {
-    when { return value }
+use examples.shapes::{area}
+
+struct Room {
+    width: f64
+    depth: f64
 }
 
-impl const fn tick(value: f64) -> f64 => value
-
-operator pass<T>(a: T) -> T
-
-impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
-
-fn reals(x: f64) -> f64 => pass(x)
+impl const fn area(room: Room) -> f64 => room.width * room.depth
