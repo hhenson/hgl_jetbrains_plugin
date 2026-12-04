@@ -72,18 +72,22 @@ main() {
     git -C "$dest" submodule update --init --recursive --quiet
 
     # The SDK named by the compiler's own tag file. A whole SDK the
-    # provisioning script installed for the tag is kept as it is.
+    # provisioning script installed for the tag is kept as it is. Its
+    # progress messages come on stdout; keep them off this script's
+    # stdout, which callers read as one env assignment.
     tag=$(cat -- "$dest/HGRAPH_TAG")
     say "provisioning hgraph $tag's SDK into $sdk"
-    (cd "$dest" && scripts/provision-hgraph-sdk.sh "$tag" "$sdk")
+    (cd "$dest" && scripts/provision-hgraph-sdk.sh "$tag" "$sdk") >&2
 
     # The hgl binary the editor tests run.
     say "building hgl at $pin"
     (cd "$dest" && cargo build --locked --bin hgl)
 
+    # Cargo resolves a relative CARGO_TARGET_DIR against its working
+    # directory, the checkout; resolve the binary from the same base.
     local hgl
     if [[ -n ${CARGO_TARGET_DIR:-} ]]; then
-        hgl=$(absolute "$CARGO_TARGET_DIR")/debug/hgl
+        hgl=$(cd "$dest" && absolute "$CARGO_TARGET_DIR")/debug/hgl
     else
         hgl=$dest/target/debug/hgl
     fi
