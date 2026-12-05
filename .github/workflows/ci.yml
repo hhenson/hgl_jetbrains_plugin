@@ -26,32 +26,19 @@ jobs:
       - run: |
           tools/refresh_test_data.sh
           test -z "$(git status --porcelain -- src/test/testData/parser)"
-      - uses: actions/checkout@v7
-        with:
-          repository: hhenson/hgl-compiler
-          ref: 4e7de8080f66f17fa7442de6fb47b348cbdcba46
-          path: build/test-compiler
-          submodules: recursive
-          persist-credentials: false
       - uses: actions/cache@v6
         id: sdk
         with:
           path: .hgraph
-          key: sdk-${{ runner.os }}-${{ runner.arch }}-ubuntu26-${{ hashFiles('build/test-compiler/HGRAPH_TAG', 'build/test-compiler/scripts/provision-hgraph-sdk.sh', 'build/test-compiler/scripts/hgraph-dependencies.sh') }}
+          key: sdk-${{ runner.os }}-${{ runner.arch }}-ubuntu26-${{ hashFiles('tools/test-compiler.pin', 'tools/build_test_compiler.sh') }}
       - uses: mamba-org/setup-micromamba@v3
         if: steps.sdk.outputs.cache-hit != 'true'
         with:
           micromamba-version: '2.10.0-0'
-      - name: Build the hgraph SDK
-        if: steps.sdk.outputs.cache-hit != 'true'
-        working-directory: build/test-compiler
-        run: scripts/provision-hgraph-sdk.sh "$(cat HGRAPH_TAG)" "$HGL_HGRAPH_SDK"
-      - name: Prepare the HGL test runner
-        working-directory: build/test-compiler
+      - name: Build the pinned test compiler and its hgraph SDK
         run: |
           echo "$HGL_HGRAPH_DEPS/bin" >> "$GITHUB_PATH"
-          cargo build --locked --bin hgl
-          echo "HGL_TEST_CLI=$PWD/target/debug/hgl" >> "$GITHUB_ENV"
+          tools/build_test_compiler.sh >> "$GITHUB_ENV"
       - name: Verify the compiler documentation fixture
         run: |
           python3 tools/refresh_doc_fixture.py build/test-compiler

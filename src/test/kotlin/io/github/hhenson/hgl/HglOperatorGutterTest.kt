@@ -177,10 +177,8 @@ class HglOperatorGutterTest : HglEditorFixture() {
         val core = source("core/core.hgl", fixtures.resolve("hgl_core_core.hgl").readText())
         source("native/scalar_operators.hgl", fixtures.resolve("hgl_native_scalar_operators.hgl").readText())
         val operators = markers(core).associateBy { it.element!!.text }
-        for (name in listOf("lt_", "le_", "gt_", "ge_", "compare_")) {
-            val candidates = targets(operators.getValue(name))
-            assertTrue(name, candidates.any { it.text.startsWith("native impl const fn $name(lhs: bytes, rhs: bytes)") })
-        }
+        val candidates = targets(operators.getValue("compare_"))
+        assertTrue(candidates.any { it.text.startsWith("native impl const fn compare_(lhs: bytes, rhs: bytes)") })
         val conversions = targets(operators.getValue("convert")).map(OperatorTargetRenderer::getElementText)
         assertContainsElements(conversions, "native impl const fn convert<E>(value: E) -> i64 requires E in enum",
             "native impl const fn convert<E>(value: E) -> str requires E in enum")

@@ -266,7 +266,7 @@ class HglCompletionContributor : CompletionContributor() {
             "for", "while", "yield", "in", "assert", "switch", "case", "default",
         )
         private val PRIMARY_KEYWORDS = listOf("fn", "true", "false", "null", "delta", "type")
-        private val EXPRESSION_STARTERS = PRIMARY_KEYWORDS + listOf("if", "bytes", "any", "error")
+        private val EXPRESSION_STARTERS = PRIMARY_KEYWORDS + listOf("if", "error")
         val EXPRESSION_KEYWORDS = PRIMARY_KEYWORDS + "const"
         val TYPE_KEYWORDS = listOf(
             "bool", "i64", "f64", "str", "date", "time", "datetime", "duration", "civil_datetime",

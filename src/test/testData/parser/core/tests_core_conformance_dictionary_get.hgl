@@ -66,3 +66,20 @@ test dictionary_get_distinguishes_written_and_evaluated_null {
     assert is_ok(held) && is_ok(written)
     assert is_err(omitted) && is_err(missing)
 }
+
+/**
+A strict bracket read on an ordinary dictionary returns a held null or
+value, and raises `value.missing_key` when the key is absent.
+
+Rules:
+    GEN-19, ERR-6
+
+Status:
+    agreed
+*/
+test dictionary_bracket_read_distinguishes_held_null_from_absent_key {
+    let book: dict<str, i64?> = ["held": null, "count": 7]
+    assert book["held"] == null
+    assert book["count"] == 7
+    assert raises("value.missing_key") { let absent = book["absent"] }
+}

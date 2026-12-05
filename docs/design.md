@@ -96,9 +96,11 @@ the section’s `recognized` field.
 Saving a local HGL file in a trusted project starts `hgl check --json` on
 the configured source roots or the saved file. Saves for the same roots
 supersede each other and cancel the previous process. Checks run in the
-background. The annotator applies errors and warnings to open, saved
-documents whose file and document stamps still match the check. A clean
-report clears previous findings for those roots.
+background. The annotator applies errors and warnings to saved documents
+whose file and document stamps still match the check. A file closed during
+the check keeps its findings: opening it unmodified shows them, and an
+unsaved edit hides them. A clean report clears previous findings for those
+roots.
 
 Version 1 uses zero-based UTF-16 positions and half-open ranges. Tooltips
 include the code, rule, notes and related locations. Bundled-core locations
@@ -197,6 +199,12 @@ Newlines are explicit tokens. Whitespace and comments stay in the PSI.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
+
+Constraint membership admits `abstract struct` as well as `struct` and `enum`.
+Constraint-call operands may carry `var` or `const`. Compound assignments may
+carry operator configuration after the compound token; plain `=` may not.
+`error(...)` is the only scalar-keyword expression constructor: `bytes` and
+`any` remain type spellings, not expression starters.
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
@@ -303,7 +311,10 @@ A separate JVM loads the packaged plugin using each IDE’s boot classpath and
 resolves its debugger extensions with their installed plugin class loaders.
 
 CI pins the compiler independently and exercises both IDEs with the native hgraph SDK.
-Set `HGL_TEST_CLI`, `HGL_HGRAPH_SDK` and `HGL_HGRAPH_DEPS` to run those process
+The pin lives in `tools/test-compiler.pin`; `tools/build_test_compiler.sh` checks
+out that revision, provisions the SDK named by its `HGRAPH_TAG` and builds
+`hgl`, printing the `HGL_TEST_CLI` path. Set `HGL_TEST_CLI`,
+`HGL_HGRAPH_SDK` and `HGL_HGRAPH_DEPS` to run those process
 tests locally. Both IDEs build the starter and verify that its compilation database
 includes the module and application. CLion also imports both generated C++ units.
 In both IDEs the pinned compiler runs ordinary and integration tests separately

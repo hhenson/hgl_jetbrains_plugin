@@ -432,3 +432,24 @@ test graph_format_borrows_mixed_inputs {
         "!bid=missing", "bid=!7.0", _, "bid=!9.0",
     ]
 }
+
+/**
+A call that gives no `require_valid` holds the text until every input is
+valid, then ticks with each input's publication and marks the one that ticked.
+
+Rules:
+    FMT-6, FMT-8, FMT-9
+
+Status:
+    agreed
+*/
+test graph_format_defaults_wait_for_every_input {
+    fn quote(bid: f64, ask: f64) -> str => format("{*:.2f} / {*ask:.2f}", bid, ask: ask)
+    fn named(side: str, qty: i64) -> str => format("{side} {}", qty, side: side)
+    assert eval quote(bid: [1.5, _, 2.5, _], ask: [_, 3.5, _, _]) == [
+        _, "1.50 / *3.50", "*2.50 / 3.50", _,
+    ]
+    assert eval named(side: ["buy", _, "sell"], qty: [_, 4, _]) == [
+        _, "buy 4", "sell 4",
+    ]
+}

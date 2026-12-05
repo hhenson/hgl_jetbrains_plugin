@@ -18,6 +18,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
 import io.github.hhenson.hgl.run.buildSettings
@@ -37,7 +38,25 @@ import kotlin.coroutines.resume
 
 @Service(Service.Level.PROJECT)
 class HglCheckService(private val project: Project, private val scope: CoroutineScope) {
-    private data class Snapshot(val document: Long, val file: Long)
+    private data class Snapshot(val document: Long, val file: Long) {
+        /** Whether the file and document still hold what this snapshot checked. */
+        fun matches(file: VirtualFile, document: Document): Boolean {
+            if (!file.isValid) return false
+            if (this.document == CLOSED) {
+                // A file closed during the check: its findings match an unmodified open whose
+                // content is the checked one. The file's stamp is unreliable before its first load.
+                return !FileDocumentManager.getInstance().isDocumentUnsaved(document) &&
+                    this.file == file.contentsToByteArray().contentHashCode().toLong()
+            }
+            return this.document == document.modificationStamp && this.file == file.modificationStamp
+        }
+
+        companion object {
+            /** The stamp of a file closed during the check: matched by any saved, unmodified document. */
+            const val CLOSED = -1L
+        }
+    }
+
     private data class Findings(val stamp: Snapshot, val diagnostics: List<CheckDiagnostic>)
 
     // The annotator reads on background threads. Saves and result replacement are serialized on the EDT.
@@ -47,7 +66,7 @@ class HglCheckService(private val project: Project, private val scope: Coroutine
 
     internal fun diagnostics(file: VirtualFile, document: Document): List<CheckDiagnostic> {
         val result = findings[file] ?: return emptyList()
-        return if (result.stamp == stamp(file, document)) result.diagnostics else emptyList()
+        return if (result.stamp.matches(file, document)) result.diagnostics else emptyList()
     }
 
     private fun stamp(file: VirtualFile, document: Document) = Snapshot(document.modificationStamp, file.modificationStamp)
@@ -115,6 +134,16 @@ class HglCheckService(private val project: Project, private val scope: Coroutine
             } else null
             val previous = if (current == null) findings.remove(file) else findings.put(file, current)
             if (previous != current) refresh(file)
+        }
+        // A file not open during the check still has its report's findings: opening
+        // it unmodified shows them, and an unsaved edit hides them again.
+        for ((path, diagnostics) in report) {
+            val file = LocalFileSystem.getInstance().findFileByNioFile(path) ?: continue
+            if (file in targets) continue
+            val document = documents.getCachedDocument(file)
+            if (document != null && documents.isDocumentUnsaved(document)) continue
+            val current = Findings(Snapshot(Snapshot.CLOSED, file.contentsToByteArray().contentHashCode().toLong()), diagnostics)
+            if (findings.put(file, current) != current && document != null) refresh(file)
         }
     }
 

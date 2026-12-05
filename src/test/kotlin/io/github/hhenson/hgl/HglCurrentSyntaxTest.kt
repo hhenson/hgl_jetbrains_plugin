@@ -8,6 +8,7 @@ import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
 import io.github.hhenson.hgl.psi.HglSwitchStmt
@@ -43,12 +44,14 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             const fn render(x: i64) -> str => convert<str>(x)
             const fn field(row: Row) -> str => row.str
             const fn make(x: str) -> Row => Row(str: x)
-            const fn wrap(x: i64) -> any => any(x)
-            const fn encode(x: str) -> bytes => bytes(x)
+            const fn wrap(x: any) -> any => x
+            const fn encode(x: bytes) -> bytes => x
             const fn fail(x: str) -> error => error(message: x)
         """)
         rejected("const fn render(x: i64) -> str => str(x)")
         rejected("const fn render(x: i64) -> str { return str(x) }")
+        rejected("const fn wrap(x: i64) -> any => any(x)")
+        rejected("const fn encode(x: str) -> bytes => bytes(x)")
     }
 
     fun testConstIsAnOrdinaryCallableName() {
@@ -369,6 +372,80 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 "fn f() { let $word = 1 }", "fn f() => $word()",
             )) rejected(declaration)
         }
+    }
+
+    fun testAbstractStructAndFieldTypeConstraints() {
+        accepted("""
+            module demo.constraints
+            abstract struct Base {}
+            struct Row { value: i64 }
+            operator leaf<T>(value: T) -> str
+            const fn abstract_only<S>(value: S) -> bool requires S in abstract struct => true
+            const fn fields<S>(value: S) -> bool
+                requires each T in field_types(S) { leaf(T) -> str } => true
+            const fn concrete_fields<S>(value: S) -> bool
+                requires S in struct && each T in field_types(S) { leaf(T) -> str } => true
+        """)
+    }
+
+    fun testConstraintCallParameterModifiersAndVarDeclarations() {
+        accepted("""
+            module demo.requirements
+            operator bump<T>(var value: T, by: T)
+            fn write<T>(var target: endpoint<T>, value: T) {}
+            const fn twice<T>(var total: T, by: T)
+                requires bump(var T, T) {
+                bump(total, by)
+                bump(total, by)
+            }
+            const fn no_place<T>(value: T) -> bool requires !bump(var T) => true
+            const fn constant<T>(value: T) -> bool requires bump(const T, T) => true
+            const fn numeric_constant() -> bool requires bump(const i64, i64) => true
+            operator getattr_<S, V>(value: S, const name: str) -> V
+            const fn named_constant<T>(value: T) -> bool requires getattr_(T, const str) => true
+            const fn bare_const(const: bool) -> bool requires bump(const) => true
+        """)
+    }
+
+    fun testConfiguredCompoundAssignmentsAndPlaceWrites() {
+        val file = accepted("""
+            module demo.assignments
+            struct Point { x: f64 }
+            struct Level { qty: f64 }
+            struct Book { rows: list<Level> }
+            struct FlagBox { flag: bool }
+            impl const fn getattr_(value: FlagBox, const name: str) -> bool => value.flag
+            fn update(var count: i64, step: i64, var total: i64, b: i64,
+                var point: Point, var row: list<i64>, var next: Book, by: f64, at: i64, price: f64) {
+                count //={zero: .fail} step
+                total +={mode: .fast} b
+                point += ({x: 1.0})
+                row[-1] = 0
+                next.rows[1].qty += by
+                setitem_{outside: .skip}(next, at, price)
+            }
+        """)
+        val options = PsiTreeUtil.findChildrenOfType(file, HglOperatorConfiguration::class.java)
+        assertEquals(listOf("{zero: .fail}", "{mode: .fast}", "{outside: .skip}"), options.map { it.text })
+        assertSize(1, PsiTreeUtil.findChildrenOfType(file, HglBraceLiteralExpr::class.java))
+    }
+
+    fun testIncompleteAuditedFormsRecoverAtFollowingItems() {
+        val file = createPsiFile("recovery.hgl", """
+            module demo.recovery
+            const fn broken<T>(value: T) -> T
+                requires bump(var
+            fn after_constraint() => 1
+            fn broken_assignment() {
+                count +={
+                let after_assignment = 1
+            }
+        """.trimIndent())
+        assertFalse(PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())
+        val functions = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).map { it.name }
+        assertTrue(functions.toString(), functions.containsAll(listOf("after_constraint", "broken_assignment")))
+        val locals = PsiTreeUtil.findChildrenOfType(file, HglLocalDecl::class.java).map { it.name }
+        assertTrue(locals.toString(), locals.contains("after_assignment"))
     }
 
     private fun rejected(declaration: String) {

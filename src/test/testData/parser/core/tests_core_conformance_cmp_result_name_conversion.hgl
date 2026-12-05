@@ -1,0 +1,43 @@
+module core_conformance.cmp_result_name_conversion
+
+/**
+A program-defined `convert(CmpResult) -> i64` that uses `convert<str>` and
+string equality does not re-enter itself through core's OPS-12 comparison
+defaults. The candidate is declared inside this test in its own module so
+TST-1 isolates it from the rest of `core_conformance`.
+
+Rules:
+    OPS-12, OPS-3, TST-1
+
+Status:
+    agreed
+*/
+test cmp_result_name_conversion_does_not_recurse {
+    struct NamedRank {
+        value: i64
+    }
+
+    impl const fn convert(value: CmpResult) -> i64 {
+        let name = convert<str>(value)
+        if name == "less" { return 0 }
+        if name == "equivalent" { return 1 }
+        if name == "greater" { return 2 }
+        return 3
+    }
+
+    impl const fn compare_(lhs: NamedRank, rhs: NamedRank) -> CmpResult =>
+        lhs.value <=> rhs.value
+
+    assert convert<i64>(CmpResult.less) == 0
+    assert convert<i64>(CmpResult.equivalent) == 1
+    assert convert<i64>(CmpResult.greater) == 2
+    assert convert<i64>(CmpResult.unordered) == 3
+
+    assert "a" < "b" && "a" <= "a" && "b" > "a" && "b" >= "b"
+    assert "a" == "a" && "a" != "b"
+
+    let low = NamedRank(value: 1)
+    let high = NamedRank(value: 2)
+    assert low < high && low <= high && high > low && high >= low
+    assert low == low && low != high && !(low == high)
+}

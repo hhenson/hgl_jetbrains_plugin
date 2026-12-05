@@ -1,5 +1,3 @@
-operator maybe<X>(x: X) -> i64?
-
-impl const fn maybe(x: i64) -> i64? => x
-
-const fn required(value: i64) -> i64 => maybe(value)
+const fn keep<const size: i64 = 3>(values: list<f64>) -> list<f64> => values
+struct Window<const size: i64 = 3> { values: list<f64, size> }
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>

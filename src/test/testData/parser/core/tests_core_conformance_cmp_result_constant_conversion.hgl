@@ -1,0 +1,46 @@
+module core_conformance.cmp_result_constant_conversion
+
+/**
+A program-defined constant `convert(CmpResult) -> i64` does not alter
+core's OPS-12 comparison defaults: ordered types keep their order and an
+unordered outcome still makes every Boolean comparison except `!=` false.
+The candidate is declared inside this test in its own module so TST-1
+isolates it from the rest of `core_conformance`.
+
+Rules:
+    OPS-12, OPS-3, TST-1
+
+Status:
+    agreed
+*/
+test cmp_result_constant_conversion_does_not_affect_defaults {
+    struct Versioned {
+        n: i64
+    }
+
+    struct UnorderedTicket {
+        id: i64
+    }
+
+    impl const fn convert(value: CmpResult) -> i64 => 0
+
+    impl const fn compare_(lhs: Versioned, rhs: Versioned) -> CmpResult =>
+        lhs.n <=> rhs.n
+
+    impl const fn compare_(lhs: UnorderedTicket, rhs: UnorderedTicket) -> CmpResult =>
+        .unordered
+
+    assert convert<i64>(CmpResult.greater) == 0
+    assert 1 < 2 && !(2 < 1) && 1 <= 1 && 2 > 1 && 2 >= 2
+    assert "a" < "b" && "a" == "a" && "a" != "b"
+
+    let v1 = Versioned(n: 1)
+    let v2 = Versioned(n: 2)
+    assert v1 < v2 && v1 <= v2 && v2 > v1 && v2 >= v1
+    assert v1 == v1 && v1 != v2 && !(v1 == v2)
+
+    let ticket = UnorderedTicket(id: 7)
+    assert !(ticket == ticket) && ticket != ticket
+    assert !(ticket < ticket) && !(ticket <= ticket)
+    assert !(ticket > ticket) && !(ticket >= ticket)
+}

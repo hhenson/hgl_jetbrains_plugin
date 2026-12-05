@@ -315,10 +315,11 @@ private constraint_atom ::= constraint_each
                           | constraint_operand
 constraint_requirement ::= ARROW nls type {pin=1}
 constraint_relation ::= (EQEQ | NEQ | IS_KW) constraint_operand
-                      | <<kw "IN_KW">> (STRUCT_KW | ENUM_KW | constraint_operand)
+                      | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | constraint_operand)
 constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> constraint_operand LBRACE nls constraint nls RBRACE {pin=1}
 constraint_set ::= LBRACE nls <<list_of constraint_operand>> nls RBRACE {pin=1}
-constraint_call ::= &(ident (COLONCOLON ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_operand>>? nls RPAREN {pin=2}
+constraint_call ::= &(ident (COLONCOLON ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_argument>>? nls RPAREN {pin=2}
+private constraint_argument ::= (VAR_KW | <<constraintConst>>)? constraint_operand {pin=1}
 constraint_operand ::= implied_member_expr | constraint_set
                      | (pack_member | container_type | scalar_type) QUESTION?
                      | constraint_call
@@ -405,8 +406,8 @@ return_stmt ::= RETURN_KW expr? {pin=1}
 assert_stmt ::= ASSERT_KW continuation_gap (raises_assertion | expr) {pin=1}
 raises_assertion ::= RAISES_KW <<adjacent>> LPAREN nls grouped_expr nls RPAREN body_gap block {pin=1}
 expression_stmt ::= expr assignment_tail?
-assignment_tail ::= assign_op nls expr {pin=1}
-private assign_op ::= EQ | PLUS_EQ | MINUS_EQ | STAR_EQ | SLASH_EQ | FLOOR_SLASH_EQ | PERCENT_EQ
+assignment_tail ::= EQ nls expr | compound_assign_op nls operator_configuration? nls expr {pin=1}
+private compound_assign_op ::= PLUS_EQ | MINUS_EQ | STAR_EQ | SLASH_EQ | FLOOR_SLASH_EQ | PERCENT_EQ
 
 // ---------------------------------------------------------------------------
 // Expressions (Grammar-Kit expression group; later alternatives bind tighter)
@@ -470,7 +471,7 @@ field_expr ::= expr field_suffix
 private field_suffix ::= nls DOT member_name {pin=2}
 implied_member_expr ::= DOT member_name {pin=1}
 type_of_expr ::= &(IDENTIFIER LPAREN) <<kw "TYPE_KW">> <<adjacent>> LPAREN nls grouped_expr nls RPAREN {pin=4}
-type_call_expr ::= (BYTES_KW | ANY_KW | ERROR_KW) arguments {pin=1}
+type_call_expr ::= ERROR_KW arguments {pin=1}
 
 literal_expr ::= INT_LITERAL | FLOAT_LITERAL | STRING_LITERAL | TEMPORAL_LITERAL
                | TRUE_KW | FALSE_KW | NULL_KW | PLACEHOLDER
