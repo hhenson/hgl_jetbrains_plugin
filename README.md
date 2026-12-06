@@ -196,7 +196,7 @@ Add `PUBLISH_TOKEN` as a repository Actions secret using a token from
 The initial Marketplace listing must already exist.
 
 1. Update `pluginVersion` in `gradle.properties` and merge to `main`.
-2. Publish a GitHub release with the matching tag, for example `v0.3.0`.
+2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example `2026.12.1`.
 3. The workflow tests both IDEs, verifies the ZIP, uploads it to Marketplace,
    and attaches the installable ZIP directly to the GitHub release.
 

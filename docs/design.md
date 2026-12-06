@@ -361,8 +361,9 @@ observations from one run per IDE.
 
 ## Releases
 
-A published stable GitHub release triggers Marketplace publishing. Its tag
-must match `pluginVersion`, the checkout, and a commit on `main`. Manual
+A published stable GitHub release triggers Marketplace publishing. Its
+unprefixed YEAR.MONTH.COUNT tag must match `pluginVersion`, the checkout, and a
+commit on `main`. Manual
 workflow runs validate an existing tag without publishing.
 
 The GitHub release body supplies `RELEASE_NOTES`. JetBrains' Gradle Changelog
