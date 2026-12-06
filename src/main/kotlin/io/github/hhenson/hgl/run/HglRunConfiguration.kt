@@ -94,7 +94,7 @@ class HglRunConfiguration(project: Project, private val runType: HglRunType) :
             else settings.sourceRoots
         val command = hglCommandLine(settings.compiler)
             .withParameters(runType.command)
-            .withParameters(selector, "--target", "cpp")
+            .withParameters(selector, "--target", "hgraph")
             .withWorkDirectory(project.basePath)
         if (runType is HglTestType && settings.programRootsForTests.isNotEmpty()) {
             val scopes = if (sourcePath.isNotBlank()) listOf(sourcePath) else settings.testRoots

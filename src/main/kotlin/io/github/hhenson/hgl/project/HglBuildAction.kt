@@ -80,7 +80,7 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
             val buildDir = root.resolve(settings.buildDir.ifBlank { HglBuild().buildDir }).normalize()
             val out = if (debug) buildDir.resolve("debug") else buildDir
             val command = hglCommandLine(settings.compiler).withWorkDirectory(root.toFile())
-                .withParameters("build", "--target", "cpp")
+                .withParameters("build", "--target", "hgraph")
                 .apply {
                     if (debug) addParameter("--debug")
                     if (clean) addParameter("--clean")

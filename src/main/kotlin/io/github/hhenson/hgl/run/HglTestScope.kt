@@ -103,7 +103,7 @@ class HglScopedTestConfiguration(project: Project, type: HglScopedTestType) :
         val roots = if (allModules || moduleName.isNotEmpty()) build.testInputs(base, null).ifEmpty { listOf(".") }
             else build.testInputs(base, testPath)
         val command = hglCommandLine(build.compiler).withWorkDirectory(base.toFile())
-            .withParameters("test", "--target", "cpp")
+            .withParameters("test", "--target", "hgraph")
         val scopes = when {
             allModules -> build.testRoots
             moduleName.isNotEmpty() -> project.service<HglProjectTargets>().moduleSources(moduleName, caseRoots.values.ifEmpty { listOf(base) })

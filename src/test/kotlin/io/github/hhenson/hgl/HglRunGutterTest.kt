@@ -52,10 +52,10 @@ class HglRunGutterTest : HglEditorFixture() {
             val configuration = runConfigurationAt(leaf)
             assertEquals("HglSingleTest", configuration.type.id)
             assertTrue(ProgramRunner.getRunner(DefaultDebugExecutor.EXECUTOR_ID, configuration) is HglDebugRunner)
-            assertEquals(listOf("test", "--test", configuration.selector, "--target", "cpp", "--debug-build", "session", "--",
+            assertEquals(listOf("test", "--test", configuration.selector, "--target", "hgraph", "--debug-build", "session", "--",
                 configuration.sourcePath), configuration.commandLine(java.nio.file.Path.of("session")).parametersList.list)
             assertEquals("market.quotes::selected", configuration.selector)
-            assertEquals(listOf("test", "--test", "market.quotes::selected", "--target", "cpp", "--", configuration.sourcePath),
+            assertEquals(listOf("test", "--test", "market.quotes::selected", "--target", "hgraph", "--", configuration.sourcePath),
                 configuration.commandLine().parametersList.list)
         }
     }
@@ -64,7 +64,7 @@ class HglRunGutterTest : HglEditorFixture() {
         val config = runConfigurationAt(atCaret("module demo\ntest <caret>named { assert true }"))
         for (owner in listOf("[module]", "[part prices]", "Box.value", "choose~2")) {
             config.selector = "demo::$owner#example-3"
-            assertEquals(listOf("test", "--test", config.selector, "--target", "cpp", "--", config.sourcePath),
+            assertEquals(listOf("test", "--test", config.selector, "--target", "hgraph", "--", config.sourcePath),
                 config.commandLine().parametersList.list)
         }
         for (invalid in listOf("demo::#example-1", "demo::choose#example-0", "demo::[part prices]")) {
@@ -81,7 +81,7 @@ class HglRunGutterTest : HglEditorFixture() {
         assertEquals("HglApplication", configuration.type.id)
         assertTrue(ProgramRunner.getRunner(DefaultDebugExecutor.EXECUTOR_ID, configuration) is HglDebugRunner)
         assertEquals("demo.east.backtest", configuration.name)
-        assertEquals(listOf("run", "--application", "demo.east.backtest", "--target", "cpp", "--",
+        assertEquals(listOf("run", "--application", "demo.east.backtest", "--target", "hgraph", "--",
             myFixture.file.virtualFile.path), configuration.commandLine().parametersList.list)
     }
 
@@ -112,7 +112,7 @@ class HglRunGutterTest : HglEditorFixture() {
             assertTrue(producer.isConfigurationFromContext(restored, ConfigurationContext(leaf)))
             val command = restored.commandLine()
             assertEquals("tools/my compiler", command.exePath)
-            assertEquals(listOf("run", "--application", "demo.backtest", "--target", "cpp", "--", "app sources", "lib"), command.parametersList.list)
+            assertEquals(listOf("run", "--application", "demo.backtest", "--target", "hgraph", "--", "app sources", "lib"), command.parametersList.list)
             val other = atCaret("application other.<caret>backtest")
             assertFalse(producer.isConfigurationFromContext(restored, ConfigurationContext(other)))
             restored.selector = "demo::backtest"
@@ -142,7 +142,7 @@ class HglRunGutterTest : HglEditorFixture() {
             restored.readExternal(external)
             val cmd = restored.commandLine()
             assertEquals("tools/my compiler", cmd.exePath)
-            assertEquals(listOf("test", "--test", "m::selected", "--target", "cpp",
+            assertEquals(listOf("test", "--test", "m::selected", "--target", "hgraph",
                 "--test-path", restored.sourcePath, "--", "core sources", "checks", restored.sourcePath), cmd.parametersList.list)
             assertEquals(configuration.sourcePath, restored.sourcePath)
             restored.selector = ""
