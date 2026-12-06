@@ -226,22 +226,6 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return false;
     }
 
-    private static final Key<Boolean> REQUIRES_CONTEXT = Key.create("hgl.requires.context");
-
-    public static boolean inRequires(PsiBuilder b, int level, Parser constraint) {
-        Boolean previous = b.getUserData(REQUIRES_CONTEXT);
-        b.putUserData(REQUIRES_CONTEXT, true);
-        try {
-            return constraint.parse(b, level);
-        } finally {
-            b.putUserData(REQUIRES_CONTEXT, previous);
-        }
-    }
-
-    public static boolean requiresContext(PsiBuilder b, int level) {
-        return Boolean.TRUE.equals(b.getUserData(REQUIRES_CONTEXT));
-    }
-
     private static final Key<Boolean> INTEGRATION_BODY = Key.create("hgl.test.body");
 
     public static boolean integrationBlock(PsiBuilder b, int level, Parser block) {
