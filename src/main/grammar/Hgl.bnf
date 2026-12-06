@@ -123,6 +123,7 @@
     INTEGRATION_TEST_KW='integration_test'
     TIMEOUT_KW='timeout'
     SUPPRESS_WARNING_KW='suppress_warning'
+    STRIP_NULL_KW='strip_null'
     REF_KW='ref'
     SIGNAL_KW='signal'
 
@@ -304,7 +305,7 @@ private arrow_op ::= nls ARROW nls
 private fat_arrow_op ::= nls FAT_ARROW nls
 
 private opt_requires ::= (nls requires_clause)?
-requires_clause ::= REQUIRES_KW nls constraint {pin=1}
+requires_clause ::= REQUIRES_KW nls <<inRequires constraint>> {pin=1}
 
 constraint ::= constraint_and (or_op constraint_and)*
 constraint_and ::= constraint_term (and_op constraint_term)*
@@ -321,7 +322,7 @@ constraint_set ::= LBRACE nls <<list_of constraint_operand>> nls RBRACE {pin=1}
 constraint_call ::= &(ident (COLONCOLON ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_argument>>? nls RPAREN {pin=2}
 private constraint_argument ::= (VAR_KW | <<constraintConst>>)? constraint_operand {pin=1}
 constraint_operand ::= implied_member_expr | constraint_set
-                     | (pack_member | container_type | scalar_type) QUESTION?
+                     | (strip_null_type | pack_member | container_type | scalar_type) QUESTION?
                      | constraint_call
                      | &(ident (LT | COLONCOLON | QUESTION)) named_type QUESTION?
                      | &constraint_value_start size_expression
@@ -334,7 +335,8 @@ private constraint_value_start ::= INT_LITERAL | FLOAT_LITERAL | STRING_LITERAL 
 // Types
 // ---------------------------------------------------------------------------
 
-type ::= (scalar_type | container_type | pack_member | named_type) QUESTION?
+type ::= (scalar_type | container_type | pack_member | strip_null_type | named_type) QUESTION?
+strip_null_type ::= <<requiresContext>> <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls type nls RPAREN {pin=1}
 scalar_type ::= scalar_type_keyword
 private container_type ::= tuple_type | list_type | set_type | dict_type | rolling_type
                          | atomic_type | endpoint_type | signal_type | result_type | error_type | delta_type
@@ -354,7 +356,7 @@ delta_type ::= DELTA_KW LT nls type nls GT {pin=1}
 named_type ::= qualified_name generic_arguments?
 
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
-generic_argument ::= &(IDENTIFIER (LT | LBRACKET | COLONCOLON | QUESTION)) type | container_type QUESTION? | scalar_type QUESTION? | <<inGroup size_expression>>
+generic_argument ::= &(IDENTIFIER (LT | LBRACKET | COLONCOLON | QUESTION)) type | strip_null_type QUESTION? | container_type QUESTION? | scalar_type QUESTION? | <<inGroup size_expression>>
 
 // A size expression is parsed at additive precedence and above, so a `>`
 // closes the enclosing list instead of starting a comparison.

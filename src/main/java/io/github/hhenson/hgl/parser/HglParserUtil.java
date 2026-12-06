@@ -56,7 +56,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     private static final Map<String, IElementType> CONTEXTUAL_KEYWORDS = Map.ofEntries(
             Map.entry("APPLICATION_KW", HglTypes.APPLICATION_KW), Map.entry("WITHOUT_KW", HglTypes.WITHOUT_KW),
             Map.entry("INTEGRATION_TEST_KW", HglTypes.INTEGRATION_TEST_KW), Map.entry("TIMEOUT_KW", HglTypes.TIMEOUT_KW),
-            Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW),
+            Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW), Map.entry("STRIP_NULL_KW", HglTypes.STRIP_NULL_KW),
             Map.entry("CONST_KW", HglTypes.CONST_KW), Map.entry("TYPE_KW", HglTypes.TYPE_KW),
             Map.entry("CASE_KW", HglTypes.CASE_KW), Map.entry("DEFAULT_KW", HglTypes.DEFAULT_KW),
             Map.entry("IN_KW", HglTypes.IN_KW), Map.entry("NATIVE_KW", HglTypes.NATIVE_KW), Map.entry("EACH_KW", HglTypes.EACH_KW),
@@ -224,6 +224,22 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             }
         }
         return false;
+    }
+
+    private static final Key<Boolean> REQUIRES_CONTEXT = Key.create("hgl.requires.context");
+
+    public static boolean inRequires(PsiBuilder b, int level, Parser constraint) {
+        Boolean previous = b.getUserData(REQUIRES_CONTEXT);
+        b.putUserData(REQUIRES_CONTEXT, true);
+        try {
+            return constraint.parse(b, level);
+        } finally {
+            b.putUserData(REQUIRES_CONTEXT, previous);
+        }
+    }
+
+    public static boolean requiresContext(PsiBuilder b, int level) {
+        return Boolean.TRUE.equals(b.getUserData(REQUIRES_CONTEXT));
     }
 
     private static final Key<Boolean> INTEGRATION_BODY = Key.create("hgl.test.body");

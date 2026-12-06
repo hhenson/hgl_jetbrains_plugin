@@ -218,6 +218,37 @@ test tuple_text_composes_nullable_and_compound_members {
     assert format("{}", pairs) == "[(order 7, \"a\")]"
 }
 
+enum TextColor {
+    red,
+    blue
+}
+
+/**
+A tuple's guard admits nullable compound members by each member's own
+conversion, keeping the nullable operand whole.
+
+Rules:
+    OPS-4, FMT-5, GEN-16
+
+Status:
+    agreed
+*/
+test tuple_text_admits_nullable_compound_members {
+    let color: TextColor? = TextColor.blue
+    let listed: list<i64>? = [1, 2]
+    let entries: dict<str, i64>? = ["a": 1]
+    let pair: tuple<i64, str>? = (7, "a")
+    let mixed = (color, listed, entries, pair)
+    assert convert<str>(mixed) == "(blue, [1, 2], [\"a\": 1], (7, \"a\"))"
+    assert format("{}", mixed) == convert<str>(mixed)
+    let absent: TextColor? = null
+    let nested: tuple<TextColor?, tuple<i64, str>?> = (absent, pair)
+    assert convert<str>(nested) == "(null, (7, \"a\"))"
+    let no_pairs: tuple<i64, str>? = null
+    assert convert<str>((listed, no_pairs)) == "([1, 2], null)"
+    assert convert<str>((listed,)) == "([1, 2],)"
+}
+
 /**
 Nested tuples have the same text through direct conversion and formatting.
 
@@ -236,4 +267,44 @@ test nested_tuple_text_matches_format {
     let mixed = [((listed,), true)]
     assert convert<str>(mixed) == "[(([(42, true)],), true)]"
     assert format("{}", mixed) == "[(([(42, true)],), true)]"
+}
+
+/**
+An empty tuple converts and formats as `()`, alone and when composed in
+tuples, collections, nullables, results and marked values.
+
+Rules:
+    OPS-4, FMT-5, FMT-7, FMT-9, EXPR-8, GEN-16
+
+Status:
+    agreed
+*/
+test empty_tuple_text_writes_parentheses {
+    let empty: tuple<> = ()
+    assert convert<str>(()) == "()"
+    assert format("{}", ()) == "()"
+    assert convert<str>(empty) == "()"
+    assert format("{}", empty) == "()"
+
+    let single: tuple<tuple<>> = ((),)
+    let pair = (1, (), "a")
+    let listed: list<tuple<>> = [(), ()]
+    let entries: dict<tuple<>, str> = [(): "u"]
+    let present: tuple<>? = ()
+    let absent: tuple<>? = null
+    let outcome: result<tuple<>, error> = ok(())
+    let marked = Marked<tuple<>>(value: (), ticked: true)
+    assert convert<str>(single) == "((),)"
+    assert format("{}", single) == "((),)"
+    assert convert<str>(pair) == "(1, (), \"a\")"
+    assert format("{}", pair) == "(1, (), \"a\")"
+    assert convert<str>(listed) == "[(), ()]"
+    assert format("{}", entries) == "[(): \"u\"]"
+    assert convert<str>(present) == "()"
+    assert convert<str>(absent) == "null"
+    assert format("{}", (present, absent)) == "((), null)"
+    assert convert<str>(outcome) == "ok(())"
+    assert format("{}", outcome) == "ok(())"
+    assert format("{}", marked) == "()"
+    assert format("{*}", marked) == "*()"
 }

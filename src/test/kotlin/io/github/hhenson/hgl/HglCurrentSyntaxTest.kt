@@ -374,6 +374,27 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         }
     }
 
+    fun testStripNullTypesInRequirements() {
+        val file = accepted("""
+            module demo.strip_null
+            const fn stripped<T>(value: T) -> bool requires strip_null(T) == i64 => true
+            operator keyed<K, ...Ps, ...As>(
+                f: fn(...{Ps}) -> i64,
+                args: ...{As for f},
+            ) -> dict<K, i64>
+                requires any arg in arg_keys(As) {
+                    As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>}
+                }
+            const fn nested<T>(value: T) -> bool requires strip_null(list<T?>) == list<i64?> => true
+            const fn strip_null(value: i64) -> i64 => value
+            const fn chosen<const N: i64>() -> i64 => N
+            const fn ordinary() -> i64 => chosen<strip_null(1)>()
+        """)
+        val types = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglStripNullType::class.java)
+        assertEquals(listOf("strip_null(T)", "strip_null(Ps[arg])", "strip_null(list<T?>)"), types.map { it.text })
+        rejected("const fn wrong(value: strip_null(i64)) -> i64 => value")
+    }
+
     fun testAbstractStructAndFieldTypeConstraints() {
         accepted("""
             module demo.constraints

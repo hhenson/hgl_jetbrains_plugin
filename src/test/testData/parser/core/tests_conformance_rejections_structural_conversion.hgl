@@ -79,3 +79,156 @@ const fn tuple_with_fallible_marked_text(value: tuple<str, Marked<FallibleTextPa
     # expect-error(operator, "operator.no_candidate")
     return format("{}", value)
 }
+
+/**
+An empty tuple admits no format specifier.
+
+Rules:
+    FMT-4, FMT-5
+
+Status:
+    agreed
+*/
+const fn empty_tuple_with_format_specifier() -> str {
+    # expect-error(type, "format.specifier")
+    return format("{:?}", ())
+}
+
+/**
+Converting an empty tuple to text is infallible and admits no failure policy.
+
+Rules:
+    OPS-4, FMT-5, GEN-5, GEN-6
+
+Status:
+    agreed
+*/
+const fn empty_tuple_with_invalid_policy() -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return convert<str>((), invalid: .fail)
+}
+
+/**
+A struct with no text conversion cannot convert: no candidate takes it.
+
+Rules:
+    OPS-4, FMT-5, GEN-5
+
+Status:
+    agreed
+*/
+const fn unwritten_part_text(value: UnwrittenCollectionPart) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return convert<str>(value)
+}
+
+/**
+A nullable of a struct with no text conversion cannot convert: the
+whole-value candidate requires the payload's text, and no candidate
+takes a read of it.
+
+Rules:
+    OPS-4, FMT-5, GEN-5, GEN-16
+
+Status:
+    agreed
+*/
+const fn unwritten_part_nullable_text(value: UnwrittenCollectionPart?) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return convert<str>(value)
+}
+
+/**
+A result of a struct with no text conversion cannot convert: the
+whole-value candidate requires the payload's text, and no candidate
+takes a read of it.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+const fn unwritten_part_result_text(value: result<UnwrittenCollectionPart, error>) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return convert<str>(value)
+}
+
+/**
+A result of a struct with no text cannot fill a format place either: the
+place holds the result whole, and no conversion takes it.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+const fn unwritten_part_result_format(value: result<UnwrittenCollectionPart, error>) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return format("{}", value)
+}
+
+/**
+A `str?` has no conversion of its own: `str` has no `convert` to `str`,
+so the whole-value candidate does not apply and no candidate takes a
+read of it.
+
+Rules:
+    OPS-4, FMT-5, GEN-16
+
+Status:
+    agreed
+*/
+const fn string_nullable_text(value: str?) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return convert<str>(value)
+}
+
+const fn text<T>(x: T) -> str requires convert(T) -> str => convert<str>(x)
+
+/**
+A result whose error type has no text has no whole-value conversion, and
+the call falls back to a read of the result at the payload's
+conversion, which a non-`error` propagation type rejects.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+const fn result_with_unwritten_error_text(value: result<i64, UnwrittenCollectionPart>) -> str {
+    # expect-error(type, "result.propagation_type")
+    return convert<str>(value)
+}
+
+/**
+A result whose error type has no text cannot fill a format place: the
+place holds the result whole, and no conversion takes it.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+const fn result_with_unwritten_error_format(value: result<i64, UnwrittenCollectionPart>) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return format("{}", value)
+}
+
+/**
+A requirement `convert(T) -> str` does not hold for a result whose error
+type has no text: the candidate's requirement is unmet at the call.
+
+Rules:
+    OPS-4, FMT-5, GEN-3, GEN-16
+
+Status:
+    agreed
+*/
+const fn result_with_unwritten_error_requirement(value: result<i64, UnwrittenCollectionPart>) -> str {
+    # expect-error(constraint, "requires.unmet")
+    return text(value)
+}

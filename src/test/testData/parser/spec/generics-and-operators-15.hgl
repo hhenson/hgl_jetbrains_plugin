@@ -1,0 +1,4 @@
+const fn pinned<const N: i64 = 4>() -> i64 requires N == 3 => N
+const fn linked<const N: i64, const M: i64 = 3>() -> i64 requires N == M => N
+const fn both<const N: i64 = 2, const M: i64 = 3>() -> i64 requires N == M => N
+const fn dep<const N: i64 = 1, const M: i64 = N>() -> i64 requires N == 5 => M

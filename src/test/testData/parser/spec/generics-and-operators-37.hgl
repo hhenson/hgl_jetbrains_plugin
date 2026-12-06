@@ -1,9 +1,15 @@
-export enum Zero { ieee, nan, error }
+operator pick<T>(value: i64, extra: T) -> str
 
-operator ratio<L, R, O>(lhs: L, rhs: R) -> O
+impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
 
-native impl fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
-    requires zero in {.ieee, .nan}
+impl fn pick(value: i64, extra: str = "x") -> str => "str"
 
-native impl fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> result<f64, error>
-    requires zero == .error
+fn picked(value: i64) -> str => pick(value)
+
+operator gather<T>(items: ...T) -> str
+
+impl const fn gather(items: ...i64) -> str => "ints"
+
+impl fn gather(items: ...str) -> str => "strs"
+
+fn gathered() -> str => gather()

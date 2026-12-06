@@ -1,15 +1,35 @@
 module core part delta_text
 
-# FMT-5: quote string parts, use the scalar formatter for temporal scalars,
-# and call every other part's selected text conversion. This operator is private.
+# FMT-5, TYPE-16: quote string parts, use the scalar formatter for temporal scalars,
+# write a nullable delta or the delta of an atomic that holds a nullable as its
+# constructor, and call every other part's selected text conversion. This
+# operator is private.
 operator delta_text_member<T>(value: T) -> str
 impl const fn delta_text_member(value: str) -> str => format("{:?}", value)
 impl const fn delta_text_member(value: date) -> str => format("{}", value)
 impl const fn delta_text_member(value: time) -> str => format("{}", value)
 impl const fn delta_text_member(value: datetime) -> str => format("{}", value)
 impl const fn delta_text_member(value: duration) -> str => format("{}", value)
+const fn delta_text_nullable<T>(prefix: str, value: T?) -> str
+    requires delta_text_member(T) -> str {
+    if value != null {
+        let member = delta_text_member(value)
+        return prefix + "(value: " + member + ")"
+    }
+    return prefix + "()"
+}
+
 impl const fn delta_text_member<T>(value: T) -> str
     requires convert(T) -> str => convert<str>(value)
+impl const fn delta_text_member<T>(value: delta<T?>) -> str
+    requires delta_text_member(delta<T>) -> str =>
+    delta_text_nullable(convert<str>(type(value)), value.value)
+# FMT-5, TYPE-16: the delta of an atomic that holds a nullable composite is
+# an optional of its own, whose `value` is the whole `T?`, so it is written
+# as its constructor, as a delta of a nullable member is.
+impl const fn delta_text_member<T>(value: delta<atomic<T?>>) -> str
+    requires delta_text_member(T) -> str =>
+    delta_text_nullable(convert<str>(type(value)), value.value)
 
 const fn delta_text_set<T>(values: set<T>) -> str
     requires delta_text_member(T) -> str {

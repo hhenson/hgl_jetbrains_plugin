@@ -1,27 +1,24 @@
-module examples.candidate_parameter_types
+const fn or_zero(x: i64?) -> i64 {
+    if x != null { return x }
+    return 0
+}
+const fn sum_or(a: i64?, b: i64?) -> i64 => or_zero(a) + or_zero(b)
+const fn whole_or(name: str, a: i64?) -> i64 => or_zero(a)
+const fn str_or(a: i64?, s: str?) -> i64 => or_zero(a)
 
-operator joined<...As>(args: ...As) -> str
-
-impl const fn joined<...As>(args: ...As) -> str => "value"
-
-impl fn joined<...As>(args: ...As) -> str => "graph"
-
-operator rendered<...As>(args: ...As) -> str
-
-impl const fn rendered<...As>(args: ...As) -> str => "value"
-
-impl fn rendered<...As>{const require_valid: bool = true}(args: ...As) -> str => "graph"
-
-fn wired_joined(count: i64) -> str => joined(count, "a")
-
-fn scalar_joined() -> str => joined(1, "a")
-
-fn wired_rendered(count: i64) -> str => rendered(count, "a")
-
-test phase_preference {
-    assert joined(1, "a") == "value"
-    assert rendered(1, "a") == "value"
-    assert eval wired_joined(count: [1]) == ["graph"]
-    assert eval scalar_joined() == ["value"]
-    assert eval wired_rendered(count: [1]) == ["graph"]
+fn joined(xs: dict<str, i64>, ys: dict<str, i64>) -> dict<str, i64> {
+    let out = keyed(sum_or, xs, ys)
+    return out
+}
+fn whole(names: dict<str, str>, k: i64) -> dict<str, i64> {
+    let out = keyed(whole_or, names, k)
+    return out
+}
+fn two_types(k: i64, names: dict<str, str>) -> dict<str, i64> {
+    let out = keyed(str_or, k, names)
+    return out
+}
+fn own(xn: dict<str, i64?>, k: i64) -> dict<str, i64> {
+    let out = keyed(sum_or, xn, k)
+    return out
 }

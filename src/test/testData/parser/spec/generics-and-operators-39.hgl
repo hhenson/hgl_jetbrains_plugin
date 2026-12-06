@@ -1,6 +1,7 @@
-operator scaled<L, R, O>(lhs: L, rhs: R) -> O
+fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
 
-impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 =>
-    lhs * rhs
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
 
-impl const fn scaled(lhs: str, rhs: i64) -> str => lhs * rhs
+impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
+
+impl fn visit(f: fn(i64), a: i64) => f(a)
