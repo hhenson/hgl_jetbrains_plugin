@@ -81,7 +81,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     private static boolean remapAndAdvance(PsiBuilder b, IElementType keyword) {
-        b.remapCurrentToken(keyword);
+        if (keyword == HglTypes.STRIP_NULL_KW) b.remapCurrentTokenAndRestoreOnRollback(keyword);
+        else b.remapCurrentToken(keyword);
         b.advanceLexer();
         return true;
     }

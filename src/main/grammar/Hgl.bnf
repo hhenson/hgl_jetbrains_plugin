@@ -336,7 +336,7 @@ private constraint_value_start ::= INT_LITERAL | FLOAT_LITERAL | STRING_LITERAL 
 // ---------------------------------------------------------------------------
 
 type ::= (scalar_type | container_type | pack_member | strip_null_type | named_type) QUESTION?
-strip_null_type ::= <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls type nls RPAREN {pin=1}
+strip_null_type ::= <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls type nls RPAREN
 scalar_type ::= scalar_type_keyword
 private container_type ::= tuple_type | list_type | set_type | dict_type | rolling_type
                          | atomic_type | endpoint_type | signal_type | result_type | error_type | delta_type

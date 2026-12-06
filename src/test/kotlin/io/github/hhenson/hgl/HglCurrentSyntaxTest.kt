@@ -393,6 +393,20 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(listOf("strip_null(T)", "strip_null(Ps[arg])", "strip_null(list<T?>)"), types.map { it.text })
     }
 
+    fun testStripNullRollbackPreservesConstraintCallsAndNamedTypes() {
+        val file = accepted("""
+            module demo.strip_null_rollback
+            const fn called() -> bool requires strip_null(1) == 1 => true
+            const fn bare(value: strip_null) -> i64 => 1
+            const fn generic(value: strip_null<i64>) -> i64 => 1
+        """)
+        val call = PsiTreeUtil.findChildOfType(file, io.github.hhenson.hgl.psi.HglConstraintCall::class.java)
+        assertEquals("strip_null(1)", call?.text)
+        val named = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglNamedType::class.java).map { it.text }
+        assertTrue(named.toString(), named.containsAll(listOf("strip_null", "strip_null<i64>")))
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglStripNullType::class.java))
+    }
+
     fun testAbstractStructAndFieldTypeConstraints() {
         accepted("""
             module demo.constraints

@@ -11,7 +11,7 @@ def git(*args):
 
 
 def check_release(tag):
-    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag):
+    if not re.fullmatch(r"[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]*", tag):
         raise ValueError("Release tag must be YEAR.MONTH.COUNT (stable versions only).")
     versions = re.findall(r"^pluginVersion\s*=\s*(\S+)\s*$", Path("gradle.properties").read_text(), re.M)
     if versions != [tag]:

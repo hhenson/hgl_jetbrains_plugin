@@ -39,7 +39,8 @@ class ReleaseCheckTest(unittest.TestCase):
             check_release("2026.12.2")
 
     def test_invalid_or_prerelease_tag(self):
-        for tag in ("main", "v2026.12.1", "2026.12.1-beta", "2026.00.1", "2026.12.1; echo injected"):
+        for tag in ("main", "v2026.12.1", "2026.12.1-beta", "26.12.1", "2026.00.1", "2026.13.1",
+                    "2026.12.0", "0.0.0", "2026.12.1; echo injected"):
             with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "YEAR.MONTH.COUNT"):
                 check_release(tag)
 
