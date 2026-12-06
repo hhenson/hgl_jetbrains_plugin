@@ -56,7 +56,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     private static final Map<String, IElementType> CONTEXTUAL_KEYWORDS = Map.ofEntries(
             Map.entry("APPLICATION_KW", HglTypes.APPLICATION_KW), Map.entry("WITHOUT_KW", HglTypes.WITHOUT_KW),
             Map.entry("INTEGRATION_TEST_KW", HglTypes.INTEGRATION_TEST_KW), Map.entry("TIMEOUT_KW", HglTypes.TIMEOUT_KW),
-            Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW),
+            Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW), Map.entry("STRIP_NULL_KW", HglTypes.STRIP_NULL_KW),
             Map.entry("CONST_KW", HglTypes.CONST_KW), Map.entry("TYPE_KW", HglTypes.TYPE_KW),
             Map.entry("CASE_KW", HglTypes.CASE_KW), Map.entry("DEFAULT_KW", HglTypes.DEFAULT_KW),
             Map.entry("IN_KW", HglTypes.IN_KW), Map.entry("NATIVE_KW", HglTypes.NATIVE_KW), Map.entry("EACH_KW", HglTypes.EACH_KW),
@@ -81,7 +81,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     private static boolean remapAndAdvance(PsiBuilder b, IElementType keyword) {
-        b.remapCurrentToken(keyword);
+        if (keyword == HglTypes.STRIP_NULL_KW) b.remapCurrentTokenAndRestoreOnRollback(keyword);
+        else b.remapCurrentToken(keyword);
         b.advanceLexer();
         return true;
     }

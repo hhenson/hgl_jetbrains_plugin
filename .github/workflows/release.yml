@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing release tag to check without publishing (vX.Y.Z)'
+        description: 'Existing release tag to check without publishing (YEAR.MONTH.COUNT)'
         required: true
         type: string
 permissions:

@@ -16,50 +16,51 @@ class ReleaseCheckTest(unittest.TestCase):
         git("init", "-b", "main")
         git("config", "user.name", "Release test")
         git("config", "user.email", "release@example.invalid")
-        Path("gradle.properties").write_text("pluginVersion = 0.2.1\n")
+        Path("gradle.properties").write_text("pluginVersion = 2026.12.1\n")
         git("add", ".")
         git("commit", "-m", "fixture")
         self.revision = git("rev-parse", "HEAD")
         git("update-ref", "refs/remotes/origin/main", self.revision)
-        git("tag", "v0.2.1")
+        git("tag", "2026.12.1")
 
     def tearDown(self):
         os.chdir(self.previous)
         self.directory.cleanup()
 
     def test_matching_release(self):
-        self.assertEqual(self.revision, check_release("v0.2.1"))
+        self.assertEqual(self.revision, check_release("2026.12.1"))
 
     def test_annotated_tag(self):
-        git("tag", "-f", "-a", "v0.2.1", "-m", "release")
-        self.assertEqual(self.revision, check_release("v0.2.1"))
+        git("tag", "-f", "-a", "2026.12.1", "-m", "release")
+        self.assertEqual(self.revision, check_release("2026.12.1"))
 
     def test_version_mismatch(self):
         with self.assertRaisesRegex(ValueError, "pluginVersion"):
-            check_release("v0.2.2")
+            check_release("2026.12.2")
 
     def test_invalid_or_prerelease_tag(self):
-        for tag in ("main", "v0.2.1-beta", "v00.2.1", "v0.2.1; echo injected"):
-            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "vX.Y.Z"):
+        for tag in ("main", "v2026.12.1", "2026.12.1-beta", "26.12.1", "2026.00.1", "2026.13.1",
+                    "2026.12.0", "0.0.0", "2026.12.1; echo injected"):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "YEAR.MONTH.COUNT"):
                 check_release(tag)
 
     def test_missing_tag_is_not_a_branch(self):
-        git("tag", "-d", "v0.2.1")
-        git("branch", "v0.2.1")
+        git("tag", "-d", "2026.12.1")
+        git("branch", "2026.12.1")
         with self.assertRaises(subprocess.CalledProcessError):
-            check_release("v0.2.1")
+            check_release("2026.12.1")
 
     def test_wrong_checkout(self):
         git("commit", "--allow-empty", "-m", "later")
         with self.assertRaisesRegex(ValueError, "checkout"):
-            check_release("v0.2.1")
+            check_release("2026.12.1")
 
     def test_unmerged_commit(self):
         git("checkout", "-b", "unmerged")
         git("commit", "--allow-empty", "-m", "unmerged")
-        git("tag", "-f", "v0.2.1")
+        git("tag", "-f", "2026.12.1")
         with self.assertRaisesRegex(ValueError, "origin/main"):
-            check_release("v0.2.1")
+            check_release("2026.12.1")
 
 
 if __name__ == "__main__":

@@ -2,25 +2,40 @@ module core part collection_text
 
 # FMT-5: quote strings inside a collection. Other parts use the same
 # scalar text or selected conversion as a whole value in a format place.
-operator collection_text_member<T>(value: T) -> str
-impl const fn collection_text_member(value: str) -> str => format("{:?}", value)
+# This operator writes one part's text and states no requirement; the
+# collection candidates require collection_text_member instead.
+operator collection_text_part<T>(value: T) -> str
+impl const fn collection_text_part(value: str) -> str => format("{:?}", value)
 # FMT-7 unwraps a Marked argument once. Give it the whole member as the
 # payload so FMT-5 selects and checks the member's own str conversion.
-impl const fn collection_text_member<T>(value: Marked<T>) -> str =>
+impl const fn collection_text_part<T>(value: Marked<T>) -> str =>
     format("{}", Marked<Marked<T>>(value: value, ticked: false))
-impl const fn collection_text_member<T>(value: T) -> str => format("{}", value)
+impl const fn collection_text_part<T>(value: T) -> str => format("{}", value)
 
 const fn collection_text_nullable<T>(value: T?) -> str {
-    if value != null { return collection_text_member(value) }
+    if value != null { return collection_text_part(value) }
     return "null"
 }
 
+# FMT-5: render one collection part, quoting a str and giving a Marked part
+# the whole-value conversion FMT-7 selects. Both candidates require the
+# payload's text, so a nullable part is taken whole (GEN-16) and the listed
+# scalar types need no conversion. Lists, fixed lists, sets, dictionaries
+# and tuples require this operation for each part.
+operator collection_text_member<T>(value: T) -> str
+impl const fn collection_text_member<T>(value: T) -> str
+    requires T in {str, date, time, datetime, duration} || convert(T) -> str
+    => collection_text_part(value)
+impl const fn collection_text_member<T>(value: T?) -> str
+    requires T in {str, date, time, datetime, duration} || convert(T) -> str
+    => collection_text_nullable(value)
+
 # OPS-4, FMT-5: every body traverses its original collection and appends
-# directly to the output string, including for fixed lists. The candidates
-# require their component conversions directly so nested values need one
-# conversion requirement at each collection level.
+# directly to the output string, including for fixed lists. Each candidate
+# requires the operation that writes its parts, so nested values need one
+# member requirement at each collection level.
 impl const fn convert<T>(value: list<T>) -> str
-    requires T in {str, date, time, datetime, duration} || convert(T) -> str {
+    requires collection_text_member(T) -> str {
     var text = "["
     var separator = ""
     for item in value {
@@ -33,7 +48,7 @@ impl const fn convert<T>(value: list<T>) -> str
 }
 
 impl const fn convert<T, N>(value: list<T, N>) -> str
-    requires T in {str, date, time, datetime, duration} || convert(T) -> str {
+    requires collection_text_member(T) -> str {
     var text = "["
     var separator = ""
     for item in value {
@@ -45,34 +60,8 @@ impl const fn convert<T, N>(value: list<T, N>) -> str
     return text
 }
 
-impl const fn convert<T>(value: list<T?>) -> str
-    requires T in {str, date, time, datetime, duration} || convert(T) -> str {
-    var text = "["
-    var separator = ""
-    for item in value {
-        text += separator
-        text += collection_text_nullable(item)
-        separator = ", "
-    }
-    text += "]"
-    return text
-}
-
-impl const fn convert<T, N>(value: list<T?, N>) -> str
-    requires T in {str, date, time, datetime, duration} || convert(T) -> str {
-    var text = "["
-    var separator = ""
-    for item in value {
-        text += separator
-        text += collection_text_nullable(item)
-        separator = ", "
-    }
-    text += "]"
-    return text
-}
-
 impl const fn convert<T>(value: set<T>) -> str
-    requires T in {str, date, time, datetime, duration} || convert(T) -> str {
+    requires collection_text_member(T) -> str {
     var text = "["
     var separator = ""
     for item in value {
@@ -85,8 +74,7 @@ impl const fn convert<T>(value: set<T>) -> str
 }
 
 impl const fn convert<K, V>(value: dict<K, V>) -> str
-    requires (K in {str, date, time, datetime, duration} || convert(K) -> str)
-        && (V in {str, date, time, datetime, duration} || convert(V) -> str) {
+    requires collection_text_member(K) -> str && collection_text_member(V) -> str {
     var text = "["
     var separator = ""
     for key, item in value {
@@ -100,49 +88,125 @@ impl const fn convert<K, V>(value: dict<K, V>) -> str
     return text
 }
 
-impl const fn convert<K, V>(value: dict<K, V?>) -> str
-    requires (K in {str, date, time, datetime, duration} || convert(K) -> str)
-        && (V in {str, date, time, datetime, duration} || convert(V) -> str) {
-    var text = "["
-    var separator = ""
-    for key, item in value {
-        text += separator
-        text += collection_text_member(key)
-        text += ": "
-        text += collection_text_nullable(item)
-        separator = ", "
-    }
-    text += "]"
-    return text
-}
+# FMT-5, EXPR-8: the empty tuple writes `()`.
+impl const fn convert(value: tuple<>) -> str => "()"
 
-# FMT-5: render each admitted member with the same quoting and nullable
-# handling as a list member.
-operator tuple_text_member<T>(value: T) -> str
-impl const fn tuple_text_member<T>(value: T) -> str => collection_text_member(value)
-impl const fn tuple_text_member<T>(value: T?) -> str => collection_text_nullable(value)
-
-# Each tuple checks its member conversions directly, including the ordinary
-# value read of a nullable member. The scalar formatter handles the listed
-# types and their nullable forms.
+# Each tuple requires the operation that renders its member, which admits
+# the listed scalar types, their nullable forms, and a payload with its own
+# text conversion.
 # FMT-5, EXPR-8: the singleton keeps the comma of its tuple literal.
 impl const fn convert<T>(value: tuple<T>) -> str
-    requires T in {str, str?, date, date?, time, time?, datetime, datetime?, duration, duration?}
-        || convert(T) -> str {
+    requires collection_text_member(T) -> str {
     var text = "("
-    text += tuple_text_member(value[0])
+    text += collection_text_member(value[0])
     text += ",)"
     return text
 }
 
 # FN-19, GEN-17: each pack entry indexes one tuple position in order.
 impl const fn convert<...Ts{2:*}>(value: tuple<Ts>) -> str
-    requires each T in types(Ts) {
-        T in {str, str?, date, date?, time, time?, datetime, datetime?, duration, duration?}
-            || convert(T) -> str
-    } {
+    requires each T in types(Ts) { collection_text_member(T) -> str } {
     var text = "("
-    text += join{separator: ", "}(...{for index in arg_keys(Ts): tuple_text_member(value[index])})
+    text += join{separator: ", "}(...{for index in arg_keys(Ts): collection_text_member(value[index])})
     text += ")"
     return text
+}
+
+/**
+Write a nullable as its payload's text, or `null` where it has none.
+
+The value is taken whole: where the payload's type has no `str`
+conversion the call is rejected where it is written, as a call that
+reads the payload would raise `value.null` for a null.
+
+Type Args:
+    T: The payload's type, inferred from the value.
+
+Args:
+    value: The nullable value.
+
+Returns:
+    The payload's `convert<str>` text, or `null` where the value has none.
+
+Examples:
+    ~~~hgl
+    let count: i64? = 3
+    let absent: i64? = null
+    assert convert<str>(count) == "3"
+    assert convert<str>(absent) == "null"
+    ~~~
+
+Rules:
+    FMT-5, OPS-4, GEN-16
+*/
+impl const fn convert<T>(value: T?) -> str
+    requires convert(T) -> str {
+    if value != null { return convert<str>(value) }
+    return "null"
+}
+
+/**
+Write an `error` as its constructor, omitting a null `code`.
+
+Args:
+    value: The error written.
+
+Returns:
+    Constructor text: `error(message: "bad")` where the `code` is null,
+    and `error(message: "bad", code: "convert.invalid")` where it is not.
+
+Examples:
+    ~~~hgl
+    assert convert<str>(error(message: "bad")) == "error(message: \"bad\")"
+    assert convert<str>(error(message: "bad", code: "convert.invalid"))
+        == "error(message: \"bad\", code: \"convert.invalid\")"
+    ~~~
+
+Rules:
+    FMT-5, OPS-4
+*/
+impl const fn convert(value: error) -> str {
+    let code = value.code
+    let message = collection_text_part(value.message)
+    if code != null {
+        return "error(message: " + message + ", code: " + collection_text_part(code) + ")"
+    }
+    return "error(message: " + message + ")"
+}
+
+/**
+Write a result as a program does: `ok(3)`, `err(error(message: "bad"))`.
+
+The result is taken whole (ERR-15). Each side is written as a part of a
+collection is, a `str` among them in quotes and a null as `null`, so
+`ok("a")`, `ok(null)` and `err("no")` are written as shown. This
+candidate requires text for both sides; where a side's type has none it
+does not apply, and the ordinary rules for reading a result hold
+(ERR-5, ERR-15).
+
+Type Args:
+    T: The value type, inferred from the value.
+    E: The error type, inferred from the value.
+
+Args:
+    value: The result written, taken whole.
+
+Returns:
+    `ok(...)` or `err(...)` of the side's text.
+
+Examples:
+    ~~~hgl
+    let outcome: result<i64, error> = ok(3)
+    let failed: result<i64, error> = err(error(message: "bad"))
+    assert convert<str>(outcome) == "ok(3)"
+    assert convert<str>(failed) == "err(error(message: \"bad\"))"
+    ~~~
+
+Rules:
+    FMT-5, OPS-4, ERR-5, ERR-15, GEN-16
+*/
+impl const fn convert<T, E>(value: result<T, E>) -> str
+    requires collection_text_member(T) -> str && collection_text_member(E) -> str {
+    if is_ok(value) { return "ok(" + collection_text_member(value.value) + ")" }
+    return "err(" + collection_text_member(value.error) + ")"
 }

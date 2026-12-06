@@ -198,3 +198,149 @@ test delta_text_from_collection_ticks {
     assert eval delta_text_dict_view(step: [0, 1]) == [
         "delta<dict<str, i64>>(updated: [\"a\": 4])", "delta<dict<str, i64>>(removed: [\"a\"])"]
 }
+
+/**
+A list or dictionary delta of nullable members writes each updated entry as
+its TYPE-16 nullable delta (`delta<V?>()` for a published null and
+`delta<V?>(value: ...)` for a published value), keeping null updates distinct
+from removed indices or keys.
+
+Rules:
+    FMT-5, GEN-5, GEN-16, TYPE-16, TYPE-18
+
+Status:
+    agreed
+*/
+test delta_nullable_member_text {
+    assert convert<str>(delta<list<i64?>>()) == "delta<list<i64?>>()"
+    assert convert<str>(delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)])) ==
+        "delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)])"
+    assert convert<str>(delta<list<i64?>>(updated: [0: delta<i64?>()])) ==
+        "delta<list<i64?>>(updated: [0: delta<i64?>()])"
+    assert convert<str>(delta<list<i64?>>(removed: [0])) ==
+        "delta<list<i64?>>(removed: [0])"
+    assert convert<str>(delta<list<i64?>>(updated: [0: delta<i64?>()], removed: [1])) ==
+        "delta<list<i64?>>(updated: [0: delta<i64?>()], removed: [1])"
+    assert convert<str>(delta<list<i64?>>(updated: [1: delta<i64?>(value: 7)], removed: [0])) ==
+        "delta<list<i64?>>(updated: [1: delta<i64?>(value: 7)], removed: [0])"
+    assert convert<str>(delta<list<i64?, 2>>(updated: [0: delta<i64?>()], removed: [1])) ==
+        "delta<list<i64?, 2>>(updated: [0: delta<i64?>()], removed: [1])"
+    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>(value: 7)])) ==
+        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>(value: 7)])"
+    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>()])) ==
+        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>()])"
+    assert convert<str>(delta<dict<str, i64?>>(removed: ["a"])) ==
+        "delta<dict<str, i64?>>(removed: [\"a\"])"
+    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>()], removed: ["b"])) ==
+        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>()], removed: [\"b\"])"
+    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>(value: 7)], removed: ["b"])) ==
+        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>(value: 7)], removed: [\"b\"])"
+    assert format("{}", delta<dict<str, str?>>(updated: ["a": delta<str?>(value: "hi\n")])) ==
+        "delta<dict<str, str?>>(updated: [\"a\": delta<str?>(value: \"hi\\n\")])"
+    assert convert<str>(delta<list<DeltaTextEntry?>>(
+        updated: [0: delta<DeltaTextEntry?>(value: delta<DeltaTextEntry>(number: 4))])) ==
+        "delta<list<DeltaTextEntry?>>(updated: [0: delta<DeltaTextEntry?>(value: entry 4)])"
+    assert convert<str>(delta<dict<str, list<i64>?>>(updated: ["x": delta<list<i64>?>()])) ==
+        "delta<dict<str, list<i64>?>>(updated: [\"x\": delta<list<i64>?>()])"
+}
+
+/**
+A list or dictionary delta of `atomic<V?>` members, V composite, writes an
+updated entry as the member's TYPE-16 constructor: `delta<atomic<V?>>()` for
+a published null and `delta<atomic<V?>>(value: ...)` for a published value,
+so an updated null stays distinct from a removed position or key. A bare V
+in the entry is admitted (TYPE-16) and has the constructor's text. A
+scalar V normalizes away under TYPE-9, so its member is the `delta<V?>`
+that `delta_nullable_member_text` covers.
+
+Rules:
+    FMT-5, GEN-5, GEN-16, TYPE-9, TYPE-16, TYPE-18
+
+Status:
+    agreed
+*/
+test delta_atomic_nullable_member_text {
+    assert convert<str>(delta<list<atomic<list<i64>?>>>()) ==
+        "delta<list<atomic<list<i64>?>>>()"
+    assert convert<str>(delta<list<atomic<list<i64>?>>>(
+        updated: [0: delta<atomic<list<i64>?>>()])) ==
+        "delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>()])"
+    assert convert<str>(delta<list<atomic<list<i64>?>>>(updated: [0: [1, 2]])) ==
+        "delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>(value: [1, 2])])"
+    assert convert<str>(delta<list<atomic<list<i64>?>>>(removed: [1])) ==
+        "delta<list<atomic<list<i64>?>>>(removed: [1])"
+    assert convert<str>(delta<list<atomic<list<i64>?>>>(
+        updated: [0: delta<atomic<list<i64>?>>()], removed: [1])) ==
+        "delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>()], removed: [1])"
+    assert convert<str>(delta<list<atomic<list<i64>?>>>(
+        updated: [1: delta<atomic<list<i64>?>>(value: [1, 2])], removed: [0])) ==
+        "delta<list<atomic<list<i64>?>>>(updated: [1: delta<atomic<list<i64>?>>(value: [1, 2])], removed: [0])"
+    assert convert<str>(delta<list<atomic<list<i64>?>, 2>>(
+        updated: [0: delta<atomic<list<i64>?>>()], removed: [1])) ==
+        "delta<list<atomic<list<i64>?>, 2>>(updated: [0: delta<atomic<list<i64>?>>()], removed: [1])"
+    assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
+        updated: ["a": delta<atomic<list<i64>?>>(value: [1, 2])])) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>(value: [1, 2])])"
+    assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
+        updated: ["a": delta<atomic<list<i64>?>>()])) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>()])"
+    assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(removed: ["a"])) ==
+        "delta<dict<str, atomic<list<i64>?>>>(removed: [\"a\"])"
+    assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
+        updated: ["a": delta<atomic<list<i64>?>>()], removed: ["b"])) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>()], removed: [\"b\"])"
+    assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
+        updated: ["a": delta<atomic<list<i64>?>>(value: [1, 2])], removed: ["b"])) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>(value: [1, 2])], removed: [\"b\"])"
+    assert convert<str>(delta<dict<str, atomic<tuple<i64, str>?>>>(
+        updated: ["p": delta<atomic<tuple<i64, str>?>>(value: (1, "a"))])) ==
+        "delta<dict<str, atomic<tuple<i64, str>?>>>(updated: [\"p\": delta<atomic<tuple<i64, str>?>>(value: (1, \"a\"))])"
+}
+
+fn delta_text_nullable_growing_source(step: i64) -> list<i64?> {
+    when {
+        if step == 0 { return delta<list<i64?>>(updated: [0: delta<i64?>()], size_modified: 1) }
+        if step == 1 { return delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)]) }
+        return delta<list<i64?>>(size_modified: 0)
+    }
+}
+fn delta_text_nullable_growing_render(values: list<i64?>) -> str {
+    when modified(values) { return format("{}", delta_value(values)) }
+}
+fn delta_text_nullable_growing_view(step: i64) -> str =>
+    delta_text_nullable_growing_render(delta_text_nullable_growing_source(step))
+
+fn delta_text_nullable_fixed_source(step: i64) -> list<i64?, 2> {
+    when {
+        if step == 0 { return delta<list<i64?, 2>>(updated: [0: delta<i64?>()]) }
+        if step == 1 { return delta<list<i64?, 2>>(updated: [1: delta<i64?>(value: 7)]) }
+        return delta<list<i64?, 2>>(removed: [0])
+    }
+}
+fn delta_text_nullable_fixed_render(values: list<i64?, 2>) -> str {
+    when modified(values) { return format("{}", delta_value(values)) }
+}
+fn delta_text_nullable_fixed_view(step: i64) -> str =>
+    delta_text_nullable_fixed_render(delta_text_nullable_fixed_source(step))
+
+/**
+Formatting delta_value of growing and fixed lists of nullable members
+distinguishes a published null from a published value and from a removed
+position.
+
+Rules:
+    FMT-5, FMT-8, END-3, TYPE-16, TYPE-18
+
+Status:
+    agreed
+*/
+test delta_text_from_nullable_list_ticks {
+    assert eval delta_text_nullable_growing_view(step: [0, 1, 2]) == [
+        "delta<list<i64?>>(updated: [0: delta<i64?>()], size_modified: 1)",
+        "delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)])",
+        "delta<list<i64?>>(removed: [0], size_modified: 0)"]
+    assert eval delta_text_nullable_fixed_view(step: [0, 1, 2]) == [
+        "delta<list<i64?, 2>>(updated: [0: delta<i64?>()])",
+        "delta<list<i64?, 2>>(updated: [1: delta<i64?>(value: 7)])",
+        "delta<list<i64?, 2>>(removed: [0])"]
+}

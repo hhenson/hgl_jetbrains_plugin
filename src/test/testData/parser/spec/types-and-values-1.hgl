@@ -5,6 +5,11 @@ export struct TimedValue<T> {
     value: delta<T>
 }
 
+struct Page {
+    lines: atomic<list<i64>?>
+    title: str
+}
+
 const fn arrived(change: delta<set<str>>) -> set<str> => change.added
 
 const fn joined(name: str) -> delta<set<str>> => delta<set<str>>(added: [name])

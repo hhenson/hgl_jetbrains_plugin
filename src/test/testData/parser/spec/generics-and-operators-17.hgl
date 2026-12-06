@@ -1,5 +1,6 @@
-operator first_of<T>(values: ...T{1:*}) -> T
+const fn climb<const N: i64>(x: i64) -> i64 {
+    if x <= 0 { return N }
+    return climb<N + 1>(x - 1)
+}
 
-operator pair_of<...Ts{2}>(values: ...Ts) -> str
-
-operator labelled<...Fields>(values: ...{Fields}{1:4}) -> str
+const fn climbed() -> i64 => climb<0>(3)
