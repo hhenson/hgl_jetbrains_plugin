@@ -129,7 +129,7 @@ fails, the action stops before writing the IDE’s JSON model.
 
 ## Building and indexing generated C++
 
-Build runs `hgl build --target cpp --compile-commands --out <buildDir> -- <roots>` in
+Build runs `hgl build --target hgraph --compile-commands --out <buildDir> -- <roots>` in
 the project directory for Release. Debug adds `--debug` and writes to
 `<buildDir>/debug`. On success the plugin refreshes the generated files under `buildDir`.
 Clean and Rebuild (HGL 0.2.10+) passes `--clean` on the same compiler invocation for the
@@ -147,8 +147,8 @@ in an IDE Run configuration.
 
 | Declaration | Compiler invocation |
 | --- | --- |
-| `application demo.backtest` | `hgl run --application demo.backtest --target cpp` |
-| `test prices` or `integration_test prices` in module `demo.feed` | `hgl test --test demo.feed::prices --target cpp` |
+| `application demo.backtest` | `hgl run --application demo.backtest --target hgraph` |
+| `test prices` or `integration_test prices` in module `demo.feed` | `hgl test --test demo.feed::prices --target hgraph` |
 
 The HGL Test configuration accepts the CLI’s documentation example identities,
 including module and part headers, members and numbered overloads. Each

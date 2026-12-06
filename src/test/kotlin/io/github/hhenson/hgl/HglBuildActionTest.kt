@@ -57,7 +57,7 @@ class HglBuildActionTest : HglEditorFixture() {
             error("Build should have failed")
         } catch (e: ExecutionException) { e.message.orEmpty() }
         assertTrue(failure().contains("did not produce"))
-        assertEquals(listOf("build", "--target", "cpp", "--compile-commands", "--out", output.path, "--", "src one", "src two"),
+        assertEquals(listOf("build", "--target", "hgraph", "--compile-commands", "--out", output.path, "--", "src one", "src two"),
             capture.readLines())
         database.writeText("[]")
         val generated = output.resolve("module.cpp").apply { writeText("int initial;") }

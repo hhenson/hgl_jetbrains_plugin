@@ -144,7 +144,7 @@ to add the library. You can also paste one path per line. For an `hgl-project` c
 | **Test roots** | `hgl_core/tests` |
 
 Running **Run HGL Tests** on `hgl_core/tests` then uses
-`hgl test --target cpp --test-path hgl_core/tests -- hgl_core/hgl hgl_core/tests`
+`hgl test --target hgraph --test-path hgl_core/tests -- hgl_core/hgl hgl_core/tests`
 with the configured build directory. A file or subfolder narrows the selection.
 Leave **Test roots** empty for projects with inline tests.
 
