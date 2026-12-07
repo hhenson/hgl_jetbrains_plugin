@@ -103,8 +103,10 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
             val option = myFixture.elementAtCaret as HglConfigurationParameter
             val owner = option.parentOfType<io.github.hhenson.hgl.psi.HglFunctionDecl>()!!
             assertEquals(triggered, "trigger: signal" in owner.text)
-            val html = HglDocumentationTargetProvider()
-                .documentationTargets(myFixture.file, myFixture.caretOffset).single().computeDocumentationHint()!!
+            val target = HglDocumentationTargetProvider()
+                .documentationTargets(myFixture.file, myFixture.caretOffset).single()
+            assertNotNull(target.computeDocumentation())
+            val html = HglDocumentation.html(option)!!
             assertTrue(html, text in html)
             if (triggered) assertTrue(html, "is not counted" in html)
         }
