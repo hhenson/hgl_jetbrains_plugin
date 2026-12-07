@@ -1,42 +1,35 @@
-module examples.abstract_category
+module examples.field_types
 
-abstract struct Leg {}
-
-struct Fixed : Leg {
-    rate: f64
+abstract struct Tagged {
+    tag: bytes
 }
 
-struct Timed : Leg {
-    rank: i64
-    at: zoned_datetime
+struct Row {
+    x: i64
 }
 
-operator ordered_field<T>(value: T) -> bool
-impl const fn ordered_field(value: i64) -> bool => true
-impl const fn ordered_field(value: f64) -> bool => true
+struct Raw {
+    x: bytes
+}
 
-operator pair_kind<L, R>(lhs: L, rhs: R) -> str
+struct Empty {}
 
-impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
-    requires S in abstract struct => "abstract"
+struct Entry : Tagged {
+    count: i64
+}
 
-impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
-    requires S in struct && each T in field_types(S) { ordered_field(T) -> bool }
-    => "concrete"
+operator leaf<T>(value: T) -> str
+impl const fn leaf(value: i64) -> str => "an integer"
 
-const fn as_legs(lhs: Leg, rhs: Leg) -> str => pair_kind(lhs, rhs)
+operator shown<T>(value: T) -> str
+impl const fn shown<S>(value: S) -> str
+    requires S in struct && each T in field_types(S) { leaf(T) -> str }
+    => "a struct"
 
-const fn any_struct<S>(value: S) -> bool
-    requires S in struct || S in abstract struct => true
+const fn has_text<T>(value: T) -> bool requires shown(T) -> str => true
 
-const fn leg_seen(value: Leg) -> bool => any_struct(value)
-
-test selection {
-    let low = Fixed(rate: 1.0)
-    let high = Fixed(rate: 2.0)
-    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
-    assert as_legs(low, london) == "abstract"
-    assert pair_kind(low, high) == "concrete"
-    assert leg_seen(low)
-    assert any_struct(low)
+test fields {
+    assert shown(Row(x: 7)) == "a struct"
+    assert shown(Empty()) == "a struct"
+    assert has_text(Row(x: 7))
 }

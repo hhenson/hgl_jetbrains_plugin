@@ -124,7 +124,7 @@ object HglDocumentation {
 
     /** End of the written declaration header. Initializers and implementation bodies can be arbitrarily large. */
     internal fun signatureEnd(element: PsiElement): PsiElement? = when (element) {
-        is HglFunctionDecl -> element.requiresClause ?: element.functionSignature
+        is HglFunctionDecl -> element.expectClauseList.lastOrNull() ?: element.requiresClause ?: element.functionSignature
         is HglNativeFunctionDecl -> element.requiresClause ?: element.functionSignature
         is HglOperatorDecl -> element.requiresClause ?: element.functionSignature
         is HglStructDecl -> element.requiresClause ?: element.structParents ?: element.genericParameters ?: element.ident

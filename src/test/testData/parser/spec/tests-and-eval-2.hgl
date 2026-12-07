@@ -1,16 +1,41 @@
-module examples.eval_placement
+module examples.no_child
 
-fn pass(value: i64) -> i64 => value
+struct Empty {}
 
-const fn outside() -> i64 {
-    let seen = eval pass(value: [7])
-    return 7
+fn mark(x: i64) -> tuple<> {
+    when modified(x) {
+        return ()
+    }
 }
 
-test outer {
-    const fn helper() -> i64 {
-        let seen = eval pass(value: [7])
-        return 7
+fn count_ticks(value: tuple<>) -> i64 {
+    when modified(value) {
+        return 1
     }
-    assert helper() == 7
+}
+
+fn count_empty(value: Empty) -> i64 {
+    when modified(value) {
+        return 1
+    }
+}
+
+fn count_none(value: list<i64, 0>) -> i64 {
+    when modified(value) {
+        return 1
+    }
+}
+
+fn left(pair: tuple<i64, tuple<>>) -> i64 {
+    when all_valid(pair) {
+        return pair[0]
+    }
+}
+
+test a_type_with_no_child {
+    assert eval mark(x: [1, 2, 3]) == [(), _, _]
+    assert eval count_ticks(value: [(), _, ()]) == [1, _, _]
+    assert eval count_empty(value: [Empty(), _, Empty()]) == [1, _, _]
+    assert eval count_none(value: [[], _, []]) == [1, _, _]
+    assert eval left(pair: [(7, ()), _, (8, ())]) == [7, _, 8]
 }

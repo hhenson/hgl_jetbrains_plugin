@@ -16,6 +16,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglEnumDecl
+import io.github.hhenson.hgl.psi.HglErrorCode
+import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
@@ -47,7 +49,8 @@ class HglStructureViewModel(file: HglFile, editor: Editor?) :
     override fun isAlwaysShowsPlus(element: StructureViewTreeElement): Boolean = element.value is HglFile
 
     override fun isAlwaysLeaf(element: StructureViewTreeElement): Boolean =
-        element.value !is HglFile && element.value !is HglEnumDecl && element.value !is HglStructDecl && element.value !is HglNativeTypeDecl && element.value !is HglTestContext
+        element.value !is HglFile && element.value !is HglEnumDecl && element.value !is HglStructDecl &&
+            element.value !is HglNativeTypeDecl && element.value !is HglTestContext && element.value !is HglErrorCodesDecl
 }
 
 class HglStructureViewElement(private val element: NavigatablePsiElement) :
@@ -80,8 +83,9 @@ class HglStructureViewElement(private val element: NavigatablePsiElement) :
         val children: List<PsiElement> = when (element) {
             is HglFile -> element.children.filter {
                 it is HglEnumDecl || it is HglNativeTypeDecl || it is HglStructDecl || it is HglFunctionDecl || it is HglNativeFunctionDecl ||
-                    it is HglConstantDecl || it is HglOperatorDecl || it is HglTestDecl || it is HglTestContext
+                    it is HglConstantDecl || it is HglOperatorDecl || it is HglTestDecl || it is HglTestContext || it is HglErrorCodesDecl
             }
+            is HglErrorCodesDecl -> element.errorCodeList
             is HglNativeTypeDecl -> element.nativeTypeBody?.nativePropertyList.orEmpty()
             is HglEnumDecl -> element.enumMemberList
             is HglStructDecl -> element.structBody?.structMemberList ?: emptyList()
@@ -95,6 +99,16 @@ class HglStructureViewElement(private val element: NavigatablePsiElement) :
     private fun presentableName(): String = when (element) {
         is HglFile -> element.name
         is HglTestContext -> "test context"
+        is HglErrorCodesDecl -> "errors"
+        is HglErrorCode -> unquoteErrorCode(element.text)
         else -> element.name ?: element.text.lineSequence().first()
+    }
+
+    private fun unquoteErrorCode(text: String): String = when {
+        text.length >= 6 && text.startsWith("\"\"\"") && text.endsWith("\"\"\"") ->
+            text.substring(3, text.length - 3).trim()
+        text.length >= 2 && text.startsWith("\"") && text.endsWith("\"") ->
+            text.substring(1, text.length - 1)
+        else -> text
     }
 }

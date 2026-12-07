@@ -241,4 +241,21 @@ class HglCodeDocumentationTest : HglEditorFixture() {
         assertTrue(hint(source.replace("=> identity(1)", "=> iden<caret>tity(1)")).contains("Public contract."))
         assertTrue(hint(source.replace("fn identity", "fn iden<caret>tity")).contains("Integer implementation."))
     }
+
+    fun testExpectLinesStayWithFunctionSignatureInHover() {
+        val html = hint("""
+            module docs
+            /** Round a value. */
+            const fn rounded{places: i64 = 2}(value: f64) -> f64
+                expect places >= 0 raises "numeric.out_of_range"
+                expect places <= 15 raises "numeric.out_of_range"
+            {
+                return value
+            }
+            const fn caller(x: f64) -> f64 => roun<caret>ded(x)
+        """)
+        assertTrue(html, html.contains("expect places &gt;= 0 raises &quot;numeric.out_of_range&quot;"))
+        assertTrue(html, html.contains("expect places &lt;= 15 raises &quot;numeric.out_of_range&quot;"))
+        assertFalse(html, html.contains("return value"))
+    }
 }

@@ -57,6 +57,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             Map.entry("APPLICATION_KW", HglTypes.APPLICATION_KW), Map.entry("WITHOUT_KW", HglTypes.WITHOUT_KW),
             Map.entry("INTEGRATION_TEST_KW", HglTypes.INTEGRATION_TEST_KW), Map.entry("TIMEOUT_KW", HglTypes.TIMEOUT_KW),
             Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW), Map.entry("STRIP_NULL_KW", HglTypes.STRIP_NULL_KW),
+            Map.entry("ERRORS_KW", HglTypes.ERRORS_KW), Map.entry("EXPECT_KW", HglTypes.EXPECT_KW),
             Map.entry("CONST_KW", HglTypes.CONST_KW), Map.entry("TYPE_KW", HglTypes.TYPE_KW),
             Map.entry("CASE_KW", HglTypes.CASE_KW), Map.entry("DEFAULT_KW", HglTypes.DEFAULT_KW),
             Map.entry("IN_KW", HglTypes.IN_KW), Map.entry("NATIVE_KW", HglTypes.NATIVE_KW), Map.entry("EACH_KW", HglTypes.EACH_KW),
@@ -108,6 +109,14 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         IElementType keyword = keywordType(keywordToken);
         if (!isIdentifierWithText(b, keyword)) return false;
         if (b.lookAhead(1) != HglTypes.LT) return false;
+        return remapAndAdvance(b, keyword);
+    }
+
+    /** {@link #kw} restricted to an identifier followed by {@code {}. */
+    public static boolean kwBeforeLBrace(PsiBuilder b, int level, String keywordToken) {
+        IElementType keyword = keywordType(keywordToken);
+        if (!isIdentifierWithText(b, keyword)) return false;
+        if (b.lookAhead(1) != HglTypes.LBRACE) return false;
         return remapAndAdvance(b, keyword);
     }
 

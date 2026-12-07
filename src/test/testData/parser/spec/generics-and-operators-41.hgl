@@ -1,8 +1,13 @@
-struct OnlyInt { v: i64 }
+operator tick<V>(value: V) -> V
 
-operator label<T>(value: T) -> str
-impl const fn label(value: OnlyInt) -> str => "only"
+impl fn tick(value: i64) -> i64 {
+    when { return value }
+}
 
-const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+impl const fn tick(value: f64) -> f64 => value
 
-const fn plain(x: OnlyInt) -> str => text(x)
+operator pass<T>(a: T) -> T
+
+impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
+
+fn reals(x: f64) -> f64 => pass(x)

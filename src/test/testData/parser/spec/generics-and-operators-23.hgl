@@ -1,33 +1,42 @@
-module examples.abstract_field_loop
+module examples.abstract_category
 
-abstract struct Root {
-    id: i64
+abstract struct Leg {}
+
+struct Fixed : Leg {
+    rate: f64
 }
 
-abstract struct Base : Root {
-    x: i64
+struct Timed : Leg {
+    rank: i64
+    at: zoned_datetime
 }
 
-struct Child : Base {
-    y: str
-}
+operator ordered_field<T>(value: T) -> bool
+impl const fn ordered_field(value: i64) -> bool => true
+impl const fn ordered_field(value: f64) -> bool => true
 
-operator leaf<T>(value: T) -> str
-impl const fn leaf(value: i64) -> str => "i64"
+operator pair_kind<L, R>(lhs: L, rhs: R) -> str
 
-const fn field_summary<S>(value: S) -> str
-    requires each T in field_types(S) { leaf(T) -> str }
-{
-    var out = ""
-    for name, field in value {
-        out += name + ":" + leaf(field) + ";"
-    }
-    return out
-}
+impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
+    requires S in abstract struct => "abstract"
 
-const fn base_summary(value: Base) -> str => field_summary(value)
+impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
+    requires S in struct && each T in field_types(S) { ordered_field(T) -> bool }
+    => "concrete"
 
-test abstract_fields {
-    let child = Child(id: 1, x: 2, y: "skip")
-    assert base_summary(child) == "id:i64;x:i64;"
+const fn as_legs(lhs: Leg, rhs: Leg) -> str => pair_kind(lhs, rhs)
+
+const fn any_struct<S>(value: S) -> bool
+    requires S in struct || S in abstract struct => true
+
+const fn leg_seen(value: Leg) -> bool => any_struct(value)
+
+test selection {
+    let low = Fixed(rate: 1.0)
+    let high = Fixed(rate: 2.0)
+    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
+    assert as_legs(low, london) == "abstract"
+    assert pair_kind(low, high) == "concrete"
+    assert leg_seen(low)
+    assert any_struct(low)
 }
