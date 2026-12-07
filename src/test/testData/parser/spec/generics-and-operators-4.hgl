@@ -1,0 +1,3 @@
+operator tag<T, R>(value: T) -> R
+impl const fn tag(value: i64) -> str requires !(tag(i64) -> bool) => "ok"
+const fn demo() -> str => tag(1)
