@@ -26,11 +26,20 @@ class HglDeltaCompletionTest : HglEditorFixture() {
     }
 
     fun testNullableAndAtomicNullableDeltasOfferValue() {
-        for (type in listOf("i64?", "atomic<i64?>", "atomic<list<i64>?>")) {
+        for (type in listOf("i64?", "atomic<i64?>", "atomic<list<i64>?>", "atomic<tuple<i64, str>?>", "atomic<Page?>")) {
             assertEquals(setOf("value"), complete("delta<$type>(<caret>)"))
         }
-        assertDoesntContain(complete("delta<atomic<list<i64>?>>(value: [1], <caret>)"), "value")
-        assertDoesntContain(complete("delta<atomic<list<i64>>>(<caret>)"), "value")
+        assertEquals(setOf("value"), complete("delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>(<caret>)])"))
+        assertEquals(setOf("value"), complete("delta<Page>(lines: delta<atomic<list<i64>?>>(<caret>))"))
+        for (expression in listOf(
+            "delta<atomic<list<i64>?>>(value: [1], <caret>)",
+            "delta<atomic<list<i64>?>>(<caret>, value: [1, 2])",
+            "delta<atomic<list<i64>?>>(value: <caret>)",
+            "delta<atomic<list<i64>>>(<caret>)",
+            "delta<atomic<i64>>(<caret>)",
+        )) {
+            assertDoesntContain(complete(expression), "value")
+        }
     }
 
     fun testSkipPropertiesAlreadyWrittenAndUseTheInnermostConstructor() {
@@ -44,13 +53,15 @@ class HglDeltaCompletionTest : HglEditorFixture() {
     }
 
     fun testInsertingAPropertyAddsOrReusesItsColon() {
-        for ((input, expected) in listOf(
-            "delta<list<i64>>(<caret>)" to "delta<list<i64>>(updated: <caret>)",
-            "delta<list<i64>>(up<caret>dated: [0: 7])" to "delta<list<i64>>(updated: <caret>[0: 7])",
+        for ((input, expected, choice) in listOf(
+            Triple("delta<list<i64>>(<caret>)", "delta<list<i64>>(updated: <caret>)", "updated"),
+            Triple("delta<list<i64>>(up<caret>dated: [0: 7])", "delta<list<i64>>(updated: <caret>[0: 7])", "updated"),
+            Triple("delta<atomic<list<i64>?>>(<caret>)", "delta<atomic<list<i64>?>>(value: <caret>)", "value"),
+            Triple("delta<atomic<list<i64>?>>(val<caret>: [1, 2])", "delta<atomic<list<i64>?>>(value: <caret>[1, 2])", "value"),
         )) {
             complete(input)
             myFixture.lookup?.let { lookup ->
-                lookup.currentItem = lookup.items.single { it.lookupString == "updated" }
+                lookup.currentItem = lookup.items.single { it.lookupString == choice }
                 myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
             }
             myFixture.checkResult(header + expected + ")")
