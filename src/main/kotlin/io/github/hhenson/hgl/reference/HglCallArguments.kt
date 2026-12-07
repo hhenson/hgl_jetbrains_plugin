@@ -64,15 +64,16 @@ private class CallSignature(target: HglNamedElement, publicSlots: Int = 0) {
         ?.genericParameterList.orEmpty().filter { it.type != null }.map { CallLabel(it) }
     val arguments = (generics + fixed).distinctBy { it.name }
     private val options = PsiTreeUtil.getChildOfType(target, HglConfigurationParameters::class.java)
-        ?.configurationParameterList.orEmpty().map { CallLabel(it) }
-    val configuration = (options + arguments).distinctBy { it.name }
+        ?.configurationParameterList.orEmpty()
+    val requiredOptions = options.filter { it.eq == null }.mapNotNull { it.name }.toSet()
+    val configuration = (options.map { CallLabel(it) } + arguments).distinctBy { it.name }
 }
 
 internal fun HglArguments.configuration(): HglOperatorConfiguration? =
     PsiTreeUtil.getChildrenOfTypeAsList(parent, HglOperatorConfiguration::class.java).firstOrNull { it.callArguments() == this }
 
 /** GEN-4/6. The public signature owns shared parameters. Each viable candidate contributes its own options. */
-internal fun HglArguments.callLabels(editing: PsiElement): CallLabels? {
+internal fun HglArguments.callLabels(editing: PsiElement, selectedCandidates: Boolean = false): CallLabels? {
     val target = calleeReference()?.declarations(includeImplementations = false)?.singleOrNull() as? HglNamedElement ?: return null
     if (target !is HglOperatorDecl && target !is HglFunctionDecl && target !is HglNativeFunctionDecl &&
         (target !is HglParameter || target.functionType == null)) return null
@@ -85,10 +86,12 @@ internal fun HglArguments.callLabels(editing: PsiElement): CallLabels? {
     val written = argumentList.filter { it != editing && it.namedArgument != editing }
     val positional = written.count { it.ellipsis == null && it.namedArgument == null }
     val usedArgs = extraNames(written.mapNotNull { it.namedArgument }, public.arguments)
+    val suppliedOptions = configuration()?.namedArgumentList.orEmpty().map { it.memberName.text }.toSet()
     val usedOptions = extraNames(configuration()?.namedArgumentList.orEmpty(), public.configuration)
     val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount) }.filter { signature ->
         fun available(labels: List<CallLabel>) = labels.filter { it.slot == null || it.slot >= positional }.map { it.name }
-        (signature.takesPositionalPack || positional <= signature.slotCount) &&
+        (!selectedCandidates || suppliedOptions.containsAll(signature.requiredOptions)) &&
+            (signature.takesPositionalPack || positional <= signature.slotCount) &&
             (signature.takesNamedPack || available(signature.arguments).containsAll(usedArgs)) &&
             available(signature.configuration).containsAll(usedOptions)
     }
@@ -108,7 +111,7 @@ internal class HglCallLabelReference(element: HglNamedArgument, private val argu
 
     override fun multiResolve(incompleteCode: Boolean): Array<ResolveResult> {
         val positional = arguments.argumentList.count { it.namedArgument == null && it.ellipsis == null }
-        val signature = arguments.callLabels(element) ?: return ResolveResult.EMPTY_ARRAY
+        val signature = arguments.callLabels(element, selectedCandidates = true) ?: return ResolveResult.EMPTY_ARRAY
         val targets = (if (inBraces) signature.configuration else signature.arguments).filter {
             it.name == element.memberName.text && (it.slot == null || it.slot >= positional)
         }

@@ -1,10 +1,10 @@
-module examples.eval_source
+module examples.eval_sink
 
-fn emit_two(const first: i64) -> i64 {
-    yield 1s: first
-    yield 1s: first + 1
+fn log_tick(value: i64) {
+    inject logger
+    when { log_info(logger, convert<str>(value)) }
 }
 
-test source_trace {
-    assert eval emit_two(first: 7) == [1s: 7, 2s: 8]
+test run_log_sink {
+    eval log_tick(value: [7, _, 9])
 }

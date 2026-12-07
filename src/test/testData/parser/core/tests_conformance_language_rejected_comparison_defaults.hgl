@@ -1,0 +1,89 @@
+module conformance.language.rejected part comparison_defaults
+
+struct UnorderedKey {
+    code: i64
+}
+
+impl const fn eq_(lhs: UnorderedKey, rhs: UnorderedKey) -> bool => lhs.code == rhs.code
+
+struct TolerantCode {
+    code: i64
+}
+
+impl const fn eq_(lhs: TolerantCode, rhs: TolerantCode, slack: i64 = 0) -> bool =>
+    lhs.code - rhs.code <= slack && rhs.code - lhs.code <= slack
+
+struct TemporalOnlyOrder {
+    rank: i64
+}
+
+impl fn compare_(lhs: TemporalOnlyOrder, rhs: TemporalOnlyOrder) -> CmpResult {
+    when all_valid(lhs) && all_valid(rhs) { return lhs.rank <=> rhs.rank }
+}
+
+/**
+A type that declares `eq_` alone has `==` and `!=` with no order, so `<`
+rejects with `operator.no_candidate`.
+
+Rules:
+    OPS-12, OPS-1
+
+Status:
+    agreed
+*/
+const fn eq_only_struct_has_no_order(lhs: UnorderedKey, rhs: UnorderedKey) -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return lhs < rhs
+}
+
+/**
+Core's `ne_` carries only core's own options: a candidate of `eq_` that
+declares an option of its own has no configured `!=` unless a matching
+candidate of `ne_` is declared.
+
+Rules:
+    OPS-12, GEN-6
+
+Status:
+    agreed
+*/
+const fn custom_eq_option_does_not_configure_ne(lhs: TolerantCode, rhs: TolerantCode) -> bool {
+    # expect-error(name, "argument.unknown")
+    return lhs !={slack: 1} rhs
+}
+
+/**
+A temporal `compare_` candidate alone gives no OPS-12 value default, so
+ordering in value code rejects with `operator.no_candidate`.
+
+Rules:
+    OPS-12, GEN-16
+
+Status:
+    agreed
+*/
+const fn temporal_compare_alone_gives_no_default(
+    lhs: TemporalOnlyOrder,
+    rhs: TemporalOnlyOrder,
+) -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return lhs < rhs
+}
+
+/**
+A graph has OPS-12's defaults only by lifting value candidates, so a
+temporal `compare_` candidate alone gives no `<` in composition either.
+
+Rules:
+    OPS-12, FN-6, GEN-16
+
+Status:
+    agreed
+*/
+fn temporal_compare_alone_gives_no_graph_default(
+    lhs: TemporalOnlyOrder,
+    rhs: TemporalOnlyOrder,
+) -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return lhs < rhs
+}

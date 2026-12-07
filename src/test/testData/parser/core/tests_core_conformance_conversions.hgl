@@ -6,7 +6,16 @@ const fn whole(value: f64, rounding: Rounding) -> i64 =>
 # What `text` is as an `f64`, written again: a text that reads back.
 const fn again(text: str) -> str => convert<str>(convert<f64>(text, invalid: .fail))
 
-# OPS-6: a number to and from a `bool`, and an `i64` to an `f64`.
+/**
+A number converts to a `bool` and back, and an `i64` converts to an
+`f64`.
+
+Rules:
+    OPS-6
+
+Status:
+    agreed
+*/
 test a_number_is_a_flag_and_back {
     assert convert<f64>(3) == 3.0
     assert convert<bool>(7) && !convert<bool>(0)
@@ -17,7 +26,15 @@ test a_number_is_a_flag_and_back {
     assert convert<f64>(true) == 1.0 && convert<f64>(false) == 0.0
 }
 
-# OPS-7, OPS-8: an `f64` to an `i64` under each rounding.
+/**
+An `f64` converts to an `i64` under each rounding.
+
+Rules:
+    OPS-7, OPS-8
+
+Status:
+    agreed
+*/
 test an_f64_is_rounded_as_asked {
     assert whole(2.9, .truncate) == 2 && whole(-2.9, .truncate) == -2
     assert whole(-2.5, .floor) == -3 && whole(-2.5, .ceiling) == -2
@@ -30,8 +47,16 @@ test an_f64_is_rounded_as_asked {
     assert is_ok(convert<i64>(2.9))
 }
 
-# OPS-7: a NaN, an infinity and a number outside `i64` once rounded fail,
-# and OPS-8: `nan` is what a NaN converts to.
+/**
+A NaN, an infinity and a number outside `i64` once rounded fail to
+convert to an `i64`, and the `nan` option gives what a NaN converts to.
+
+Rules:
+    OPS-7, OPS-8
+
+Status:
+    agreed
+*/
 test an_f64_that_is_no_i64_fails {
     let nan: f64 = 0.0 /{zero: .nan} 0.0
     assert is_err(convert<i64>(nan))
@@ -43,7 +68,15 @@ test an_f64_that_is_no_i64_fails {
     assert raises("convert.invalid") { convert<i64>(1e19, invalid: .fail) }
 }
 
-# OPS-6: the text of an `i64` and of a `bool`.
+/**
+An `i64` and a `bool` convert to their text.
+
+Rules:
+    OPS-6
+
+Status:
+    agreed
+*/
 test an_integer_and_a_flag_are_written {
     assert convert<str>(42) == "42"
     assert convert<str>(-3) == "-3"
@@ -52,8 +85,16 @@ test an_integer_and_a_flag_are_written {
     assert convert<str>(true) == "true" && convert<str>(false) == "false"
 }
 
-# OPS-6: the text of an `f64` is the shortest that reads back, with a `.`
-# or an exponent.
+/**
+The text of an `f64` is the shortest that reads back, with a `.` or an
+exponent.
+
+Rules:
+    OPS-6
+
+Status:
+    agreed
+*/
 test an_f64_is_written_as_the_shortest_text_that_reads_back {
     assert convert<str>(3.0) == "3.0"
     assert convert<str>(0.1) == "0.1"
@@ -73,7 +114,15 @@ test an_f64_is_written_as_the_shortest_text_that_reads_back {
     assert convert<str>(1.0 / 0.0) == "inf" && convert<str>(-1.0 / 0.0) == "-inf"
 }
 
-# OPS-6: text is an `i64` where it is an integer literal, after one `-`.
+/**
+Text is an `i64` where it is an integer literal, after one `-`.
+
+Rules:
+    OPS-6, OPS-7, OPS-8
+
+Status:
+    agreed
+*/
 test text_is_read_as_an_integer {
     assert convert<i64>("42", invalid: .fail) == 42
     assert convert<i64>("-3", invalid: .fail) == -3
@@ -90,8 +139,16 @@ test text_is_read_as_an_integer {
     assert raises("convert.invalid") { convert<i64>("three", invalid: .fail) }
 }
 
-# OPS-6: text is an `f64` where it is a float or an integer literal, after
-# one `-`, or names a NaN or an infinity.
+/**
+Text is an `f64` where it is a float or an integer literal, after one
+`-`, or names a NaN or an infinity.
+
+Rules:
+    OPS-6, OPS-7, OPS-8
+
+Status:
+    agreed
+*/
 test text_is_read_as_a_float {
     assert convert<f64>("2.5", invalid: .fail) == 2.5
     assert convert<f64>("-1e5", invalid: .fail) == -100000.0
@@ -112,7 +169,16 @@ test text_is_read_as_a_float {
     assert raises("convert.invalid") { convert<f64>("two", invalid: .fail) }
 }
 
-# OPS-6, OPS-7: text and a `bool`, text and bytes, a `date` and a `datetime`.
+/**
+Text and a `bool`, text and bytes, and a `date` and a `datetime` convert
+as the conversion table says.
+
+Rules:
+    OPS-6, OPS-7, OPS-8
+
+Status:
+    agreed
+*/
 test the_other_conversions {
     assert convert<bool>("true", invalid: .fail) && !convert<bool>("false", invalid: .fail)
     assert is_err(convert<bool>("True")) && is_err(convert<bool>(""))

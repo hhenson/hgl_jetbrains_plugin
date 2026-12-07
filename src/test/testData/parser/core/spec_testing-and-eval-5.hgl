@@ -1,25 +1,12 @@
-module examples.record_retention
+module examples.eval_signal
 
-fn update_members(command: i64) -> set<i64> {
-    when {
-        if command == 1 {
-            return delta<set<i64>>(added: [1, 2])
-        }
-        if command == 2 {
-            return delta<set<i64>>(added: [3], removed: [1])
-        }
+fn gated(tick: signal, x: i64) -> i64 {
+    when modified(tick) {
+        return x
     }
 }
 
-test record_retains_each_delta {
-    assert eval update_members(command: [1, _, 2]) == [
-        delta<set<i64>>(added: [1, 2]),
-        _,
-        delta<set<i64>>(added: [3], removed: [1])
-    ]
-}
-
-test record_can_be_empty {
-    assert eval update_members(command: []) == []
-    assert eval update_members(command: [0]) == []
+test signal_trace {
+    assert eval gated(tick: [_, true, true], x: [1, 2, _]) == [_, 2, 2]
+    assert eval gated(tick: [], x: [1, 2]) == []
 }

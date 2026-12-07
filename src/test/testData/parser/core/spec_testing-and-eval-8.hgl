@@ -1,10 +1,13 @@
-module examples.eval_sink
+module examples.eval_failure
 
-fn log_tick(value: i64) {
-    inject logger
-    when { log_info(logger, convert<str>(value)) }
+fn checked_ratio(divisor: f64) -> f64 {
+    when { return 6.0 /{zero: .error} divisor }
 }
 
-test run_log_sink {
-    eval log_tick(value: [7, _, 9])
+test eval_preserves_failure {
+    assert eval checked_ratio(divisor: []) == []
+    assert eval checked_ratio(divisor: [2.0]) == [3.0]
+    assert raises("numeric.division_by_zero") {
+        eval checked_ratio(divisor: [2.0, 0.0])
+    }
 }

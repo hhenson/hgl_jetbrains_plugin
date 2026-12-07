@@ -206,3 +206,8 @@ export operator mul_<L, R, O>(lhs: L, rhs: R) -> O
 export operator keys<K, V>(dictionary: dict<K, V>) -> set<K>
 export operator union<T>(a: set<T>, b: set<T>) -> set<T>
 export operator intersection<T>(a: set<T>, b: set<T>) -> set<T>
+
+# For two ordinary sets, and in a graph where an argument is a connection.
+export operator difference<T>(a: set<T>, b: set<T>) -> set<T>
+native impl const fn difference<T>(a: set<T>, b: set<T>) -> set<T>
+native impl fn difference<T>(a: set<T>, b: set<T>) -> set<T>

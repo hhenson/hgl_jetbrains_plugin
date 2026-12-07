@@ -76,13 +76,38 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
         val header = "fn quote(bid: f64, ask: f64) -> str => "
         val inputs = """("{*} / {*ask}", bid, ask: ask)"""
         val options = complete(header + "format{<caret>}" + inputs)
-        assertContainsElements(options, "require_valid", "not_valid", "ticked")
+        assertContainsElements(options, "require_valid", "not_valid", "ticked", "sample", "trigger")
+        for (name in listOf("require_valid", "not_valid", "ticked", "sample", "trigger")) {
+            assertEquals(1, options.count { it == name })
+        }
         assertDoesntContain(options, "args", "kwargs", "fmt_str")
         configure(header + """format{require_valid: false, tic<caret>ked: "!"}""" + inputs)
         val option = myFixture.elementAtCaret as HglConfigurationParameter
         assertEquals("hgl_core_formatting.hgl", option.containingFile.name)
         val html = HglDocumentation.html(option)!!
         assertTrue(html, html.contains("<h4>Options:</h4>") && html.contains("Prefix for a modified input"))
+    }
+
+    fun testFormatSampleResolvesToTheCandidateSelectedByTrigger() {
+        myFixture.addFileToProject("hgl_native_formatting.hgl",
+            java.io.File("src/test/testData/parser/core/hgl_native_formatting.hgl").readText())
+        myFixture.addFileToProject("hgl_core_formatting.hgl",
+            java.io.File("src/test/testData/parser/core/hgl_core_formatting.hgl").readText())
+        val header = "fn sample(price: i64, beat: bool) -> str => "
+        val inputs = """("at {}", price)"""
+        for ((options, triggered, text) in listOf(
+            Triple("""trigger: beat, sam<caret>ple: 2""", true, "the second, the fourth and so on"),
+            Triple("""sam<caret>ple: 2""", false, "the tenth, the twentieth and so on"),
+        )) {
+            configure(header + "format{$options}" + inputs)
+            val option = myFixture.elementAtCaret as HglConfigurationParameter
+            val owner = option.parentOfType<io.github.hhenson.hgl.psi.HglFunctionDecl>()!!
+            assertEquals(triggered, "trigger: signal" in owner.text)
+            val html = HglDocumentationTargetProvider()
+                .documentationTargets(myFixture.file, myFixture.caretOffset).single().computeDocumentationHint()!!
+            assertTrue(html, text in html)
+            if (triggered) assertTrue(html, "is not counted" in html)
+        }
     }
 
     fun testBorrowedEndpointPacksResolveTheirPayloadsAndKeepOnlyFixedLabels() {
