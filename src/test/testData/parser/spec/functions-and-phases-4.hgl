@@ -1,1 +1,38 @@
-fn scaled(value: f64, factor: f64 = 2.0) -> f64 => value * factor
+const fn rounded{places: i64 = 2}(value: f64) -> f64
+    expect places >= 0 raises "numeric.out_of_range"
+    expect places <= 15 raises "numeric.out_of_range"
+{
+    return value
+}
+
+fn clipped(price: f64, floor: f64, const scale: f64 = 1.0) -> f64
+    expect scale > 0.0 raises "numeric.out_of_range"
+    expect floor >= 0.0 raises "order.floor"
+    expect price >= 0.0 raises "order.price"
+{
+    when modified(price) {
+        if price < floor { return floor * scale }
+        return price * scale
+    }
+}
+
+fn floored(price: f64, floor: f64?) -> f64
+    expect floor != null raises "order.floor"
+{
+    when modified(price) && valid(price) { return price }
+}
+
+const fn stepped(step: i64) -> result<i64, error>
+    expect step > 0 raises "numeric.out_of_range"
+{
+    return ok(step)
+}
+
+native const fn allowed(lot: i64) -> bool
+
+const fn sized(lot: i64) -> i64
+    expect lot > 0 raises "numeric.out_of_range"
+    expect allowed(lot) raises "order.lot"
+{
+    return lot
+}

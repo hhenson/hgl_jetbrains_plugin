@@ -207,6 +207,14 @@ carry operator configuration after the compound token; plain `=` may not.
 `any` remain type spellings, not expression starters. `strip_null(T)` is a
 contextual type in constraints, including nested generic arguments; elsewhere
 it remains an ordinary identifier and the compiler diagnoses misuse.
+`errors { ... }` is a top-level declaration in modules and applications (ERR-16);
+`errors` is contextual only before `{` there, its codes appear as structure-view
+children without becoming named symbols, and documentation comments before codes
+fold and highlight like enum-member comments. Functions and `impl` candidates
+admit `expect` clauses after `requires` (FN-20); `expect` is contextual only at
+the head of a clause, its condition resolves the declaration's parameters,
+configuration and generic value parameters, and hover keeps `expect` lines with
+the signature (SDOC-4).
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
@@ -214,8 +222,15 @@ structure, documentation and references. Generated sources live under
 
 Completion offers expression starters at operands and statement keywords at the
 start of a block statement. Text conversion uses the Core operator
-`convert<str>(value)`. Type slots offer `str`, including a bare generic
-argument whose declaration is unavailable. Test bodies also admit `eval`,
+`convert<str>(value)`. Type slots offer `str`, `bytes` and `any`, including a bare generic
+argument whose declaration is unavailable (`convert<bytes>(value)` matches `convert<str>(value)`).
+`bytes(x)` and `any(x)` in expression position carry no call-specific highlighting or completion.
+In a `requires` clause, completion offers `struct`, `abstract struct` and `enum` after `in`
+(GEN-3), `var` and `const` at the start of an operator requirement's argument but not inside
+constraint predicates such as `associative(f)` (GEN-16), and `field_types` only after `in`
+of `each` or `any` (GEN-10). `abstract`, `var`, `const` and `field_types` take keyword or
+contextual-keyword highlighting in those positions and remain ordinary names elsewhere.
+Test bodies also admit `eval`,
 and integration tests admit `run`.
 Names in scope are supplied independently by reference completion.
 Calls to the core endpoint predicates `modified`, `valid` and `all_valid` use the
@@ -238,7 +253,10 @@ Candidate lookup uses the gutter’s implementation index and the caller’s tes
 scope. The compiler selects candidates by type.
 Fixed parameters precede packs (FN-8). Named calls offer declared configuration
 parameters in braces, including Core’s `join{separator: "/"}("a", "b")`.
-Brace labels navigate to the public declaration. TYPE-18’s `type(e)` is an
+Brace labels navigate to the public declaration. Configured compound assignments
+(`+={ }`, `-={ }`, `*={ }`, `/={ }`, `//={ }`, `%={ }`) complete and navigate option
+labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
+`ifloordiv_`, `imod_`) and its candidates (EXPR-18). TYPE-18’s `type(e)` is an
 expression and accepts one operand. The descriptor spelling `Type` is contextual
 in annotations. A bare angle argument follows the declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).

@@ -1,7 +1,9 @@
-fn checked_data(value: f64) -> result<f64, error> {
-    when { return value /{zero: .error} 0.0 }
-}
+module examples.desk
 
-fn propagated(value: f64) -> f64 {
-    when { return value /{zero: .error} 0.0 }
+use examples.orders::{lots}
+
+fn sized(quantity: i64) -> i64 => lots(quantity) * 2
+
+test refused_through_orders {
+    assert raises("order.lot") { eval sized(quantity: [250]) }
 }

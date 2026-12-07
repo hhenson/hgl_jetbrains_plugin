@@ -1,12 +1,33 @@
-struct R {
+module examples.abstract_field_loop
+
+abstract struct Root {
+    id: i64
+}
+
+abstract struct Base : Root {
     x: i64
 }
 
-operator a<A, B>(x: A, y: B) -> str
-operator b<A, B>(x: A, y: B) -> str
+struct Child : Base {
+    y: str
+}
 
-impl const fn a<A>(x: A, y: R) -> str
-    requires each T in field_types(R) { b(T, T) -> str } => "a2"
+operator leaf<T>(value: T) -> str
+impl const fn leaf(value: i64) -> str => "i64"
 
-impl const fn b<B>(x: i64, y: B) -> str => "b1"
-impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"
+const fn field_summary<S>(value: S) -> str
+    requires each T in field_types(S) { leaf(T) -> str }
+{
+    var out = ""
+    for name, field in value {
+        out += name + ":" + leaf(field) + ";"
+    }
+    return out
+}
+
+const fn base_summary(value: Base) -> str => field_summary(value)
+
+test abstract_fields {
+    let child = Child(id: 1, x: 2, y: "skip")
+    assert base_summary(child) == "id:i64;x:i64;"
+}

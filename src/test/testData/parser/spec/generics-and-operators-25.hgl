@@ -1,5 +1,12 @@
-operator maybe<X>(x: X) -> i64?
+struct R {
+    x: i64
+}
 
-impl const fn maybe(x: i64) -> i64? => x
+operator a<A, B>(x: A, y: B) -> str
+operator b<A, B>(x: A, y: B) -> str
 
-const fn required(value: i64) -> i64 => maybe(value)
+impl const fn a<A>(x: A, y: R) -> str
+    requires each T in field_types(R) { b(T, T) -> str } => "a2"
+
+impl const fn b<B>(x: i64, y: B) -> str => "b1"
+impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"

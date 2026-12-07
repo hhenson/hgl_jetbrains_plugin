@@ -1,5 +1,11 @@
-const fn unchecked(value: f64?) -> f64 => value
+fn checked_data(value: f64) -> result<f64, error> {
+    when { return value /{zero: .error} 0.0 }
+}
 
-const fn halved(value: f64) -> f64 => value / 2.0
+fn propagated(value: f64) -> f64 {
+    when { return value /{zero: .error} 0.0 }
+}
 
-fn relayed(value: f64?) -> f64 => halved(value)
+fn failed(count: i64, step: i64) -> i64 {
+    when { return count // step }
+}

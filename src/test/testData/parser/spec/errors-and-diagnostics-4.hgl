@@ -1,37 +1,23 @@
-module examples.capture
+module examples.orders
 
-const fn checked(value: i64) -> result<i64, error> {
-    if value < 0 { return err(error(message: "negative price")) }
-    return ok(value)
+errors {
+    /** The quantity is not a whole number of lots. */
+    "order.lot",
+    /** The order is refused for a reason given elsewhere. */
+    "order.refused",
 }
 
-fn required(value: i64) -> i64 {
-    when { return checked(value) }
+export const fn whole_lots(quantity: i64) -> result<i64, error> {
+    if quantity % 100 != 0 {
+        return err(error(message: "quantity must be whole lots", code: "order.lot"))
+    }
+    return ok(quantity // 100)
 }
 
-fn forward(value: i64) -> i64 {
-    when { return value }
-}
+const fn refused(cause: error) -> error => error(message: "order refused", code: cause.code)
 
-fn failed(failure: error, step: i64) -> bool {
-    when modified(step) && valid(step) { return modified(failure) }
-}
+export fn lots(quantity: i64) -> i64 => whole_lots(quantity)
 
-fn held(failure: error, step: i64) -> bool {
-    when modified(step) && valid(step) { return valid(failure) }
-}
-
-fn captured_value(value: i64) -> i64 {
-    let seen = capture(required, value)
-    forward(seen.value)
-}
-
-fn captured_events(value: i64, step: i64) -> bool {
-    let seen = capture(required, value)
-    failed(seen.error, step)
-}
-
-fn captured_presence(value: i64, step: i64) -> bool {
-    let seen = capture(required, value)
-    held(seen.error, step)
+test a_refused_order_stops_the_run {
+    assert raises("order.lot") { eval lots(quantity: [250]) }
 }

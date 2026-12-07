@@ -1,8 +1,4 @@
-operator parse<R, T>(value: T) -> R
-impl const fn parse(value: str) -> result<i64, error> => convert<i64>(value)
-
-const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
-const fn outcome<T>(x: T) -> result<i64, error>
-    requires parse(T) -> result<i64, error> => parse(x)
-
-const fn direct(x: str) -> i64 => parse<i64>(x)
+impl const fn label<T>(value: T?) -> str requires label(T) -> str {
+    if value != null { return label(value) }
+    return "none"
+}
