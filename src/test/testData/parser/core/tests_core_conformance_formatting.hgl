@@ -453,3 +453,141 @@ test graph_format_defaults_wait_for_every_input {
         _, "buy 4", "sell 4",
     ]
 }
+
+/**
+`sample` gives one text in every that many: the nth, the 2nth and so on.
+Texts held by `require_valid` are not counted.
+
+Rules:
+    FMT-8
+
+Status:
+    agreed
+*/
+test graph_format_samples {
+    fn second(price: i64) -> str => format{sample: 2}("at {}", price)
+    fn third(bid: f64, ask: f64) -> str => format{sample: 3}("{:.1f}/{:.1f}", bid, ask)
+    fn every(price: i64) -> str => format{sample: 1}("at {}", price)
+    assert eval second(price: [1, 2, 3, 4, 5]) == [_, "at 2", _, "at 4", _]
+    assert eval third(bid: [1.0, _, 2.0, 3.0, 4.0, 5.0], ask: [_, 9.0, _, _, _, _]) == [
+        _, _, _, "3.0/9.0", _, _,
+    ]
+    assert eval every(price: [1, _, 3]) == ["at 1", _, "at 3"]
+}
+
+/**
+A `sample` below 1 fails the node as it starts with `numeric.out_of_range`,
+both with and without a trigger and for a `const` entry argument.
+
+Rules:
+    FMT-8
+
+Status:
+    agreed
+*/
+test graph_format_sample_below_one {
+    fn zero(price: i64) -> str => format{sample: 0}("at {}", price)
+    fn negative(price: i64) -> str => format{sample: -2}("at {}", price)
+    fn parameter{const n: i64}(price: i64) -> str => format{sample: n}("at {}", price)
+    fn triggered_zero(price: i64, beat: bool) -> str =>
+        format{trigger: beat, sample: 0}("at {}", price)
+    fn triggered_negative(beat: i64) -> str =>
+        format{trigger: beat, sample: -1}("beat {{}}")
+
+    assert raises("numeric.out_of_range") { eval zero(price: [1]) }
+    assert raises("numeric.out_of_range") { eval zero(price: []) }
+    assert raises("numeric.out_of_range") { eval negative(price: [1, 2]) }
+    assert raises("numeric.out_of_range") { eval parameter{n: 0}(price: [1]) }
+    assert eval parameter{n: 2}(price: [1, 2, 3, 4]) == [_, "at 2", _, "at 4"]
+    assert raises("numeric.out_of_range") {
+        eval triggered_zero(price: [1], beat: [true])
+    }
+    assert raises("numeric.out_of_range") { eval triggered_negative(beat: [1]) }
+}
+
+/**
+With a trigger the text ticks in each cycle the trigger ticks and in no
+other, with the arguments as they stand; a marked place marks an argument
+that published in that cycle.
+
+Rules:
+    FMT-6, FMT-8, FMT-9
+
+Status:
+    agreed
+*/
+test graph_format_trigger_with_arguments {
+    fn on_beat(price: i64, beat: bool) -> str => format{trigger: beat}("at {*}", price)
+    fn named(side: str, qty: i64, beat: i64) -> str =>
+        format{trigger: beat, ticked: "!"}("{*side} {*:>3}", qty, side: side)
+    assert eval on_beat(price: [1, 2, 3, _], beat: [_, true, _, true]) == [
+        _, "at *2", _, "at 3",
+    ]
+    assert eval named(side: ["buy", _, _, "sell"], qty: [5, 6, _, _], beat: [1, _, 2, 3]) == [
+        "!buy !  5", _, "buy   6", "!sell   6",
+    ]
+}
+
+/**
+With a trigger, `require_valid` holds the text until every argument is
+valid; with `{require_valid: false}` a missing argument is written as
+`not_valid`.
+
+Rules:
+    FMT-7, FMT-8
+
+Status:
+    agreed
+*/
+test graph_format_trigger_validity {
+    fn held(bid: f64, ask: f64, beat: bool) -> str =>
+        format{trigger: beat}("{:.1f}/{:.1f}", bid, ask)
+    fn shown(bid: f64, ask: f64, beat: bool) -> str =>
+        format{trigger: beat, require_valid: false, not_valid: "-"}("{:.1f}/{:.1f}", bid, ask)
+    assert eval held(bid: [1.0, _, _], ask: [_, _, 2.0], beat: [true, true, true]) == [
+        _, _, "1.0/2.0",
+    ]
+    assert eval shown(bid: [1.0, _, _], ask: [_, _, 2.0], beat: [true, _, true]) == [
+        "1.0/-", _, "1.0/2.0",
+    ]
+}
+
+/**
+With a trigger and no arguments the text ticks at each tick of the
+trigger, and not when the graph starts; `sample` counts the trigger's ticks.
+
+Rules:
+    FMT-6, FMT-8
+
+Status:
+    agreed
+*/
+test graph_format_trigger_without_arguments {
+    fn beats(beat: bool) -> str => format{trigger: beat}("beat")
+    fn every_other(beat: i64) -> str => format{trigger: beat, sample: 2}("beat {{}}")
+    assert eval beats(beat: [_, true, _, false]) == [_, "beat", _, "beat"]
+    assert eval every_other(beat: [1, 2, _, 3, 4]) == [_, "beat {}", _, _, "beat {}"]
+}
+
+/**
+With a trigger and arguments, `sample` counts the texts the trigger gives:
+a tick of the trigger that `require_valid` holds is not counted.
+
+Rules:
+    FMT-8
+
+Status:
+    agreed
+*/
+test graph_format_trigger_samples_admitted_texts {
+    fn second(price: i64, beat: bool) -> str =>
+        format{trigger: beat, sample: 2}("at {}", price)
+    fn shown(price: i64, beat: bool) -> str =>
+        format{trigger: beat, sample: 2, require_valid: false, not_valid: "-"}("at {}", price)
+    assert eval second(price: [_, 1, _, 2, _], beat: [true, true, true, true, true]) == [
+        _, _, "at 1", _, "at 2",
+    ]
+    assert eval shown(price: [_, 1, _, 2, _], beat: [true, true, true, true, true]) == [
+        _, "at 1", _, "at 2", _,
+    ]
+}

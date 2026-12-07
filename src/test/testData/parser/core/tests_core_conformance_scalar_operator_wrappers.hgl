@@ -1,6 +1,15 @@
 module core_conformance part scalar_operator_wrappers
 
-# NUM-1: typed operands select the two mixed candidates, not literal coercion.
+/**
+Typed numeric operands select the two mixed candidates, not literal
+coercion.
+
+Rules:
+    NUM-1
+
+Status:
+    agreed
+*/
 test mixed_numeric_arithmetic {
     let integer: i64 = 2
     let real: f64 = 0.5
@@ -10,8 +19,16 @@ test mixed_numeric_arithmetic {
     assert mul_(real, integer) == 1.0
 }
 
-# OPS-1: the instant's type and zone are retained in either operand order,
-# and a date gives a civil datetime (OPS-10).
+/**
+An instant keeps its type and zone when a duration is added in either
+operand order, and a date gives a civil datetime.
+
+Rules:
+    OPS-1, OPS-10
+
+Status:
+    agreed
+*/
 test reverse_instant_addition {
     let instant = @2026-09-03T09:30Z
     let day = @2026-09-03
@@ -29,13 +46,29 @@ test reverse_instant_addition {
     assert add_(5m, zoned) == @2026-09-03T09:35+01:00[Europe/London]
 }
 
-# OPS-1: date and time form one civil datetime.
+/**
+A date and a time form one civil datetime.
+
+Rules:
+    OPS-1
+
+Status:
+    agreed
+*/
 test reverse_date_time_addition {
     assert add_(@2026-09-03, @09:30) == @2026-09-03T09:30
     assert add_(@09:30, @2026-09-03) == @2026-09-03T09:30
 }
 
-# OPS-1: both duration scales and string repetition have a reversed candidate.
+/**
+Both duration scales and string repetition have a reversed candidate.
+
+Rules:
+    OPS-1
+
+Status:
+    agreed
+*/
 test reverse_scaling {
     let integer: i64 = 2
     let real: f64 = 0.5
@@ -47,8 +80,16 @@ test reverse_scaling {
     assert mul_(integer, "ab") == "abab"
 }
 
-# OPS-1: a count of zero gives the empty text, and one below zero is an
-# error, in either order.
+/**
+A text repeated zero times is empty, and one repeated below zero times
+is an error, in either operand order.
+
+Rules:
+    OPS-1
+
+Status:
+    agreed
+*/
 test text_repeated_below_zero_times_is_an_error {
     let none: i64 = 0
     let below: i64 = -1
@@ -58,7 +99,16 @@ test text_repeated_below_zero_times_is_an_error {
     assert raises("numeric.out_of_range") { mul_(below, "ab") }
 }
 
-# NUM-2, NUM-4: converting this integer to f64 would erase the distinction.
+/**
+Mixed `i64` and `f64` equality is exact, because converting this integer
+to `f64` would erase the distinction.
+
+Rules:
+    NUM-2, NUM-4
+
+Status:
+    agreed
+*/
 test mixed_equality_preserves_integer_precision {
     let integer: i64 = 9007199254740993
     let real: f64 = 9007199254740992.0
@@ -68,7 +118,16 @@ test mixed_equality_preserves_integer_precision {
     assert ne_(real, integer) == true
 }
 
-# NUM-4: both options reach the native candidate, including their defaults.
+/**
+Both tolerance options of mixed equality reach the native candidate,
+including their defaults.
+
+Rules:
+    NUM-4
+
+Status:
+    agreed
+*/
 test mixed_equality_forwards_tolerances {
     let integer: i64 = 3
     let real: f64 = 3.125
@@ -88,7 +147,15 @@ test mixed_equality_forwards_tolerances {
     assert ne_{abs: 0.01, rel: 0.01}(real, integer) == true
 }
 
-# NUM-5: NaN remains unequal and the signs of zero do not affect equality.
+/**
+NaN stays unequal, and the signs of zero do not affect equality.
+
+Rules:
+    NUM-5
+
+Status:
+    agreed
+*/
 test mixed_equality_handles_special_values {
     let integer: i64 = 0
     let nan: f64 = 0.0 / 0.0

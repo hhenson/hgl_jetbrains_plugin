@@ -36,7 +36,7 @@ class HglPerformanceBaselineTest : HglEditorFixture() {
             assertTrue(HglModuleIndex.findFiles(project, "core").any { it.name == "scalar_operators.hgl" })
         }
         fun file(path: String): VirtualFile = root.findFileByRelativePath(path) ?: error("Missing fixture $path")
-        val ticks = file("hgl_core/tests/conformance/collection_ticks.hgl")
+        val ticks = file("hgl_core/tests/conformance/runtime/collection_ticks.hgl")
         val highlight = measureNanoTime {
             myFixture.configureFromExistingVirtualFile(ticks)
             myFixture.doHighlighting()

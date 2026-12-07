@@ -1,0 +1,64 @@
+module examples.collections
+
+const fn count_items(values: list<f64>) -> i64 => len(values)
+
+const fn known(limits: dict<str, i64>, name: str) -> bool => has(limits, name)
+
+const fn closed_on(closed: set<date>, day: date) -> bool => has(closed, day)
+
+const fn still_open(days: set<str>, closed: set<str>) -> set<str> =>
+    difference(days, closed)
+
+const fn without(limits: dict<str, i64>, name: str) -> dict<str, i64> {
+    var rest = limits
+    remove(rest, name)
+    return rest
+}
+
+fn listed(limits: dict<str, i64>, name: str) -> bool => has(limits, name)
+
+test a_row_for_each_rule {
+    let limits: dict<str, i64> = ["ask": 101, "bid": 100]
+    let unset: dict<str, i64?> = ["ask": null]
+    let weekend: set<str> = ["sat", "sun"]
+    let sat: set<str> = ["sat"]
+    let sun: set<str> = ["sun"]
+    let none: set<str> = {,}
+    let holidays: set<date> = [@2026-12-25]
+
+    # COLL-1
+    assert count_items([1.5, 2.5, 4.0]) == 3
+    assert len(limits) == 2
+    assert len(weekend) == 2
+    assert len("日本") == 2
+    assert len("") == 0
+
+    # COLL-2
+    assert known(limits, "bid")
+    assert !known(limits, "mid")
+    assert has(unset, "ask")
+
+    # COLL-3
+    assert closed_on(holidays, @2026-12-25)
+    assert !closed_on(holidays, @2026-12-26)
+
+    # COLL-4
+    assert without(limits, "bid") == ["ask": 101]
+    assert without(limits, "mid") == limits
+    assert len(limits) == 2
+    var days = weekend
+    remove(days, "sat")
+    assert days == sun
+    assert weekend == ["sat", "sun"]
+
+    # SET-3
+    assert still_open(weekend, sun) == sat
+    assert still_open(sun, weekend) == none
+
+    # COLL-5
+    assert eval listed(
+        limits: [["bid": 100], _, delta<dict<str, i64>>(removed: ["bid"])],
+        name: ["bid", "ask", _],
+    ) == [true, false, false]
+    assert eval listed(limits: [["bid": 100], _], name: [_, "bid"]) == [_, true]
+}

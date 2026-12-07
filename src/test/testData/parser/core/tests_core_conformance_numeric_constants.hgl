@@ -1,0 +1,576 @@
+module core_conformance part numeric_constants
+
+const CONST_ADD: i64 = 9223372036854775806 + 1
+const CONST_ADD_F64: f64 = 1.5 + 0.25
+const CONST_ADD_MIXED: f64 = 2 + 0.5
+const CONST_SUB: i64 = -9223372036854775807 - 1
+const CONST_SUB_F64: f64 = 1.5 - 0.25
+const CONST_SUB_MIXED: f64 = 2.5 - 2
+const CONST_MUL: i64 = -9223372036854775807 * -1
+const CONST_MUL_F64: f64 = 1.5 * 2.0
+const CONST_MUL_MIXED: f64 = 3 * 0.5
+const CONST_DIV: f64 = -7 / 2
+const CONST_DIV_F64: f64 = 1.0 / 4.0
+const CONST_DIV_MIXED: f64 = 3 / 2.0
+const CONST_DIV_PRECISE: f64 = 9007199254740993 / 3
+const CONST_DIV_FAIL: f64 = -7 /{zero: .fail} 2
+const CONST_FLOORDIV: i64 = -7 // 3
+const CONST_FLOORDIV_NEGATIVE_DIVISOR: i64 = 7 // -3
+const CONST_FLOORDIV_AT_MIN: i64 = CONST_SUB // 1
+const CONST_FLOORDIV_F64: f64 = -7.0 // 3.0
+const CONST_FLOORDIV_F64_NEGATIVE_DIVISOR: f64 = 7.0 // -3.0
+const CONST_FLOORDIV_MIXED: f64 = -7 // 3.0
+const CONST_MOD: i64 = -7 % 3
+const CONST_MOD_NEGATIVE_DIVISOR: i64 = 7 % -3
+const CONST_MOD_AT_MIN: i64 = CONST_SUB % -1
+const CONST_MOD_F64: f64 = -7.0 % 3.0
+const CONST_MOD_F64_NEGATIVE_DIVISOR: f64 = 7.0 % -3.0
+const CONST_MOD_MIXED: f64 = -7 % 3.0
+const CONST_NEG: i64 = -CONST_ADD
+const CONST_NEG_F64: f64 = -1.5
+const CONST_NEG_ZERO: f64 = -0.0
+
+const CONST_POS_INF: f64 = 1.0 / 0.0
+const CONST_NEG_INF: f64 = 1.0 / -0.0
+const CONST_NAN: f64 = 0.0 / 0.0
+const CONST_NAN_POLICY: f64 = 1.0 /{zero: .nan} 0.0
+const CONST_FLOORDIV_BY_ZERO: f64 = 7.0 // 0.0
+const CONST_MOD_BY_ZERO: f64 = 7.0 % 0.0
+const CONST_FLOORDIV_BY_INF: f64 = 1.0 // CONST_POS_INF
+const CONST_NEGATIVE_FLOORDIV_BY_INF: f64 = -1.0 // CONST_POS_INF
+const CONST_MOD_BY_INF: f64 = -1.0 % CONST_POS_INF
+const CONST_INF_FLOORDIV: f64 = CONST_POS_INF // 2.0
+const CONST_INF_MOD: f64 = CONST_POS_INF % 2.0
+
+const CONST_DIV_ERROR_OK: result<f64, error> = 6.0 /{zero: .error} 2.0
+const CONST_DIV_ERROR_ERR: result<f64, error> = 1.0 /{zero: .error} 0.0
+const CONST_FLOORDIV_ERROR_OK: result<i64, error> = 7 //{zero: .error} 2
+const CONST_FLOORDIV_ERROR_ERR: result<i64, error> = 7 //{zero: .error} 0
+const CONST_MOD_ERROR_OK: result<i64, error> = 7 %{zero: .error} 3
+const CONST_MOD_ERROR_ERR: result<i64, error> = 7 %{zero: .error} 0
+
+const CONST_EQ: bool = 9007199254740993 == 9007199254740992.0
+const CONST_NE: bool = 9007199254740992.0 != 9007199254740993
+const CONST_EQ_NAN: bool = CONST_NAN == CONST_NAN
+const CONST_NE_NAN: bool = CONST_NAN != CONST_NAN
+const CONST_EQ_ZERO: bool = -0.0 == 0.0
+const CONST_NE_ZERO: bool = -0.0 != 0.0
+const CONST_EQ_ABS: bool = 1.0 =={abs: 0.01} 1.005
+const CONST_EQ_REL: bool = 1.0 =={rel: 0.01} 1.005
+const CONST_LT: bool = CONST_SUB < CONST_ADD
+const CONST_LT_MIXED: bool = 9007199254740992.0 < 9007199254740993
+const CONST_LT_NAN: bool = CONST_NAN < 1.0
+const CONST_LT_ZERO: bool = -0.0 < 0.0
+const CONST_LE: bool = CONST_ADD <= CONST_ADD
+const CONST_LE_MIXED: bool = 9007199254740992.0 <= 9007199254740993
+const CONST_LE_NAN: bool = CONST_NAN <= 1.0
+const CONST_LE_ZERO: bool = -0.0 <= 0.0
+const CONST_GT: bool = CONST_ADD > CONST_SUB
+const CONST_GT_MIXED: bool = 9007199254740992.0 > 9007199254740993
+const CONST_GT_NAN: bool = CONST_NAN > 1.0
+const CONST_GT_ZERO: bool = -0.0 > 0.0
+const CONST_GE: bool = CONST_ADD >= CONST_ADD
+const CONST_GE_MIXED: bool = 9007199254740992.0 >= 9007199254740993
+const CONST_GE_NAN: bool = CONST_NAN >= 1.0
+const CONST_GE_ZERO: bool = -0.0 >= 0.0
+const CONST_COMPARE: CmpResult = CONST_SUB <=> CONST_ADD
+const CONST_COMPARE_MIXED: CmpResult = 9007199254740992.0 <=> 9007199254740993
+const CONST_COMPARE_NAN: CmpResult = CONST_NAN <=> 1.0
+const CONST_COMPARE_ZERO: CmpResult = -0.0 <=> 0.0
+
+const fn folded_i64<const V: i64>() -> i64 => V
+const fn folded_f64<const V: f64>() -> f64 => V
+const fn folded_bool<const V: bool>() -> bool => V
+const fn f64_text(value: f64) -> str => convert<str>(value)
+
+const fn checked_f64_text(value: result<f64, error>) -> str {
+    if is_ok(value) { return "ok:" + convert<str>(value.value) }
+    return value.error.code
+}
+
+const fn checked_i64_text(value: result<i64, error>) -> str {
+    if is_ok(value) { return "ok:" + convert<str>(value.value) }
+    return value.error.code
+}
+
+fn runtime_add(lhs: i64, rhs: i64) -> i64 => lhs + rhs
+fn runtime_add_f64(lhs: f64, rhs: f64) -> f64 => lhs + rhs
+fn runtime_add_mixed(lhs: i64, rhs: f64) -> f64 => lhs + rhs
+fn runtime_sub(lhs: i64, rhs: i64) -> i64 => lhs - rhs
+fn runtime_sub_f64(lhs: f64, rhs: f64) -> f64 => lhs - rhs
+fn runtime_sub_mixed(lhs: f64, rhs: i64) -> f64 => lhs - rhs
+fn runtime_mul(lhs: i64, rhs: i64) -> i64 => lhs * rhs
+fn runtime_mul_f64(lhs: f64, rhs: f64) -> f64 => lhs * rhs
+fn runtime_mul_mixed(lhs: i64, rhs: f64) -> f64 => lhs * rhs
+fn runtime_div(lhs: i64, rhs: i64) -> f64 => lhs / rhs
+fn runtime_div_f64(lhs: f64, rhs: f64) -> f64 => lhs / rhs
+fn runtime_div_mixed(lhs: i64, rhs: f64) -> f64 => lhs / rhs
+fn runtime_div_fail(lhs: i64, rhs: i64) -> f64 => lhs /{zero: .fail} rhs
+fn runtime_div_nan_text(lhs: f64, rhs: f64) -> str => f64_text(lhs /{zero: .nan} rhs)
+fn runtime_floordiv(lhs: i64, rhs: i64) -> i64 => lhs // rhs
+fn runtime_floordiv_f64(lhs: f64, rhs: f64) -> f64 => lhs // rhs
+fn runtime_floordiv_mixed(lhs: i64, rhs: f64) -> f64 => lhs // rhs
+fn runtime_mod(lhs: i64, rhs: i64) -> i64 => lhs % rhs
+fn runtime_mod_f64(lhs: f64, rhs: f64) -> f64 => lhs % rhs
+fn runtime_mod_mixed(lhs: i64, rhs: f64) -> f64 => lhs % rhs
+fn runtime_neg(value: i64) -> i64 => -value
+fn runtime_neg_f64(value: f64) -> f64 => -value
+fn runtime_neg_f64_text(value: f64) -> str => f64_text(-value)
+fn runtime_reciprocal(value: f64) -> f64 => 1.0 / value
+fn runtime_div_text(lhs: f64, rhs: f64) -> str => f64_text(lhs / rhs)
+fn runtime_floordiv_text(lhs: f64, rhs: f64) -> str => f64_text(lhs // rhs)
+fn runtime_mod_text(lhs: f64, rhs: f64) -> str => f64_text(lhs % rhs)
+fn runtime_div_error_text(lhs: f64, rhs: f64) -> str =>
+    checked_f64_text(lhs /{zero: .error} rhs)
+fn runtime_floordiv_error_text(lhs: i64, rhs: i64) -> str =>
+    checked_i64_text(lhs //{zero: .error} rhs)
+fn runtime_mod_error_text(lhs: i64, rhs: i64) -> str =>
+    checked_i64_text(lhs %{zero: .error} rhs)
+
+fn runtime_eq(lhs: i64, rhs: f64) -> bool => lhs == rhs
+fn runtime_ne(lhs: f64, rhs: i64) -> bool => lhs != rhs
+fn runtime_eq_f64(lhs: f64, rhs: f64) -> bool => lhs == rhs
+fn runtime_ne_f64(lhs: f64, rhs: f64) -> bool => lhs != rhs
+fn runtime_eq_abs(lhs: f64, rhs: f64) -> bool => lhs =={abs: 0.01} rhs
+fn runtime_eq_rel(lhs: f64, rhs: f64) -> bool => lhs =={rel: 0.01} rhs
+fn runtime_invalid_eq(lhs: f64, rhs: f64) -> bool => lhs =={abs: -0.01} rhs
+fn runtime_invalid_ne(lhs: f64, rhs: f64) -> bool => lhs !={rel: -0.01} rhs
+fn runtime_nonfinite_tolerance(lhs: f64, rhs: f64) -> bool =>
+    lhs =={abs: CONST_POS_INF} rhs
+fn runtime_lt(lhs: i64, rhs: i64) -> bool => lhs < rhs
+fn runtime_lt_mixed(lhs: f64, rhs: i64) -> bool => lhs < rhs
+fn runtime_lt_f64(lhs: f64, rhs: f64) -> bool => lhs < rhs
+fn runtime_le(lhs: i64, rhs: i64) -> bool => lhs <= rhs
+fn runtime_le_mixed(lhs: f64, rhs: i64) -> bool => lhs <= rhs
+fn runtime_le_f64(lhs: f64, rhs: f64) -> bool => lhs <= rhs
+fn runtime_gt(lhs: i64, rhs: i64) -> bool => lhs > rhs
+fn runtime_gt_mixed(lhs: f64, rhs: i64) -> bool => lhs > rhs
+fn runtime_gt_f64(lhs: f64, rhs: f64) -> bool => lhs > rhs
+fn runtime_ge(lhs: i64, rhs: i64) -> bool => lhs >= rhs
+fn runtime_ge_mixed(lhs: f64, rhs: i64) -> bool => lhs >= rhs
+fn runtime_ge_f64(lhs: f64, rhs: f64) -> bool => lhs >= rhs
+fn runtime_compare(lhs: i64, rhs: i64) -> CmpResult => lhs <=> rhs
+fn runtime_compare_mixed(lhs: f64, rhs: i64) -> CmpResult => lhs <=> rhs
+fn runtime_compare_f64(lhs: f64, rhs: f64) -> CmpResult => lhs <=> rhs
+
+/**
+Folded generic values, constant sums, and node sums agree for `i64`, `f64`, and mixed operands.
+An overflowing sum raises `numeric.out_of_range` in both value and node evaluation.
+
+Rules:
+    NUM-1, NUM-2, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_addition_matches_runtime {
+    assert folded_i64<CONST_ADD>() == CONST_ADD
+    assert eval runtime_add(lhs: [9223372036854775806], rhs: [1]) == [CONST_ADD]
+    assert folded_f64<CONST_ADD_F64>() == CONST_ADD_F64
+    assert eval runtime_add_f64(lhs: [1.5], rhs: [0.25]) == [CONST_ADD_F64]
+    assert folded_f64<CONST_ADD_MIXED>() == CONST_ADD_MIXED
+    assert eval runtime_add_mixed(lhs: [2], rhs: [0.5]) == [CONST_ADD_MIXED]
+    assert raises("numeric.out_of_range") { CONST_ADD + 1 }
+    assert raises("numeric.out_of_range") {
+        eval runtime_add(lhs: [CONST_ADD], rhs: [1])
+    }
+}
+
+/**
+Folded generic values, constant differences, and node differences agree for all numeric operands.
+An overflowing difference raises `numeric.out_of_range` in both evaluation phases.
+
+Rules:
+    NUM-1, NUM-2, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_subtraction_matches_runtime {
+    assert folded_i64<CONST_SUB>() == CONST_SUB
+    assert eval runtime_sub(lhs: [-9223372036854775807], rhs: [1]) == [CONST_SUB]
+    assert folded_f64<CONST_SUB_F64>() == CONST_SUB_F64
+    assert eval runtime_sub_f64(lhs: [1.5], rhs: [0.25]) == [CONST_SUB_F64]
+    assert folded_f64<CONST_SUB_MIXED>() == CONST_SUB_MIXED
+    assert eval runtime_sub_mixed(lhs: [2.5], rhs: [2]) == [CONST_SUB_MIXED]
+    assert raises("numeric.out_of_range") { CONST_SUB - 1 }
+    assert raises("numeric.out_of_range") {
+        eval runtime_sub(lhs: [CONST_SUB], rhs: [1])
+    }
+}
+
+/**
+Folded generic values, constant products, and node products agree for all numeric operands.
+Overflow at either `i64` end raises `numeric.out_of_range` in both evaluation phases.
+
+Rules:
+    NUM-1, NUM-2, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_multiplication_matches_runtime {
+    assert folded_i64<CONST_MUL>() == CONST_MUL
+    assert eval runtime_mul(lhs: [-9223372036854775807], rhs: [-1]) == [CONST_MUL]
+    assert folded_f64<CONST_MUL_F64>() == CONST_MUL_F64
+    assert eval runtime_mul_f64(lhs: [1.5], rhs: [2.0]) == [CONST_MUL_F64]
+    assert folded_f64<CONST_MUL_MIXED>() == CONST_MUL_MIXED
+    assert eval runtime_mul_mixed(lhs: [3], rhs: [0.5]) == [CONST_MUL_MIXED]
+    assert raises("numeric.out_of_range") { CONST_ADD * 2 }
+    assert raises("numeric.out_of_range") {
+        eval runtime_mul(lhs: [CONST_ADD], rhs: [2])
+    }
+    assert raises("numeric.out_of_range") { CONST_SUB * -1 }
+    assert raises("numeric.out_of_range") {
+        eval runtime_mul(lhs: [CONST_SUB], rhs: [-1])
+    }
+}
+
+/**
+Folded generic values, constant quotients, and node quotients agree without pre-rounding `i64`.
+The `.fail` zero policy agrees in both phases and raises `numeric.division_by_zero` for zero.
+
+Rules:
+    NUM-1, NUM-2, NUM-3, NUM-8, NUM-12, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_division_matches_runtime {
+    assert folded_f64<CONST_DIV>() == CONST_DIV
+    assert eval runtime_div(lhs: [-7], rhs: [2]) == [CONST_DIV]
+    assert folded_f64<CONST_DIV_F64>() == CONST_DIV_F64
+    assert eval runtime_div_f64(lhs: [1.0], rhs: [4.0]) == [CONST_DIV_F64]
+    assert folded_f64<CONST_DIV_MIXED>() == CONST_DIV_MIXED
+    assert eval runtime_div_mixed(lhs: [3], rhs: [2.0]) == [CONST_DIV_MIXED]
+    assert CONST_DIV_PRECISE == 3002399751580331.0
+    assert folded_f64<CONST_DIV_PRECISE>() == CONST_DIV_PRECISE
+    assert eval runtime_div(lhs: [9007199254740993], rhs: [3]) == [CONST_DIV_PRECISE]
+    assert eval runtime_div_fail(lhs: [-7], rhs: [2]) == [CONST_DIV_FAIL]
+    assert raises("numeric.division_by_zero") { 1 /{zero: .fail} 0 }
+    assert raises("numeric.division_by_zero") {
+        eval runtime_div_fail(lhs: [1], rhs: [0])
+    }
+}
+
+/**
+Folded generic values, constant floor quotients, and node quotients agree with negative operands.
+Overflow and a zero divisor raise the same error codes in both evaluation phases.
+
+Rules:
+    NUM-1, NUM-2, NUM-3, NUM-8, NUM-12, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_floor_division_matches_runtime {
+    assert folded_i64<CONST_FLOORDIV>() == CONST_FLOORDIV
+    assert eval runtime_floordiv(lhs: [-7], rhs: [3]) == [CONST_FLOORDIV]
+    assert folded_i64<CONST_FLOORDIV_NEGATIVE_DIVISOR>() == CONST_FLOORDIV_NEGATIVE_DIVISOR
+    assert eval runtime_floordiv(lhs: [7], rhs: [-3]) == [CONST_FLOORDIV_NEGATIVE_DIVISOR]
+    assert folded_i64<CONST_FLOORDIV_AT_MIN>() == CONST_FLOORDIV_AT_MIN
+    assert eval runtime_floordiv(lhs: [CONST_SUB], rhs: [1]) == [CONST_FLOORDIV_AT_MIN]
+    assert folded_f64<CONST_FLOORDIV_F64>() == CONST_FLOORDIV_F64
+    assert eval runtime_floordiv_f64(lhs: [-7.0], rhs: [3.0]) == [CONST_FLOORDIV_F64]
+    assert folded_f64<CONST_FLOORDIV_F64_NEGATIVE_DIVISOR>() ==
+        CONST_FLOORDIV_F64_NEGATIVE_DIVISOR
+    assert eval runtime_floordiv_f64(lhs: [7.0], rhs: [-3.0]) ==
+        [CONST_FLOORDIV_F64_NEGATIVE_DIVISOR]
+    assert folded_f64<CONST_FLOORDIV_MIXED>() == CONST_FLOORDIV_MIXED
+    assert eval runtime_floordiv_mixed(lhs: [-7], rhs: [3.0]) == [CONST_FLOORDIV_MIXED]
+    assert raises("numeric.out_of_range") { CONST_SUB // -1 }
+    assert raises("numeric.out_of_range") {
+        eval runtime_floordiv(lhs: [CONST_SUB], rhs: [-1])
+    }
+    assert raises("numeric.division_by_zero") { 7 // 0 }
+    assert raises("numeric.division_by_zero") {
+        eval runtime_floordiv(lhs: [7], rhs: [0])
+    }
+}
+
+/**
+Folded generic values, constant remainders, and node remainders agree with negative operands.
+A zero integer divisor raises `numeric.division_by_zero` in both evaluation phases.
+
+Rules:
+    NUM-1, NUM-3, NUM-8, NUM-12, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_remainder_matches_runtime {
+    assert folded_i64<CONST_MOD>() == CONST_MOD
+    assert eval runtime_mod(lhs: [-7], rhs: [3]) == [CONST_MOD]
+    assert folded_i64<CONST_MOD_NEGATIVE_DIVISOR>() == CONST_MOD_NEGATIVE_DIVISOR
+    assert eval runtime_mod(lhs: [7], rhs: [-3]) == [CONST_MOD_NEGATIVE_DIVISOR]
+    assert folded_i64<CONST_MOD_AT_MIN>() == CONST_MOD_AT_MIN
+    assert eval runtime_mod(lhs: [CONST_SUB], rhs: [-1]) == [CONST_MOD_AT_MIN]
+    assert folded_f64<CONST_MOD_F64>() == CONST_MOD_F64
+    assert eval runtime_mod_f64(lhs: [-7.0], rhs: [3.0]) == [CONST_MOD_F64]
+    assert folded_f64<CONST_MOD_F64_NEGATIVE_DIVISOR>() == CONST_MOD_F64_NEGATIVE_DIVISOR
+    assert eval runtime_mod_f64(lhs: [7.0], rhs: [-3.0]) == [CONST_MOD_F64_NEGATIVE_DIVISOR]
+    assert folded_f64<CONST_MOD_MIXED>() == CONST_MOD_MIXED
+    assert eval runtime_mod_mixed(lhs: [-7], rhs: [3.0]) == [CONST_MOD_MIXED]
+    assert raises("numeric.division_by_zero") { 7 % 0 }
+    assert raises("numeric.division_by_zero") {
+        eval runtime_mod(lhs: [7], rhs: [0])
+    }
+}
+
+/**
+Folded generic values, constant negations, and node negations agree, including signed zero.
+Negating the least `i64` raises `numeric.out_of_range` in both evaluation phases.
+
+Rules:
+    NUM-1, NUM-2, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_negation_matches_runtime {
+    assert folded_i64<CONST_NEG>() == CONST_NEG
+    assert eval runtime_neg(value: [9223372036854775807]) == [CONST_NEG]
+    assert folded_f64<CONST_NEG_F64>() == CONST_NEG_F64
+    assert eval runtime_neg_f64(value: [1.5]) == [CONST_NEG_F64]
+    assert f64_text(folded_f64<CONST_NEG_ZERO>()) == "-0.0"
+    assert f64_text(CONST_NEG_ZERO) == "-0.0"
+    assert eval runtime_neg_f64_text(value: [0.0]) == [f64_text(CONST_NEG_ZERO)]
+    assert f64_text(1.0 / folded_f64<CONST_NEG_ZERO>()) == "-inf"
+    assert eval runtime_reciprocal(value: [CONST_NEG_ZERO]) == [CONST_NEG_INF]
+    assert raises("numeric.out_of_range") { -CONST_SUB }
+    assert raises("numeric.out_of_range") { eval runtime_neg(value: [CONST_SUB]) }
+}
+
+/**
+Constant and node IEEE division agree on infinities, signed zero, NaN, and `.nan` zero handling.
+
+Rules:
+    NUM-2, NUM-3, NUM-8, NUM-12
+
+Status:
+    agreed
+*/
+test const_ieee_division_matches_runtime {
+    assert f64_text(CONST_POS_INF) == "inf"
+    assert eval runtime_div_text(lhs: [1.0], rhs: [0.0]) == [f64_text(CONST_POS_INF)]
+    assert f64_text(CONST_NEG_INF) == "-inf"
+    assert eval runtime_div_text(lhs: [1.0], rhs: [-0.0]) == [f64_text(CONST_NEG_INF)]
+    assert f64_text(CONST_NAN) == "nan"
+    assert eval runtime_div_text(lhs: [0.0], rhs: [0.0]) == [f64_text(CONST_NAN)]
+    assert f64_text(CONST_NAN_POLICY) == "nan"
+    assert eval runtime_div_nan_text(lhs: [1.0], rhs: [0.0]) == [f64_text(CONST_NAN_POLICY)]
+}
+
+/**
+Constant and node IEEE floor division and remainder agree for zero and non-finite operands.
+
+Rules:
+    NUM-1, NUM-2, NUM-8, NUM-12
+
+Status:
+    agreed
+*/
+test const_ieee_floor_division_and_remainder_match_runtime {
+    assert eval runtime_floordiv_text(lhs: [7.0], rhs: [0.0]) ==
+        [f64_text(CONST_FLOORDIV_BY_ZERO)]
+    assert f64_text(CONST_FLOORDIV_BY_ZERO) == "inf"
+    assert eval runtime_mod_text(lhs: [7.0], rhs: [0.0]) == [f64_text(CONST_MOD_BY_ZERO)]
+    assert f64_text(CONST_MOD_BY_ZERO) == "nan"
+    assert eval runtime_floordiv_text(lhs: [1.0], rhs: [CONST_POS_INF]) ==
+        [f64_text(CONST_FLOORDIV_BY_INF)]
+    assert f64_text(CONST_FLOORDIV_BY_INF) == "0.0"
+    assert eval runtime_floordiv_text(lhs: [-1.0], rhs: [CONST_POS_INF]) ==
+        [f64_text(CONST_NEGATIVE_FLOORDIV_BY_INF)]
+    assert f64_text(CONST_NEGATIVE_FLOORDIV_BY_INF) == "-0.0"
+    assert eval runtime_mod_text(lhs: [-1.0], rhs: [CONST_POS_INF]) ==
+        [f64_text(CONST_MOD_BY_INF)]
+    assert f64_text(CONST_MOD_BY_INF) == "-1.0"
+    assert eval runtime_floordiv_text(lhs: [CONST_POS_INF], rhs: [2.0]) ==
+        [f64_text(CONST_INF_FLOORDIV)]
+    assert f64_text(CONST_INF_FLOORDIV) == "inf"
+    assert eval runtime_mod_text(lhs: [CONST_POS_INF], rhs: [2.0]) == [f64_text(CONST_INF_MOD)]
+    assert f64_text(CONST_INF_MOD) == "nan"
+}
+
+/**
+Checked constant and node divisions agree on `ok` values and `numeric.division_by_zero` errors.
+
+Rules:
+    NUM-3, NUM-8, NUM-9, NUM-10, NUM-12
+
+Status:
+    agreed
+*/
+test const_checked_division_matches_runtime {
+    assert checked_f64_text(CONST_DIV_ERROR_OK) == "ok:3.0"
+    assert checked_f64_text(CONST_DIV_ERROR_ERR) == "numeric.division_by_zero"
+    assert eval runtime_div_error_text(lhs: [6.0, 1.0], rhs: [2.0, 0.0]) ==
+        [checked_f64_text(CONST_DIV_ERROR_OK), checked_f64_text(CONST_DIV_ERROR_ERR)]
+    assert checked_i64_text(CONST_FLOORDIV_ERROR_OK) == "ok:3"
+    assert checked_i64_text(CONST_FLOORDIV_ERROR_ERR) == "numeric.division_by_zero"
+    assert eval runtime_floordiv_error_text(lhs: [7, 7], rhs: [2, 0]) ==
+        [checked_i64_text(CONST_FLOORDIV_ERROR_OK), checked_i64_text(CONST_FLOORDIV_ERROR_ERR)]
+    assert checked_i64_text(CONST_MOD_ERROR_OK) == "ok:1"
+    assert checked_i64_text(CONST_MOD_ERROR_ERR) == "numeric.division_by_zero"
+    assert eval runtime_mod_error_text(lhs: [7, 7], rhs: [3, 0]) ==
+        [checked_i64_text(CONST_MOD_ERROR_OK), checked_i64_text(CONST_MOD_ERROR_ERR)]
+}
+
+/**
+Folded, constant, and node equality agree on mixed precision, NaN, signed zero, and tolerances.
+Invalid negative and non-finite tolerances raise `numeric.invalid_tolerance` in both phases.
+
+Rules:
+    NUM-2, NUM-4, NUM-5, NUM-8, NUM-11, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_equality_matches_runtime {
+    assert folded_bool<CONST_EQ>() == CONST_EQ
+    assert eval runtime_eq(
+        lhs: [9007199254740993], rhs: [9007199254740992.0]) == [CONST_EQ]
+    assert folded_bool<CONST_EQ_NAN>() == CONST_EQ_NAN
+    assert eval runtime_eq_f64(lhs: [CONST_NAN], rhs: [CONST_NAN]) == [CONST_EQ_NAN]
+    assert folded_bool<CONST_EQ_ZERO>() == CONST_EQ_ZERO
+    assert eval runtime_eq_f64(lhs: [-0.0], rhs: [0.0]) == [CONST_EQ_ZERO]
+    assert eval runtime_eq_abs(lhs: [1.0], rhs: [1.005]) == [CONST_EQ_ABS]
+    assert eval runtime_eq_rel(lhs: [1.0], rhs: [1.005]) == [CONST_EQ_REL]
+    assert CONST_EQ_ABS && CONST_EQ_REL
+    assert raises("numeric.invalid_tolerance") { 1.0 =={abs: -0.01} 1.0 }
+    assert raises("numeric.invalid_tolerance") {
+        eval runtime_invalid_eq(lhs: [1.0], rhs: [1.0])
+    }
+    assert raises("numeric.invalid_tolerance") { 1.0 =={abs: CONST_POS_INF} 1.0 }
+    assert raises("numeric.invalid_tolerance") {
+        eval runtime_nonfinite_tolerance(lhs: [1.0], rhs: [1.0])
+    }
+}
+
+/**
+Folded, constant, and node inequality agree on mixed precision, NaN, and signed zero.
+A negative relative tolerance raises `numeric.invalid_tolerance` in both phases.
+
+Rules:
+    NUM-2, NUM-4, NUM-5, NUM-8, NUM-11, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_inequality_matches_runtime {
+    assert folded_bool<CONST_NE>() == CONST_NE
+    assert eval runtime_ne(
+        lhs: [9007199254740992.0], rhs: [9007199254740993]) == [CONST_NE]
+    assert folded_bool<CONST_NE_NAN>() == CONST_NE_NAN
+    assert eval runtime_ne_f64(lhs: [CONST_NAN], rhs: [CONST_NAN]) == [CONST_NE_NAN]
+    assert folded_bool<CONST_NE_ZERO>() == CONST_NE_ZERO
+    assert eval runtime_ne_f64(lhs: [-0.0], rhs: [0.0]) == [CONST_NE_ZERO]
+    assert raises("numeric.invalid_tolerance") { 1.0 !={rel: -0.01} 1.0 }
+    assert raises("numeric.invalid_tolerance") {
+        eval runtime_invalid_ne(lhs: [1.0], rhs: [1.0])
+    }
+}
+
+/**
+Folded, constant, and node less-than comparisons agree at precision and special-value boundaries.
+
+Rules:
+    NUM-2, NUM-5, NUM-6, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_less_than_matches_runtime {
+    assert folded_bool<CONST_LT>() == CONST_LT
+    assert eval runtime_lt(lhs: [CONST_SUB], rhs: [CONST_ADD]) == [CONST_LT]
+    assert folded_bool<CONST_LT_MIXED>() == CONST_LT_MIXED
+    assert eval runtime_lt_mixed(lhs: [9007199254740992.0], rhs: [9007199254740993]) ==
+        [CONST_LT_MIXED]
+    assert folded_bool<CONST_LT_NAN>() == CONST_LT_NAN
+    assert eval runtime_lt_f64(lhs: [CONST_NAN], rhs: [1.0]) == [CONST_LT_NAN]
+    assert folded_bool<CONST_LT_ZERO>() == CONST_LT_ZERO
+    assert eval runtime_lt_f64(lhs: [-0.0], rhs: [0.0]) == [CONST_LT_ZERO]
+}
+
+/**
+Folded, constant, and node less-than-or-equal comparisons agree at numeric boundaries.
+
+Rules:
+    NUM-2, NUM-5, NUM-6, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_less_than_or_equal_matches_runtime {
+    assert folded_bool<CONST_LE>() == CONST_LE
+    assert eval runtime_le(lhs: [CONST_ADD], rhs: [CONST_ADD]) == [CONST_LE]
+    assert folded_bool<CONST_LE_MIXED>() == CONST_LE_MIXED
+    assert eval runtime_le_mixed(lhs: [9007199254740992.0], rhs: [9007199254740993]) ==
+        [CONST_LE_MIXED]
+    assert folded_bool<CONST_LE_NAN>() == CONST_LE_NAN
+    assert eval runtime_le_f64(lhs: [CONST_NAN], rhs: [1.0]) == [CONST_LE_NAN]
+    assert folded_bool<CONST_LE_ZERO>() == CONST_LE_ZERO
+    assert eval runtime_le_f64(lhs: [-0.0], rhs: [0.0]) == [CONST_LE_ZERO]
+}
+
+/**
+Folded, constant, and node greater-than comparisons agree at numeric boundaries.
+
+Rules:
+    NUM-2, NUM-5, NUM-6, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_greater_than_matches_runtime {
+    assert folded_bool<CONST_GT>() == CONST_GT
+    assert eval runtime_gt(lhs: [CONST_ADD], rhs: [CONST_SUB]) == [CONST_GT]
+    assert folded_bool<CONST_GT_MIXED>() == CONST_GT_MIXED
+    assert eval runtime_gt_mixed(lhs: [9007199254740992.0], rhs: [9007199254740993]) ==
+        [CONST_GT_MIXED]
+    assert folded_bool<CONST_GT_NAN>() == CONST_GT_NAN
+    assert eval runtime_gt_f64(lhs: [CONST_NAN], rhs: [1.0]) == [CONST_GT_NAN]
+    assert folded_bool<CONST_GT_ZERO>() == CONST_GT_ZERO
+    assert eval runtime_gt_f64(lhs: [-0.0], rhs: [0.0]) == [CONST_GT_ZERO]
+}
+
+/**
+Folded, constant, and node greater-than-or-equal comparisons agree at numeric boundaries.
+
+Rules:
+    NUM-2, NUM-5, NUM-6, NUM-8, GEN-8, GEN-13, UNIT-13
+
+Status:
+    agreed
+*/
+test const_greater_than_or_equal_matches_runtime {
+    assert folded_bool<CONST_GE>() == CONST_GE
+    assert eval runtime_ge(lhs: [CONST_ADD], rhs: [CONST_ADD]) == [CONST_GE]
+    assert folded_bool<CONST_GE_MIXED>() == CONST_GE_MIXED
+    assert eval runtime_ge_mixed(lhs: [9007199254740992.0], rhs: [9007199254740993]) ==
+        [CONST_GE_MIXED]
+    assert folded_bool<CONST_GE_NAN>() == CONST_GE_NAN
+    assert eval runtime_ge_f64(lhs: [CONST_NAN], rhs: [1.0]) == [CONST_GE_NAN]
+    assert folded_bool<CONST_GE_ZERO>() == CONST_GE_ZERO
+    assert eval runtime_ge_f64(lhs: [-0.0], rhs: [0.0]) == [CONST_GE_ZERO]
+}
+
+/**
+Constant and node full comparisons agree on mixed precision, NaN, signed zero, and `i64` ends.
+
+Rules:
+    NUM-2, NUM-5, NUM-6, NUM-8, OPS-3
+
+Status:
+    agreed
+*/
+test const_full_comparison_matches_runtime {
+    assert eval runtime_compare(lhs: [CONST_SUB], rhs: [CONST_ADD]) == [CONST_COMPARE]
+    assert eval runtime_compare_mixed(lhs: [9007199254740992.0], rhs: [9007199254740993]) ==
+        [CONST_COMPARE_MIXED]
+    assert CONST_COMPARE_MIXED == .less
+    assert eval runtime_compare_f64(lhs: [CONST_NAN], rhs: [1.0]) == [CONST_COMPARE_NAN]
+    assert CONST_COMPARE_NAN == .unordered
+    assert eval runtime_compare_f64(lhs: [-0.0], rhs: [0.0]) == [CONST_COMPARE_ZERO]
+    assert CONST_COMPARE_ZERO == .equivalent
+}
