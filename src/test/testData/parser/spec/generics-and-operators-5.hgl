@@ -1,0 +1,16 @@
+struct Track { points: list<f64> }
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
+
+const fn third(values: list<f64>) -> f64 => values[2]   # core's candidate for a list
+const fn first(track: Track) -> f64 => track[0]         # the candidate above
+fn bid(quote: Quote) -> f64 => quote.bid                # structural: core's candidate, no node
+const fn moved(track: Track) -> Track {
+    var next = track
+    next.points[0] = 0.0                                # a place: GEN-20
+    return next
+}

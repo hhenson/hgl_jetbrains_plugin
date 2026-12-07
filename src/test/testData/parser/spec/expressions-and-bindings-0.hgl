@@ -1,0 +1,24 @@
+const fn tally(words: list<str>, step: i64) -> str {
+    var count = 0
+    var text = ""
+    for word in words {
+        count += 1                      # iadd_(count, 1)
+        count //={zero: .fail} step     # ifloordiv_{zero: .fail}(count, step)
+        text += word                    # in place (TYPE-1)
+    }
+    return text
+}
+
+fn running(price: f64) -> f64 {
+    inject out
+    when {
+        if valid(out) { out += price }  # the candidate for a `var` endpoint
+        else { out = price }
+    }
+}
+
+fn doubled(price: f64) -> f64 {
+    var total = price
+    total += price                      # a connection: total = total + price
+    return total
+}

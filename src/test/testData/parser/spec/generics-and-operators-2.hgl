@@ -1,0 +1,15 @@
+struct P {
+    x: i64
+}
+
+operator same<T>(l: T, r: T) -> bool
+operator differ<T>(l: T, r: T) -> bool
+impl const fn same<T>(l: T, r: T) -> bool requires differ(T, T) -> bool => !differ(l, r)
+impl const fn differ<T>(l: T, r: T) -> bool requires same(T, T) -> bool => !same(l, r)
+impl const fn same(l: i64, r: i64) -> bool => l == r
+
+operator pick<T>(value: T) -> str
+impl const fn pick<T>(value: T) -> str requires same(T, T) -> bool => "same"
+impl const fn pick<T>(value: T) -> str requires !same(T, T) => "none"
+
+const fn has_same<T>(value: T) -> bool requires same(T, T) -> bool => true
