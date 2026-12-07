@@ -8,6 +8,8 @@ import io.github.hhenson.hgl.psi.HglAnonymousParameter
 import io.github.hhenson.hgl.psi.HglCacheDecl
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglEnumDecl
+import io.github.hhenson.hgl.psi.HglErrorCode
+import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglForBinding
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionTypeParameter
@@ -35,7 +37,8 @@ object HglPresentation {
     fun iconOf(element: PsiElement): Icon = when (element) {
         is HglStructDecl, is HglNativeTypeDecl -> AllIcons.Nodes.Class
         is HglEnumDecl -> AllIcons.Nodes.Enum
-        is HglConstantDecl -> AllIcons.Nodes.Constant
+        is HglErrorCodesDecl -> AllIcons.Nodes.ExceptionClass
+        is HglErrorCode, is HglConstantDecl -> AllIcons.Nodes.Constant
         is HglFunctionDecl -> if (element.exportKw != null) AllIcons.Nodes.Function else AllIcons.Nodes.Lambda
         is HglNativeFunctionDecl -> AllIcons.Nodes.Function
         is HglOperatorDecl -> AllIcons.Nodes.AbstractMethod
@@ -52,6 +55,8 @@ object HglPresentation {
 
     fun kindOf(element: PsiElement): String = when (element) {
         is HglEnumDecl -> "enum"
+        is HglErrorCodesDecl -> "errors"
+        is HglErrorCode -> "error code"
         is HglNativeTypeDecl -> "native type"
         is HglStructDecl -> if (element.abstractKw != null) "abstract struct" else "struct"
         is HglFunctionDecl -> when {

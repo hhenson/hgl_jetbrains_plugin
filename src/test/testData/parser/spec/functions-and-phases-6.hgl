@@ -1,5 +1,4 @@
-native type Store
-native const fn held(store: Store, const key: str) -> bool
+fn sampled(value: f64, tick: signal?) -> f64 => value
 
-const fn counted(store: Store) -> bool => held(store, "count")
-const fn named(store: Store, const key: str) -> bool => held(store, key)
+fn omitted_tick(price: f64) -> f64 => sampled(price)
+fn written_null_tick(price: f64) -> f64 => sampled(price, null)

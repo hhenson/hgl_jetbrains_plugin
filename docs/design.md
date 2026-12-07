@@ -207,6 +207,14 @@ carry operator configuration after the compound token; plain `=` may not.
 `any` remain type spellings, not expression starters. `strip_null(T)` is a
 contextual type in constraints, including nested generic arguments; elsewhere
 it remains an ordinary identifier and the compiler diagnoses misuse.
+`errors { ... }` is a top-level declaration in modules and applications (ERR-16);
+`errors` is contextual only before `{` there, its codes appear as structure-view
+children without becoming named symbols, and documentation comments before codes
+fold and highlight like enum-member comments. Functions and `impl` candidates
+admit `expect` clauses after `requires` (FN-20); `expect` is contextual only at
+the head of a clause, its condition resolves the declaration's parameters,
+configuration and generic value parameters, and hover keeps `expect` lines with
+the signature (SDOC-4).
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under

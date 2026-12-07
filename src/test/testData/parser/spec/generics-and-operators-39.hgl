@@ -1,7 +1,5 @@
-fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+operator applied<V>(f: fn(V) -> V, x: V) -> V
 
-operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
 
-impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
-
-impl fn visit(f: fn(i64), a: i64) => f(a)
+impl fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x)

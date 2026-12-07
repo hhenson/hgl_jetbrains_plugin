@@ -1,15 +1,27 @@
-operator pick<T>(value: i64, extra: T) -> str
+module examples.candidate_parameter_types
 
-impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
+operator joined<...As>(args: ...As) -> str
 
-impl fn pick(value: i64, extra: str = "x") -> str => "str"
+impl const fn joined<...As>(args: ...As) -> str => "value"
 
-fn picked(value: i64) -> str => pick(value)
+impl fn joined<...As>(args: ...As) -> str => "graph"
 
-operator gather<T>(items: ...T) -> str
+operator rendered<...As>(args: ...As) -> str
 
-impl const fn gather(items: ...i64) -> str => "ints"
+impl const fn rendered<...As>(args: ...As) -> str => "value"
 
-impl fn gather(items: ...str) -> str => "strs"
+impl fn rendered<...As>{const require_valid: bool = true}(args: ...As) -> str => "graph"
 
-fn gathered() -> str => gather()
+fn wired_joined(count: i64) -> str => joined(count, "a")
+
+fn scalar_joined() -> str => joined(1, "a")
+
+fn wired_rendered(count: i64) -> str => rendered(count, "a")
+
+test phase_preference {
+    assert joined(1, "a") == "value"
+    assert rendered(1, "a") == "value"
+    assert eval wired_joined(count: [1]) == ["graph"]
+    assert eval scalar_joined() == ["value"]
+    assert eval wired_rendered(count: [1]) == ["graph"]
+}

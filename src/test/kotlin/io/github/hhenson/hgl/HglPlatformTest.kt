@@ -664,4 +664,125 @@ class HglPlatformTest : HglEditorFixture() {
             render(model.root, 0),
         )
     }
+
+    fun testErrorsBlockStructureHighlightingFoldingCompletionAndNoUsages() {
+        val source = """
+            module examples.orders
+
+            errors {
+                /** The quantity is not a whole number of lots. */
+                "order.lot",
+                /** The order is refused for a reason given elsewhere. */
+                "order.refused",
+            }
+
+            const fn spare(quantity: i64) -> i64 {
+                let errors = quantity % 100
+                return errors
+            }
+        """.trimIndent()
+        myFixture.configureByText("orders.hgl", source)
+        val highlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        fun coloursAt(offset: Int, length: Int) = highlights
+            .filter { it.startOffset == offset && it.endOffset == offset + length }
+            .mapNotNull { it.forcedTextAttributesKey }
+
+        val blockKeywordOffset = source.indexOf("errors {")
+        assertContainsElements(coloursAt(blockKeywordOffset, "errors".length), HglColors.CONTEXTUAL_KEYWORD)
+        val localOffset = source.indexOf("let errors") + "let ".length
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(localOffset, "errors".length))
+        assertContainsElements(coloursAt(localOffset, "errors".length), HglColors.LOCAL_VARIABLE)
+
+        val code = com.intellij.psi.util.PsiTreeUtil.findChildOfType(myFixture.file, io.github.hhenson.hgl.psi.HglErrorCode::class.java)!!
+        assertFalse(io.github.hhenson.hgl.reference.HglFindUsagesProvider().canFindUsagesFor(code))
+        assertNull(myFixture.file.findReferenceAt(code.textOffset))
+
+        val foldingBuilder = io.github.hhenson.hgl.editor.HglFoldingBuilder()
+        val folding = foldingBuilder.buildFoldRegions(myFixture.file, myFixture.editor.document, false)
+        assertTrue(folding.any {
+            it.range.substring(source).startsWith("/** The quantity") &&
+                foldingBuilder.getPlaceholderText(it.element) == "/**...*/" &&
+                foldingBuilder.isCollapsedByDefault(it.element)
+        })
+        assertTrue(folding.any {
+            it.range.substring(source).startsWith("{\n    /** The quantity") &&
+                foldingBuilder.getPlaceholderText(it.element) == "{...}" &&
+                !foldingBuilder.isCollapsedByDefault(it.element)
+        })
+
+        val model = HglStructureViewModel(myFixture.file as HglFile, null)
+        fun render(element: StructureViewTreeElement, depth: Int): String {
+            val children = element.children.map { it as StructureViewTreeElement }
+            val prefix = " ".repeat(depth) + (if (children.isEmpty()) "" else "-")
+            return prefix + element.presentation.presentableText + "\n" +
+                children.joinToString("") { render(it, depth + 1) }
+        }
+        assertEquals(
+            """
+            -orders.hgl
+             -errors
+              order.lot
+              order.refused
+             spare
+
+            """.trimIndent(),
+            render(model.root, 0),
+        )
+
+        assertContainsElements(completionsInModule("<caret>"), "errors")
+        myFixture.configureByText("app.hgl", "application examples.live\n<caret>")
+        myFixture.completeBasic()
+        assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "errors")
+        assertEmpty(completionsInModule("errors { <caret> }"))
+        assertContainsElements(completionsInModule("errors { \"order.lot\" }\n<caret>"), "fn")
+    }
+
+    fun testExpectClauseHighlightingResolutionFoldingAndCompletion() {
+        val source = """
+            module examples.expect_editor
+
+            const fn rounded<const limit: i64>{places: i64 = 2}(value: f64) -> f64
+                expect places >= 0 && places <= limit && value >= 0.0 raises "numeric.out_of_range"
+            {
+                let expect = places
+                return value
+            }
+        """.trimIndent()
+        myFixture.configureByText("expect.hgl", source)
+        val highlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        fun coloursAt(offset: Int, length: Int) = highlights
+            .filter { it.startOffset == offset && it.endOffset == offset + length }
+            .mapNotNull { it.forcedTextAttributesKey }
+
+        val clauseOffset = source.indexOf("expect places")
+        assertContainsElements(coloursAt(clauseOffset, "expect".length), HglColors.CONTEXTUAL_KEYWORD)
+        val localOffset = source.indexOf("let expect") + "let ".length
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(localOffset, "expect".length))
+        assertContainsElements(coloursAt(localOffset, "expect".length), HglColors.LOCAL_VARIABLE)
+
+        fun resolveInCondition(name: String): PsiElement {
+            myFixture.configureByText("expect.hgl", source.replace("expect places >= 0 && places <= limit && value >= 0.0",
+                "expect places >= 0 && places <= limit && value >= 0.0".replaceFirst(name, "<caret>$name")))
+            return resolveAtCaret().single()
+        }
+        assertInstanceOf(resolveInCondition("places"), io.github.hhenson.hgl.psi.HglConfigurationParameter::class.java)
+        assertInstanceOf(resolveInCondition("limit"), io.github.hhenson.hgl.psi.HglGenericParameter::class.java)
+        assertInstanceOf(resolveInCondition("value"), HglParameter::class.java)
+
+        myFixture.configureByText("expect.hgl", source)
+        val folding = io.github.hhenson.hgl.editor.HglFoldingBuilder()
+            .buildFoldRegions(myFixture.file, myFixture.editor.document, false)
+        assertSize(1, folding)
+        assertTrue(folding.single().range.substring(source).startsWith("{\n    let expect"))
+
+        val afterSignature = completionsInModule("const fn rounded(value: f64) -> f64\n    <caret>\n{\n    return value\n}")
+        assertContainsElements(afterSignature, "expect", "requires")
+        val insideCondition = completionsInModule("const fn rounded{places: i64 = 2}(value: f64) -> f64\n    expect <caret>\n{\n    return value\n}")
+        assertContainsElements(insideCondition, "places", "value", "true", "false")
+        assertDoesntContain(insideCondition, "module", "struct")
+        val afterExpect = completionsInModule("const fn rounded(value: f64) -> f64\n    expect value >= 0.0 raises \"numeric.out_of_range\"\n    <caret>\n{\n    return value\n}")
+        assertContainsElements(afterExpect, "expect")
+        val beforeRaises = completionsInModule("const fn rounded(value: f64) -> f64\n    expect value >= 0.0 <caret>\n{\n    return value\n}")
+        assertTrue(beforeRaises.contains("raises") || myFixture.file.text.contains("expect value >= 0.0 raises"))
+    }
 }

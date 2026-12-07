@@ -30,6 +30,8 @@ import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglDeltaExpr
+import io.github.hhenson.hgl.psi.HglErrorCodesDecl
+import io.github.hhenson.hgl.psi.HglExpectClause
 import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglFile
@@ -293,9 +295,20 @@ class HglCompletionContributor : CompletionContributor() {
                     else -> EXPRESSION_STARTERS + listOf("eval", "run")
                 }
             }
-            val inBlock = position.parentOfType<HglBlock>() != null
+            val block = position.parentOfType<HglBlock>()
+            val expectClause = position.parentOfType<HglExpectClause>()
+                ?: previousLeaf?.parentOfType<HglExpectClause>()?.takeIf { it.stringLiteral == null }
+            val inBlock = block != null && (expectClause == null || PsiTreeUtil.isAncestor(expectClause, block, true))
             val inStruct = position.parentOfType<HglStructBody>() != null
+            val inErrorCodes = position.parentOfType<HglErrorCodesDecl>() != null ||
+                (previous != HglTypes.RBRACE && previousLeaf?.parentOfType<HglErrorCodesDecl>() != null)
             return when {
+                inErrorCodes -> emptyList()
+                expectClause != null && !inBlock -> when {
+                    position.parentOfType<HglReferenceExpr>() != null -> EXPRESSION_STARTERS
+                    expectClause.raisesKw == null -> listOf("raises")
+                    else -> emptyList()
+                }
                 previous == HglTypes.AT && !inBlock && !inStruct -> listOf("timeout", "suppress_warning")
                 inBlock -> {
                     val test = position.parentOfType<HglTestDecl>()
@@ -316,7 +329,7 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                 }
                 inStruct -> TYPE_KEYWORDS
-                (position.containingFile as? HglFile)?.applicationDecl != null -> listOf("use", "inject", "run", "eval")
+                (position.containingFile as? HglFile)?.applicationDecl != null -> listOf("use", "errors", "inject", "run", "eval")
                 position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS
                 else -> emptyList()
             }
@@ -339,7 +352,7 @@ class HglCompletionContributor : CompletionContributor() {
     companion object {
         val DECLARATION_KEYWORDS = listOf(
             "application", "integration_test", "module", "part", "use", "as", "export", "abstract", "impl", "instantiate", "operator", "fn",
-            "const", "struct", "enum", "requires", "test", "native", "type", "properties", "each", "in", "is", "without",
+            "const", "struct", "enum", "errors", "requires", "expect", "test", "native", "type", "properties", "each", "in", "is", "without",
         )
         val STATEMENT_KEYWORDS = listOf(
             "let", "var", "state", "cache", "inject", "return", "if", "else", "start", "when", "stop",
