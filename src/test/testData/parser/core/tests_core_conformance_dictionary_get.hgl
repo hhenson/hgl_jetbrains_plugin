@@ -5,7 +5,7 @@ A dictionary read uses the fallback only for an absent key, and accepts
 it as a positional or named argument.
 
 Rules:
-    ERR-6
+    IDX-4
 
 Status:
     agreed
@@ -30,7 +30,7 @@ test dictionary_get_keeps_a_present_value {
 A fallback is evaluated even when the dictionary holds the key.
 
 Rules:
-    ERR-6, EXPR-2
+    IDX-4, EXPR-2
 
 Status:
     agreed
@@ -47,7 +47,7 @@ and written null select the fallible read and preserve held null as a
 success.
 
 Rules:
-    ERR-6, ERR-15
+    IDX-4, ERR-15
 
 Status:
     agreed

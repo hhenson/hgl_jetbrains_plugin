@@ -2,8 +2,15 @@ module core_conformance part tenors
 
 const fn summed(lhs: tenor, rhs: tenor) -> tenor => lhs + rhs
 
-# TEN-1, TEN-2, the language's TYPE-17: a tenor is its counts, and its
-# arithmetic is count by count.
+/**
+A tenor is its counts, and its arithmetic is count by count.
+
+Rules:
+    TEN-1, TEN-2, TYPE-17
+
+Status:
+    agreed
+*/
 test a_tenor_is_its_counts {
     assert 1Y == 12M
     assert 1W == 7D
@@ -19,14 +26,30 @@ test a_tenor_is_its_counts {
     assert 3 * 2B == 6B
 }
 
-# TEN-2: a tenor of business days and one of months and days have no sum.
+/**
+A tenor of business days and one of months and days have no sum.
+
+Rules:
+    TEN-2
+
+Status:
+    agreed
+*/
 test the_two_forms_have_no_sum {
     assert raises("tenor.mixed_units") { summed(2B, 1M) }
     assert raises("tenor.mixed_units") { summed(1D, 0B) }
 }
 
-# TEN-3: the order is count by count, and two tenors that differ both
-# ways have none.
+/**
+Tenors are ordered count by count, and two tenors that differ both ways
+have no order.
+
+Rules:
+    TEN-3
+
+Status:
+    agreed
+*/
 test the_order_is_count_by_count {
     assert 1M < 2M
     assert 1M < 1M1D
@@ -43,7 +66,16 @@ test the_order_is_count_by_count {
     assert (2B <=> 1M) == CmpResult.unordered
 }
 
-# TEN-4: months first, to the last day of a shorter month, and then days.
+/**
+A move by a tenor takes the months first, to the last day of a shorter
+month, and then the days.
+
+Rules:
+    TEN-4
+
+Status:
+    agreed
+*/
 test months_end_at_the_months_last_day {
     assert @2026-01-31 + 1M == @2026-02-28
     assert @2026-01-31 + 3M == @2026-04-30
@@ -57,8 +89,16 @@ test months_end_at_the_months_last_day {
     assert @2026-01-31 + -(1M) == @2025-12-31
 }
 
-# TEN-4: only the result is held to the range of a date: the months may
-# pass the last or the first date where the days bring the result back.
+/**
+Only the result of a move is held to the range of a date: the months may
+pass the last or the first date where the days bring the result back.
+
+Rules:
+    TEN-4
+
+Status:
+    agreed
+*/
 test only_the_result_of_a_move_is_held_to_the_range {
     assert @9999-12-15 + (1M - 30D) == @9999-12-16
     assert @0001-01-15 + (30D - 1M) == @0001-01-14
@@ -66,9 +106,16 @@ test only_the_result_of_a_move_is_held_to_the_range {
     assert raises("numeric.out_of_range") { @0001-01-15 - 1M }
 }
 
-# TEN-5, TEN-6: a count of business days starts from a business day. With
-# no calendar every day but a Saturday and a Sunday is one. 2026-01-03 is
-# a Saturday.
+/**
+A count of business days starts from a business day. With no calendar
+every day but a Saturday and a Sunday is one; 2026-01-03 is a Saturday.
+
+Rules:
+    TEN-5, TEN-6
+
+Status:
+    agreed
+*/
 test business_days_start_from_a_business_day {
     assert @2026-01-02 + 1B == @2026-01-05
     assert @2026-01-05 + 0B == @2026-01-05
@@ -82,7 +129,15 @@ test business_days_start_from_a_business_day {
     assert @2026-01-05 + -1 * 1B == @2026-01-02
 }
 
-# TEN-5: a calendar is any value `business_day` has a candidate for.
+/**
+A calendar is any value `business_day` has a candidate for.
+
+Rules:
+    TEN-5
+
+Status:
+    agreed
+*/
 test a_calendar_says_what_a_business_day_is {
     # A calendar of a library's own: one day closed, beside the weekend.
     struct Closed {
@@ -98,8 +153,16 @@ test a_calendar_says_what_a_business_day_is {
     assert @2026-01-02 +{calendar: Weekdays()} 1B == @2026-01-05
 }
 
-# TEN-7, TEN-8: a rolling rule gives the business day a moved date
-# becomes. 2026-01-31 is a Saturday and 2026-02-01 a Sunday.
+/**
+A rolling rule gives the business day a moved date becomes. 2026-01-31
+is a Saturday and 2026-02-01 a Sunday.
+
+Rules:
+    TEN-7, TEN-8
+
+Status:
+    agreed
+*/
 test a_rule_rolls_to_a_business_day {
     # A calendar of a library's own: one day closed, beside the weekend.
     struct Closed {
@@ -134,7 +197,15 @@ test a_rule_rolls_to_a_business_day {
     assert @2026-01-07 +{rolling_rule: Rolling.modified_preceding, calendar: only} 0D == @2026-01-05
 }
 
-# TEN-9: a tenor's text has its largest units.
+/**
+A tenor's text has its largest units.
+
+Rules:
+    TEN-9
+
+Status:
+    agreed
+*/
 test a_tenors_text_has_its_largest_units {
     assert convert<str>(13D) == "1W6D"
     assert convert<str>(18M) == "1Y6M"

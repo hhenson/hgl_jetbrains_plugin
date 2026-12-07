@@ -1,13 +1,15 @@
-module examples.eval_failure
+module examples.eval_isolation
 
-fn checked_ratio(divisor: f64) -> f64 {
-    when { return 6.0 /{zero: .error} divisor }
+fn count_publications(value: i64) -> i64 {
+    state count: i64 = 0
+    when {
+        count += 1
+        return count
+    }
 }
 
-test eval_preserves_failure {
-    assert eval checked_ratio(divisor: []) == []
-    assert eval checked_ratio(divisor: [2.0]) == [3.0]
-    assert raises("numeric.division_by_zero") {
-        eval checked_ratio(divisor: [2.0, 0.0])
-    }
+test runs_are_independent {
+    assert eval count_publications(value: [7, _, 7]) == [1, _, 2]
+    assert eval count_publications(value: []) == []
+    assert eval count_publications(value: [7, _, 7]) == [1, _, 2]
 }

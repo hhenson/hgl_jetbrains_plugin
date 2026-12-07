@@ -52,9 +52,15 @@ class HglDocModelTest : HglEditorFixture() {
             val key = label.replace("<caret>", "")
             assertEmpty(targets("module consumer\nconst fn text() => format(\"{$key}\", $label: 7)"))
         }
-        val graph = HglDocModel.read(model).declarations("core::format").single().candidates.single { it.kind == "candidate" }
+        val graphs = HglDocModel.read(model).declarations("core::format").single().candidates.filter { it.kind == "candidate" }
+        assertEquals(2, graphs.size)
+        val graph = graphs.single { "trigger: signal" !in it.signature }
         assertTrue(graph.signature, "const require_valid: bool" in graph.signature)
         assertTrue(graph.sections.single { it.heading == "Options:" }.lines.any { "require_valid" in it })
+        val triggered = graphs.single { "trigger: signal" in it.signature }
+        assertTrue(triggered.signature, "trigger: signal" in triggered.signature)
+        assertTrue(triggered.signature, "const sample: i64 = 1" in triggered.signature)
+        assertTrue(triggered.signature, "args: ...As, kwargs: ...{Ks}" in triggered.signature)
 
         val flush = targets("""module consumer
             |const fn emit() { write("ready", flu<caret>sh: true) }

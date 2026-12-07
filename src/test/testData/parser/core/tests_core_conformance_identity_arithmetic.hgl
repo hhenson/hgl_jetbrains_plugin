@@ -42,6 +42,16 @@ fn identity_sum_validity(left: i64?, right: i64?) -> bool =>
 fn identity_difference_validity(left: i64?, right: i64?) -> bool =>
     identity_validity(wired_identity_difference(left, right))
 
+/**
+With `invalid: .identity`, a sum or a difference publishes the one valid
+operand's contribution, and the ordinary result when both are valid.
+
+Rules:
+    OPS-9, END-4
+
+Status:
+    agreed
+*/
 test identity_arithmetic_publications {
     assert eval wired_identity_sum(
         left:  [7, _, null, _, 9, _, _, 0, _],
@@ -53,6 +63,16 @@ test identity_arithmetic_publications {
         [7, 5, -2, _, 9, _, 6, -3, 0]
 }
 
+/**
+With `invalid: .identity`, the result is invalid while both operands are
+invalid, and is valid again when either is.
+
+Rules:
+    OPS-9, END-4
+
+Status:
+    agreed
+*/
 test identity_arithmetic_invalidates_and_recovers {
     assert eval identity_sum_validity(
         left:  [7, _, null, _, 9, _, _, 0, _],
@@ -64,6 +84,16 @@ test identity_arithmetic_invalidates_and_recovers {
         [true, true, true, false, true, _, true, true, true]
 }
 
+/**
+With `invalid: .identity`, invalidating an operand that is already
+invalid publishes nothing.
+
+Rules:
+    OPS-9, END-4
+
+Status:
+    agreed
+*/
 test repeated_invalidation_is_silent {
     assert eval identity_sum_validity(
         left: [7, null, null, 9], right: []) == [true, false, _, true]
@@ -71,6 +101,17 @@ test repeated_invalidation_is_silent {
         left: [7, null, null, 9], right: []) == [true, false, _, true]
 }
 
+/**
+Arithmetic without `invalid: .identity` keeps ordinary candidate
+selection and lifting, so the result ticks only while both operands are
+valid.
+
+Rules:
+    OPS-9, FN-6
+
+Status:
+    agreed
+*/
 test unconfigured_arithmetic_uses_lifting {
     assert eval wired_lifted_sum(
         left:  [7, _, null, _, 9, _, _, 0, _],
@@ -82,6 +123,17 @@ test unconfigured_arithmetic_uses_lifting {
         [_, 5, _, _, _, _, 6, -3]
 }
 
+/**
+Identity addition and subtraction apply to any type that has the
+required `add_`, or `sub_` and `neg_`, as floats, durations and text
+show.
+
+Rules:
+    OPS-9
+
+Status:
+    agreed
+*/
 test identity_arithmetic_is_generic {
     assert eval identity_sum(lhs: [_, 1.5], rhs: [0.5]) == [0.5, 2.0]
     assert eval identity_difference(lhs: [_, 1.5], rhs: [0.5]) == [-0.5, 1.0]

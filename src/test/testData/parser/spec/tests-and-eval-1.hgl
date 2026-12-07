@@ -1,10 +1,40 @@
-module examples.test_value_code
+module examples.signal_trace
 
-fn pass(value: i64) -> i64 => value
+fn on_tick(tick: signal) -> bool {
+    when modified(tick) {
+        return true
+    }
+}
 
-const fn twice(value: i64) -> i64 => value * 2
+fn gated(tick: signal, x: i64) -> i64 {
+    when modified(tick) {
+        return x
+    }
+}
 
-test t {
-    let a = pass(1)
-    let b = twice(a)
+fn any_tick(ticks: ...signal) -> bool {
+    when {
+        return true
+    }
+}
+
+fn on_opt(tick: signal = null) -> bool {
+    when modified(tick) {
+        return true
+    }
+}
+
+fn from_beat(beat: bool) -> bool => on_tick(beat)
+
+test a_signal_input {
+    assert eval on_tick(tick: [true, _, true]) == [true, _, true]
+    assert eval on_tick(tick: [0s: true, 2s: true]) == [0s: true, 2s: true]
+    assert eval on_tick(tick: []) == []
+    assert eval on_tick(tick: [_, _]) == []
+    assert eval gated(tick: [_, true, true], x: [1, 2, _]) == [_, 2, 2]
+    assert eval any_tick([true], [true, true]) == [true, true]
+    assert eval on_opt(tick: [true]) == [true]
+    assert eval on_opt() == []
+    assert eval on_opt(tick: null) == []
+    assert eval from_beat(beat: [true, _, false]) == [true, _, true]
 }

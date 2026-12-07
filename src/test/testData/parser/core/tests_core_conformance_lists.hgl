@@ -1,6 +1,14 @@
 module core_conformance part lists
 
-# LIST-1: an item goes after the last entry, one at a time.
+/**
+`append` puts an item after the last entry, one at a time.
+
+Rules:
+    LIST-1
+
+Status:
+    agreed
+*/
 test append_adds_one_entry_after_the_last {
     var entries: list<i64> = []
     append(entries, 1)
@@ -9,7 +17,16 @@ test append_adds_one_entry_after_the_last {
     assert entries == [1, 2, 2]
 }
 
-# LIST-2: every entry of the second list, in its order; none is none.
+/**
+`extend` adds every entry of the second list in its order, and an empty
+list adds none.
+
+Rules:
+    LIST-2
+
+Status:
+    agreed
+*/
 test extend_adds_each_entry_in_order {
     var entries: list<i64> = [1]
     extend(entries, [2, 3])
@@ -17,8 +34,16 @@ test extend_adds_each_entry_in_order {
     assert entries == [1, 2, 3]
 }
 
-# LIST-3, the language's FN-15: the call assigns the place, and a value
-# taken from it before is as it was.
+/**
+A call of `append` or `extend` assigns the place, and a value taken from
+it before is as it was.
+
+Rules:
+    LIST-3, FN-15
+
+Status:
+    agreed
+*/
 test a_value_taken_before_is_as_it_was {
     var entries: list<i64> = [1, 2]
     let before = entries
@@ -28,27 +53,43 @@ test a_value_taken_before_is_as_it_was {
     assert entries == [1, 2, 3, 1, 2]
 }
 
-# The language's EXPR-7: a read at an index outside a list fails, below
-# zero as at or past its size.
 const fn entry_at(entries: list<i64>, position: i64) -> i64 => entries[position]
 
+/**
+A read at an index outside a list fails with `value.index_out_of_range`:
+at or past its size, or below its first position counted from the end.
+
+Rules:
+    EXPR-7
+
+Status:
+    agreed
+*/
 test a_read_outside_a_list_is_an_error {
     assert entry_at([1, 2], 1) == 2
     assert raises("value.index_out_of_range") { entry_at([1, 2], 2) }
-    assert raises("value.index_out_of_range") { entry_at([1, 2], -1) }
+    assert raises("value.index_out_of_range") { entry_at([1, 2], -3) }
     assert raises("value.index_out_of_range") { entry_at([], 0) }
 }
 
-# The language's EXPR-3: an assignment at an index outside a list fails,
-# and adds no entry.
 const fn replaced(entries: list<i64>, position: i64, entry: i64) -> list<i64> {
     var changed = entries
     changed[position] = entry
     return changed
 }
 
+/**
+An assignment at an index outside a list fails with
+`value.index_out_of_range` and adds no entry.
+
+Rules:
+    EXPR-3, EXPR-7
+
+Status:
+    agreed
+*/
 test an_assignment_outside_a_list_is_an_error {
     assert replaced([1, 2], 1, 5) == [1, 5]
     assert raises("value.index_out_of_range") { replaced([1, 2], 2, 5) }
-    assert raises("value.index_out_of_range") { replaced([1, 2], -1, 5) }
+    assert raises("value.index_out_of_range") { replaced([1, 2], -3, 5) }
 }

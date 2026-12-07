@@ -124,6 +124,8 @@
     TIMEOUT_KW='timeout'
     SUPPRESS_WARNING_KW='suppress_warning'
     STRIP_NULL_KW='strip_null'
+    ERRORS_KW='errors'
+    EXPECT_KW='expect'
     REF_KW='ref'
     SIGNAL_KW='signal'
 
@@ -205,9 +207,13 @@ private declaration ::= use_decl
               | struct_decl
               | test_context
               | test_decl
+              | error_codes_decl
               | inject_decl
               | run_statement
               | store_call
+
+error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of error_code>> nls RBRACE {pin=1}
+error_code ::= STRING_LITERAL
 
 constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident COLON nls type initializer {pin=3}
 run_statement ::= (EVAL_KW | RUN_KW) harness_target
@@ -256,7 +262,7 @@ operator_property ::= ident (EQ grouped_expr)?
 instantiate_decl ::= INSTANTIATE_KW <<list_of instantiation>> {pin=1}
 instantiation ::= ident generic_arguments {pin=2}
 
-function_decl ::= warning_annotation* (EXPORT_KW | IMPL_KW)? (<<kw "CONST_KW">>)? FN_KW ident generic_parameters? configuration_parameters? function_signature opt_requires function_body {pin=4}
+function_decl ::= warning_annotation* (EXPORT_KW | IMPL_KW)? (<<kw "CONST_KW">>)? FN_KW ident generic_parameters? configuration_parameters? function_signature opt_requires expect_clauses function_body {pin=4}
 private function_body ::= fat_arrow_body | body_gap block
 // Pinned after `=>` so a missing body reads "expression expected".
 private fat_arrow_body ::= fat_arrow_op expr {pin=1}
@@ -305,7 +311,9 @@ private arrow_op ::= nls ARROW nls
 private fat_arrow_op ::= nls FAT_ARROW nls
 
 private opt_requires ::= (nls requires_clause)?
+private expect_clauses ::= (nls expect_clause)*
 requires_clause ::= REQUIRES_KW nls constraint {pin=1}
+expect_clause ::= <<kw "EXPECT_KW">> expr (continuation_gap &RAISES_KW)? RAISES_KW (continuation_gap &STRING_LITERAL)? STRING_LITERAL {pin=1}
 
 constraint ::= constraint_and (or_op constraint_and)*
 constraint_and ::= constraint_term (and_op constraint_term)*

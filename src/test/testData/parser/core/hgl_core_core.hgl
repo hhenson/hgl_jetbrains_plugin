@@ -1001,8 +1001,8 @@ Examples:
     ~~~
 
 Rules:
-    CAP-6, CRUN-7, CRUN-8, TIME-2, TIME-8, FN-1, FN-6, FN-9, FN-11,
-    FN-12, ERR-6, ERR-15
+    CAP-6, IDX-4, CRUN-7, CRUN-8, TIME-2, TIME-8, FN-1, FN-6, FN-9,
+    FN-11, FN-12, ERR-6, ERR-15
 */
 export operator get<V, S, K>(store: S, key: K) -> result<V, error>
 
@@ -1014,7 +1014,7 @@ value type. The call gives that type directly, including a null value
 when the dictionary or fallback supplies one.
 
 Rules:
-    ERR-6
+    IDX-4
 */
 impl const fn get<K, T>(store: dict<K, T>, key: K, fallback: T) -> T {
     let found: result<T, error> = get<T>(store, key)

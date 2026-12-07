@@ -1,1 +1,14 @@
-const fn indexed(const items: list<str>, index: i64) -> str => take(items[index])
+module examples.fixed_reads
+
+struct Settings {
+    pattern: str
+    width: i64
+}
+
+const SETTINGS: Settings = Settings(pattern: "x", width: 3)
+const fn take(const p: str) -> str => p
+
+const fn from_parameter(const settings: Settings) -> str => take(settings.pattern)
+const fn from_pair(const pair: tuple<str, i64>) -> str => take(pair[0])
+const fn from_constant() -> str => take(SETTINGS.pattern)
+const fn from_nested(const pair: tuple<Settings, i64>) -> str => take(pair[0].pattern)

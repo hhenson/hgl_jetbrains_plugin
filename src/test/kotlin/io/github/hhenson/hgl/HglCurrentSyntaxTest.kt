@@ -6,6 +6,7 @@ import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglConstraintRelation
+import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
@@ -481,6 +482,40 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertTrue(locals.toString(), locals.contains("after_assignment"))
     }
 
+    fun testAtomicNullableDeltaConstructors() {
+        val file = accepted("""
+            module examples.deltas
+            struct Page {
+                lines: atomic<list<i64>?>
+                title: str
+            }
+            const fn none() -> delta<Page> => delta<Page>()
+            const fn nulled() -> delta<Page> => delta<Page>(lines: delta<atomic<list<i64>?>>())
+            const fn filled() -> delta<Page> => delta<Page>(lines: delta<atomic<list<i64>?>>(value: [1, 2]))
+            const fn bare() -> delta<Page> => delta<Page>(lines: [1, 2])
+            const fn at() -> delta<list<atomic<list<i64>?>>> =>
+                delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>()])
+            const fn pair() -> delta<atomic<tuple<i64, str>?>> =>
+                delta<atomic<tuple<i64, str>?>>(value: (1, "a"))
+            const fn nested_struct() -> delta<dict<str, atomic<Page?>>> =>
+                delta<dict<str, atomic<Page?>>>(updated: ["front": delta<atomic<Page?>>()])
+            const fn scalar() -> delta<atomic<i64?>> => delta<atomic<i64?>>(value: 7)
+        """)
+        val deltas = PsiTreeUtil.findChildrenOfType(file, HglDeltaExpr::class.java).map { it.text }
+        assertTrue(
+            deltas.toString(),
+            deltas.containsAll(listOf(
+                "delta<Page>()",
+                "delta<atomic<list<i64>?>>()",
+                "delta<atomic<list<i64>?>>(value: [1, 2])",
+                "delta<Page>(lines: [1, 2])",
+                "delta<atomic<tuple<i64, str>?>>(value: (1, \"a\"))",
+                "delta<atomic<Page?>>()",
+                "delta<atomic<i64?>>(value: 7)",
+            )),
+        )
+    }
+
     private fun rejected(declaration: String) {
         val file = createPsiFile("rejected.hgl", "module demo\n$declaration\n")
         assertFalse(declaration, PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())
@@ -506,6 +541,145 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     fun testSeparatedCallDelimiterRejects() {
         val file = createPsiFile("gap.hgl", "module gap\nfn copy(value: i64) => copy (value)\n")
         assertFalse(PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())
+    }
+
+    fun testErrorsBlockInModulesApplicationsAndOrdinaryNames() {
+        val singleLine = accepted("""
+            module examples.results
+            errors { "price.negative" }
+        """)
+        val singleDecl = PsiTreeUtil.findChildOfType(singleLine, io.github.hhenson.hgl.psi.HglErrorCodesDecl::class.java)!!
+        assertEquals(listOf("\"price.negative\""), singleDecl.errorCodeList.map { it.text })
+
+        val documented = accepted("""
+            module examples.orders
+
+            errors {
+                /** The quantity is not a whole number of lots. */
+                "order.lot",
+                /** The order is refused for a reason given elsewhere. */
+                "order.refused",
+            }
+
+            const fn spare(quantity: i64) -> i64 {
+                let errors = quantity % 100
+                return errors
+            }
+
+            const fn take(errors: i64) -> i64 => errors
+            const fn errors(value: i64) -> i64 => value
+            const fn call_it() -> i64 => errors(1)
+        """)
+        val decl = PsiTreeUtil.findChildOfType(documented, io.github.hhenson.hgl.psi.HglErrorCodesDecl::class.java)!!
+        assertEquals(listOf("\"order.lot\"", "\"order.refused\""), decl.errorCodeList.map { it.text })
+        assertEquals(io.github.hhenson.hgl.psi.HglTypes.ERRORS_KW, decl.firstChild.node.elementType)
+        val local = PsiTreeUtil.findChildOfType(documented, HglLocalDecl::class.java)!!
+        assertEquals("errors", local.name)
+        assertEquals(io.github.hhenson.hgl.psi.HglTypes.IDENTIFIER, local.ident?.firstChild?.node?.elementType)
+
+        val app = accepted("""
+            application examples.live
+            errors { "live.stopped" }
+            errors(1)
+            run work()
+        """)
+        assertNotNull(PsiTreeUtil.findChildOfType(app, io.github.hhenson.hgl.psi.HglErrorCodesDecl::class.java))
+        assertEquals("errors(1)", PsiTreeUtil.findChildOfType(app, io.github.hhenson.hgl.psi.HglStoreCall::class.java)?.text)
+
+        rejected("errors { }")
+        rejected("test { errors { \"test.code\" } }")
+        rejected("test t { errors { \"test.code\" } }")
+    }
+
+    fun testExpectClausesOnFunctionsAndImplCandidates() {
+        val file = accepted("""
+            module examples.expect_clauses
+
+            const fn rounded{places: i64 = 2}(value: f64) -> f64
+                expect places >= 0 raises "numeric.out_of_range"
+                expect places <= 15 raises "numeric.out_of_range"
+            {
+                return value
+            }
+
+            fn clipped(price: f64, floor: f64, const scale: f64 = 1.0) -> f64
+                expect scale > 0.0 raises "numeric.out_of_range"
+                expect floor >= 0.0 raises "order.floor"
+                expect price >= 0.0 raises "order.price"
+            {
+                when modified(price) {
+                    if price < floor { return floor * scale }
+                    return price * scale
+                }
+            }
+
+            fn floored(price: f64, floor: f64?) -> f64
+                expect floor != null raises "order.floor"
+            {
+                when modified(price) && valid(price) { return price }
+            }
+
+            const fn stepped(step: i64) -> result<i64, error>
+                expect step > 0 raises "numeric.out_of_range"
+            {
+                return ok(step)
+            }
+
+            native const fn allowed(lot: i64) -> bool
+
+            const fn sized(lot: i64) -> i64
+                expect lot > 0 raises "numeric.out_of_range"
+                expect allowed(lot) raises "order.lot"
+            {
+                return lot
+            }
+
+            operator clamp<T>(value: T) -> T
+
+            impl const fn clamp<T>(value: T) -> T
+                requires T == i64
+                expect value >= 0 raises "numeric.out_of_range"
+            {
+                return value
+            }
+
+            const fn spare(quantity: i64) -> i64 {
+                let expect = quantity % 100
+                return expect
+            }
+
+            const fn expect(expect: i64) -> i64
+                expect expect > 0 raises "numeric.out_of_range"
+                => expect
+        """)
+        val clauses = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglExpectClause::class.java)
+        assertSize(11, clauses)
+        assertEquals(io.github.hhenson.hgl.psi.HglTypes.EXPECT_KW, clauses.first().firstChild.node.elementType)
+        val local = PsiTreeUtil.findChildOfType(file, HglLocalDecl::class.java)!!
+        assertEquals("expect", local.name)
+        assertEquals(io.github.hhenson.hgl.psi.HglTypes.IDENTIFIER, local.ident?.firstChild?.node?.elementType)
+
+        val missingRaisesText = """
+            module demo
+            const fn broken(x: i64) -> i64
+                expect x > 0
+                expect x < 10 raises "numeric.out_of_range"
+            {
+                return x
+            }
+        """.trimIndent()
+        val missingRaises = createPsiFile("missing_raises.hgl", missingRaisesText)
+        val errors = PsiTreeUtil.collectElementsOfType(missingRaises, PsiErrorElement::class.java)
+        assertSize(1, errors)
+        val errorOffset = errors.single().textOffset
+        val expectLine = missingRaisesText.lines().indexOfFirst { it.trim() == "expect x > 0" }
+        val errorLine = com.intellij.openapi.util.text.StringUtil.offsetToLineNumber(missingRaisesText, errorOffset)
+        assertEquals("error should stay on the expect line without raises", expectLine, errorLine)
+        assertSize(2, PsiTreeUtil.findChildrenOfType(missingRaises, io.github.hhenson.hgl.psi.HglExpectClause::class.java))
+
+        rejected("operator clamp<T>(x: T) -> T\n    expect x > 0 raises \"numeric.out_of_range\"")
+        rejected("native const fn allowed(lot: i64) -> bool\n    expect lot > 0 raises \"numeric.out_of_range\"")
+        rejected("const fn wrong<T>(x: T) -> T\n    expect x > 0 raises \"numeric.out_of_range\"\n    requires T == i64\n{ return x }")
     }
 
 }

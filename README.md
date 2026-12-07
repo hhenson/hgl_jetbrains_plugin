@@ -7,7 +7,9 @@ Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
 When calling a callback, complete a named argument or use Go to Declaration
-on its label to jump to the parameter in the callback type.
+on its label to jump to the parameter in the callback type. Inside a configured
+compound assignment such as `x +={ }`, complete options from the compound
+identity's candidates and use Go to Declaration on a label to jump to its declaration.
 
 ## Language sources
 
