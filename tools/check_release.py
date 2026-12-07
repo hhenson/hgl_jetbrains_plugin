@@ -11,10 +11,10 @@ def git(*args):
 
 
 def check_release(tag):
-    if not re.fullmatch(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", tag):
-        raise ValueError("Release tag must be vX.Y.Z (stable versions only).")
+    if not re.fullmatch(r"[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]*", tag):
+        raise ValueError("Release tag must be YEAR.MONTH.COUNT (stable versions only).")
     versions = re.findall(r"^pluginVersion\s*=\s*(\S+)\s*$", Path("gradle.properties").read_text(), re.M)
-    if versions != [tag[1:]]:
+    if versions != [tag]:
         raise ValueError("Release tag must match pluginVersion in gradle.properties.")
     revision = git("rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}")
     if revision != git("rev-parse", "HEAD"):
@@ -29,7 +29,7 @@ def check_release(tag):
 if __name__ == "__main__":
     try:
         if len(sys.argv) != 2:
-            raise ValueError("Usage: check_release.py vX.Y.Z")
+            raise ValueError("Usage: check_release.py YEAR.MONTH.COUNT")
         print(f"Validated {sys.argv[1]} at {check_release(sys.argv[1])}")
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(f"Release check failed: {error}")

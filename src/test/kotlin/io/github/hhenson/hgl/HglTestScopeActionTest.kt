@@ -74,7 +74,7 @@ class HglTestScopeActionTest : HglEditorFixture() {
         assertNotSame(selected, otherKind)
         assertNotSame(selected, normal.settingsFor(project, sibling))
         val roots = listOf("--keep", "build", "--", "src", "lib")
-        val prefix = listOf("test", "--target", "cpp")
+        val prefix = listOf("test", "--target", "hgraph")
         fun arguments(action: HglTestScopeAction, file: VirtualFile) =
             (action.settingsFor(project, file).configuration as HglScopedTestConfiguration).commandLine().parametersList.list
         assertEquals(prefix + listOf("--test-path", "src/cases with spaces/checks.hgl") + roots, arguments(normal, testFile))

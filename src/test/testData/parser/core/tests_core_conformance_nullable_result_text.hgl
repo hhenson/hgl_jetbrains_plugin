@@ -1,0 +1,296 @@
+module core_conformance part nullable_result_text
+
+struct TextOrder {
+    number: i64
+}
+
+impl const fn convert(value: TextOrder) -> str => "order " + convert<str>(value.number)
+
+enum TextSide {
+    buy,
+    sell
+}
+
+const fn checked(value: str) -> result<i64, error> => convert<i64>(value)
+
+const fn text<T>(x: T) -> str requires convert(T) -> str => convert<str>(x)
+
+/**
+A result converts as a program writes it: `ok(...)` of the value's text and
+`err(...)` of the error's, each side written as a part of a collection is,
+and the default format place agrees.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+test result_text_writes_each_side {
+    let whole: result<i64, error> = ok(3)
+    let coded: result<i64, error> = err(error(message: "bad", code: "convert.invalid"))
+    let failed: result<i64, error> = err(error(message: "bad"))
+    let words: result<str, error> = ok("a")
+    let absent: result<i64?, error> = ok(null)
+    let named: result<i64, str> = err("no")
+    assert convert<str>(whole) == "ok(3)"
+    assert convert<str>(coded) == "err(error(message: \"bad\", code: \"convert.invalid\"))"
+    assert convert<str>(failed) == "err(error(message: \"bad\"))"
+    assert convert<str>(words) == "ok(\"a\")"
+    assert convert<str>(absent) == "ok(null)"
+    assert convert<str>(named) == "err(\"no\")"
+    assert format("{}", whole) == "ok(3)"
+    assert format("{}", coded) == "err(error(message: \"bad\", code: \"convert.invalid\"))"
+}
+
+/**
+An error converts as its constructor, the `code` property written only
+where it is not null.
+
+Rules:
+    OPS-4, FMT-5
+
+Status:
+    agreed
+*/
+test error_text_writes_its_constructor {
+    assert convert<str>(error(message: "x")) == "error(message: \"x\")"
+    assert convert<str>(error(message: "bad", code: "convert.invalid"))
+        == "error(message: \"bad\", code: \"convert.invalid\")"
+    assert format("{}", error(message: "x")) == "error(message: \"x\")"
+}
+
+/**
+A nullable converts as its payload's text, and a null as `null`, through
+`convert<str>` and the default format place alike. An enum payload keeps
+its member name.
+
+Rules:
+    OPS-4, FMT-5, GEN-16
+
+Status:
+    agreed
+*/
+test nullable_convert_writes_the_payload_or_null {
+    let present: i64? = 3
+    let absent: i64? = null
+    assert convert<str>(present) == "3"
+    assert convert<str>(absent) == "null"
+    assert format("{}", present) == "3"
+    assert format("{}", absent) == "null"
+    let side: TextSide? = TextSide.buy
+    let no_side: TextSide? = null
+    assert convert<str>(side) == "buy"
+    assert convert<str>(no_side) == "null"
+    let no_outcome: result<i64, error>? = null
+    assert convert<str>(no_outcome) == "null"
+    assert format("{}", no_outcome) == "null"
+}
+
+/**
+Result and nullable parts compose inside collections, tuples and
+dictionaries, using each member's own conversion.
+
+Rules:
+    OPS-4, FMT-5, GEN-5, GEN-16
+
+Status:
+    agreed
+*/
+test result_text_composes_in_collections {
+    let listed: list<result<i64, error>> = [ok(3), err(error(message: "bad"))]
+    assert convert<str>(listed) == "[ok(3), err(error(message: \"bad\"))]"
+    assert format("{}", listed) == "[ok(3), err(error(message: \"bad\"))]"
+    let pair: tuple<i64, result<i64, error>> = (1, ok(3))
+    assert convert<str>(pair) == "(1, ok(3))"
+    assert format("{}", pair) == "(1, ok(3))"
+    let held: dict<str, result<i64, error>> = ["a": ok(3)]
+    assert convert<str>(held) == "[\"a\": ok(3)]"
+    let failed: dict<str, result<i64, error>> = ["b": err(error(message: "bad"))]
+    assert format("{}", failed) == "[\"b\": err(error(message: \"bad\"))]"
+    let orders: list<TextOrder?> = [TextOrder(number: 7), null]
+    assert convert<str>(orders) == "[order 7, null]"
+}
+
+/**
+A result held from a call is written whole: `format("{}", checked("7"))`
+writes `ok(7)`, and the payload's own conversion supplies the text of a
+converted struct.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-5
+
+Status:
+    agreed
+*/
+test result_from_a_call_writes_ok {
+    assert format("{}", checked("7")) == "ok(7)"
+    assert convert<str>(checked("7")) == "ok(7)"
+    let failed = checked("bad")
+    assert format("{}", failed) == convert<str>(failed)
+    assert convert<str>(failed) != "bad"
+    let order: result<TextOrder, error> = ok(TextOrder(number: 9))
+    assert convert<str>(order) == "ok(order 9)"
+}
+
+/**
+A requirement `convert(T) -> str` holds for an `X?` and a
+`result<X, error>` wherever it holds for `X`, each candidate taking the
+operand whole.
+
+Rules:
+    OPS-4, FMT-5, GEN-16
+
+Status:
+    agreed
+*/
+test convert_requirement_holds_for_nullable_and_result {
+    let present: i64? = 3
+    let absent: i64? = null
+    let outcome: result<i64, error> = ok(7)
+    assert text(present) == "3"
+    assert text(absent) == "null"
+    assert text(outcome) == "ok(7)"
+    assert text(3) == "3"
+}
+
+fn result_view(value: result<i64, error>) -> str => convert<str>(value)
+fn result_words_view(value: result<str, error>) -> str => convert<str>(value)
+fn result_absent_view(value: result<i64?, error>) -> str => convert<str>(value)
+fn result_named_view(value: result<i64, str>) -> str => convert<str>(value)
+fn error_view(value: error) -> str => convert<str>(value)
+fn result_format_view(value: result<i64, error>) -> str => format("{}", value)
+fn result_list_view(value: list<result<i64, error>>) -> str => format("{}", value)
+fn result_tuple_view(value: tuple<i64, result<i64, error>>) -> str => format("{}", value)
+fn result_nullable_view(value: result<i64, error>?) -> str => convert<str>(value)
+fn nullable_view(value: i64?) -> str => convert<str>(value)
+
+/**
+A result and an `error` keep the table's text on a connection: the lifted
+conversion takes the value whole, and a null `code` is left out.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+test result_text_on_connections {
+    assert eval result_view(value: [ok(3), err(error(message: "bad", code: "convert.invalid")), err(error(message: "bad"))]) == [
+        "ok(3)",
+        "err(error(message: \"bad\", code: \"convert.invalid\"))",
+        "err(error(message: \"bad\"))"]
+    assert eval result_words_view(value: [ok("a")]) == ["ok(\"a\")"]
+    assert eval result_absent_view(value: [ok(null)]) == ["ok(null)"]
+    assert eval result_named_view(value: [err("no")]) == ["err(\"no\")"]
+    assert eval error_view(value: [error(message: "x")]) == ["error(message: \"x\")"]
+    assert eval result_format_view(value: [ok(3)]) == ["ok(3)"]
+}
+
+/**
+A nullable keeps its text on a connection, a null as `null` and the
+payload's text otherwise.
+
+Rules:
+    OPS-4, FMT-5, GEN-16
+
+Status:
+    agreed
+*/
+test nullable_text_on_connections {
+    assert eval nullable_view(value: [3, null, 7]) == ["3", "null", "7"]
+}
+
+/**
+A null result keeps its text on a connection: the lifted conversion
+writes `null` for none and `ok(3)` for a value.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+test null_result_text_on_connections {
+    assert eval result_nullable_view(value: [null, ok(3)]) == ["null", "ok(3)"]
+}
+
+/**
+Result parts keep their text inside a list on a connection.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+test result_list_text_on_connections {
+    assert eval result_list_view(value: [[ok(3), err(error(message: "bad"))]]) == ["[ok(3), err(error(message: \"bad\"))]"]
+}
+
+/**
+A result part keeps its text inside a tuple on a connection.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-16
+
+Status:
+    agreed
+*/
+test result_tuple_text_on_connections {
+    assert eval result_tuple_view(value: [(1, ok(3))]) == ["(1, ok(3))"]
+}
+
+const fn row(which: i64) -> str {
+    if which == 0 {
+        let side: TextSide? = TextSide.buy
+        return convert<str>(side)
+    }
+    if which == 1 {
+        let entries: dict<str, result<i64, error>> = ["a": ok(3)]
+        return convert<str>(entries)
+    }
+    if which == 2 {
+        return format("{}", checked("7"))
+    }
+    if which == 3 {
+        let present: i64? = 3
+        return text(present)
+    }
+    if which == 4 {
+        let outcome: result<i64, error> = ok(7)
+        return text(outcome)
+    }
+    if which == 5 {
+        let listed: list<result<i64, error>> = [ok(3), err(error(message: "bad"))]
+        return convert<str>(listed)
+    }
+    let none: result<i64, error>? = null
+    return convert<str>(none)
+}
+
+fn row_view(which: i64) -> str => row(which)
+
+/**
+Each accepted case of the issue runs on the C++ target: a lifted index
+selects a value built in value code, so the nullable enum, the
+dictionary of results, the result held from a call, the generic
+`text<T>` over a nullable and over a result, the list of results and
+the null result each give their text.
+
+Rules:
+    OPS-4, FMT-5, ERR-15, GEN-5, GEN-16
+
+Status:
+    agreed
+*/
+test accepted_cases_run_on_cpp {
+    assert eval row_view(which: [0, 1, 2, 3, 4, 5, 6]) == [
+        "buy",
+        "[\"a\": ok(3)]",
+        "ok(7)",
+        "3",
+        "ok(7)",
+        "[ok(3), err(error(message: \"bad\"))]",
+        "null"]
+}

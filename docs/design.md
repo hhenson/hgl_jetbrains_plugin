@@ -129,7 +129,7 @@ fails, the action stops before writing the IDE’s JSON model.
 
 ## Building and indexing generated C++
 
-Build runs `hgl build --target cpp --compile-commands --out <buildDir> -- <roots>` in
+Build runs `hgl build --target hgraph --compile-commands --out <buildDir> -- <roots>` in
 the project directory for Release. Debug adds `--debug` and writes to
 `<buildDir>/debug`. On success the plugin refreshes the generated files under `buildDir`.
 Clean and Rebuild (HGL 0.2.10+) passes `--clean` on the same compiler invocation for the
@@ -147,8 +147,8 @@ in an IDE Run configuration.
 
 | Declaration | Compiler invocation |
 | --- | --- |
-| `application demo.backtest` | `hgl run --application demo.backtest --target cpp` |
-| `test prices` or `integration_test prices` in module `demo.feed` | `hgl test --test demo.feed::prices --target cpp` |
+| `application demo.backtest` | `hgl run --application demo.backtest --target hgraph` |
+| `test prices` or `integration_test prices` in module `demo.feed` | `hgl test --test demo.feed::prices --target hgraph` |
 
 The HGL Test configuration accepts the CLI’s documentation example identities,
 including module and part headers, members and numbered overloads. Each
@@ -204,7 +204,9 @@ Constraint membership admits `abstract struct` as well as `struct` and `enum`.
 Constraint-call operands may carry `var` or `const`. Compound assignments may
 carry operator configuration after the compound token; plain `=` may not.
 `error(...)` is the only scalar-keyword expression constructor: `bytes` and
-`any` remain type spellings, not expression starters.
+`any` remain type spellings, not expression starters. `strip_null(T)` is a
+contextual type in constraints, including nested generic arguments; elsewhere
+it remains an ordinary identifier and the compiler diagnoses misuse.
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
@@ -220,8 +222,9 @@ Calls to the core endpoint predicates `modified`, `valid` and `all_valid` use th
 contextual keyword colour. Temporal handlers offer all three in completion even
 when core sources are absent. A local binding keeps its own colour and completion.
 
-At a collection delta constructor, completion offers its unused TYPE-16
-property names. A nested constructor uses its own collection type.
+At a delta constructor, completion offers its unused TYPE-16 property names,
+including `value` for nullable and nullable atomic deltas. A nested constructor
+uses its own type.
 
 Named argument completion and Go to Declaration use the public signature of an
 unambiguous function or operator. At a callback call only names written in the
@@ -358,8 +361,9 @@ observations from one run per IDE.
 
 ## Releases
 
-A published stable GitHub release triggers Marketplace publishing. Its tag
-must match `pluginVersion`, the checkout, and a commit on `main`. Manual
+A published stable GitHub release triggers Marketplace publishing. Its
+unprefixed YEAR.MONTH.COUNT tag must match `pluginVersion`, the checkout, and a
+commit on `main`. Manual
 workflow runs validate an existing tag without publishing.
 
 The GitHub release body supplies `RELEASE_NOTES`. JetBrains' Gradle Changelog

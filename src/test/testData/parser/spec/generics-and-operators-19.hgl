@@ -1,42 +1,8 @@
-module examples.abstract_category
+struct Box<T> { value: T }
+const fn boxed() -> Box<i64> => Box<i64>(value: 7)
 
-abstract struct Leg {}
+fn preserve<T, N>(items: list<T, N>) -> list<T, N> => items
 
-struct Fixed : Leg {
-    rate: f64
-}
+fn numeric<T>(value: T) -> T requires T in {i64, f64} { return value }
 
-struct Timed : Leg {
-    rank: i64
-    at: zoned_datetime
-}
-
-operator ordered_field<T>(value: T) -> bool
-impl const fn ordered_field(value: i64) -> bool => true
-impl const fn ordered_field(value: f64) -> bool => true
-
-operator pair_kind<L, R>(lhs: L, rhs: R) -> str
-
-impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
-    requires S in abstract struct => "abstract"
-
-impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
-    requires S in struct && each T in field_types(S) { ordered_field(T) -> bool }
-    => "concrete"
-
-const fn as_legs(lhs: Leg, rhs: Leg) -> str => pair_kind(lhs, rhs)
-
-const fn any_struct<S>(value: S) -> bool
-    requires S in struct || S in abstract struct => true
-
-const fn leg_seen(value: Leg) -> bool => any_struct(value)
-
-test selection {
-    let low = Fixed(rate: 1.0)
-    let high = Fixed(rate: 2.0)
-    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
-    assert as_legs(low, london) == "abstract"
-    assert pair_kind(low, high) == "concrete"
-    assert leg_seen(low)
-    assert any_struct(low)
-}
+const fn configuration<N>() -> bool requires type(N) in {i64, f64} { return true }

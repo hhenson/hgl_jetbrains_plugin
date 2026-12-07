@@ -44,7 +44,7 @@ object HglTokenSets {
         HglTypes.CONST_KW, HglTypes.TYPE_KW, HglTypes.CASE_KW,
         HglTypes.DEFAULT_KW, HglTypes.IN_KW, HglTypes.NATIVE_KW, HglTypes.EACH_KW, HglTypes.PROPERTIES_KW,
         HglTypes.APPLICATION_KW, HglTypes.WITHOUT_KW, HglTypes.INTEGRATION_TEST_KW,
-        HglTypes.TIMEOUT_KW, HglTypes.SUPPRESS_WARNING_KW, HglTypes.UNBOUNDED_KW,
+        HglTypes.TIMEOUT_KW, HglTypes.SUPPRESS_WARNING_KW, HglTypes.UNBOUNDED_KW, HglTypes.STRIP_NULL_KW,
     )
 
     /** Every token the lexer can emit for a reserved word. */

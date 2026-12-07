@@ -36,6 +36,7 @@ import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
+import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglStructBody
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglType
@@ -126,11 +127,11 @@ class HglCompletionContributor : CompletionContributor() {
             return named != null
         }
 
-        /** TYPE-16 constructs collection deltas with named properties. */
+        /** TYPE-16 constructs deltas with named properties. */
         private fun addCollectionDeltaLabels(delta: HglDeltaExpr, editing: HglArgument, result: CompletionResultSet): Boolean {
             val type = delta.type ?: return false
-            if (type.question != null) return false
             val labels = when {
+                type.question != null || type.atomicType?.type?.question != null -> listOf("value")
                 type.listType != null -> listOf("updated", "removed", "size_modified")
                 type.dictType != null -> listOf("updated", "removed")
                 type.setType != null -> listOf("added", "removed")
@@ -194,20 +195,23 @@ class HglCompletionContributor : CompletionContributor() {
 
         private fun contextKeywords(position: PsiElement, previous: IElementType?): List<String> {
             val name = position.parentOfType<HglQualifiedName>()
+            val inRequires = position.parentOfType<HglRequiresClause>() != null
+            val typeKeywords = if (inRequires) TYPE_KEYWORDS + "strip_null" else TYPE_KEYWORDS
             // Without a resolved signature a bare angle argument can still be a type.
             val angleKind = name?.angleParameterKind()
             if (angleKind == null && name?.parent?.parent is HglGenericArgument)
-                return EXPRESSION_STARTERS + TYPE_KEYWORDS
+                return EXPRESSION_STARTERS + typeKeywords
             when (angleKind) {
-                HglGenericKind.TYPE -> return TYPE_KEYWORDS
+                HglGenericKind.TYPE -> return typeKeywords
                 HglGenericKind.VALUE -> return EXPRESSION_STARTERS
                 HglGenericKind.CALL -> {
                     val types = if (HglScope.resolve(name, "Type", includeImplementations = false).isEmpty())
-                        TYPE_KEYWORDS else TYPE_KEYWORDS - "Type"
+                        typeKeywords else typeKeywords - "Type"
                     return EXPRESSION_STARTERS + types
                 }
                 null -> Unit
             }
+            if (inRequires && position.parentOfType<HglType>() != null) return typeKeywords
             val operand = position.parentOfType<HglConstraintOperand>()
             if (operand?.constraintName != null) {
                 val parent = operand.parent
@@ -273,6 +277,6 @@ class HglCompletionContributor : CompletionContributor() {
             "zoned_datetime", "zoned_time", "timezone", "atomic", "tuple", "list", "set", "dict", "rolling_window",
             "Type", "delta", "endpoint", "tenor", "ref", "signal", "unbounded", "bytes", "any", "result", "error",
         )
-        private val CONSTRAINT_OPERAND_KEYWORDS = (TYPE_KEYWORDS - "unbounded") + listOf("true", "false", "null")
+        private val CONSTRAINT_OPERAND_KEYWORDS = (TYPE_KEYWORDS - "unbounded") + listOf("strip_null", "true", "false", "null")
     }
 }

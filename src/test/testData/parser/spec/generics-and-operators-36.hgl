@@ -1,9 +1,27 @@
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+module examples.candidate_parameter_types
 
-operator kind_of<V>(value: V) -> i64
+operator joined<...As>(args: ...As) -> str
 
-impl const fn kind_of(value: i64) -> i64 => 1
+impl const fn joined<...As>(args: ...As) -> str => "value"
 
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+impl fn joined<...As>(args: ...As) -> str => "graph"
 
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+operator rendered<...As>(args: ...As) -> str
+
+impl const fn rendered<...As>(args: ...As) -> str => "value"
+
+impl fn rendered<...As>{const require_valid: bool = true}(args: ...As) -> str => "graph"
+
+fn wired_joined(count: i64) -> str => joined(count, "a")
+
+fn scalar_joined() -> str => joined(1, "a")
+
+fn wired_rendered(count: i64) -> str => rendered(count, "a")
+
+test phase_preference {
+    assert joined(1, "a") == "value"
+    assert rendered(1, "a") == "value"
+    assert eval wired_joined(count: [1]) == ["graph"]
+    assert eval scalar_joined() == ["value"]
+    assert eval wired_rendered(count: [1]) == ["graph"]
+}

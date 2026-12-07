@@ -2673,6 +2673,9 @@ is written.
 | `tenor` | `str` |
 | `Type` | `str` |
 | A list, a set, a dictionary, a tuple, a struct | `str` |
+| A nullable whose payload's type has `str` | `str` |
+| `error` | `str` |
+| A `result` whose value and error types have text | `str` |
 | `list<A>`, of a struct `A` that inherits from the abstract struct `B` | `list<B>` |
 
 A conversion can fail where its value has no `T`: an `f64` that is a
@@ -2733,6 +2736,9 @@ Returns:
     | `Type` to `str` | Its canonical diagnostic spelling: `list<i64, 2>`, `dict<str, f64>`, `i64?`, a struct by its name (TYPE-18, FMT-5) |
     | A list, a set, a dictionary, a tuple or a struct to `str` | The value as a program writes it, a `str` among its parts in quotes: `[1, 2]`, `["a": 1]`, `(1, "a")`, `Point(x: 1.0, y: 2.0)` |
     | A list, set or dictionary delta to `str` | Its TYPE-16 constructor, omitting empty or null properties (FMT-5) |
+    | A nullable to `str` | The payload's text, or `null` where the value has none |
+    | `error` to `str` | Its constructor, a null `code` left out |
+    | A result to `str` | As a program writes it, taken whole, each side as a part is: `ok(3)`, `err(error(message: "bad"))` |
     | `list<A>` to `list<B>` | The same elements |
 
     A number's text is all of the text: nothing stands before or after

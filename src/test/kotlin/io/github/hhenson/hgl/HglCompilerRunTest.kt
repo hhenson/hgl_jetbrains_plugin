@@ -260,7 +260,7 @@ class HglCompilerRunTest : HglEditorFixture() {
                 val output = runInConsole(runConfigurationAt(leaf))
                 assertEquals(output.stdout + output.stderr, 0, output.exitCode)
                 assertEquals(listOf("1970-01-01T00:00:01.000001Z  $value",
-                    "ran demo.$name.backtest on cpp: 1 publication"), output.stdout.trim().lines())
+                    "ran demo.$name.backtest on hgraph: 1 publication"), output.stdout.trim().lines())
             }
         } finally {
             settings.loadState(before)
@@ -332,7 +332,7 @@ class HglCompilerRunTest : HglEditorFixture() {
             val app = runAt("src/main.hgl", "application")
             assertEquals(app.stderr, 0, app.exitCode)
             assertEquals(listOf("1970-01-01T00:00:00.000001Z  \"Hello, world!\"",
-                "ran hello.main on cpp: 1 publication"), app.stdout.trim().lines())
+                "ran hello.main on hgraph: 1 publication"), app.stdout.trim().lines())
             assertTrue(root.toNioPath().resolve("custom build/build.ninja").toFile().isFile)
             val test = runAt("src/hello.hgl", "says_hello")
             assertEquals(test.stdout + test.stderr, 0, test.exitCode)
@@ -509,7 +509,7 @@ class HglCompilerRunTest : HglEditorFixture() {
             val config = target(app)
             val result = runInConsole(config)
             assertEquals(result.stdout + result.stderr, 0, result.exitCode)
-            assertTrue(result.stdout, result.stdout.contains("ran $app on cpp: 1 publication"))
+            assertTrue(result.stdout, result.stdout.contains("ran $app on hgraph: 1 publication"))
         }
         val groups = mapOf(
             "prices — Tests" to setOf("prices::ordinary", "prices::extra_check"),

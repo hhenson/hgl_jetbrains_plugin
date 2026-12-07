@@ -25,6 +25,14 @@ class HglDeltaCompletionTest : HglEditorFixture() {
         assertEquals(setOf("updated", "removed"), complete("delta<dict<str, i64>>(<caret>)"))
     }
 
+    fun testNullableAndAtomicNullableDeltasOfferValue() {
+        for (type in listOf("i64?", "atomic<i64?>", "atomic<list<i64>?>")) {
+            assertEquals(setOf("value"), complete("delta<$type>(<caret>)"))
+        }
+        assertDoesntContain(complete("delta<atomic<list<i64>?>>(value: [1], <caret>)"), "value")
+        assertDoesntContain(complete("delta<atomic<list<i64>>>(<caret>)"), "value")
+    }
+
     fun testSkipPropertiesAlreadyWrittenAndUseTheInnermostConstructor() {
         assertEquals(setOf("removed", "size_modified"), complete("delta<list<i64>>(updated: [0: 4], <caret>)"))
         assertEquals(setOf("updated", "removed"), complete("delta<list<i64>>(<caret>, size_modified: 3)"))
