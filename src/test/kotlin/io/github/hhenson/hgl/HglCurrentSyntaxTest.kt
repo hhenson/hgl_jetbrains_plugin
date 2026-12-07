@@ -491,7 +491,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
             const fn none() -> delta<Page> => delta<Page>()
             const fn nulled() -> delta<Page> => delta<Page>(lines: delta<atomic<list<i64>?>>())
-            const fn set() -> delta<Page> => delta<Page>(lines: delta<atomic<list<i64>?>>(value: [1, 2]))
+            const fn filled() -> delta<Page> => delta<Page>(lines: delta<atomic<list<i64>?>>(value: [1, 2]))
             const fn bare() -> delta<Page> => delta<Page>(lines: [1, 2])
             const fn at() -> delta<list<atomic<list<i64>?>>> =>
                 delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>()])
