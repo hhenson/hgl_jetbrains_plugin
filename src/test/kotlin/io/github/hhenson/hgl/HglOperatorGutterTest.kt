@@ -243,4 +243,81 @@ class HglOperatorGutterTest : HglEditorFixture() {
         assertEmpty(markers(api))
         assertEmpty(markers(candidate))
     }
+
+    fun testClientReadIdentityCandidatesLinkToCoreInBothDirections() {
+        val fixtures = Path.of("src/test/testData/parser/core")
+        val core = source("core/core.hgl", fixtures.resolve("hgl_core_core.hgl").readText())
+        val client = source("client.hgl", """
+            module client
+            struct FlagBox { flag: bool }
+            impl const fn getitem_(container: FlagBox, key: bool) -> bool => key
+            impl const fn getattr_(value: FlagBox, const name: str) -> bool => value.flag
+        """)
+        val coreMarkers = markers(core)
+            .filter { it.icon == AllIcons.Gutter.ImplementedMethod }
+            .associateBy { it.element!!.text }
+        val clientMarkers = markers(client)
+            .filter { it.icon == AllIcons.Gutter.ImplementingMethod }
+            .associateBy { it.element!!.text }
+        for (name in listOf("getitem_", "getattr_")) {
+            val forward = coreMarkers.getValue(name)
+            val candidate = targets(forward).single()
+            assertEquals(client, candidate.containingFile)
+            val reverse = clientMarkers.getValue(name)
+            assertEquals("Implements $name", reverse.lineMarkerTooltip)
+            assertEquals(forward.element!!.parent.parent, targets(reverse).single())
+        }
+    }
+
+    fun testCoreComparisonDefaultsListHglCandidatesWithRequires() {
+        val fixtures = Path.of("src/test/testData/parser/core")
+        val core = source("core/core.hgl", fixtures.resolve("hgl_core_core.hgl").readText())
+        val native = source("native/scalar_operators.hgl", fixtures.resolve("hgl_native_scalar_operators.hgl").readText())
+        val operators = markers(core)
+            .filter { it.icon == AllIcons.Gutter.ImplementedMethod }
+            .associateBy { it.element!!.text }
+        for (name in listOf("eq_", "lt_", "le_", "gt_", "ge_")) {
+            val candidates = targets(operators.getValue(name))
+            val labels = candidates.map(OperatorTargetRenderer::getElementText)
+            assertContainsElements(
+                labels,
+                "impl const fn $name<T>(lhs: T, rhs: T) -> bool requires compare_(T, T) -> CmpResult",
+                "impl const fn $name<L, R>(lhs: L, rhs: R) -> bool requires L != R && compare_(L, R) -> CmpResult",
+            )
+            if (name != "eq_") {
+                assertFalse("unexpected native candidate for $name", candidates.any { it.containingFile == native })
+            } else {
+                assertContainsElements(labels, "native impl const fn eq_<T>(lhs: T, rhs: T) -> bool requires !compare_(T, T)")
+            }
+        }
+        val neCandidates = targets(operators.getValue("ne_"))
+        val neLabels = neCandidates.map(OperatorTargetRenderer::getElementText)
+        assertContainsElements(
+            neLabels,
+            "impl const fn ne_<T>(lhs: T, rhs: T) -> bool requires eq_(T, T) -> bool",
+            "impl const fn ne_<L, R>(lhs: L, rhs: R) -> bool requires L != R && eq_(L, R) -> bool",
+        )
+        assertFalse(neCandidates.any { it.containingFile == native })
+    }
+
+    fun testCompoundIdentityCandidateLinksBothWaysAndShowsVarInChooser() {
+        val file = source("meters.hgl", """
+            module meters
+            enum Mode { fast, exact }
+            struct Meter { value: i64 }
+            operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode) {
+                lhs.value += rhs.value
+            }
+        """)
+        val all = markers(file)
+        val forward = all.single { it.icon == AllIcons.Gutter.ImplementedMethod }
+        val reverse = all.single { it.icon == AllIcons.Gutter.ImplementingMethod }
+        val candidate = targets(forward).single()
+        val operator = targets(reverse).single()
+        assertEquals("impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode)", OperatorTargetRenderer.getElementText(candidate))
+        assertEquals("operator iadd_<L, R>(var lhs: L, rhs: R)", OperatorTargetRenderer.getElementText(operator))
+        assertEquals(operator, forward.element!!.parent.parent)
+        assertEquals(candidate, reverse.element!!.parent.parent)
+    }
 }
