@@ -540,7 +540,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(io.github.hhenson.hgl.psi.HglTypes.ERRORS_KW, decl.firstChild.node.elementType)
         val local = PsiTreeUtil.findChildOfType(documented, HglLocalDecl::class.java)!!
         assertEquals("errors", local.name)
-        assertEquals(io.github.hhenson.hgl.psi.HglTypes.IDENTIFIER, local.ident.firstChild.node.elementType)
+        assertEquals(io.github.hhenson.hgl.psi.HglTypes.IDENTIFIER, local.ident?.firstChild?.node?.elementType)
 
         val app = accepted("""
             application examples.live
@@ -622,7 +622,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(io.github.hhenson.hgl.psi.HglTypes.EXPECT_KW, clauses.first().firstChild.node.elementType)
         val local = PsiTreeUtil.findChildOfType(file, HglLocalDecl::class.java)!!
         assertEquals("expect", local.name)
-        assertEquals(io.github.hhenson.hgl.psi.HglTypes.IDENTIFIER, local.ident.firstChild.node.elementType)
+        assertEquals(io.github.hhenson.hgl.psi.HglTypes.IDENTIFIER, local.ident?.firstChild?.node?.elementType)
 
         val missingRaisesText = """
             module demo
