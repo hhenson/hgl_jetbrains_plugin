@@ -243,6 +243,7 @@ class HglCompletionContributor : CompletionContributor() {
                     is HglBlock -> return false
                     is HglFunctionDecl -> return child == parent.expr
                     is HglFnExpr -> return child == parent.expr
+                    is io.github.hhenson.hgl.psi.HglGenericParameter -> return child is HglExpr
                 }
                 child = parent
             }
