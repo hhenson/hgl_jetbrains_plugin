@@ -1,0 +1,20 @@
+enum Mode { fast, exact }
+struct Meter { total: f64 }
+
+impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode) {
+    lhs.total = lhs.total + rhs.total
+}
+
+const fn summed(a: Meter, b: Meter) -> Meter {
+    var total = a
+    total +={mode: .fast} b             # iadd_{mode: .fast}(total, b)
+    return total
+}
+
+fn metered(reading: Meter) -> Meter {
+    inject out
+    when all_valid(reading) {           # each `Meter` is read whole (TIME-4)
+        if all_valid(out) { out +={mode: .fast} reading }  # `.fast` to the same candidate
+        else { out = reading }
+    }
+}

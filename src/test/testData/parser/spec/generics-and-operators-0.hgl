@@ -1,0 +1,8 @@
+operator bump<T>(var value: T, by: T)             # every candidate marks `value`
+impl const fn bump(var value: i64, by: i64) { value = value + by }
+
+const fn twice<T>(var total: T, by: T)
+    requires bump(var T, T) {
+    bump(total, by)
+    bump(total, by)
+}
