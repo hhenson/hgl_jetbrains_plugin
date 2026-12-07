@@ -11,7 +11,6 @@ import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
-import com.intellij.psi.tree.IElementType
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
 import com.intellij.util.ProcessingContext
@@ -67,11 +66,12 @@ class HglCompletionContributor : CompletionContributor() {
     private object Provider : CompletionProvider<CompletionParameters>() {
         override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
             val position = parameters.position
-            val previous = PsiTreeUtil.prevVisibleLeaf(position)?.node?.elementType
+            val prevLeaf = PsiTreeUtil.prevVisibleLeaf(position)
+            val previous = prevLeaf?.node?.elementType
             if (previous == HglTypes.DOT || previous == HglTypes.COLONCOLON) return
 
             if (addConfigurationLabels(position, result) || addCallLabels(position, result)) return
-            for (word in contextKeywords(position, previous)) {
+            for (word in contextKeywords(position, prevLeaf)) {
                 result.addElement(LookupElementBuilder.create(word).bold())
             }
         }
@@ -195,7 +195,8 @@ class HglCompletionContributor : CompletionContributor() {
             }
         }
 
-        private fun contextKeywords(position: PsiElement, previous: IElementType?): List<String> {
+        private fun contextKeywords(position: PsiElement, prevLeaf: PsiElement?): List<String> {
+            val previous = prevLeaf?.node?.elementType
             val name = position.parentOfType<HglQualifiedName>()
             val inRequires = position.parentOfType<HglRequiresClause>() != null
             val typeKeywords = if (inRequires) TYPE_KEYWORDS + "strip_null" else TYPE_KEYWORDS
@@ -234,10 +235,13 @@ class HglCompletionContributor : CompletionContributor() {
             }
             val block = position.parentOfType<HglBlock>()
             val expectClause = position.parentOfType<HglExpectClause>()
+                ?: prevLeaf?.parentOfType<HglExpectClause>()?.takeIf { it.stringLiteral == null }
             val inBlock = block != null && (expectClause == null || PsiTreeUtil.isAncestor(expectClause, block, true))
             val inStruct = position.parentOfType<HglStructBody>() != null
+            val inErrorCodes = position.parentOfType<HglErrorCodesDecl>() != null ||
+                (previous != HglTypes.RBRACE && prevLeaf?.parentOfType<HglErrorCodesDecl>() != null)
             return when {
-                position.parentOfType<HglErrorCodesDecl>() != null -> emptyList()
+                inErrorCodes -> emptyList()
                 expectClause != null && !inBlock -> when {
                     position.parentOfType<HglReferenceExpr>() != null -> EXPRESSION_STARTERS
                     expectClause.raisesKw == null -> listOf("raises")

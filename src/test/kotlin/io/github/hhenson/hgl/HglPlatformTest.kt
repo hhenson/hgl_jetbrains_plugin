@@ -734,6 +734,7 @@ class HglPlatformTest : HglEditorFixture() {
         myFixture.completeBasic()
         assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "errors")
         assertEmpty(completionsInModule("errors { <caret> }"))
+        assertContainsElements(completionsInModule("errors { \"order.lot\" }\n<caret>"), "fn")
     }
 
     fun testExpectClauseHighlightingResolutionFoldingAndCompletion() {
@@ -779,6 +780,8 @@ class HglPlatformTest : HglEditorFixture() {
         val insideCondition = completionsInModule("const fn rounded{places: i64 = 2}(value: f64) -> f64\n    expect <caret>\n{\n    return value\n}")
         assertContainsElements(insideCondition, "places", "value", "true", "false")
         assertDoesntContain(insideCondition, "module", "struct")
+        val afterExpect = completionsInModule("const fn rounded(value: f64) -> f64\n    expect value >= 0.0 raises \"numeric.out_of_range\"\n    <caret>\n{\n    return value\n}")
+        assertContainsElements(afterExpect, "expect")
         val beforeRaises = completionsInModule("const fn rounded(value: f64) -> f64\n    expect value >= 0.0 <caret>\n{\n    return value\n}")
         assertTrue(beforeRaises.contains("raises") || myFixture.file.text.contains("expect value >= 0.0 raises"))
     }
