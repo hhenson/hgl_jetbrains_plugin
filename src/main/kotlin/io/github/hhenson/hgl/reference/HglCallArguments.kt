@@ -7,6 +7,7 @@ import com.intellij.psi.ResolveResult
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglArguments
+import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglElementFactory
@@ -22,6 +23,7 @@ import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglPack
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglReferenceExpr
+import io.github.hhenson.hgl.psi.HglTypes
 
 internal fun HglArguments.calleeReference(): HglQualifiedNameReference? {
     val callee = when (val call = parent) {
@@ -112,6 +114,54 @@ internal class HglCallLabelReference(element: HglNamedArgument, private val argu
         val targets = (if (inBraces) signature.configuration else signature.arguments).filter {
             it.name == element.memberName.text && (it.slot == null || it.slot >= positional)
         }
+        return PsiElementResolveResult.createResults(targets.map { it.parameter }.distinct())
+    }
+
+    override fun handleElementRename(newElementName: String): PsiElement {
+        element.memberName.ident?.replace(HglElementFactory.createIdent(element.project, newElementName))
+        return element
+    }
+}
+
+private const val COMPOUND_POSITIONAL_COUNT = 2
+
+internal fun HglAssignmentTail.compoundOperatorName(): String? = when (firstChild?.node?.elementType) {
+    HglTypes.PLUS_EQ -> "iadd_"
+    HglTypes.MINUS_EQ -> "isub_"
+    HglTypes.STAR_EQ -> "imul_"
+    HglTypes.SLASH_EQ -> "idiv_"
+    HglTypes.FLOOR_SLASH_EQ -> "ifloordiv_"
+    HglTypes.PERCENT_EQ -> "imod_"
+    else -> null
+}
+
+/** EXPR-18/GEN-6. Compound assignment options come from the compound identity and its viable candidates. */
+internal fun HglAssignmentTail.compoundOptionLabels(editing: PsiElement?): List<CallLabel> {
+    val name = compoundOperatorName() ?: return emptyList()
+    val target = HglScope.resolve(this, name, includeImplementations = false)
+        .singleOrNull() as? HglOperatorDecl ?: return emptyList()
+    val public = CallSignature(target)
+    val shared = public.configuration.filter { it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT }
+    val publicNames = shared.mapTo(mutableSetOf()) { it.name }
+    val written = operatorConfiguration?.namedArgumentList.orEmpty()
+    val usedOptions = written.filter { it != editing }.map { it.memberName.text }.toSet() - publicNames
+    val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount) }.filter { signature ->
+        val available = signature.configuration
+            .filter { it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT }
+            .map { it.name }
+        (signature.takesPositionalPack || COMPOUND_POSITIONAL_COUNT <= signature.slotCount) &&
+            available.containsAll(usedOptions)
+    }
+    return shared + candidates.flatMap { it.configuration }.filter {
+        it.name !in publicNames && (it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT)
+    }
+}
+
+internal class HglCompoundOptionReference(element: HglNamedArgument, private val assignment: HglAssignmentTail) :
+    PsiPolyVariantReferenceBase<HglNamedArgument>(element, element.memberName.textRangeInParent) {
+
+    override fun multiResolve(incompleteCode: Boolean): Array<ResolveResult> {
+        val targets = assignment.compoundOptionLabels(element).filter { it.name == element.memberName.text }
         return PsiElementResolveResult.createResults(targets.map { it.parameter }.distinct())
     }
 

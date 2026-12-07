@@ -500,11 +500,11 @@ class HglPlatformTest : HglEditorFixture() {
         fun suggestions(constraint: String) =
             completionsInModule("const fn f<T>(x: T) -> T requires $constraint => x")
 
-        assertContainsElements(suggestions("T in /* category */ <caret>"), "struct", "enum", "i64")
+        assertContainsElements(suggestions("T in /* category */ <caret>"), "struct", "abstract struct", "enum", "i64")
         for (constraint in listOf("T is <caret>", "T == <caret>", "T in {<caret>}", "<caret> in {T}")) {
             val names = suggestions(constraint)
             assertContainsElements(names, "i64")
-            assertDoesntContain(names, "struct", "enum")
+            assertDoesntContain(names, "struct", "abstract struct", "enum")
         }
     }
 
