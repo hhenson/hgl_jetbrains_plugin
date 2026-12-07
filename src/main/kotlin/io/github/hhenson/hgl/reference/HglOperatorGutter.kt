@@ -62,7 +62,7 @@ class HglOperatorGutter : RelatedItemLineMarkerProvider() {
 }
 
 /** Reuse the implementation index across argument completions and label references. */
-internal fun HglOperatorDecl.callCandidates(from: HglArguments): List<HglNamedElement> {
+internal fun HglOperatorDecl.callCandidates(from: PsiElement): List<HglNamedElement> {
     if (DumbService.isDumb(project)) return emptyList()
     val implementations = CachedValuesManager.getCachedValue(this) {
         CachedValueProvider.Result.create(OperatorLinks().implementationsOf(this),

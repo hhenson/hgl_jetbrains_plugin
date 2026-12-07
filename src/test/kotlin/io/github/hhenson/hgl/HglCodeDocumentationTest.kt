@@ -241,4 +241,102 @@ class HglCodeDocumentationTest : HglEditorFixture() {
         assertTrue(hint(source.replace("=> identity(1)", "=> iden<caret>tity(1)")).contains("Public contract."))
         assertTrue(hint(source.replace("fn identity", "fn iden<caret>tity")).contains("Integer implementation."))
     }
+
+    fun testHoverAndQuickDocPreserveVarAndRequirementModifiers() {
+        val source = """
+            module mods
+            enum Mode { fast, exact }
+            struct Meter { value: i64 }
+            /** Advance a value in place. */
+            operator bump<T>(var value: T, by: T)
+            /** Add into a meter. */
+            operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Meter candidate. */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) {
+                lhs.value += rhs.value
+            }
+            /** Apply bump twice. */
+            const fn twice<T>(var total: T, by: T)
+                requires bump(var T, T) && getattr_(T, const str) {
+                bump(total, by)
+            }
+            /** Match abstract structs. */
+            const fn abstract_only<S>(value: S) -> bool
+                requires S in abstract struct => true
+            const fn caller(var m: Meter, step: Meter) {
+                twice(m, step)
+            }
+        """.trimIndent()
+
+        fun assertBoth(marked: String, declaration: (com.intellij.psi.PsiFile) -> com.intellij.psi.PsiElement, vararg expected: String) {
+            val target = targets(marked).single()
+            val hover = target.computeDocumentationHint()!!
+            val full = HglDocumentation.html(declaration(myFixture.file))!!
+            for (text in expected) {
+                assertTrue("hover missing $text:\n$hover", text in hover)
+                assertTrue("quick doc missing $text:\n$full", text in full)
+            }
+        }
+
+        assertBoth(
+            source.replace("bump(total, by)", "bu<caret>mp(total, by)"),
+            { PsiTreeUtil.findChildrenOfType(it, io.github.hhenson.hgl.psi.HglOperatorDecl::class.java).single { d -> d.name == "bump" } },
+            "operator bump&lt;T&gt;(var value: T, by: T)",
+        )
+        assertBoth(
+            source.replace("impl const fn iadd_", "impl const fn ia<caret>dd_"),
+            { PsiTreeUtil.findChildrenOfType(it, HglFunctionDecl::class.java).single { d -> d.name == "iadd_" } },
+            "impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact)",
+        )
+        assertBoth(
+            source.replace("twice(m, step)", "twi<caret>ce(m, step)"),
+            { PsiTreeUtil.findChildrenOfType(it, HglFunctionDecl::class.java).single { d -> d.name == "twice" } },
+            "const fn twice&lt;T&gt;(var total: T, by: T)",
+            "requires bump(var T, T) &amp;&amp; getattr_(T, const str)",
+        )
+        assertBoth(
+            source.replace("abstract_only<S>", "abstract_<caret>only<S>"),
+            { PsiTreeUtil.findChildrenOfType(it, HglFunctionDecl::class.java).single { d -> d.name == "abstract_only" } },
+            "requires S in abstract struct",
+        )
+    }
+
+    fun testQuickDocOnCoreReadIdentitiesRendersTablesTicksAndValidity() {
+        val core = File("src/test/testData/parser/core/hgl_core_core.hgl")
+        val corePsi = myFixture.addFileToProject("core/core.hgl", core.readText())
+        val file = myFixture.configureByText("use_read.hgl", """
+            module demo
+            struct Box { flag: bool }
+            const fn r1(xs: list<i64>) -> i64 => getitem_(xs, 0)
+            const fn r2(b: Box) -> bool => getattr_(b, "flag")
+        """.trimIndent())
+        val operators = PsiTreeUtil.findChildrenOfType(corePsi, io.github.hhenson.hgl.psi.HglOperatorDecl::class.java)
+            .associateBy { it.name }
+
+        val getitemHtml = HglDocumentation.html(operators.getValue("getitem_"))!!
+        for (part in listOf("<table>", "<th>Container</th>", "<h4>Ticks:</h4>", "<h4>Validity:</h4>", "setitem_")) {
+            assertTrue("getitem_ doc missing $part:\n$getitemHtml", part in getitemHtml)
+        }
+        val getattrHtml = HglDocumentation.html(operators.getValue("getattr_"))!!
+        for (part in listOf("<table>", "<th>Value</th>", "<h4>Ticks:</h4>", "<h4>Validity:</h4>", "setattr_")) {
+            assertTrue("getattr_ doc missing $part:\n$getattrHtml", part in getattrHtml)
+        }
+        assertTrue(hint(file.text.replace("getitem_(", "get<caret>item_(")).contains("export operator getitem_"))
+        assertTrue(hint(file.text.replace("getattr_(", "get<caret>attr_(")).contains("export operator getattr_"))
+    }
+
+    fun testSourceBackedFormatGraphOptionDefaultsRequireValidToTrue() {
+        val formatting = File("src/test/testData/parser/core/hgl_core_formatting.hgl").readText()
+        myFixture.configureByText("formatting.hgl", formatting)
+        val candidate = PsiTreeUtil.findChildrenOfType(myFixture.file, HglFunctionDecl::class.java)
+            .first {
+                it.name == "format" &&
+                    it.configurationParameters?.configurationParameterList.orEmpty().none { p -> p.name == "trigger" }
+            }
+        val option = candidate.configurationParameters!!.configurationParameterList.single { it.name == "require_valid" }
+        val html = HglDocumentation.html(option)!!
+        assertTrue(html, "const require_valid: bool = true" in html)
+        assertTrue(html, "<h4>Options:</h4>" in html)
+        assertTrue(html, "Defaults to <code>true</code>" in html)
+    }
 }

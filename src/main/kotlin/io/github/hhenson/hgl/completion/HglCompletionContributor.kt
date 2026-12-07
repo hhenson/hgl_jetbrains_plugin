@@ -11,6 +11,8 @@ import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.patterns.PlatformPatterns.psiElement
 import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.TokenType
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
@@ -19,7 +21,11 @@ import io.github.hhenson.hgl.HglLanguage
 import io.github.hhenson.hgl.psi.HglArgument
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssertStmt
+import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglBlock
+import io.github.hhenson.hgl.psi.HglBlockExpr
+import io.github.hhenson.hgl.psi.HglConstraintCall
+import io.github.hhenson.hgl.psi.HglConstraintEach
 import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglConstraintTerm
@@ -34,6 +40,7 @@ import io.github.hhenson.hgl.psi.HglGenericArgument
 import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
+import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglRequiresClause
@@ -42,10 +49,12 @@ import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.reference.HglGenericKind
+import io.github.hhenson.hgl.reference.HglQualifiedNameReference
 import io.github.hhenson.hgl.reference.HglScope
 import io.github.hhenson.hgl.reference.angleParameterKind
 import io.github.hhenson.hgl.reference.callArguments
 import io.github.hhenson.hgl.reference.callLabels
+import io.github.hhenson.hgl.reference.compoundOptionLabels
 import io.github.hhenson.hgl.reference.configuration
 import io.github.hhenson.hgl.structure.HglPresentation
 
@@ -65,11 +74,15 @@ class HglCompletionContributor : CompletionContributor() {
     private object Provider : CompletionProvider<CompletionParameters>() {
         override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
             val position = parameters.position
-            val previous = PsiTreeUtil.prevVisibleLeaf(position)?.node?.elementType
+            val previousLeaf = PsiTreeUtil.prevVisibleLeaf(position)
+            val previous = previousLeaf?.node?.elementType
             if (previous == HglTypes.DOT || previous == HglTypes.COLONCOLON) return
 
-            if (addConfigurationLabels(position, result) || addCallLabels(position, result)) return
-            for (word in contextKeywords(position, previous)) {
+            if (addConfigurationLabels(position, result) ||
+                addCompoundAssignmentLabels(position, result) ||
+                addCallLabels(position, result)
+            ) return
+            for (word in contextKeywords(position, previousLeaf, previous)) {
                 result.addElement(LookupElementBuilder.create(word).bold())
             }
         }
@@ -78,6 +91,14 @@ class HglCompletionContributor : CompletionContributor() {
             val named = position.parentOfType<HglNamedArgument>() ?: return false
             if (!PsiTreeUtil.isAncestor(named.memberName, position, false)) return false
             val configuration = named.parent as? HglOperatorConfiguration ?: return false
+            val assignment = configuration.parent as? HglAssignmentTail
+            if (assignment != null) {
+                val labels = assignment.compoundOptionLabels(named)
+                if (labels.isEmpty()) return false
+                val used = configuration.namedArgumentList.filter { it != named }.map { it.memberName.text }.toSet()
+                labels.filter { it.name !in used }.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
+                return true
+            }
             val arguments = configuration.callArguments() ?: return false
             val signature = arguments.callLabels(named) ?: return false
             val labels = signature.configuration
@@ -92,6 +113,40 @@ class HglCompletionContributor : CompletionContributor() {
             }
             eligible.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
             return true
+        }
+
+        /** Recognize an unfinished first option inside `x +={ }` before a colon is typed (EXPR-18). */
+        private fun addCompoundAssignmentLabels(position: PsiElement, result: CompletionResultSet): Boolean {
+            val reference = position.parentOfType<HglReferenceExpr>() ?: return false
+            val ident = reference.qualifiedName.identList.singleOrNull() ?: return false
+            if (!PsiTreeUtil.isAncestor(ident, position, false)) return false
+            val statement = reference.parent as? HglExpressionStmt ?: return false
+            if (statement.assignmentTail != null) return false
+            val block = statement.parent as? HglBlock ?: return false
+            if (block.children.filterNot { it is PsiComment || it is PsiErrorElement }.singleOrNull() != statement) return false
+            val blockExpr = block.parent as? HglBlockExpr ?: return false
+            val assignment = blockExpr.parent as? HglAssignmentTail ?: return false
+            if (assignment.operatorConfiguration != null) return false
+            val labels = assignment.compoundOptionLabels(editing = null)
+            if (labels.isEmpty()) return false
+            labels.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
+            val touchesOperator = assignment.firstChild.textRange.endOffset == blockExpr.textRange.startOffset
+            if (touchesOperator || hasSameLineFollower(blockExpr)) {
+                result.stopHere()
+                return true
+            }
+            return false
+        }
+
+        private fun hasSameLineFollower(element: PsiElement): Boolean {
+            var leaf = PsiTreeUtil.nextLeaf(element)
+            while (leaf != null) {
+                val type = leaf.node.elementType
+                if (type == HglTypes.NEWLINE || type == HglTypes.RBRACE) return false
+                if (type != TokenType.WHITE_SPACE && leaf !is PsiComment) return true
+                leaf = PsiTreeUtil.nextLeaf(leaf)
+            }
+            return false
         }
 
         /** Returns true when the existing colon makes this a label-only position. */
@@ -188,12 +243,16 @@ class HglCompletionContributor : CompletionContributor() {
                     is HglBlock -> return false
                     is HglFunctionDecl -> return child == parent.expr
                     is HglFnExpr -> return child == parent.expr
+                    is io.github.hhenson.hgl.psi.HglGenericParameter -> return child is HglExpr
                 }
                 child = parent
             }
         }
 
-        private fun contextKeywords(position: PsiElement, previous: IElementType?): List<String> {
+        private fun contextKeywords(position: PsiElement, previousLeaf: PsiElement?, previous: IElementType?): List<String> {
+            if (previous == HglTypes.ABSTRACT_KW &&
+                PsiTreeUtil.prevVisibleLeaf(previousLeaf!!)?.node?.elementType == HglTypes.IN_KW
+            ) return listOf("struct")
             val name = position.parentOfType<HglQualifiedName>()
             val inRequires = position.parentOfType<HglRequiresClause>() != null
             val typeKeywords = if (inRequires) TYPE_KEYWORDS + "strip_null" else TYPE_KEYWORDS
@@ -217,7 +276,11 @@ class HglCompletionContributor : CompletionContributor() {
                 val parent = operand.parent
                 return when {
                     parent is HglConstraintRelation && parent.firstChild.node.elementType == HglTypes.IN_KW ->
-                        CONSTRAINT_OPERAND_KEYWORDS + listOf("struct", "enum")
+                        CONSTRAINT_OPERAND_KEYWORDS + listOf("struct", "abstract struct", "enum")
+                    parent is HglConstraintEach ->
+                        CONSTRAINT_OPERAND_KEYWORDS + "field_types"
+                    parent is HglConstraintCall && isOperatorRequirementArgumentStart(parent, previous) ->
+                        CONSTRAINT_OPERAND_KEYWORDS + listOf("var", "const")
                     parent is HglConstraintTerm -> CONSTRAINT_OPERAND_KEYWORDS + "each"
                     else -> CONSTRAINT_OPERAND_KEYWORDS
                 }
@@ -258,6 +321,19 @@ class HglCompletionContributor : CompletionContributor() {
                 else -> emptyList()
             }
         }
+
+        private fun isOperatorRequirementArgumentStart(call: HglConstraintCall, previous: IElementType?): Boolean {
+            if (previous != HglTypes.LPAREN && previous != HglTypes.COMMA) return false
+            val operand = call.parent as? HglConstraintOperand ?: return false
+            val term = operand.parent as? HglConstraintTerm ?: return false
+            if (term.constraintRelation != null) return false
+            val name = call.qualifiedName
+            if (name.identList.size == 1 && name.text in CONSTRAINT_PREDICATES) {
+                val resolved = (name.reference as? HglQualifiedNameReference)?.declarations(includeImplementations = false)
+                if (resolved.orEmpty().none { it is HglOperatorDecl }) return false
+            }
+            return true
+        }
     }
 
     companion object {
@@ -278,5 +354,9 @@ class HglCompletionContributor : CompletionContributor() {
             "Type", "delta", "endpoint", "tenor", "ref", "signal", "unbounded", "bytes", "any", "result", "error",
         )
         private val CONSTRAINT_OPERAND_KEYWORDS = (TYPE_KEYWORDS - "unbounded") + listOf("strip_null", "true", "false", "null")
+        private val CONSTRAINT_PREDICATES = setOf(
+            "associative", "commutative", "has_fields", "fields", "field_type", "field_types",
+            "schemas", "arg_keys", "types", "type_at", "len", "type", "strip_null",
+        )
     }
 }

@@ -46,6 +46,7 @@ import io.github.hhenson.hgl.psi.HglUseDecl
 import io.github.hhenson.hgl.psi.dottedName
 import io.github.hhenson.hgl.reference.HglScope
 import io.github.hhenson.hgl.reference.isDescriptorType
+import io.github.hhenson.hgl.reference.isFieldTypesDomain
 
 /**
  * Semantic colouring on top of the lexer: declaration names by kind,
@@ -108,7 +109,7 @@ class HglAnnotator : Annotator {
 
     private fun annotateReference(reference: HglQualifiedName, holder: AnnotationHolder) {
         val last = reference.identList.lastOrNull() ?: return
-        if (reference.isDescriptorType()) {
+        if (reference.isDescriptorType() || reference.isFieldTypesDomain()) {
             colour(holder, last, HglColors.CONTEXTUAL_KEYWORD)
             return
         }

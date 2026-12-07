@@ -14,6 +14,9 @@ import io.github.hhenson.hgl.psi.HglAnonymousParameter
 import io.github.hhenson.hgl.psi.HglCacheDecl
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglConstantDecl
+import io.github.hhenson.hgl.psi.HglConstraintCall
+import io.github.hhenson.hgl.psi.HglConstraintEach
+import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglFieldExpr
@@ -46,7 +49,7 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
         PsiElementResolveResult.createResults(declarations(includeImplementations = true))
 
     internal fun declarations(includeImplementations: Boolean): List<PsiElement> {
-        if (element.isDescriptorType()) return emptyList()
+        if (element.isDescriptorType() || element.isFieldTypesDomain()) return emptyList()
         val names = element.identList
         return when (names.size) {
             1 -> HglScope.resolve(element, names[0].text, includeImplementations)
@@ -164,4 +167,12 @@ private class HglFieldMemberReference(member: HglMemberName, private val members
 
     override fun handleElementRename(newElementName: String): PsiElement =
         element.replace(HglElementFactory.createMemberName(element.project, newElementName))
+}
+
+/** GEN-10. `field_types(S)` is contextual directly after `in` of `each` or `any` in a `requires`. */
+internal fun HglQualifiedName.isFieldTypesDomain(): Boolean {
+    if (identList.size != 1 || identList[0].text != "field_types") return false
+    val call = parent as? HglConstraintCall ?: return false
+    val operand = call.parent as? HglConstraintOperand ?: return false
+    return operand.parent is HglConstraintEach
 }
