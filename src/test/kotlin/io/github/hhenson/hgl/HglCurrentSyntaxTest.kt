@@ -6,6 +6,7 @@ import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglConstraintRelation
+import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
@@ -479,6 +480,40 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertTrue(functions.toString(), functions.containsAll(listOf("after_constraint", "broken_assignment")))
         val locals = PsiTreeUtil.findChildrenOfType(file, HglLocalDecl::class.java).map { it.name }
         assertTrue(locals.toString(), locals.contains("after_assignment"))
+    }
+
+    fun testAtomicNullableDeltaConstructors() {
+        val file = accepted("""
+            module examples.deltas
+            struct Page {
+                lines: atomic<list<i64>?>
+                title: str
+            }
+            const fn none() -> delta<Page> => delta<Page>()
+            const fn nulled() -> delta<Page> => delta<Page>(lines: delta<atomic<list<i64>?>>())
+            const fn filled() -> delta<Page> => delta<Page>(lines: delta<atomic<list<i64>?>>(value: [1, 2]))
+            const fn bare() -> delta<Page> => delta<Page>(lines: [1, 2])
+            const fn at() -> delta<list<atomic<list<i64>?>>> =>
+                delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>()])
+            const fn pair() -> delta<atomic<tuple<i64, str>?>> =>
+                delta<atomic<tuple<i64, str>?>>(value: (1, "a"))
+            const fn nested_struct() -> delta<dict<str, atomic<Page?>>> =>
+                delta<dict<str, atomic<Page?>>>(updated: ["front": delta<atomic<Page?>>()])
+            const fn scalar() -> delta<atomic<i64?>> => delta<atomic<i64?>>(value: 7)
+        """)
+        val deltas = PsiTreeUtil.findChildrenOfType(file, HglDeltaExpr::class.java).map { it.text }
+        assertTrue(
+            deltas.toString(),
+            deltas.containsAll(listOf(
+                "delta<Page>()",
+                "delta<atomic<list<i64>?>>()",
+                "delta<atomic<list<i64>?>>(value: [1, 2])",
+                "delta<Page>(lines: [1, 2])",
+                "delta<atomic<tuple<i64, str>?>>(value: (1, \"a\"))",
+                "delta<atomic<Page?>>()",
+                "delta<atomic<i64?>>(value: 7)",
+            )),
+        )
     }
 
     private fun rejected(declaration: String) {
