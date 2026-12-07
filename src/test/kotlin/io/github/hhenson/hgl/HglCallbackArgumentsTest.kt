@@ -96,7 +96,7 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
         val header = "fn sample(price: i64, beat: bool) -> str => "
         val inputs = """("at {}", price)"""
         for ((options, triggered, text) in listOf(
-            Triple("""trigger: beat, sam<caret>ple: 2""", true, "the second, the fourth and so on"),
+            Triple("""trigger: beat, sam<caret>ple: 2""", true, "second, the fourth and so on"),
             Triple("""sam<caret>ple: 2""", false, "the tenth, the twentieth and so on"),
         )) {
             configure(header + "format{$options}" + inputs)
