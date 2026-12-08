@@ -1,19 +1,27 @@
-module examples.windows
+module examples.delta_own_types
 
-fn collect(price: f64) -> rolling_window<f64, 3s, 2s> {
-    when { return price }
+const fn added(change: delta<set<str>>) -> set<str> => change.added
+
+const fn same(change: delta<delta<set<str>>>) -> delta<set<str>> => change
+
+const fn held(members: set<str>) -> delta<set<str>> {
+    # expect-error(type, "type.mismatch")
+    return members
 }
 
-fn readiness(prices: rolling_window<f64, 3s, 2s>) -> list<bool, 2> {
-    when valid([]) { return [valid(prices), all_valid(prices)] }
+const fn other(change: delta<dict<str, f64>>) -> delta<dict<str, i64>> {
+    # expect-error(type, "type.mismatch")
+    return change
 }
 
-fn observed(price: f64) -> list<bool, 2> => readiness(collect(price))
-
-fn arrival(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
-    when modified(prices) { return delta_value(prices) }
+const fn assigned(change: delta<set<str>>) -> delta<set<str>> {
+    var next = change
+    # expect-error(name, "binding.immutable")
+    next.added = []
+    return next
 }
 
-fn departure(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
-    when modified(prices) { return removed_value(prices) }
+test delta_own_types {
+    let ann: set<str> = ["ann"]
+    assert added(same(delta<set<str>>(added: ["ann"]))) == ann
 }

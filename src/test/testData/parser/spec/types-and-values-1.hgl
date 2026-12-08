@@ -1,25 +1,19 @@
-module examples.deltas
+module examples.delta_other_types
 
-export struct TimedValue<T> {
-    time: datetime
-    value: delta<T>
-}
+const fn nudged(change: delta<f64>) -> f64 => change + 1.0
 
-struct Page {
-    lines: atomic<list<i64>?>
-    title: str
-}
+const fn first(change: delta<tuple<f64, i64>>) -> f64? => change[0]
 
-const fn arrived(change: delta<set<str>>) -> set<str> => change.added
+const fn whole(change: delta<atomic<list<i64>>>) -> list<i64> => change
 
-const fn joined(name: str) -> delta<set<str>> => delta<set<str>>(added: [name])
+const fn arrival(change: delta<rolling_window<i64, 2>>) -> i64 => change
 
-const fn cleared() -> delta<f64?> => delta<f64?>()
+# expect-error(shape, "delta.unsupported_shape")
+const fn ticked(change: delta<signal>) -> i64 => 1
 
-fn arrivals(members: set<str>) -> atomic<set<str>> {
-    when { return arrived(delta_value(members)) }
-}
-
-fn relayed(members: set<str>) -> set<str> {
-    when { return delta_value(members) }
+test delta_other_types {
+    assert nudged(1.0) == 2.0
+    assert first((1.0, null)) == 1.0
+    assert whole([1, 2]) == [1, 2]
+    assert arrival(3) == 3
 }

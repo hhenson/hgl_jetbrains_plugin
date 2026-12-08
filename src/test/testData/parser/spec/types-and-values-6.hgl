@@ -1,4 +1,25 @@
-const fn value_or_zero(value: f64?) -> f64 {
-    if value == null { return 0.0 }
-    return value
+module examples.delta_list_positions
+
+const fn past() -> delta<list<i64, 2>> {
+    # expect-error(type, "delta.index_bounds")
+    return delta<list<i64, 2>>(updated: [2: 5])
+}
+
+const fn below() -> delta<list<i64>> {
+    # expect-error(type, "delta.index_bounds")
+    return delta<list<i64>>(removed: [-1])
+}
+
+fn placed(slot: i64, reading: i64) -> list<i64, 2> {
+    when modified(reading) { return delta<list<i64, 2>>(updated: [slot: reading]) }
+}
+
+test delta_list_positions {
+    assert eval placed(slot: [1], reading: [5]) == [delta<list<i64, 2>>(updated: [1: 5])]
+    assert raises("value.index_out_of_range") {
+        let got = eval placed(slot: [2], reading: [5])
+    }
+    assert raises("value.index_out_of_range") {
+        let got = eval placed(slot: [-1], reading: [5])
+    }
 }

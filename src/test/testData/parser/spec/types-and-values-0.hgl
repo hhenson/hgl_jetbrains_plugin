@@ -1,10 +1,24 @@
-module examples.types
+module examples.deltas
 
-struct Quote {
-    bid: f64
-    ask: f64
+export struct TimedValue<T> {
+    time: datetime
+    value: delta<T>
 }
 
-fn quote(bid: f64, ask: f64) -> Quote {
-    when { return Quote(bid: bid, ask: ask) }
+const fn arrived(change: delta<set<str>>) -> set<str> => change.added
+
+const fn joined(name: str) -> delta<set<str>> => delta<set<str>>(added: [name])
+
+fn arrivals(members: set<str>) -> atomic<set<str>> {
+    when { return arrived(delta_value(members)) }
+}
+
+fn relayed(members: set<str>) -> set<str> {
+    when { return delta_value(members) }
+}
+
+test deltas {
+    let ann: set<str> = ["ann"]
+    assert arrived(joined("ann")) == ann
+    assert eval relayed(members: [["ann"], delta<set<str>>(added: ["bob"])]) == [["ann"], ["ann", "bob"]]
 }
