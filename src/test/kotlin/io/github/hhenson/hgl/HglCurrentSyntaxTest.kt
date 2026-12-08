@@ -4,7 +4,9 @@ import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
+import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
+import io.github.hhenson.hgl.psi.HglComparisonExpr
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
@@ -12,7 +14,10 @@ import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
+import io.github.hhenson.hgl.psi.HglOrExpr
 import io.github.hhenson.hgl.psi.HglSwitchStmt
+import io.github.hhenson.hgl.psi.HglTypeExpansion
+import io.github.hhenson.hgl.psi.HglTypes
 
 /** Regressions for current HGL forms absent from the original plugin. */
 class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinition()) {
@@ -514,6 +519,106 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 "delta<atomic<i64?>>(value: 7)",
             )),
         )
+    }
+
+    /** GEN-10 (#71, hgl_spec#352): a type pack among type arguments is written as an expansion. */
+    fun testTypePackExpansionAmongTypeArguments() {
+        val file = accepted("""
+            module examples.pack_expansion
+            struct Pair<A, B> { first: A }
+            struct Row<...Ts> { cells: tuple<...Ts> }
+            struct Tagged<...Ts> { cells: tuple<str, ...Ts> }
+            const fn row<...Ts>(value: tuple<...Ts>) -> Row<...Ts> => Row<...Ts>(cells: value)
+            const fn columns<...Ts>(value: tuple<...list<Ts>>) -> tuple<...list<Ts>> => value
+            const fn relay<...Us>(xs: tuple<...Us>) -> tuple<...Us> => echo<...Us>(xs)
+            const fn split<...As, ...Bs>(value: tuple<...As, ...Bs>) -> bool => true
+            const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
+                let p: Pair<bool, ...Ts>? = null
+                return true
+            }
+            const fn same<...Ks>(value: tuple<...Ks>) -> bool requires tuple<...Ks> == tuple<i64, str> => true
+        """)
+        val expansions = PsiTreeUtil.findChildrenOfType(file, HglTypeExpansion::class.java).map { it.text }
+        assertEquals(listOf("...Ts", "...Ts", "...Ts", "...Ts", "...Ts", "...list<Ts>", "...list<Ts>",
+            "...Us", "...Us", "...Us", "...As", "...Bs", "...Ts", "...Ts", "...Ks", "...Ks"), expansions)
+        val applications = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map { it.text }
+        assertEquals(listOf("Row<...Ts>(cells: value)", "echo<...Us>(xs)"), applications)
+        rejected("const fn keys<...Ks>(value: tuple<...{Ks}>) -> bool => true")
+        rejected("const fn none<...Ts>(value: tuple<...>) -> bool => true")
+        rejected("const fn spread<...Ts>(value: list<...Ts>) -> bool => true")
+    }
+
+    /** EXPR-21: `x in c` is a comparison; LEX-5: it continues onto a new line only inside a group. */
+    fun testMembershipIsAComparison() {
+        val file = accepted("""
+            module examples.membership
+            const fn closed_on(closed: set<date>, day: date) -> bool => day in closed
+            const fn has_limit(limits: dict<str, i64>, name: str, n: i64) -> bool => (name, n) in limits
+            const fn small(n: i64) -> bool => n in {1, 2, 3}
+            const fn open_today(day: date, closed: set<date>) -> bool => !(day in closed)
+            const fn either(a: i64, xs: list<i64>, ys: list<i64>) -> bool => a + 1 in xs || a in ys
+            fn bucket(n: i64) -> str {
+                if n in ({1, 2, 3}) { return "small" }
+                let near = (n
+                    in {4, 5})
+                return "large"
+            }
+            test entries {
+                assert ("a", 1) in {"a": 1}
+                for k in [1, 2] { assert k in [1, 2] }
+            }
+        """)
+        val memberships = PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java)
+            .filter { it.node.findChildByType(HglTypes.IN_KW) != null }
+        assertEquals(listOf("day in closed", "(name, n) in limits", "n in {1, 2, 3}", "day in closed",
+            "a + 1 in xs", "a in ys", "n in ({1, 2, 3})", "n\n        in {4, 5}", "(\"a\", 1) in {\"a\": 1}", "k in [1, 2]"),
+            memberships.map { it.text })
+        val either = PsiTreeUtil.findChildrenOfType(file, HglOrExpr::class.java).single()
+        assertEquals(2, either.children.count { it is HglComparisonExpr })
+        // Outside a group `in` first on its line continues nothing.
+        rejected("const fn found(x: i64, xs: list<i64>) -> bool {\n    let found = x\n        in xs\n    return found\n}")
+        rejected("const fn found(x: i64, xs: list<i64>) -> bool => x\n    in xs")
+        rejected("const fn found(x: i64, xs: list<i64>) -> bool => x in")
+    }
+
+    /** GEN-14a/c: a value argument is a constant expression and a `>` at its own level closes the list. */
+    fun testConstantExpressionGenericArguments() {
+        val file = accepted("""
+            module examples.generic_argument_closers
+            struct Box<T> { value: T }
+            const limit: i64 = 2
+            const fn flagged<const on: bool>() -> bool => on
+            const fn both<const a: bool, const b: bool>() -> bool => a && b
+            test generic_argument_closers {
+                assert flagged<(limit > 1)>()
+                assert flagged<limit >= 1>()
+                assert flagged<limit == 2 && !(limit != 3)>()
+                assert both<(limit > 1), limit <= 3>() || limit < 3
+                let nested: Box<Box<i64>> = Box(value: Box(value: 1))
+                let deep: list<list<i64>> = [[1]]
+            }
+        """)
+        val applications = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map { it.text }
+        assertEquals(listOf("flagged<(limit > 1)>()", "flagged<limit >= 1>()", "flagged<limit == 2 && !(limit != 3)>()",
+            "both<(limit > 1), limit <= 3>()"), applications)
+        val comparisons = PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java).map { it.text }
+        assertEquals(listOf("limit > 1", "limit >= 1", "limit > 1", "limit <= 3", "limit < 3"), comparisons)
+        // LEX-27, asked twice of a constructor: no gap before `<` or before `(`.
+        rejected("const fn gap() -> i64 => Box <i64>(value: 1).value")
+        rejected("const fn gap() -> i64 => Box<i64> (value: 1).value")
+    }
+
+    /** GEN-2: an operand of a `requires` relation may be an additive expression of constants. */
+    fun testArithmeticInRequires() {
+        val file = accepted("""
+            module examples.generic_defaults
+            const fn linked<const n: i64 = 3, const m: i64>(value: i64) -> i64 requires m == n + 1 => m
+            const fn doubled<const n: i64, const m: i64>() -> i64 requires n * 2 == m && m - n != 0 => m
+            const fn kept<T, const n: i64>(value: T) -> T requires T == i64 && n == 1 => value
+        """)
+        val relations = PsiTreeUtil.findChildrenOfType(file, HglConstraintRelation::class.java).map { it.text }
+        assertEquals(listOf("== n + 1", "== m", "!= 0", "== i64", "== 1"), relations)
+        rejected("const fn broken<const n: i64>() -> i64 requires n == n + => n")
     }
 
     private fun rejected(declaration: String) {
