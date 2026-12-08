@@ -1,0 +1,23 @@
+module examples.generic_requires_of_callee
+
+const fn bounded<T>(a: T) -> T requires T in {i64, f64} => a
+
+const fn relay<U>(a: U) -> U requires U in {i64, f64} => bounded(a)
+
+const fn narrow<U>(a: U) -> U requires U == i64 => bounded(a)
+
+# expect-error(constraint, "requires.unmet")
+const fn bare_relay<U>(a: U) -> U => bounded(a)
+
+const fn one_only<const X: f64>(v: f64) -> f64 requires X == 1.0 => v
+
+const fn outer<const Y: f64>(v: f64) -> f64 requires Y == 1.0 => one_only<Y>(v)
+
+# expect-error(constraint, "requires.unmet")
+const fn bare_outer<const Y: f64>(v: f64) -> f64 => one_only<Y>(v)
+
+test stated {
+    assert relay(1) == 1
+    assert narrow(2) == 2
+    assert outer<1.0>(2.5) == 2.5
+}

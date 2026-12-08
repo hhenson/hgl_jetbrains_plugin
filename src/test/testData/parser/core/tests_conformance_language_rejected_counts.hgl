@@ -1,0 +1,28 @@
+module conformance.language.rejected part counts
+
+operator tally<T>(a: T, b: T) -> T
+    properties<i64> { commutative }
+    properties<bool> { associative, commutative }
+
+impl const fn tally(a: i64, b: i64) -> i64 => a + b
+impl const fn tally(a: bool, b: bool) -> bool => a != b
+
+const fn counted_associative<T>(f: const fn(T, T) -> T, a: T, b: T) -> T
+    requires associative(f) => f(a, b)
+
+/**
+A `properties<i64>` clause naming only `commutative` does not confer
+`associative` on `tally` for `i64`, even though another clause records both laws
+for `bool`. Calling `counted_associative(tally, 14, 9)` rejects with
+`requires.unmet` at the call.
+
+Rules:
+    GEN-9, GEN-18
+
+Status:
+    agreed
+*/
+const fn stock() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return counted_associative(tally, 14, 9)
+}

@@ -1,0 +1,32 @@
+module conformance.language.rejected part etching
+
+enum Face { front, back }
+operator etch<A>(plate: A) -> i64
+impl const fn etch<const face: Face>(plate: i64) -> i64 requires face == .front => 11
+impl const fn etch<const face: Face>(plate: str) -> i64 requires face == .back => 17
+impl const fn etch<const face: Face>(plate: i64) -> i64 requires face == .back => 23
+
+/**
+A value membership authorizes an option argument only where every listed value
+has a candidate: the integer plate accepts both faces, but the string plate has
+no `.front` candidate, so `title_plate` rejects with `operator.no_candidate` at
+`etch("oak", face: F)` despite the concrete caller supplying `.back`.
+
+Rules:
+    GEN-3, GEN-6, GEN-7
+
+Status:
+    agreed
+*/
+test option_membership_rejects_a_missing_string_front_candidate {
+    const fn serial_plate<const F: Face>() -> i64
+        requires F in {.back, .front} => etch(8, face: F)
+
+    const fn title_plate<const F: Face>() -> i64
+        requires F in {.back, .front} {
+        # expect-error(operator, "operator.no_candidate")
+        return etch("oak", face: F)
+    }
+
+    const fn display() -> i64 => serial_plate(F: .front) + title_plate(F: .back)
+}

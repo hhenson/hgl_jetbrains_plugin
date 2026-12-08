@@ -1,0 +1,33 @@
+module examples.assignment_candidates
+
+const fn changed(xs: list<i64>) -> list<i64> {
+    var next = xs
+    next[0] = 7
+    next = [next[0], 8]
+    return next
+}
+
+const fn keyed(d: dict<str, i64>) -> dict<str, i64> {
+    var next = d
+    next["b"] = 2
+    return next
+}
+
+const fn paired(t: tuple<i64, str>) -> tuple<i64, str> {
+    var next = t
+    next[0] = 5
+    return next
+}
+
+fn replaced(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
+    var next = prices
+    next[1] = by
+    return next
+}
+
+test value_candidates {
+    assert changed([1, 2, 3]) == [7, 8]
+    let d: dict<str, i64> = ["a": 1]
+    assert keyed(d)["b"] == 2
+    assert paired((1, "a"))[0] == 5
+}

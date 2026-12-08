@@ -1,0 +1,29 @@
+module examples.read_candidates
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+const TABLE: list<i64> = [1, 2, 3]
+
+const SECOND: i64 = TABLE[1]
+
+const fn label(pair: tuple<i64, str>) -> str => pair[1]
+
+fn scaled(price: f64, const weights: list<f64>) -> f64 => price * weights[0]
+
+fn bid(quote: Quote) -> f64 => quote.bid
+
+fn whole_bid(quote: atomic<Quote>) -> f64 => quote.bid
+
+fn price_of(prices: dict<str, f64>, symbol: str) -> f64 => prices[symbol]
+
+test read_candidates {
+    assert SECOND == 2
+    assert label((1, "a")) == "a"
+    assert eval scaled{weights: [2.0, 3.0]}(price: [1.5]) == [3.0]
+    assert eval bid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+    assert eval whole_bid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+    assert eval price_of(prices: [{"a": 2.0}], symbol: ["a"]) == [2.0]
+}

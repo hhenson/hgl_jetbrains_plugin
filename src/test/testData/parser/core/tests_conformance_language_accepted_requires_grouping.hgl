@@ -1,0 +1,98 @@
+module conformance.language.accepted part requires_grouping
+
+const fn scale<T, const Step: i64 = 6>(sample: T) -> i64
+    requires T == str || Step == 2 && !T in {str, bool} => Step + 3
+const fn report() -> i64 => scale("elm")
+
+/**
+Conjunction binds before disjunction, so the requirement of `scale` reads
+`T == str || (Step == 2 && !T in {str, bool})`. The string argument gives
+`T == str`, the first term holds, and `Step` keeps its default of 6. The call
+returns 9. Grouping the disjunction first would make the negated membership
+decide, and the call would reject.
+
+Rules:
+    GEN-15
+
+Status:
+    agreed
+*/
+test conjunction_groups_before_disjunction_in_requires {
+    assert report() == 9
+}
+
+const fn depth<Outer, Middle, Leaf>() -> i64
+    requires Outer == list<Middle> && Middle == list<Leaf> && Leaf == bool => 27
+const fn reading() -> i64 => depth()
+
+/**
+Equalities under no `!` and no `||` bind to a fixed point whatever their source
+order. The last equality gives `Leaf = bool`, then `Middle = list<bool>`, then
+`Outer = list<list<bool>>`, and the call returns 27.
+
+Rules:
+    GEN-15
+
+Status:
+    agreed
+*/
+test conjunctive_equalities_bind_in_reverse_source_order {
+    assert reading() == 27
+}
+
+operator channel<T>(sample: T) -> str
+impl const fn channel<T>(sample: T) -> str
+    requires !T in {i64} && T in {str} || T == bool => "reed"
+impl const fn channel<T>(sample: T) -> str requires T == f64 => "stone"
+const fn bank() -> str => channel(2.5)
+
+/**
+A candidate whose grouped requirement fails is not admitted. For `f64` the
+first candidate reads `(true && false) || false`, and the second candidate's
+equality holds, so the call returns `"stone"`.
+
+Rules:
+    GEN-15, GEN-5
+
+Status:
+    agreed
+*/
+test grouped_candidate_requirement_admits_only_the_second_candidate {
+    assert bank() == "stone"
+}
+
+const fn interval<const N: i64>() -> i64 requires (N == 3 || N == 9) && N == 9 => N
+const fn interval_sum() -> i64 => interval() + interval<9>()
+
+/**
+An equality outside the disjunction binds. In `interval()` the final conjunct
+binds `N` to 9 and the disjunction then tests true; `interval<9>()` writes 9.
+Each call returns 9, and the sum is 18.
+
+Rules:
+    GEN-15
+
+Status:
+    agreed
+*/
+test equality_outside_disjunction_binds_a_constant {
+    assert interval_sum() == 18
+}
+
+const fn tray<T>() -> list<T> requires !!(T == bool) || T == str => []
+const fn inventory() -> list<bool> => tray()
+
+/**
+The result place supplies `list<bool>`, which resolves `T` to `bool`. The
+double-negated equality binds nothing; it tests the resolved `T` and holds, so
+the call returns the empty list.
+
+Rules:
+    GEN-15
+
+Status:
+    agreed
+*/
+test result_place_resolves_type_tested_under_double_negation {
+    assert inventory() == []
+}

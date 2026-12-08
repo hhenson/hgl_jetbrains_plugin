@@ -20,6 +20,8 @@ fn listed(limits: dict<str, i64>, name: str) -> bool => has(limits, name)
 test a_row_for_each_rule {
     let limits: dict<str, i64> = ["ask": 101, "bid": 100]
     let unset: dict<str, i64?> = ["ask": null]
+    let d: dict<str, i64> = ["a": 1]
+    let d2: dict<tuple<str, i64>, bool> = [("a", 1): true]
     let weekend: set<str> = ["sat", "sun"]
     let sat: set<str> = ["sat"]
     let sun: set<str> = ["sun"]
@@ -61,4 +63,11 @@ test a_row_for_each_rule {
         name: ["bid", "ask", _],
     ) == [true, false, false]
     assert eval listed(limits: [["bid": 100], _], name: [_, "bid"]) == [_, true]
+
+    # COLL-6
+    assert ("a", 1) in d
+    assert "a" in d
+    assert !(("a", 2) in d)
+    assert !(("b", 1) in d)
+    assert ("a", 1) in d2
 }

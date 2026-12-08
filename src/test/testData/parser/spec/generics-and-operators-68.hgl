@@ -1,0 +1,16 @@
+module examples.pack_types_written
+
+const fn f<...Ts>(items: ...Ts) -> i64 => 1
+
+const fn g<...Ts, ...Fields>(items: ...Ts, named: ...{Fields}) -> i64 => 2
+
+const fn second() -> i64 {
+    # expect-error(type, "pack.cardinality")
+    return f<i64>(1, true)
+}
+
+test pack_types {
+    assert f(1, true) == 1
+    assert f<i64>(1) == 1
+    assert g<i64, bool>(1, true, label: "a") == 2
+}

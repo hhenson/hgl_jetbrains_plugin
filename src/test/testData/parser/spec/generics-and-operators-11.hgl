@@ -1,21 +1,30 @@
-const fn pick<const K: i64>(v: i64) -> str {
-    switch v {
-        case 1: return "one"
-        case K: return "other"
-    }
-    return "none"
+module examples.requires_membership
+
+enum Mode { fast, slow, exact }
+
+operator paced(value: i64) -> i64
+
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
+
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .slow => value + 2
+
+const fn larger<T>(a: T, b: T) -> T requires T in {i64, f64} => if a < b { b } else { a }
+
+const fn stepped<const M: Mode>(value: i64) -> i64 requires M in {.fast, .slow} => paced(value, mode: M)
+
+const fn halved<T>(a: T) -> T requires T in {f64, str} {
+    # expect-error(operator, "operator.no_candidate")
+    return a / 2.0
 }
 
-fn watch<T>(x: T) -> bool {
-    when modified(x) {
-        let d: result<delta<T>, error> = delta_value(x)
-        return true
-    }
+const fn loose<const M: Mode>(value: i64) -> i64 requires M in {.fast, .exact} {
+    # expect-error(operator, "operator.no_candidate")
+    return paced(value, mode: M)
 }
 
-const fn check<...Ts>(xs: tuple<Ts>) -> bool {
-    let p: Pair<Ts>? = null
-    return true
+test membership {
+    assert larger(1, 2) == 2
+    assert larger(2.5, 1.5) == 2.5
+    assert stepped<.fast>(1) == 2
+    assert stepped(1, M: .slow) == 3
 }
-
-fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]

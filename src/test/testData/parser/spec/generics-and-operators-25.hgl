@@ -1,12 +1,13 @@
-struct R {
-    x: i64
+module examples.selection_result_reads
+
+operator sum3<A, B, C>(a: A, b: B, c: C) -> str
+
+impl const fn sum3(a: i64, b: i64, c: result<i64, error>) -> str => "reads two"
+impl const fn sum3(a: result<i64, error>, b: result<i64, error>, c: i64) -> str => "reads one"
+
+const fn checked(value: i64) -> result<i64, error> => ok(value)
+
+test fewer_reads {
+    let r: result<i64, error> = checked(1)
+    assert sum3(r, r, r) == "reads one"
 }
-
-operator a<A, B>(x: A, y: B) -> str
-operator b<A, B>(x: A, y: B) -> str
-
-impl const fn a<A>(x: A, y: R) -> str
-    requires each T in field_types(R) { b(T, T) -> str } => "a2"
-
-impl const fn b<B>(x: i64, y: B) -> str => "b1"
-impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"

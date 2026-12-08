@@ -1,0 +1,24 @@
+module examples.composition_reads
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+fn bid_of(quote: Quote) -> f64 => quote.bid
+
+fn price_of(prices: dict<str, f64>, symbol: str) -> f64 => prices[symbol]
+
+fn second(xs: list<f64, 3>) -> f64 => xs[1]
+
+fn at(xs: list<f64, 3>, i: i64) -> f64 => xs[i]
+
+fn first(pair: tuple<f64, str>) -> f64 => pair[0]
+
+test reads {
+    assert eval bid_of(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+    assert eval price_of(prices: [["a": 1.0, "b": 2.0]], symbol: ["a", "b"]) == [1.0, 2.0]
+    assert eval second(xs: [[1.0, 2.0, 3.0]]) == [2.0]
+    assert eval at(xs: [[1.0, 2.0, 3.0]], i: [0, 2]) == [1.0, 3.0]
+    assert eval first(pair: [(1.0, "a")]) == [1.0]
+}

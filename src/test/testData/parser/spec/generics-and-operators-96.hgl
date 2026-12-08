@@ -1,0 +1,32 @@
+module examples.constraint_bindings
+
+const fn bound<T>() -> T requires T == i64 && T in {i64, f64} => 7
+
+const fn loose<T>() -> i64 requires T == i64 || T == f64 && T == f64 => 7
+
+const fn doubled<T>() -> i64 requires !!(T == i64) => 7
+
+const fn sized<const n: i64 = 3>() -> i64 requires n == 3 || n == 4 => n
+
+const fn unbound() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return loose()
+}
+
+const fn negated() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return doubled()
+}
+
+const fn written() -> f64 {
+    # expect-error(constraint, "requires.unmet")
+    return bound<f64>()
+}
+
+test constraint_bindings {
+    let seven = bound()
+    assert seven == 7
+    assert loose<i64>() == 7
+    assert doubled<i64>() == 7
+    assert sized() == 3
+}

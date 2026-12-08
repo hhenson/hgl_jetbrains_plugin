@@ -1,0 +1,13 @@
+module examples.pack_quantifiers
+
+const fn all_whole<...Ts>(items: ...Ts) -> bool requires each T in types(Ts) { T == i64 } => true
+
+const fn some_whole<...Ts>(items: ...Ts) -> bool requires any T in types(Ts) { T == i64 } => true
+
+const fn held(value: any) -> bool => true
+
+test quantifiers {
+    assert all_whole(1, 2)
+    assert all_whole()
+    assert some_whole("a", 2)
+}

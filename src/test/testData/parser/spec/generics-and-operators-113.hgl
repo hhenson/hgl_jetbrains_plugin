@@ -1,0 +1,5 @@
+struct Track { points: list<f64> }
+
+impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
+
+const fn first(track: Track) -> f64 => track[0]         # the candidate above

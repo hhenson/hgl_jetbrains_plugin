@@ -1,0 +1,20 @@
+struct Node {
+    value: i64
+    next: atomic<Node?> = null
+}
+
+struct Tree {
+    children: atomic<list<Tree>> = []
+}
+
+struct Index {
+    entries: atomic<dict<str, Index>> = []
+}
+
+struct Link {
+    next: Link?
+}
+
+struct Chain {
+    next: atomic<Chain>?
+}

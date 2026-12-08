@@ -60,6 +60,7 @@ test with_a_helper {
         when { return value * 2 }
     }
     assert eval twice(value: [1, _, 3]) == [2, _, 6]
+    assert eval twice(value: [1]) == [2, _, _]
 }
 
 test with_a_type {

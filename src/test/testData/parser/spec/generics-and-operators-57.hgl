@@ -1,0 +1,25 @@
+module examples.generic_no_result
+
+fn record(value: i64) {
+}
+
+fn plus_one(value: i64) -> i64 => value + 1
+
+fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+
+fn returned<R>(f: fn(i64) -> R, a: i64) -> R { return f(a) }
+
+fn counted(count: i64) -> i64 => through(plus_one, count)
+
+fn recorded(count: i64) {
+    through(record, count)
+}
+
+fn rejected(count: i64) {
+    # expect-error(type, "type.mismatch")
+    returned(record, count)
+}
+
+test gives_result {
+    assert eval counted(count: [1, 2]) == [2, 3]
+}

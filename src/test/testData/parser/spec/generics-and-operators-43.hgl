@@ -1,4 +1,23 @@
-impl const fn label<T>(value: T?) -> str requires label(T) -> str {
-    if value != null { return label(value) }
-    return "none"
+module examples.candidate_signature
+
+operator scaled<L, R, O>(lhs: L, rhs: R) -> O
+
+impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 => lhs * rhs
+impl const fn scaled(lhs: str, rhs: i64) -> str => lhs
+
+operator padded<T>(value: T) -> str
+
+impl const fn padded(value: i64, width: i64) -> str => "wide"
+impl const fn padded(value: i64) -> str => "plain"
+
+test signatures {
+    assert scaled(2.0, 3.0) == 6.0
+    assert scaled(2.0, 3.0, exact: true) == 6.0
+    assert padded(1) == "plain"
+    assert padded(1, width: 4) == "wide"
+}
+
+test option_not_declared {
+    # expect-error(operator, "operator.no_candidate")
+    assert scaled("a", 3, exact: true) == "a"
 }

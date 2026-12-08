@@ -1,6 +1,17 @@
-const fn climb<const N: i64>(x: i64) -> i64 {
-    if x <= 0 { return N }
-    return climb<N + 1>(x - 1)
+module examples.operator_owns
+
+operator scaled<T>(value: T, by: f64 = 2.0) -> f64
+
+impl const fn scaled(amount: f64, factor: f64) -> f64 => amount * factor
+
+impl const fn scaled(amount: i64, factor: f64 = 3.0) -> f64 => factor
+
+test names {
+    assert scaled(value: 1.0, by: 4.0) == 4.0
+    assert scaled(by: 4.0, value: 1.0) == 4.0
 }
 
-const fn climbed() -> i64 => climb<0>(3)
+test defaults {
+    assert scaled(1.0) == 2.0
+    assert scaled(1) == 3.0
+}

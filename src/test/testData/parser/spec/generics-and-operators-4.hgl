@@ -1,3 +1,27 @@
-operator tag<T, R>(value: T) -> R
-impl const fn tag(value: i64) -> str requires !(tag(i64) -> bool) => "ok"
-const fn demo() -> str => tag(1)
+module examples.generic_resolution
+
+struct Box<T> { value: T }
+
+const fn same<T>(left: T, right: T) -> T => left
+
+const fn repeat<T>(n: i64) -> list<T> => []
+
+const fn keep<const size: i64 = 3>(values: list<f64>) -> i64 => size
+
+const fn unresolved() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let names = repeat(3)
+    return 1
+}
+
+test resolution {
+    assert same(1, 2) == 1
+    let real: f64 = same(1, 2)
+    assert real == 1.0
+    assert same<f64>(1, 2) == 1.0
+    assert Box(value: 7).value == 7
+    let names: list<str> = repeat(3)
+    assert names == []
+    let xs: list<f64> = [1.0]
+    assert keep(xs) == 3
+}

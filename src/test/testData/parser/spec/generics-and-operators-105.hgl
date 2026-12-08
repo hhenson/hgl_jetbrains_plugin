@@ -1,0 +1,27 @@
+module examples.function_pack
+
+const fn scaled(price: f64, factor: f64) -> f64 => price * factor
+
+const fn labelled(key: str, price: f64) -> str => key
+
+const fn applied<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => f(...args)
+
+const fn order<R, ...Ps>(f: const fn(...{Ps}) -> R) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) { out += arg + " " }
+    return out
+}
+
+const fn rest<R, ...Ps>(f: const fn(key: str, ...{Ps}) -> R) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) { out += arg + " " }
+    return out
+}
+
+test function_pack {
+    assert applied(scaled, 2.0, factor: 3.0) == 6.0
+    assert applied(labelled, "a", 1.0) == "a"
+    assert order(scaled) == "price factor "
+    assert rest(labelled) == "price "
+}

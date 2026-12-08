@@ -1,0 +1,68 @@
+module conformance.language.rejected part projections
+
+/**
+A bracket projection on a built-in dictionary keeps EXPR-7's diagnostic code
+when the key does not fit the dictionary's key type. Indexing `dict<str, i64>`
+with integer `3` rejects with `type.mismatch`.
+
+Rules:
+    GEN-11, EXPR-7
+
+Status:
+    agreed
+*/
+const fn shelf(stock: dict<str, i64>) -> i64 {
+    # expect-error(type, "type.mismatch")
+    return stock[3]
+}
+
+/**
+A bracket projection on a built-in tuple keeps EXPR-7's diagnostic code when
+the index is not a compile-time constant. Indexing `tuple<i64, str>` with the
+runtime parameter `column` rejects with `tuple.index`.
+
+Rules:
+    GEN-11, EXPR-7
+
+Status:
+    agreed
+*/
+const fn aisle(row: tuple<i64, str>, column: i64) -> i64 {
+    # expect-error(type, "tuple.index")
+    return row[column]
+}
+
+/**
+A member projection on the built-in `error` type keeps EXPR-7's diagnostic code
+when the named field does not exist. Reading the absent field `.section` from
+`error` rejects with `member.unknown`.
+
+Rules:
+    GEN-11, EXPR-7
+
+Status:
+    agreed
+*/
+const fn section(problem: error) -> str {
+    # expect-error(name, "member.unknown")
+    return problem.section
+}
+
+struct Drawer {}
+impl const fn getitem_(container: Drawer, key: bool) -> i64 => 34
+
+/**
+Calling `getitem_` by name selects among the program's operator candidates and
+rejects with `operator.no_candidate` when none fits. `Drawer`'s sole candidate
+expects a `bool` key, so passing integer `3` leaves no admitted candidate.
+
+Rules:
+    GEN-11, GEN-5, GEN-19
+
+Status:
+    agreed
+*/
+const fn drawer(storage: Drawer) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return getitem_(storage, 3)
+}

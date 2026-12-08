@@ -1,38 +1,44 @@
-struct Track { points: list<f64> }
+module examples.generic_call_order
 
-impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
-impl const fn setitem_(var container: Track, key: i64, value: f64) {
-    container.points[key] = value
+abstract struct Shape {
+    name: str
 }
 
-const fn scale(var value: f64, by: f64) { value *= by }
-const fn spread(var low: f64, var high: f64) {
-    low -= 1.0
-    high += 1.0
+struct Round : Shape {
+    radius: f64
 }
 
-const fn flattened(track: Track) -> Track {
-    var next = track
-    next[0] = 0.0                  # setitem_(next, 0, 0.0), the candidate above
-    next[1] += 1.5                 # getitem_, iadd_, then setitem_
-    next.points[2] = 3.0           # core's candidate for a list, its place `next.points`
-    scale(next[3], 2.0)            # getitem_(next, 3) into a temporary, the call on it,
-                                   # then setitem_(next, 3, the temporary)
-    spread(high: next[5], low: next[4])   # reads next[4], then next[5], the
-                                          # parameters' order; writes back in it too
-    return next
+const fn same<T>(left: T, right: T) -> T => left
+
+const fn first_name(round: Round, shape: Shape) -> str => same(round, shape).name
+
+const fn second_name(round: Round, shape: Shape) -> str => same(shape, round).name
+
+const fn text_first() -> str {
+    # expect-error(type, "type.mismatch")
+    return same("a", 1)
 }
 
-struct Shelf { tracks: list<Track> }
-
-impl const fn getitem_(container: Shelf, key: i64) -> Track => container.tracks[key]
-impl const fn setitem_(var container: Shelf, key: i64, value: Track) {
-    container.tracks[key] = value
+const fn placed(count: i64) -> f64 {
+    # expect-error(type, "type.mismatch")
+    let real: f64 = same(1, count)
+    return real
 }
 
-const fn levelled(shelf: Shelf) -> Shelf {
-    var next = shelf
-    next[0][1] = 0.0               # getitem_(next, 0) into a temporary, setitem_
-                                   # on it, then setitem_(next, 0, the temporary)
-    return next
+const fn narrowed(round: Round, shape: Shape) -> str {
+    # expect-error(type, "type.mismatch")
+    let exact: Round = same(round, shape)
+    return exact.name
+}
+
+test call_order {
+    assert same(right: 1, left: 2.0) == 2.0
+    let real: f64 = same(1, 2)
+    assert real == 1.0
+    let round = Round(name: "a", radius: 1.0)
+    assert first_name(round, round) == "a"
+    assert second_name(round, round) == "a"
+    let held: i64? = 4
+    assert same(1, held) == 1
+    assert same(held, 1) == 4
 }

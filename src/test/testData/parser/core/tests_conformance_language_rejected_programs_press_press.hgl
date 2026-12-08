@@ -1,0 +1,13 @@
+module cold.press
+
+# An operator is private unless exported: `margin` is exported and its body may
+# call `fold_at` inside `cold.folders`, while selectively importing `fold_at`
+# in `cold.press` rejects with a single `module/import.private`.
+#
+# Rules:
+#     GEN-4, UNIT-3
+#
+# Status:
+#     agreed; DOC-11 annotation placement is blocked by hgl-compiler#1288
+# expect-error(module, "import.private")
+use cold.folders::{margin, fold_at}

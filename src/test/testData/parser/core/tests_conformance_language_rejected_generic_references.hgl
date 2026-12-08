@@ -1,0 +1,45 @@
+module conformance.language.rejected part generic_references
+
+fn pair_code<T>(ref first: T, second: T) -> i64 {
+    when modified(second) { return 27 }
+}
+
+/**
+A generic `ref` parameter binds `T` from the connection it receives, constraining
+later occurrences of `T` in the same call. `pair_code` binds `T = str` from
+`label` at `ref first: T`, so the ordinary `bool` argument `flag` does not fit
+and rejects with `type.mismatch`.
+
+Rules:
+    GEN-11, GEN-2, FN-16
+
+Status:
+    agreed
+*/
+fn manifest_ref_fn(label: str, flag: bool) -> i64 {
+    # expect-error(type, "type.mismatch")
+    return pair_code(label, flag)
+}
+
+operator dispatch_code<A, B>(first: A, second: B) -> i64
+
+impl fn dispatch_code<T>(ref first: T, second: T) -> i64 {
+    when modified(second) { return 27 }
+}
+
+/**
+At an operator call, a candidate whose generic `ref` parameter binds `T` from
+the first ordinary connection is eliminated when a later ordinary connection
+does not fit `T`. With `label: str` and `flag: bool`, the sole candidate for
+`dispatch_code` is not admitted and the call rejects with `operator.no_candidate`.
+
+Rules:
+    GEN-11, GEN-5, FN-16
+
+Status:
+    agreed
+*/
+fn manifest_ref_operator(label: str, flag: bool) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return dispatch_code(label, flag)
+}

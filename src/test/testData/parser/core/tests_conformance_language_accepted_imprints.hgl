@@ -1,0 +1,33 @@
+module conformance.language.accepted part imprints
+
+abstract struct Mark { label: str }
+struct Seal : Mark { serial: i64 }
+enum Ink { blue, red }
+
+const fn imprint<T>(entry: T) -> i64
+    requires T in struct && any F in field_types(T) { F == str } => 40
+
+const fn tint<T>(ink: T) -> i64 requires T in enum => 6
+
+const fn overlay<T>() -> i64 requires strip_null(T) == list<bool?> => 1
+
+const fn imprint_readout() -> i64 {
+    let tag = imprint(Seal(label: "ok", serial: 8)) + tint(Ink.red)
+    return tag + overlay<list<bool?>?>() + overlay<list<bool?>>()
+}
+
+/**
+Category, field and `strip_null` requirements admit the concrete struct, enum
+and nullable list arguments, and `imprint_readout()` returns 48.
+The inherited `label` field supplies the string field; removing the outer
+null from each overlay argument leaves `list<bool?>` with its nullable element.
+
+Rules:
+    GEN-3, GEN-10
+
+Status:
+    agreed
+*/
+test category_field_and_strip_null_requirements_accept {
+    assert imprint_readout() == 48
+}

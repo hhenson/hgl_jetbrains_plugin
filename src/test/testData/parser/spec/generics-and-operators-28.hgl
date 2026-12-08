@@ -1,8 +1,28 @@
-module examples.shapes
+module examples.selection_integer_literals
 
-operator scaled_by<T>(value: T, factor: f64) -> T
-impl const fn scaled_by(value: f64, factor: f64) -> f64 => value * factor
-impl const fn scaled_by(value: i64, factor: f64) -> i64 => value
+operator doubled<T>(value: T) -> str
 
-export operator area<S>(shape: S) -> f64
-impl const fn area(side: f64) -> f64 => scaled_by(side, side)
+impl const fn doubled(value: i64) -> str => "i64"
+impl const fn doubled(value: f64) -> str => "f64"
+
+operator halved<T>(value: T) -> str
+
+impl const fn halved(value: f64) -> str => "f64"
+
+operator kept<T>(value: T) -> str
+
+impl const fn kept(value: i64?) -> str => "i64?"
+impl const fn kept(value: f64) -> str => "f64"
+
+operator added<A, B>(a: A, b: B) -> str
+
+impl const fn added(a: i64, b: f64) -> str => "i64, f64"
+impl const fn added(a: f64, b: i64) -> str => "f64, i64"
+impl const fn added(a: f64, b: f64) -> str => "f64, f64"
+
+test literals {
+    assert doubled(1) == "i64"
+    assert halved(1) == "f64"
+    assert kept(1) == "i64?"
+    assert added(1, 2) == "f64, f64"
+}

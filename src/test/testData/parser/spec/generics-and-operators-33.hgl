@@ -1,2 +1,28 @@
-operator combined<T>(a: T, b: T) -> T
-    properties<i64, f64> { associative, commutative, identity = 0 }
+module examples.selection_exact_match
+
+operator plain<T>(value: T) -> str
+
+impl const fn plain(value: i64) -> str => "as it is"
+impl const fn plain(value: i64?) -> str => "widened"
+
+operator wide<T>(value: T) -> str
+
+impl const fn wide(value: i64?) -> str => "widened"
+
+operator pick<T>(value: T) -> str
+
+impl const fn pick<T>(value: T) -> str => "as it is"
+impl const fn pick(value: i64?) -> str => "widened"
+
+operator held<T>(value: T) -> str
+
+impl const fn held<T>(value: list<T>) -> str => "list"
+impl const fn held<T>(value: delta<atomic<T?>>) -> str => "delta"
+
+test exact {
+    let v: i64 = 1
+    assert plain(v) == "as it is"
+    assert wide(v) == "widened"
+    assert pick(v) == "as it is"
+    assert held([1, 2]) == "list"
+}

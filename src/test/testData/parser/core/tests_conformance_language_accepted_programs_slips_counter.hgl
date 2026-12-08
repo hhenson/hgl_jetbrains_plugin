@@ -1,0 +1,24 @@
+module cold.counter
+
+use cold.slips::{tally}
+
+struct Ticket { serial: i64 }
+impl const fn tally(t: Ticket) -> i64 => t.serial * 2
+const fn close_day() -> i64 => tally(6) * 100 + tally(Ticket(serial: 11))
+
+/**
+A candidate of an exported operator may stand in any module that selectively
+imports it, while the defining module's own candidates can call its private
+helper operators. `tally(6)` gives 8 via `cold.slips` and
+`tally(Ticket(serial: 11))` gives 22 via `cold.counter`, so `close_day()`
+returns 822.
+
+Rules:
+    GEN-4, UNIT-2, UNIT-3
+
+Status:
+    agreed
+*/
+test exported_operator_accepts_candidates_across_modules {
+    assert close_day() == 822
+}

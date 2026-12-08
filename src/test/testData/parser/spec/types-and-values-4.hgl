@@ -1,16 +1,45 @@
-module examples.enums
+module examples.delta_constructors
 
-export enum Side { buy, sell }
-
-const fn opposite(side: Side) -> Side {
-    if side == .buy { return .sell }
-    return .buy
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-test members {
-    assert Side.buy != Side.sell
-    assert convert<str>(Side.sell) == "sell"
-    assert opposite(.buy) == Side.sell
-    assert Side(1) == Side.sell
-    assert Side("buy") == Side.buy
+const fn unknown() -> delta<list<i64>> {
+    # expect-error(name, "delta.argument_name")
+    return delta<list<i64>>(modified: [0: 4])
+}
+
+const fn twice() -> delta<set<str>> {
+    # expect-error(name, "delta.duplicate_argument")
+    return delta<set<str>>(added: ["a"], added: ["b"])
+}
+
+const fn scalar() -> delta<i64> {
+    # expect-error(name, "delta.argument_name")
+    return delta<i64>(added: 3)
+}
+
+const fn whole() -> delta<atomic<tuple<i64, str>>> {
+    # expect-error(name, "delta.argument_name")
+    return delta<atomic<tuple<i64, str>>>(value: (1, "a"))
+}
+
+const fn window() -> delta<rolling_window<i64, 2>> {
+    # expect-error(name, "delta.argument_name")
+    return delta<rolling_window<i64, 2>>()
+}
+
+const fn written() -> delta<rolling_window<i64, 2>> => 3
+
+const fn arrived() -> delta<rolling_window<f64?, 2>> => delta<f64?>(value: 3.0)
+
+test delta_constructors {
+    let none: set<i64> = []
+    assert delta<set<i64>>(added: [1, 2]).removed == none
+    assert delta<list<i64>>(removed: [1]).size_modified == null
+    assert delta<Quote>(bid: 1.0).ask == null
+    assert delta<i64?>().value == null
+    assert written() == 3
+    assert arrived().value == 3.0
 }

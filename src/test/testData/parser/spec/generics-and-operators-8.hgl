@@ -1,3 +1,40 @@
-module examples.generic
+module examples.generic_defaults
 
-fn same<T>(left: T, right: T) -> T => left
+const fn keep<const size: i64 = 3>(values: list<f64>) -> i64 => size
+
+const fn padded<const size: i64 = 2, const pad: i64 = size>(value: i64) -> i64 => size + pad
+
+const fn linked<const n: i64 = 3, const m: i64>(value: i64) -> i64 requires m == n + 1 => m
+
+const fn pinned<const n: i64 = 4>() -> i64 requires n == 3 => n
+
+const fn both<const n: i64 = 2, const m: i64 = 3>() -> i64 requires n == m => n
+
+const fn disagreed() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return both()
+}
+
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
+
+impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+test defaults {
+    let xs: list<f64> = [1.0]
+    assert keep(xs) == 3
+    assert keep(xs, size: 5) == 5
+    assert padded(0) == 4
+    assert padded(0, size: 5) == 10
+    assert padded(0, pad: 1) == 3
+    assert linked(0) == 4
+    assert pinned() == 3
+    assert both<4>() == 4
+    let three = sized(1.0)
+    assert three[2] == 1.0
+    let five: list<f64, 5> = sized(1.0)
+    assert five[4] == 1.0
+    let wide: list<f64, 5> = window<f64>(1.0)
+    assert wide[4] == 1.0
+}

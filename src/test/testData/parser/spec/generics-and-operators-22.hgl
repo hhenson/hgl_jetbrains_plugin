@@ -1,35 +1,45 @@
-module examples.field_types
+module examples.selection_output
 
-abstract struct Tagged {
-    tag: bytes
+operator parsed<T>(text: str) -> T
+
+impl const fn parsed(text: str) -> i64 => 7
+impl const fn parsed(text: str) -> str => text
+
+operator checked(value: i64) -> result<i64, error>
+
+impl const fn checked(value: i64) -> result<i64, error> {
+    if value < 0 { return err(error(message: "negative")) }
+    return ok(value)
 }
 
-struct Row {
-    x: i64
+operator half(value: i64) -> i64?
+
+impl const fn half(value: i64) -> i64? => if value % 2 == 0 { value // 2 } else { null }
+
+operator scaled(value: i64) -> result<i64, error>
+
+impl const fn scaled(value: i64) -> i64 => value * 2
+
+test output {
+    let n: i64 = parsed("a")
+    let s: str = parsed("a")
+    let written = parsed<i64>("a")
+    assert n == 7
+    assert s == "a"
+    assert written == 7
+    let v: i64 = checked(3)
+    let m: i64? = checked(-3)
+    let r: result<i64, error> = checked(-3)
+    assert v == 3
+    assert m == null
+    assert is_err(r)
+    let h: i64 = half(4)
+    assert h == 2
+    let whole: result<i64, error> = scaled(2)
+    assert is_ok(whole)
 }
 
-struct Raw {
-    x: bytes
-}
-
-struct Empty {}
-
-struct Entry : Tagged {
-    count: i64
-}
-
-operator leaf<T>(value: T) -> str
-impl const fn leaf(value: i64) -> str => "an integer"
-
-operator shown<T>(value: T) -> str
-impl const fn shown<S>(value: S) -> str
-    requires S in struct && each T in field_types(S) { leaf(T) -> str }
-    => "a struct"
-
-const fn has_text<T>(value: T) -> bool requires shown(T) -> str => true
-
-test fields {
-    assert shown(Row(x: 7)) == "a struct"
-    assert shown(Empty()) == "a struct"
-    assert has_text(Row(x: 7))
+test no_output {
+    # expect-error(operator, "operator.no_candidate")
+    let b: bool = parsed("a")
 }

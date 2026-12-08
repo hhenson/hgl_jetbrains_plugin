@@ -1,0 +1,26 @@
+module conformance.language.accepted part dockets
+
+enum Stage { cut, polish }
+struct Work { ticket: i64 }
+
+operator docket<A, B>(entry: A, phase: B) -> i64 requires B in enum
+impl const fn docket<A, B>(entry: A, phase: B) -> i64 requires A in struct => 3
+
+const fn recorded<A, B>(entry: A, phase: B) -> i64
+    requires docket(A, B) -> i64 => 1
+
+const fn morning() -> i64 => recorded(Work(ticket: 3), Stage.cut)
+
+/**
+A named operator requirement holds where a value candidate takes the supplied
+types and both category requirements, so `morning` accepts and returns 1.
+
+Rules:
+    GEN-3, GEN-16
+
+Status:
+    agreed
+*/
+test named_operator_requirement_admits_morning {
+    assert morning() == 1
+}

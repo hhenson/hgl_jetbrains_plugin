@@ -1,0 +1,31 @@
+module examples.delta_published_null
+
+struct Row {
+    count: i64?
+    label: str
+}
+
+struct Page {
+    lines: atomic<list<i64>?>
+    title: str
+}
+
+const fn cleared() -> delta<f64?> => delta<f64?>()
+
+const fn counted() -> delta<i64?> => 7
+
+const fn lines() -> delta<Page> => delta<Page>(lines: [1, 2])
+
+const fn unset() -> delta<list<i64?>> {
+    # expect-error(type, "type.mismatch")
+    return delta<list<i64?>>(updated: [0: null])
+}
+
+fn rows(row: Row) -> Row => row
+
+test delta_published_null {
+    assert cleared().value == null
+    assert counted().value == 7
+    assert lines().lines == delta<atomic<list<i64>?>>(value: [1, 2])
+    assert eval rows(row: [Row(count: 1, label: "a"), delta<Row>(label: "b"), delta<Row>(count: delta<i64?>())]) == [Row(count: 1, label: "a"), Row(count: 1, label: "b"), Row(count: null, label: "b")]
+}

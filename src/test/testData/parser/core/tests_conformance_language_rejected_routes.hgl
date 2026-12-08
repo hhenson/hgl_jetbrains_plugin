@@ -1,0 +1,22 @@
+module conformance.language.rejected part routes
+
+operator route<C, D>(cargo: C, dock: D) -> str
+impl const fn route<D>(cargo: tuple<str, bool>, dock: D) -> str => "cargo"
+impl const fn route<A, B>(cargo: tuple<A, B>, dock: str) -> str => "dock"
+
+/**
+Candidates that are each more specific at a different component do not
+outrank one another. The first candidate is more specific at `cargo`, the
+second at `dock`, and no earlier rank step parts them, so `morning` rejects its
+`route` call with `operator.ambiguous`.
+
+Rules:
+    GEN-12, GEN-5
+
+Status:
+    agreed
+*/
+const fn morning() -> str {
+    # expect-error(operator, "operator.ambiguous")
+    return route(("ink", false), "quay")
+}

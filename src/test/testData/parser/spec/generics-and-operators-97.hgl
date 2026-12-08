@@ -1,0 +1,18 @@
+module examples.operator_requirement
+
+struct Point { x: f64 }
+
+operator label<T>(value: T) -> str
+
+impl const fn label(value: i64) -> str => "whole"
+
+const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+
+test holds {
+    assert text(7) == "whole"
+}
+
+test does_not_hold {
+    # expect-error(constraint, "requires.unmet")
+    assert text(Point(x: 1.0)) == "point"
+}

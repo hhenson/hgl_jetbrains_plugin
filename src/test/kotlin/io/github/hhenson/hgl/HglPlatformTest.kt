@@ -437,6 +437,19 @@ class HglPlatformTest : HglEditorFixture() {
         assertEmpty(resolveAtCaret())
     }
 
+    /** GEN-10 (#71): the pack after `...` among type arguments is the declaration's type pack. */
+    fun testTypePackExpansionResolvesAndRenames() {
+        val source = "module packs\nstruct Pair<A, B> { first: A }\n" +
+            "const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<str, ...Ts> {\n" +
+            "    let pair: Pair<...Ts>? = null\n    return echo<...Ts>(value)\n}\n"
+        for (marked in listOf("tuple<...<caret>Ts>)", "Pair<...<caret>Ts>?", "echo<...<caret>Ts>(value)")) {
+            myFixture.configureByText("packs.hgl", source.replaceFirst(marked.replace("<caret>", ""), marked))
+            assertEquals("Ts", (resolveAtCaret().single() as io.github.hhenson.hgl.psi.HglGenericParameter).name)
+        }
+        myFixture.renameElementAtCaret("Vs")
+        myFixture.checkResult(source.replace("Ts", "Vs"))
+    }
+
     fun testRenameParameter() {
         myFixture.configureByText("a.hgl", "module a\n\nfn f(value: f64) -> f64 => val<caret>ue * 2.0\n")
         myFixture.renameElementAtCaret("price")

@@ -1,0 +1,23 @@
+module conformance.language.rejected part shelves
+
+const fn shelve<Item>(aisle: Item, level: i64, bin: Item) -> i64 => level
+
+/**
+A prior argument binding constrains every later occurrence in declared
+parameter order, independently of written named-argument order. Declared
+`aisle` binds `Item = str` before `bin`, so `true` does not fit and rejects at
+the `bin` argument with `type.mismatch`.
+
+Rules:
+    GEN-12, GEN-2, EXPR-5
+
+Status:
+    agreed
+*/
+const fn ledger() -> i64 {
+    return shelve(
+        # expect-error(type, "type.mismatch")
+        bin: true,
+        level: 6,
+        aisle: "west")
+}

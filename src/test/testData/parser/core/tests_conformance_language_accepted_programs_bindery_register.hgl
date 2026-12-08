@@ -1,0 +1,41 @@
+module cold.register
+
+use cold.bindery as library
+
+/**
+An operator has nominal identity `(module, name)` or `(module, test, name)`
+when declared inside a named test. `library::stamp(4)` selects the exported
+`cold.bindery::stamp` (12), while bare `stamp(4)` selects `proof`'s own
+operator (11), giving `printed == 1211`.
+
+Rules:
+    GEN-4, TST-1, UNIT-2
+
+Status:
+    agreed
+*/
+test proof {
+    operator stamp(page: i64) -> i64
+    impl const fn stamp(n: i64) -> i64 => n + 7
+    let printed = 100 * library::stamp(4) + stamp(4)
+    assert printed == 1211
+}
+
+/**
+A second named test declares its own distinct `(module, test, name)` operator
+without interfering with the exported or sibling test operators.
+`library::stamp(4)` still gives 12 and bare `stamp(4)` selects `reprint`'s
+operator (5), giving `printed == 1205`.
+
+Rules:
+    GEN-4, TST-1, UNIT-2
+
+Status:
+    agreed
+*/
+test reprint {
+    operator stamp(page: i64) -> i64
+    impl const fn stamp(n: i64) -> i64 => n + 1
+    let printed = 100 * library::stamp(4) + stamp(4)
+    assert printed == 1205
+}

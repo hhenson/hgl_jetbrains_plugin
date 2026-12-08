@@ -1,0 +1,15 @@
+module examples.field_types_form
+
+struct Row {
+    id: i64
+    name: str
+}
+
+const fn whole<S>(value: S) -> bool requires each T in field_types(S) { T in {i64, str} } => true
+
+# expect-error(name, "name.unknown")
+const fn missing<S>(value: S) -> bool requires each T in field_types(Missing) { T == i64 } => true
+
+test form {
+    assert whole(Row(id: 1, name: "a"))
+}

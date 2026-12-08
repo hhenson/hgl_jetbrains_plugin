@@ -1,0 +1,42 @@
+module examples.generic_value_given
+
+enum Zero { ieee, nan, error }
+
+const fallback: Zero = .nan
+
+operator ratio(lhs: f64, rhs: f64) -> f64
+
+impl const fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
+    requires zero in {.ieee, .nan} => lhs / rhs
+
+impl const fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> f64
+    requires zero == .error => 0.0
+
+const fn passed_on<const z: Zero>(lhs: f64, rhs: f64) -> f64
+    requires z in {.ieee, .error} => ratio(lhs, rhs, zero: z)
+
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+const width: i64 = 4
+
+const fn chosen(policy: Zero) -> f64 {
+    # expect-error(type, "generic.argument_constant")
+    return ratio(1.0, 2.0, zero: policy)
+}
+
+const fn measured(n: i64) -> f64 {
+    # expect-error(type, "generic.argument_constant")
+    return sized<f64, n>(1.0)[0]
+}
+
+test given {
+    assert ratio(1.0, 2.0, zero: .error) == 0.0
+    assert ratio(1.0, 2.0, zero: Zero.nan) == 0.5
+    assert ratio(1.0, 2.0, zero: fallback) == 0.5
+    assert passed_on(1.0, 2.0, z: .error) == 0.0
+    assert passed_on<.error>(1.0, 2.0) == 0.0
+    assert 1.0 /{zero: .ieee} 2.0 == 0.5
+    assert sized<f64, 5>(1.0)[4] == 1.0
+    assert sized<f64, width + 1>(1.0)[4] == 1.0
+    assert sized(1.0, size: width + 1)[4] == 1.0
+}

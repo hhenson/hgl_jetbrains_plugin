@@ -1,0 +1,26 @@
+module conformance.language.accepted part tiles
+
+operator strip<const W: i64 = 4>(seed: i64) -> list<i64, W>
+impl const fn strip<const W: i64>(x: i64) -> list<i64, W> =>
+    [for i in 0..<W: x + i]
+
+/**
+An operator's generic value parameter default is taken only when a call neither
+supplies it explicitly nor resolves it from the expected result type.
+`strip(10)` takes the default `W = 4`, `strip<2>(20)` supplies `W = 2`, and the
+typed binding `list<i64, 3>` resolves `W = 3`.
+
+Rules:
+    GEN-4, GEN-8
+
+Status:
+    agreed
+*/
+test operator_generic_value_default_explicit_and_result_resolution {
+    let a = strip(10)
+    let b = strip<2>(20)
+    let c: list<i64, 3> = strip(30)
+    assert a == [10, 11, 12, 13]
+    assert b == [20, 21]
+    assert c == [30, 31, 32]
+}

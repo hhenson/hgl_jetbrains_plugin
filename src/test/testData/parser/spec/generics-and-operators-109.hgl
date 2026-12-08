@@ -1,0 +1,55 @@
+module examples.law_predicates
+
+operator plus<T>(a: T, b: T) -> T properties<i64> { associative, commutative }
+
+impl const fn plus(a: i64, b: i64) -> i64 => a + b
+
+impl const fn plus(a: f64, b: f64) -> f64 => a + b
+
+operator joined<T>(a: T, b: T) -> T properties<str> { associative }
+
+impl const fn joined(a: str, b: str) -> str => a + b
+
+const fn add(a: i64, b: i64) -> i64 => a + b
+
+const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
+    requires associative(f) => f(a, f(b, c))
+
+const fn swapped<T>(f: const fn(T, T) -> T, a: T, b: T) -> T
+    requires commutative(f) => f(b, a)
+
+operator paired<T>(f: const fn(T, T) -> T, a: T) -> T
+
+impl const fn paired<T>(f: const fn(T, T) -> T, a: T) -> T requires associative(f) => f(a, a)
+
+const fn plain() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return regrouped(add, 1, 2, 3)
+}
+
+const fn anonymous() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return regrouped(fn(a, b) => a + b, 1, 2, 3)
+}
+
+const fn real() -> f64 {
+    # expect-error(constraint, "requires.unmet")
+    return regrouped(plus, 1.0, 2.0, 3.0)
+}
+
+const fn text() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return swapped(joined, "a", "b")
+}
+
+const fn unadmitted() -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return paired(add, 1)
+}
+
+test law_predicates {
+    assert regrouped(plus, 1, 2, 3) == 6
+    assert swapped(plus, 1, 2) == 3
+    assert regrouped(joined, "a", "b", "c") == "abc"
+    assert paired(plus, 2) == 4
+}

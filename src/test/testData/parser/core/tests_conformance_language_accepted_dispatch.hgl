@@ -1,0 +1,21 @@
+module conformance.language.accepted part dispatch
+
+operator dispatch<T>(from_value: T, finish: T) -> T requires T in {i64, str}
+impl const fn dispatch<T>(left: T, right: T) -> T => right
+
+const fn weekday() -> str => dispatch("desk", "depot")
+
+/**
+An operator owns its public requirement and generic type relationship even when
+its candidate writes no `requires` clause. Two `str` arguments bind `T = str`,
+which satisfies `T in {i64, str}`, so `weekday()` returns `"depot"`.
+
+Rules:
+    GEN-4, GEN-3, GEN-5
+
+Status:
+    agreed
+*/
+test operator_public_requirement_admits_matching_str_pair {
+    assert weekday() == "depot"
+}

@@ -1,0 +1,50 @@
+module examples.field_types_view
+
+struct Row {
+    id: i64
+    name: str
+}
+
+struct Empty {
+}
+
+struct Mixed {
+    id: i64
+    at: f64
+}
+
+operator leaf<T>(value: T) -> str
+
+impl const fn leaf(value: i64) -> str => "i64"
+impl const fn leaf(value: str) -> str => "str"
+
+const fn shown<S>(value: S) -> str
+    requires S in struct && each T in field_types(S) { leaf(T) -> str } => "all leaves"
+
+const fn loose<S>(value: S) -> str
+    requires S == Mixed || each T in field_types(S) { leaf(T) -> str } => "admitted"
+
+const fn has_text<S>(value: S) -> str
+    requires any T in field_types(S) { T == str } => "has text"
+
+test fields {
+    assert shown(Row(id: 1, name: "a")) == "all leaves"
+    assert shown(Empty()) == "all leaves"
+    assert loose(Mixed(id: 1, at: 1.0)) == "admitted"
+    assert has_text(Row(id: 1, name: "a")) == "has text"
+}
+
+test a_field_without {
+    # expect-error(constraint, "requires.unmet")
+    assert shown(Mixed(id: 1, at: 1.0)) == "all leaves"
+}
+
+test any_over_none {
+    # expect-error(constraint, "requires.unmet")
+    assert has_text(Empty()) == "has text"
+}
+
+test no_struct {
+    # expect-error(constraint, "requires.unmet")
+    assert shown(7) == "all leaves"
+}

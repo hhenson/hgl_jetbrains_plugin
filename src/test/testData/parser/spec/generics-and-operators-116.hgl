@@ -1,0 +1,44 @@
+module examples.reads_without_a_call
+
+enum Side { buy, sell }
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+const fn bump(var n: i64) { n += 1 }
+
+const fn moved(xs: list<i64>) -> list<i64> {
+    var next = xs
+    next[0] = 0
+    bump(next[1])
+    return next
+}
+
+const fn buy_side() -> Side => Side.buy
+
+const fn is_buy(side: Side) -> bool => side == .buy
+
+const fn price(prices: dict<str, f64>, key: str) -> f64 {
+    let found = get(prices, key)
+    if is_ok(found) { return found.value }
+    return 0.0
+}
+
+fn mid(quote: Quote) -> f64 {
+    when all_valid(quote) { return (quote.bid + quote.ask) / 2.0 }
+}
+
+fn stamped(value: f64) -> datetime {
+    inject clock
+    when modified(value) { return clock.evaluation_time }
+}
+
+test reads_without_a_call {
+    assert moved([5, 6]) == [0, 7]
+    assert is_buy(buy_side())
+    let prices: dict<str, f64> = ["a": 2.0]
+    assert price(prices, "a") == 2.0
+    assert eval mid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [2.0]
+}

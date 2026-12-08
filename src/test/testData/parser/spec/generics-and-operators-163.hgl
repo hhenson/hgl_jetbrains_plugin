@@ -1,0 +1,7 @@
+fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+
+impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
+
+impl fn visit(f: fn(i64), a: i64) => f(a)

@@ -1,0 +1,46 @@
+module examples.law_passed_on
+
+operator plus<T>(a: T, b: T) -> T properties<i64> { associative }
+
+impl const fn plus(a: i64, b: i64) -> i64 => a + b
+
+const fn add(a: i64, b: i64) -> i64 => a + b
+
+const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
+    requires associative(f) => f(a, f(b, c))
+
+operator fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative => "tree"
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires !associative => "chain"
+
+const fn stated<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
+    requires associative(f) => regrouped(f, a, b, c)
+
+const fn stated_fold<V>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative(f) => fold(f, items)
+
+# expect-error(constraint, "requires.unmet")
+const fn bare<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T => regrouped(f, a, b, c)
+
+# expect-error(operator, "operator.no_candidate")
+const fn bare_fold<V>(f: const fn(V, V) -> V, items: list<V>) -> str => fold(f, items)
+
+const fn either<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative in {true, false} => fold{associative: associative}(f, items)
+
+const fn unlawful() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return stated(add, 1, 2, 3)
+}
+
+test law_passed_on {
+    let xs: list<i64> = [1, 2, 3]
+    assert stated(plus, 1, 2, 3) == 6
+    assert stated_fold(plus, xs) == "tree"
+    assert either(plus, xs) == "tree"
+    assert either(add, xs) == "chain"
+}

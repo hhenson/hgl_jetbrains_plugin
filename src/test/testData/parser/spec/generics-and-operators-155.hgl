@@ -1,0 +1,24 @@
+const fn or_zero(x: i64?) -> i64 {
+    if x != null { return x }
+    return 0
+}
+const fn sum_or(a: i64?, b: i64?) -> i64 => or_zero(a) + or_zero(b)
+const fn whole_or(name: str, a: i64?) -> i64 => or_zero(a)
+const fn str_or(a: i64?, s: str?) -> i64 => or_zero(a)
+
+fn joined(xs: dict<str, i64>, ys: dict<str, i64>) -> dict<str, i64> {
+    let out = keyed(sum_or, xs, ys)
+    return out
+}
+fn whole(names: dict<str, str>, k: i64) -> dict<str, i64> {
+    let out = keyed(whole_or, names, k)
+    return out
+}
+fn two_types(k: i64, names: dict<str, str>) -> dict<str, i64> {
+    let out = keyed(str_or, k, names)
+    return out
+}
+fn own(xn: dict<str, i64?>, k: i64) -> dict<str, i64> {
+    let out = keyed(sum_or, xn, k)
+    return out
+}

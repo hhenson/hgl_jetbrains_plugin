@@ -1,0 +1,17 @@
+module examples.generic_identity
+
+struct Scaled<const k: f64> { value: f64 }
+
+const fn reciprocal<const k: f64>() -> f64 => 1.0 / k
+
+const fn signed() -> f64 {
+    # expect-error(type, "type.mismatch")
+    let zero: Scaled<0.0> = Scaled<-0.0>(value: 1.0)
+    return zero.value
+}
+
+test identity {
+    let one: Scaled<1> = Scaled<1.0>(value: 2.0)
+    assert one.value == 2.0
+    assert reciprocal<1>() == reciprocal<1.0>()
+}

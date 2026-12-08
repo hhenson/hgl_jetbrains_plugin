@@ -1,15 +1,19 @@
-operator pick<T>(value: i64, extra: T) -> str
+module examples.candidate_shape
 
-impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
+operator joined(sep: str, values: ...i64) -> str
 
-impl fn pick(value: i64, extra: str = "x") -> str => "str"
+impl const fn joined(sep: str, values: ...i64) -> str => sep
 
-fn picked(value: i64) -> str => pick(value)
+operator single(values: ...i64) -> i64
 
-operator gather<T>(items: ...T) -> str
+impl const fn single(values: ...i64{1}) -> i64 => values[0]
 
-impl const fn gather(items: ...i64) -> str => "ints"
+operator rounded{places: i64 = 2}(value: f64) -> f64
 
-impl fn gather(items: ...str) -> str => "strs"
+impl const fn rounded{places: i64 = 2}(value: f64) -> f64 => value
 
-fn gathered() -> str => gather()
+test shape {
+    assert joined("-", 1, 2) == "-"
+    assert single(7) == 7
+    assert rounded{places: 3}(1.5) == 1.5
+}

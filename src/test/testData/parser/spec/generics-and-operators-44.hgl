@@ -1,8 +1,23 @@
-operator parse<R, T>(value: T) -> R
-impl const fn parse(value: str) -> result<i64, error> => convert<i64>(value)
+module examples.candidate_defaults
 
-const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
-const fn outcome<T>(x: T) -> result<i64, error>
-    requires parse(T) -> result<i64, error> => parse(x)
+operator scale(value: f64, by: f64 = 2.0) -> f64
 
-const fn direct(x: str) -> i64 => parse<i64>(x)
+impl const fn scale(value: f64, by: f64 = 3.0) -> f64 => value * by
+
+operator grow(value: f64, by: f64 = 2.0) -> f64
+
+impl const fn grow(value: f64, by: f64) -> f64 => value * by
+
+operator choose<T>(value: T, zero: T? = null) -> T
+
+impl const fn choose<T>(value: T, zero: T? = null) -> T => value
+impl const fn choose(value: i64, zero: i64) -> i64 => zero
+
+test own_default {
+    assert scale(1.0) == 3.0
+    assert choose(1) == 1
+}
+
+test operator_default {
+    assert grow(1.0) == 2.0
+}

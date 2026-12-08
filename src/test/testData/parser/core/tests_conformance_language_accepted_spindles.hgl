@@ -1,0 +1,31 @@
+module conformance.language.accepted part spindles
+
+const fn winding<Out, Piece, ...Xs>(items: ...Xs) -> list<Out>
+    requires Out == list<Piece>
+          && any X in types(Xs) { X in {list<Piece>, dict<str, Piece>} } => []
+
+const fn splice<const displacement: f64, const origin: f64>() -> i64
+    requires displacement == origin => 27
+
+const fn spindle_readout() -> i64 {
+    let pins: dict<str, bool> = ["a": true]
+    let winding_list = winding(14, pins)
+    let verified: list<list<bool>> = winding_list
+    return splice<-0.0, 0.0>()
+}
+
+/**
+A positive conjunctive `any` binds `Piece = bool` from the dictionary, the
+next pass binds `Out = list<bool>`, and `spindle_readout()` returns 27.
+The unannotated initializer therefore produces `list<list<bool>>` before the
+later annotation checks it; constant equality also admits `-0.0 == 0.0`.
+
+Rules:
+    GEN-3, GEN-10
+
+Status:
+    agreed
+*/
+test positive_any_binds_piece_before_out {
+    assert spindle_readout() == 27
+}

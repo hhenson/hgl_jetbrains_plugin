@@ -1,0 +1,81 @@
+module conformance.runtime.realtime part host_clock
+
+/** Publishes 1, 2, 3 ... one every `every`, and stops after `stop_after`. */
+fn beats(const every: duration, const stop_after: i64) -> i64 {
+    cache count: i64 = 0
+    while count < stop_after {
+        count += 1
+        yield every: count
+    }
+}
+
+/** How many publications a trace holds. */
+const fn ticks(seen: list<tuple<datetime, i64>>) -> i64 {
+    var count = 0
+    for tick in seen { count += 1 }
+    return count
+}
+
+/** True where the trace's values are 1, 2, 3 ... in that order. */
+const fn counts_up(seen: list<tuple<datetime, i64>>) -> bool {
+    var last = 0
+    for tick in seen {
+        if tick[1] != last + 1 { return false }
+        last = tick[1]
+    }
+    return true
+}
+
+/** True where no publication is sooner than `every` after the one before it. */
+const fn never_early(seen: list<tuple<datetime, i64>>, every: duration) -> bool {
+    var first = true
+    var before = @2000-01-01T00:00:00Z
+    for tick in seen {
+        if !first && tick[0] - before < every { return false }
+        first = false
+        before = tick[0]
+    }
+    return true
+}
+
+/**
+A run in real time publishes what the simulation of the same call does, in
+the same order, and no publication comes sooner than it was scheduled.
+The fixture's relative-duration yields depend on SOURCE-2's proposed timing.
+
+Rules:
+    TST-17, RUN-3, CRUN-5, SOURCE-2
+
+Status:
+    proposed
+*/
+@timeout(10s)
+integration_test a_run_publishes_what_the_simulation_does_no_sooner_than_scheduled {
+    let simulated = eval{length: 2s} beats(every: 100ms, stop_after: 5)
+    let seen = run{length: 2s} beats(every: 100ms, stop_after: 5)
+    assert ticks(simulated) == 5
+    assert counts_up(simulated)
+    assert ticks(seen) == 5
+    assert counts_up(seen)
+    assert never_early(seen, 100ms)
+}
+
+/**
+A run in real time ends at its configuration's end, counted from the host
+clock's present time: a source that never stops is cut there.
+The fixture's relative-duration yields depend on SOURCE-2's proposed timing.
+
+Rules:
+    RUN-3, CRUN-2, SOURCE-2
+
+Status:
+    proposed
+*/
+@timeout(10s)
+integration_test a_run_stops_at_its_configurations_end {
+    let seen = run{length: 350ms} beats(every: 100ms, stop_after: 1000)
+    assert ticks(seen) >= 1
+    assert ticks(seen) <= 4
+    assert counts_up(seen)
+    assert never_early(seen, 100ms)
+}

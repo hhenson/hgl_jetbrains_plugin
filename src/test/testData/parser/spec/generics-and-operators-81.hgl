@@ -1,0 +1,25 @@
+module examples.field_types_loop
+
+struct Row {
+    id: i64
+    name: str
+}
+
+operator leaf<T>(value: T) -> str
+
+impl const fn leaf(value: i64) -> str => "i64"
+impl const fn leaf(value: str) -> str => "str"
+
+const fn summary<S>(value: S) -> str
+    requires each T in field_types(S) { leaf(T) -> str }
+{
+    var out = ""
+    for name, field in value {
+        out += name + ":" + leaf(field) + ";"
+    }
+    return out
+}
+
+test loop {
+    assert summary(Row(id: 1, name: "a")) == "id:i64;name:str;"
+}

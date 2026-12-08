@@ -1,5 +1,29 @@
-operator maybe<X>(x: X) -> i64?
+module examples.selection_sequence_reading
 
-impl const fn maybe(x: i64) -> i64? => x
+operator choose<T>(items: T) -> str
 
-const fn required(value: i64) -> i64 => maybe(value)
+impl const fn choose(items: list<i64, 2>) -> str => "list"
+impl const fn choose(items: set<i64>) -> str => "set"
+
+operator cross<A, B>(a: A, b: B) -> str
+
+impl const fn cross<T>(a: list<T>, b: set<i64>) -> str => "list, set"
+impl const fn cross(a: set<i64>, b: list<i64>) -> str => "set, list"
+
+operator keyed<T>(items: T) -> str
+
+impl const fn keyed(items: list<tuple<str, i64>>) -> str => "list"
+impl const fn keyed(items: dict<str, i64>) -> str => "dictionary"
+
+test no_choice {
+    assert choose([8, 13, 21]) == "set"
+    let members: set<i64> = [8, 13]
+    assert choose(members) == "set"
+    let book: dict<str, i64> = ["a": 1]
+    assert keyed(book) == "dictionary"
+}
+
+test crossed_readings {
+    # expect-error(operator, "operator.ambiguous")
+    assert cross([1], [2]) == "list, set"
+}

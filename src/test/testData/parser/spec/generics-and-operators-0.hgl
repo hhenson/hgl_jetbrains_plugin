@@ -1,8 +1,32 @@
-operator bump<T>(var value: T, by: T)             # every candidate marks `value`
-impl const fn bump(var value: i64, by: i64) { value = value + by }
+module examples.generic_scope
 
-const fn twice<T>(var total: T, by: T)
-    requires bump(var T, T) {
-    bump(total, by)
-    bump(total, by)
+const fn same<T>(a: T, b: T) -> T => a
+
+const fn either<A, B>(a: A, b: B) -> A => a
+
+const fn second<T, const N: i64>(xs: list<T, N>, ys: list<T, N>) -> list<T, N> => ys
+
+const fn widest<T>(a: T, b: T) -> T requires T in {i64, f64} {
+    var best: T = a
+    if b > best {
+        best = b
+    }
+    return best
+}
+
+const fn mixed() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return same(1, "a")
+}
+
+const fn sized(xs: list<i64, 2>, ys: list<i64, 3>) -> i64 {
+    # expect-error(type, "type.mismatch")
+    return second(xs, ys)[0]
+}
+
+test scope {
+    assert same(1, 2) == 1
+    assert either(1, "a") == 1
+    assert widest(2, 5) == 5
+    assert widest(2.0, 5) == 5.0
 }

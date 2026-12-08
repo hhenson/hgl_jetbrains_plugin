@@ -1,0 +1,17 @@
+module examples.candidate_selection
+
+operator pick<T>(value: T) -> str
+
+impl const fn pick(value: i64) -> str => "i64"
+impl const fn pick(value: i64?) -> str => "i64?"
+impl const fn pick(value: str) -> str => "str"
+
+test selected {
+    assert pick(1) == "i64"
+    assert pick("a") == "str"
+}
+
+test none_admits {
+    # expect-error(operator, "operator.no_candidate")
+    assert pick(true) == "bool"
+}

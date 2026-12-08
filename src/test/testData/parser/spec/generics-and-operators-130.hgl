@@ -1,0 +1,7 @@
+const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
+const fn f<...Ts>(items: ...Ts) -> i64 => 1
+
+const fn relay<...Us>(xs: tuple<...Us>) -> i64 {
+    let same = echo<...Us>(xs)
+    return 1
+}

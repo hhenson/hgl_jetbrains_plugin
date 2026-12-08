@@ -1,0 +1,16 @@
+module examples.property_clause_rejections
+
+# expect-error(type, "type.mismatch")
+operator named<T>(lhs: T, rhs: T) -> T properties<i64> { identity = "zero" }
+
+# expect-error(type, "type.mismatch")
+operator halved<T>(lhs: T, rhs: T) -> T properties<i64, f64> { identity = 0.5 }
+
+# expect-error(operator, "property.duplicate")
+operator again<T>(lhs: T, rhs: T) -> T properties<i64, f64> { associative } properties<f64> { commutative }
+
+# expect-error(operator, "property.duplicate")
+operator twice<T>(lhs: T, rhs: T) -> T properties<i64, i64> { associative }
+
+# expect-error(operator, "property.duplicate")
+operator doubled<T>(lhs: T, rhs: T) -> T properties<i64> { associative, associative }

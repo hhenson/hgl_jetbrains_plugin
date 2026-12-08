@@ -1,7 +1,26 @@
-fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+module examples.candidate_modifiers
 
-operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+operator at(value: i64, const n: i64) -> i64
 
-impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
+impl const fn at(value: i64, const n: i64) -> i64 => value + n
 
-impl fn visit(f: fn(i64), a: i64) => f(a)
+operator bump<T>(value: T) -> i64
+
+impl const fn bump(var value: i64) -> i64 {
+    value += 1
+    return 1
+}
+
+operator applied<V>(f: fn(V) -> V, x: V) -> V
+
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+
+const fn inc(x: i64) -> i64 => x + 1
+
+test modifiers {
+    assert at(1, 2) == 3
+    var n = 5
+    bump(n)
+    assert n == 6
+    assert applied(inc, 1) == 2
+}

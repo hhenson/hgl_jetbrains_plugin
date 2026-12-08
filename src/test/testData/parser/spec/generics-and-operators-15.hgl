@@ -1,3 +1,31 @@
-const fn keep<const size: i64 = 3>(values: list<f64>) -> list<f64> => values
-struct Window<const size: i64 = 3> { values: list<f64, size> }
-operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
+module examples.operator_candidates
+
+struct Money { amount: f64 }
+
+operator doubled<T>(value: T) -> T
+
+impl const fn doubled(value: i64) -> i64 => value * 2
+
+impl const fn add_(lhs: Money, rhs: Money) -> Money => Money(amount: lhs.amount + rhs.amount)
+
+const fn halved(value: f64) -> f64 => value / 2.0
+
+# expect-error(operator, "impl.unknown_operator")
+impl const fn tripled(value: i64) -> i64 => value * 3
+
+# expect-error(operator, "impl.unknown_operator")
+impl const fn halved(value: i64) -> i64 => value
+
+# expect-error(operator, "impl.unknown_operator")
+impl const fn tagged(value: str) -> str => "module"
+
+test candidates {
+    assert doubled(2) == 4
+    assert (Money(amount: 1.0) + Money(amount: 2.0)).amount == 3.0
+}
+
+test local {
+    operator tagged<T>(value: T) -> str
+    impl const fn tagged(value: i64) -> str => "local"
+    assert tagged(1) == "local"
+}

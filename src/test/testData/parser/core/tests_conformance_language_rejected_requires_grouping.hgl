@@ -1,0 +1,94 @@
+module conformance.language.rejected part requires_grouping
+
+struct Legend<T> requires (T == str || T == bool) && !T in {str} { item: T }
+
+/**
+Parentheses override the default grouping. For `str` the struct's requirement
+reads `true && false`, so the struct application in `caption` rejects with
+`requires.unmet`.
+
+Rules:
+    GEN-15
+
+Status:
+    agreed
+*/
+const fn caption() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return Legend<str>(item: "fen").item
+}
+
+const fn width<const Width: i64>() -> i64
+    requires Width == 5 && Width == 7 => Width
+
+/**
+Two positive equalities bind the same constant to 5 and to 7. The conflicting
+bindings leave the requirement unmet, so `width()` in `columns` rejects with
+`requires.unmet`.
+
+Rules:
+    GEN-15, GEN-3
+
+Status:
+    agreed
+*/
+const fn columns() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return width()
+}
+
+operator basin<T>(sample: T) -> i64 requires (T == str || T == bool) && !T in {bool}
+impl const fn basin<T>(sample: T) -> i64 => 31
+
+/**
+An operator's own requirement filters its candidates. For `bool` the
+parenthesized group is true and the negated membership is false, so the only
+candidate is not admitted and `basin(true)` in `station` rejects with
+`operator.no_candidate`.
+
+Rules:
+    GEN-15, GEN-5
+
+Status:
+    agreed
+*/
+const fn station() -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return basin(true)
+}
+
+const fn span<const W: i64>() -> i64 requires (W == 6 && W in {6, 8}) || W == 10 => W
+
+/**
+An equality under a disjunction only tests. Every equality for `W` stands
+under `||`, and neither an argument, a default nor the `i64` result supplies
+`W`, so `span()` in `extent` rejects with `generic.unresolved`.
+
+Rules:
+    GEN-15, GEN-2
+
+Status:
+    agreed
+*/
+const fn extent() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return span()
+}
+
+const fn mark<A, B>(label: B) -> i64 requires !!(A == B) && B in {str, bool} => 41
+
+/**
+An equality under a double negation only tests. The argument gives `B = str`,
+but `A == B` binds nothing and no other source supplies `A`, so `mark("oak")`
+in `signal_mark` rejects with `generic.unresolved`.
+
+Rules:
+    GEN-15, GEN-2
+
+Status:
+    agreed
+*/
+const fn signal_mark() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return mark("oak")
+}

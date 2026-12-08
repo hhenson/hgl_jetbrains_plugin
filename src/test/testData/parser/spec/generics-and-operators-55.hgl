@@ -1,0 +1,20 @@
+module examples.generic_instance_asks
+
+operator bump<T>(value: T) -> i64
+
+impl const fn bump<T>(value: T) -> i64 => 2
+impl const fn bump(var value: i64) -> i64 {
+    value += 1
+    return 1
+}
+
+const fn through<T>(value: T) -> i64 => bump(value)
+
+test admitted {
+    assert through("a") == 2
+}
+
+test place_asked {
+    # expect-error(name, "binding.immutable")
+    assert through(3) == 1
+}

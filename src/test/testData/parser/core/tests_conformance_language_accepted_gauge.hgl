@@ -1,0 +1,26 @@
+module conformance.language.accepted part gauge
+
+struct Reading { offset: i64 }
+impl const fn neg_(r: Reading) -> i64 => 100 - r.offset
+
+operator digits{const prefix: i64}(parts: ...i64) -> i64
+impl const fn digits{const prefix: i64}(xs: ...i64) -> i64 =>
+    10 * prefix + xs[1]
+
+const fn dial() -> i64 => digits{prefix: 3}(1, -Reading(offset: 91), 2)
+
+/**
+A candidate binds an operator from the prelude by name, and an operator with a
+const configuration parameter and positional pack preserves both roles in its
+candidate. Unary minus selects `neg_(Reading)` for 9 at pack index 1, so
+`dial()` returns 39.
+
+Rules:
+    GEN-4, GEN-6, FN-8
+
+Status:
+    agreed
+*/
+test prelude_neg_candidate_and_const_braced_pack_operator {
+    assert dial() == 39
+}

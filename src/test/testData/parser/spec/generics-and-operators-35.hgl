@@ -1,9 +1,18 @@
-operator each_slot<R, ...Ps, ...As, const key: str = "key", const index: str = "index">(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without key, index},
-) -> list<R>
+module examples.selection_specificity
 
-operator each_given<R, ...Ps, ...As, const given: set<str> = ["key", "index"]>(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without given},
-) -> list<R>
+operator sized<T>(value: T) -> str
+
+impl const fn sized<T>(value: T) -> str => "variable"
+impl const fn sized<T>(value: list<T>) -> str => "list"
+impl const fn sized<T, const N: i64>(value: list<T, N>) -> str => "sized list"
+impl const fn sized(value: list<i64, 2>) -> str => "two i64"
+impl const fn sized<...Ts>(value: tuple<Ts>) -> str => "tuple"
+impl const fn sized<A, B>(value: tuple<A, B>) -> str => "pair"
+
+test specific {
+    assert sized("a") == "variable"
+    assert sized([1, 2]) == "two i64"
+    assert sized(["a", "b", "c"]) == "sized list"
+    assert sized((1, "a")) == "pair"
+    assert sized((1, "a", true)) == "tuple"
+}

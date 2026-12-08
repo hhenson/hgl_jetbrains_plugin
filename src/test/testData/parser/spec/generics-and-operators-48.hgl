@@ -1,2 +1,27 @@
-fn ratio_in<const z: Zero>(lhs: f64, rhs: f64) -> f64
-    requires z in {.ieee, .nan} => ratio(lhs, rhs, zero: z)
+module examples.generic_body
+
+const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+
+# expect-error(type, "type.mismatch")
+const fn keep<T>(a: T) -> i64 => a
+
+operator shown<T, R>(value: T) -> R
+
+impl const fn shown<T>(value: T) -> str => "value"
+impl const fn shown(value: i64) -> i64 => value
+
+const fn label<T>(value: T) -> str {
+    let text = shown(value)
+    return text
+}
+
+test instances {
+    assert less(1, 2)
+    assert less(1.5, 2.0)
+    assert label(true) == "value"
+}
+
+test one_instance_rejects {
+    # expect-error(type, "type.mismatch")
+    assert label(7) == "value"
+}

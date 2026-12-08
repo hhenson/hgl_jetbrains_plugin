@@ -1,0 +1,21 @@
+module conformance.language.rejected part badges
+
+operator issue<A, B>(entry: A, stamp: str, exit: B) -> str
+impl const fn issue<T>(entry: T, stamp: str, exit: T) -> str => stamp
+
+/**
+A prior binding constrains a repeated variable at every later parameter during
+candidate admission. `entry` binds the sole candidate's `T = bool`, so its
+string `exit` excludes that candidate and `gate` rejects the `issue` call with
+`operator.no_candidate`.
+
+Rules:
+    GEN-12, GEN-5, GEN-2
+
+Status:
+    agreed
+*/
+const fn gate() -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return issue(false, "round", "east")
+}

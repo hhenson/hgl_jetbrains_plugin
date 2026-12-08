@@ -1,0 +1,19 @@
+module examples.composition_nested_keys
+
+struct Level { qty: f64 }
+
+fn requoted(books: dict<str, list<Level>>, symbol: str, at: i64, qty: f64) -> dict<str, list<Level>> {
+    var next = books
+    next[symbol][at].qty = qty
+    return next
+}
+
+fn by_hand(books: dict<str, list<Level>>, symbol: str, at: i64, qty: f64) -> dict<str, list<Level>> {
+    var next = books
+    var rows: list<Level> = next[symbol]
+    var row: Level = rows[at]
+    row.qty = qty
+    rows[at] = row
+    next[symbol] = rows
+    return next
+}
