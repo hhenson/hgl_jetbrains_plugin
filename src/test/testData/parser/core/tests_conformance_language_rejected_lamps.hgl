@@ -1,0 +1,25 @@
+module conformance.language.rejected part lamps
+
+operator lamp(hall: str, lit: bool) -> str
+impl fn lamp(hall: str, ref lit: bool) -> str {
+    when modified(lit) { return "relay" }
+}
+impl fn lamp(hall: str, lit: bool) -> str {
+    when { return "panel" }
+}
+
+/**
+A `ref` mark adds no structural specificity. The two temporal candidates
+otherwise have the same types and phase, so neither outranks the other and the
+`lamp` call in `board` rejects with `operator.ambiguous`.
+
+Rules:
+    GEN-12, GEN-5, FN-16
+
+Status:
+    agreed
+*/
+fn board(room: str, bulb: bool) -> str {
+    # expect-error(operator, "operator.ambiguous")
+    return lamp(room, bulb)
+}

@@ -1,0 +1,5 @@
+module cold.folders
+
+operator fold_at(n: i64) -> i64
+impl const fn fold_at(x: i64) -> i64 => x + 1
+export const fn margin() -> i64 => fold_at(5)

@@ -1,0 +1,21 @@
+module examples.assignment_calls
+
+struct Point {
+    x: f64
+    y: f64
+}
+
+const fn moved(point: Point, rows: list<Point>) -> list<Point> {
+    var p = point
+    p.x = 1.0
+    var next = rows
+    next[0] = p
+    next[1].y = 2.0
+    return next
+}
+
+test calls {
+    let rows = moved(Point(x: 0.0, y: 0.0), [Point(x: 5.0, y: 5.0), Point(x: 6.0, y: 6.0)])
+    assert rows[0].x == 1.0
+    assert rows[1].y == 2.0
+}

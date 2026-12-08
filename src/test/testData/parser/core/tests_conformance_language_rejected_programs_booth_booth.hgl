@@ -1,0 +1,5 @@
+module cold.booth
+
+use cold.tables::{fee}
+
+const fn posted() -> i64 => fee(9)

@@ -1,0 +1,19 @@
+module conformance.language.rejected part sluice
+
+operator release<T>(flow: T) -> T
+
+/**
+A `requires` equality cannot inspect a temporal value: looking up the native
+candidate's temporal parameter `flow` as a type rejects with
+`type.not_a_type` at `flow` in `requires flow == 12`.
+
+Rules:
+    GEN-3, UNIT-10
+
+Status:
+    agreed
+*/
+native impl fn release(
+    flow: i64
+    # expect-error(type, "type.not_a_type")
+) -> i64 requires flow == 12

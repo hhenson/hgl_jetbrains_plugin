@@ -1,0 +1,15 @@
+module examples.instantiate_requests
+
+operator recast<T, V>(value: V) -> T
+
+impl const fn recast<V>(value: V) -> str => "n"
+
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
+
+impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+instantiate recast<str, i64>, window<f64, _>
+
+test requests {
+    assert recast<str>(2) == "n"
+}

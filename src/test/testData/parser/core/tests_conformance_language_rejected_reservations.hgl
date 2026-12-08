@@ -1,0 +1,39 @@
+module conformance.language.rejected part reservations
+
+const fn reserve<T>() -> i64
+    requires strip_null(T) in {bool, str} && !(T == bool) && (T == str || T == bool) => 18
+
+const fn serial<const slot: i64, const left: i64, const right: i64>() -> i64
+    requires slot == left && slot == right => slot
+
+/**
+`strip_null` reads only a resolved type and binds nothing, and equalities under
+negation or disjunction only test resolved data, so `reserve()` leaves `T`
+unresolved and rejects with `generic.unresolved` at the call in `desk`.
+
+Rules:
+    GEN-3, GEN-8
+
+Status:
+    agreed
+*/
+const fn desk() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return reserve()
+}
+
+/**
+Positive conjunctive equalities bind `slot` from both sides, and the conflicting
+bindings leave the requirement unmet, so `vault` rejects with `requires.unmet`
+at `serial(left: 4, right: 9)`.
+
+Rules:
+    GEN-3
+
+Status:
+    agreed
+*/
+const fn vault() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return serial(left: 4, right: 9)
+}

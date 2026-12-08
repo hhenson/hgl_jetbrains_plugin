@@ -1,0 +1,22 @@
+module conformance.language.accepted part stations
+
+const fn station_stamp<V>(zone: str, origin: V, terminus: V) -> str => zone
+
+const fn station_receipt() -> str =>
+    station_stamp(terminus: 17, zone: "jetty", origin: 4.5)
+
+/**
+A prior argument binding constrains every later occurrence in declared
+parameter order, independently of written named-argument order. Declared
+`origin` binds `V = f64` before `terminus`, so the integer literal `17` fits the
+later `f64` place and `station_receipt()` returns `"jetty"`.
+
+Rules:
+    GEN-12, GEN-2, EXPR-5
+
+Status:
+    agreed
+*/
+test declared_order_binds_reordered_named_arguments {
+    assert station_receipt() == "jetty"
+}

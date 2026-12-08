@@ -1,0 +1,39 @@
+module conformance.language.rejected part generic_arguments
+
+struct SeedTray<T, const cells: i64 = 6> { seeds: list<T, cells> }
+
+/**
+A struct application writes all its generic arguments or supplies none.
+The default for cells cannot complete `SeedTray<bool>`, so the field rejects
+with `generic.argument_count` at `SeedTray`.
+
+Rules:
+    GEN-8, GEN-2
+
+Status:
+    agreed
+*/
+struct Nursery {
+    # expect-error(type, "generic.argument_count")
+    shelf: SeedTray<bool>
+}
+
+const fn bundle<...Parts{1:3}, ...Flags>(parts: ...Parts, flags: ...{Flags}) -> bool => true
+
+/**
+The types written for a pack fix the whole positional pack. The range would
+admit one item, but the call writes two types and supplies one positional
+argument. The named flag belongs to the named pack, so the call rejects with
+`pack.cardinality` at its closing parenthesis.
+
+Rules:
+    GEN-8, GEN-10
+
+Status:
+    agreed
+*/
+const fn dispatch_bundle() -> bool {
+    return bundle<str, bool>("reed", fragile: true
+        # expect-error(type, "pack.cardinality")
+    )
+}

@@ -1,0 +1,5 @@
+module examples.generic_signal
+
+fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]
+
+fn priced(bid: f64) -> f64 => second_of(bid, bid)

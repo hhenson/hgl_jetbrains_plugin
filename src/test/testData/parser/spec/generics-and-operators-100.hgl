@@ -1,0 +1,45 @@
+module examples.requirement_as_written
+
+struct OnlyInt { v: i64 }
+
+operator label<T>(value: T) -> str
+
+impl const fn label(value: OnlyInt) -> str => "only"
+
+const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+
+const fn plain(x: OnlyInt) -> str => text(x)
+
+const fn maybe(x: OnlyInt?) -> str {
+    # expect-error(constraint, "requires.unmet")
+    return text(x)
+}
+
+operator parse<R, T>(value: T) -> R
+
+impl const fn parse(value: str) -> result<i64, error> => ok(7)
+
+const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
+
+const fn outcome<T>(x: T) -> result<i64, error>
+    requires parse(T) -> result<i64, error> => parse(x)
+
+const fn direct(x: str) -> i64 => parse<i64>(x)
+
+const fn generic(x: str) -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return number(x)
+}
+
+operator half<R, T>(value: T) -> R
+
+impl const fn half(value: i64) -> i64 => value // 2
+
+const fn halved<T>(x: T) -> i64? requires half(T) -> i64? => half(x)
+
+test as_written {
+    assert plain(OnlyInt(v: 1)) == "only"
+    assert direct("7") == 7
+    assert is_ok(outcome("7"))
+    assert halved(4) == 2
+}

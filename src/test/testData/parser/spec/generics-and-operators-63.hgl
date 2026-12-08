@@ -1,0 +1,11 @@
+struct Pair<A, B> { fields: tuple<A, B> }
+
+const fn check<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<...Ts>? = null
+    return true
+}
+
+const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<bool, ...Ts>? = null
+    return true
+}

@@ -1,5 +1,26 @@
-operator first_of<T>(values: ...T{1:*}) -> T
+module examples.selection_var_mark
 
-operator pair_of<...Ts{2}>(values: ...Ts) -> str
+operator bump<T>(value: T) -> i64
 
-operator labelled<...Fields>(values: ...{Fields}{1:4}) -> str
+impl const fn bump(var value: i64) -> i64 {
+    value += 1
+    return 1
+}
+impl const fn bump<T>(value: T) -> i64 => 2
+
+test place {
+    var n = 5
+    bump(n)
+    assert n == 6
+}
+
+test literal_is_no_place {
+    # expect-error(type, "argument.place")
+    assert bump(5) == 1
+}
+
+test let_is_read_only {
+    let n = 5
+    # expect-error(name, "binding.immutable")
+    assert bump(n) == 1
+}

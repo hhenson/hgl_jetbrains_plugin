@@ -1,0 +1,25 @@
+module conformance.language.accepted part ledger
+
+operator post(a: f64, b: f64) -> f64
+    properties<f64> { associative }
+
+impl const fn post(a: f64, b: f64) -> f64 => a + b
+
+const fn early() -> f64 => post(post(1e20, -1e20), 8.0)
+const fn late() -> f64 => post(1e20, post(-1e20, 8.0))
+
+/**
+Recording `associative` on `f64` is a contract, not a license to reassociate
+across floating-point rounding effects. The explicit groupings preserve
+`early() == 8.0` and `late() == 0.0`.
+
+Rules:
+    GEN-9
+
+Status:
+    agreed
+*/
+test recorded_associative_law_preserves_explicit_f64_grouping {
+    assert early() == 8.0
+    assert late() == 0.0
+}

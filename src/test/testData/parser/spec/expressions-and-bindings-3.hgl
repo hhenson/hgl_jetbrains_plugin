@@ -1,26 +1,9 @@
-module examples.places
+module examples.bindings
 
-struct Point {
-    x: f64
-    y: f64
+const fn doubled(value: i64) -> i64 {
+    var total: i64 = value
+    total += value
+    return total
 }
 
-const fn moved(origin: Point, by: f64) -> Point {
-    var point = origin
-    point.x += by
-    return point
-}
-
-const fn counted(words: list<str>) -> dict<str, i64> {
-    var counts: dict<str, i64> = []
-    for word in words {
-        counts[word] = 1
-    }
-    return counts
-}
-
-fn shifted(first: Point, price: f64) -> Point {
-    var point = first
-    point.x = price
-    return point
-}
+test arithmetic { assert doubled(3) == 6 }

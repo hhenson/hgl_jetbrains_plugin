@@ -1,33 +1,23 @@
-module examples.abstract_field_loop
+module examples.selection_crossed
 
-abstract struct Root {
-    id: i64
+operator both<A, B>(a: A, b: B) -> str
+
+impl const fn both<T>(a: T, b: any) -> str => "first"
+impl const fn both(a: any, b: i64) -> str => "second"
+
+operator settled<A, B>(a: A, b: B) -> str
+
+impl const fn settled<T>(a: T, b: any) -> str => "first"
+impl const fn settled(a: any, b: i64) -> str => "second"
+impl const fn settled(a: i64, b: i64) -> str => "third"
+
+test third_outranks_both {
+    let n: i64 = 1
+    assert settled(n, n) == "third"
 }
 
-abstract struct Base : Root {
-    x: i64
-}
-
-struct Child : Base {
-    y: str
-}
-
-operator leaf<T>(value: T) -> str
-impl const fn leaf(value: i64) -> str => "i64"
-
-const fn field_summary<S>(value: S) -> str
-    requires each T in field_types(S) { leaf(T) -> str }
-{
-    var out = ""
-    for name, field in value {
-        out += name + ":" + leaf(field) + ";"
-    }
-    return out
-}
-
-const fn base_summary(value: Base) -> str => field_summary(value)
-
-test abstract_fields {
-    let child = Child(id: 1, x: 2, y: "skip")
-    assert base_summary(child) == "id:i64;x:i64;"
+test crossed {
+    let n: i64 = 1
+    # expect-error(operator, "operator.ambiguous")
+    assert both(n, n) == "second"
 }

@@ -1,0 +1,26 @@
+module examples.pack_cardinality
+
+const fn pair<...Ts{2}>(items: ...Ts) -> i64 => 2
+
+const fn some(items: ...i64{1:*}) -> i64 => items[0]
+
+const fn few(items: ...i64{1:2}) -> i64 => items[0]
+
+const fn any_number(items: ...i64) -> i64 => 0
+
+test admitted {
+    assert pair(1, "a") == 2
+    assert some(7, 8, 9) == 7
+    assert few(7, 8) == 7
+    assert any_number() == 0
+}
+
+test too_few {
+    # expect-error(type, "pack.cardinality")
+    assert pair(1) == 2
+}
+
+test too_many {
+    # expect-error(type, "pack.cardinality")
+    assert few(1, 2, 3) == 1
+}

@@ -872,7 +872,7 @@ enclosing function's own `const` parameters. Reading the store wakes no node and
 what was put before it is evaluated, and what it reads of a `put` by
 another node of the same rank in the same cycle is undefined. The key
 `"run.output"` is the run's: a program that names it is rejected with
-`store.reserved_key`. Proposed, with the language's TIME-8: in source,
+`store.reserved_key`. Proposed, with the language's TIME-12: in source,
 when its graph is built, or as the call is evaluated.
 
 Type Args:
@@ -1001,7 +1001,7 @@ Examples:
     ~~~
 
 Rules:
-    CAP-6, IDX-4, CRUN-7, CRUN-8, TIME-2, TIME-8, FN-1, FN-6, FN-9,
+    CAP-6, IDX-4, CRUN-7, CRUN-8, TIME-2, TIME-8, TIME-12, FN-1, FN-6, FN-9,
     FN-11, FN-12, ERR-6, ERR-15
 */
 export operator get<V, S, K>(store: S, key: K) -> result<V, error>
@@ -1033,7 +1033,7 @@ built: in a hook or a value function it is a constant expression, of
 literals, enum members, constants, generic value parameters and the
 enclosing function's own `const` parameters. Asking wakes no node and is no temporal input. The key `"run.output"` is
 the run's: a program that names it is rejected with
-`store.reserved_key`. Proposed, with the language's TIME-8: in source,
+`store.reserved_key`. Proposed, with the language's TIME-12: in source,
 when its graph is built, or as the call is evaluated.
 
 Type Args:
@@ -1072,7 +1072,7 @@ Examples:
     ~~~
 
 Rules:
-    CAP-6, CRUN-7, CRUN-8, TIME-8, FN-1, FN-9
+    CAP-6, CRUN-7, CRUN-8, TIME-8, TIME-12, FN-1, FN-9
 */
 export operator has<S, K>(store: S, key: K) -> bool
 
@@ -1092,7 +1092,7 @@ function's own `const` parameters. A `put` wakes no node and is no
 temporal input: what another node of the same rank
 reads of it in the same cycle is undefined. The key `"run.output"` is the
 run's: a program that names it is rejected with `store.reserved_key`.
-Proposed, with the language's TIME-8: in source, when its graph is
+Proposed, with the language's TIME-12: in source, when its graph is
 built, or as the call is evaluated.
 
 Type Args:
@@ -1151,13 +1151,13 @@ Examples:
     ~~~
 
 Rules:
-    CAP-6, CRUN-7, CRUN-8, TIME-2, TIME-8, FN-1, FN-9, UNIT-14
+    CAP-6, CRUN-7, CRUN-8, TIME-2, TIME-8, TIME-12, FN-1, FN-9, UNIT-14
 */
 export operator put<S, K, V>(store: S, key: K, value: V)
 
-# The symbol operators. Syntax binds each identity (the language's generics
-# chapter): `a + b` is `add_(a, b)`. An operator is neither value nor
-# temporal; the candidate a call selects is.
+# The symbol operators. Syntax binds each identity (EXPR-19, EXPR-20):
+# `a + b` is `add_(a, b)`. An operator is neither value nor temporal; the
+# candidate a call selects is.
 
 /**
 Add with `+`: two numbers, texts, durations or tenors, a duration to an

@@ -1,0 +1,28 @@
+module conformance.language.accepted part labels
+
+operator label{lane: i64 = 4}(rack: i64, box: i64 = 2) -> i64
+impl const fn label{lane: i64}(left: i64, right: i64 = 7) -> i64 =>
+    100 * lane + 10 * left + right
+
+const fn first() -> i64 => label(3)
+const fn second() -> i64 => label{lane: 6}(box: 1, rack: 8)
+const fn third() -> i64 => label(8, 1)
+
+/**
+An operator owns public parameter names, order, configuration roles and
+defaults, while a candidate's own parameter default overrides the operator's.
+`first()` inherits `lane = 4` from the operator and takes `right = 7` from the
+candidate (437), `second()` uses the operator's public names in reversed order
+with `{lane: 6}` (681), and `third()` passes positional order (481).
+
+Rules:
+    GEN-4, GEN-6
+
+Status:
+    agreed
+*/
+test operator_owns_public_names_order_roles_and_defaults {
+    assert first() == 437
+    assert second() == 681
+    assert third() == 481
+}

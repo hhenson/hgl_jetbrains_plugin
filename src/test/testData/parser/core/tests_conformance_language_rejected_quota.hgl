@@ -1,0 +1,21 @@
+module conformance.language.rejected part quota
+
+native const fn capacity<T>() -> T requires T in {i64, str}
+
+/**
+A nullable place `i64?` leaves a bare result parameter unbound before the
+arguments, and a membership `T in {i64, str}` lists permitted types without
+binding `T`. With no value arguments, `capacity()` leaves `T` unresolved and
+rejects with `generic.unresolved`.
+
+Rules:
+    GEN-11, GEN-2, GEN-3
+
+Status:
+    agreed
+*/
+const fn quota() -> i64? {
+    # expect-error(type, "generic.unresolved")
+    let slots: i64? = capacity()
+    return slots
+}

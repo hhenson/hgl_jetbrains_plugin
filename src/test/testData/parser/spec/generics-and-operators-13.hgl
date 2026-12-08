@@ -1,0 +1,20 @@
+module examples.requires_strip_null
+
+const fn numeric<T>(value: T) -> str requires strip_null(T) in {i64, f64} => "number"
+
+const fn text() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return numeric("a")
+}
+
+const fn local(value: i64) -> i64 {
+    # expect-error(type, "type.not_a_type")
+    let plain: strip_null(i64?) = value
+    return plain
+}
+
+test strip_null {
+    let held: i64? = 4
+    assert numeric(held) == "number"
+    assert numeric(1.5) == "number"
+}

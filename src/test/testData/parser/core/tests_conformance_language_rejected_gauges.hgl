@@ -1,0 +1,40 @@
+module conformance.language.rejected part gauges
+
+const fn calibrate<T>(raw: T) -> T => raw
+operator gauge<V>(unit: bool) -> V
+impl const fn gauge(unit: bool) -> i64 => 18
+
+/**
+A written generic argument binds a bare result parameter before the surrounding
+place is considered. `calibrate<i64>(18)` therefore fixes `T = i64`, and that
+`i64` result does not fit the `f64` place, rejecting with `type.mismatch`.
+
+Rules:
+    GEN-11, GEN-2, EXPR-5
+
+Status:
+    agreed
+*/
+const fn manual() -> f64 {
+    # expect-error(type, "type.mismatch")
+    let value: f64 = calibrate<i64>(18)
+    return value
+}
+
+/**
+When an operator call writes no generic argument in a non-nullable place, the
+place requests the output type `f64`. Because `gauge`'s sole candidate returns
+`i64`, no candidate meets the call and `automatic` rejects with
+`operator.no_candidate`.
+
+Rules:
+    GEN-11, GEN-2, GEN-5
+
+Status:
+    agreed
+*/
+const fn automatic() -> f64 {
+    # expect-error(operator, "operator.no_candidate")
+    let value: f64 = gauge(true)
+    return value
+}

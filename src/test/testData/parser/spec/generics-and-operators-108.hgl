@@ -1,0 +1,22 @@
+module examples.function_pack_has_key
+
+const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+
+const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) {
+        if arg in arg_keys(As) && arg != "price" { out += "g" } else { out += "-" }
+    }
+    return out
+}
+
+const fn takes<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
+    if key in arg_keys(Ps) { return true } else { return false }
+}
+
+test function_pack_has_key {
+    assert given(scaled, 1.0) == "--"
+    assert given(scaled, 1.0, 3.0) == "-g"
+    assert takes{key: "factor"}(scaled)
+    assert !takes(scaled)
+}

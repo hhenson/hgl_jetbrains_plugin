@@ -1,0 +1,3 @@
+module cold.whistle
+
+export const fn chime_for(event: bool) -> i64 => if event { 1 } else { 0 }

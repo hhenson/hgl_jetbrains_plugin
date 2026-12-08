@@ -1,0 +1,16 @@
+module examples.generic_argument_closers
+
+struct Box<T> { value: T }
+
+const limit: i64 = 2
+
+const fn flagged<const on: bool>() -> bool => on
+
+test generic_argument_closers {
+    assert flagged<(limit > 1)>()
+    assert flagged<limit >= 1>()
+    let nested: Box<Box<i64>> = Box(value: Box(value: 1))
+    assert nested.value.value == 1
+    let deep: list<list<i64>> = [[1]]
+    assert deep[0][0] == 1
+}

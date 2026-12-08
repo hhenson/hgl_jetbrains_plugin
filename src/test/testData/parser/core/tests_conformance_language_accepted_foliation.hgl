@@ -1,0 +1,34 @@
+module conformance.language.accepted part foliation
+
+enum Print { relief, offset }
+operator sheets<T>(entry: T) -> i64
+impl const fn sheets(entry: str) -> i64 => 2
+impl const fn sheets(entry: bool) -> i64 => 7
+
+operator stamp(count: i64) -> i64
+impl const fn stamp<const press: Print>(count: i64) -> i64
+    requires press == .relief => count + 10
+impl const fn stamp<const press: Print>(count: i64) -> i64
+    requires press == .offset => count * 3
+
+const fn folio<T, const P: Print>(entry: T) -> i64
+    requires T in {str, bool} && P in {.relief, .offset} => stamp(sheets(entry), press: P)
+
+const fn foliation_readout() -> i64 {
+    return 100 * folio("elm", P: .offset) + folio(false, P: .relief)
+}
+
+/**
+Type and option memberships authorize the operator calls, and each instance
+selects its own candidate, so `foliation_readout()` returns 617.
+The string/offset instance gives 6 and the bool/relief instance gives 17.
+
+Rules:
+    GEN-3, GEN-5, GEN-6, GEN-7
+
+Status:
+    agreed
+*/
+test type_and_option_memberships_select_each_instance {
+    assert foliation_readout() == 617
+}

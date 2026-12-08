@@ -1,0 +1,38 @@
+module cold.bell
+
+use cold.calendar::{chime_for}
+use cold.whistle as manual
+
+const fn handbell() -> i64 => manual::chime_for(true)
+
+/**
+An alias-qualified call selects the exported plain function
+`cold.whistle::chime_for` directly without touching the imported operator
+`cold.calendar::chime_for`, so `handbell()` returns 1.
+
+Rules:
+    GEN-4, UNIT-2
+
+Status:
+    agreed
+*/
+test handbell_calls_alias_qualified_plain_fn {
+    assert handbell() == 1
+}
+
+/**
+A plain function is never a candidate of an operator: the bare call
+`chime_for(true)` calls the selectively imported operator
+`cold.calendar::chime_for`, whose only candidate takes `i64`, so `ring`
+rejects with `operator.no_candidate`.
+
+Rules:
+    GEN-4, GEN-5
+
+Status:
+    agreed
+*/
+const fn ring() -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return chime_for(true)
+}

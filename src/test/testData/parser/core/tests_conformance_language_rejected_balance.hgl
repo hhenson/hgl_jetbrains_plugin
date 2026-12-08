@@ -1,0 +1,23 @@
+module conformance.language.rejected part balance
+
+const fn anchor<T>(leading: T, trailing: T) -> T => leading
+
+/**
+Changing only the result place and return type from `f64` to `f64?` leaves the
+bare result parameter `T` unbound before the arguments. Arguments then decide
+`T` in declared parameter order: `leading: 9` binds `T = i64`, so `trailing:
+2.5` does not fit `T` and the inferred `i64` result does not fit `f64?`,
+rejecting with `type.mismatch` at the call.
+
+Rules:
+    GEN-11, GEN-2, EXPR-5
+
+Status:
+    agreed
+*/
+const fn level() -> f64? {
+    # expect-error(type, "type.mismatch")
+    # expect-error(type, "type.mismatch")
+    let amount: f64? = anchor(trailing: 2.5, leading: 9)
+    return amount
+}

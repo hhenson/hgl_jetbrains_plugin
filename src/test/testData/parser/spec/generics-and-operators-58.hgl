@@ -1,0 +1,8 @@
+module examples.generic_constant_index
+
+const fn head<T, N>(xs: list<T, N>) -> T => xs[0]
+
+test index {
+    let xs: list<i64, 2> = [7, 8]
+    assert head(xs) == 7
+}

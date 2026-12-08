@@ -1,0 +1,80 @@
+module conformance.language.accepted part generic_arguments
+
+operator countermark<R, S>(entry: S) -> R
+impl const fn countermark(entry: str) -> i64 => 41
+impl const fn countermark(entry: bool) -> str => "filed"
+
+instantiate countermark<i64, _>, countermark<str, bool>
+
+const fn posting() -> i64 => countermark<i64>("east") + 1
+const fn caption() -> str => countermark<str>(false)
+
+/**
+A call can write the result type and leave the input type to inference.
+Both calls select the candidate that accepts their input and returns the
+written type.
+
+Rules:
+    GEN-8
+
+Status:
+    agreed
+*/
+test written_result_and_inferred_input {
+    assert posting() == 42
+    assert caption() == "filed"
+}
+
+const postage: i64 = 5
+
+const fn meter<const extra: i64>(base: i64) -> i64 => base + extra
+
+const fn invoice<const margin: i64>(base: i64) -> i64 {
+    let local = meter(base: base, extra: margin)
+    let remote = meter<postage + 2>(base: 3)
+    return local + remote
+}
+
+const fn portion() -> f64 => 27.0 /{zero: .ieee} 3.0
+
+const fn total() -> i64 => invoice(4, margin: postage + 1)
+
+/**
+A value function accepts a compile-time generic value by name or after the
+callee's name. The call can forward a generic value in scope or evaluate a
+constant expression. An ordinary value expression can give the division
+operator its zero policy by name.
+
+Rules:
+    GEN-8, EXPR-10
+
+Status:
+    agreed
+*/
+test generic_values_given_by_name_and_in_brackets {
+    assert total() == 20
+    assert portion() == 9.0
+}
+
+const fn channels<const width: i64 = 9>(feed: list<i64, width>) -> i64 => width
+const fn interleave<const hop: i64 = 7>() -> i64 requires hop == 4 => hop
+
+const fn spacing() -> i64 {
+    let pair: list<i64, 2> = [13, 17]
+    return 10 * channels(pair) + interleave()
+}
+
+/**
+A generic value default is used only after argument and requirement bindings.
+The fixed list length binds width to 2 and the positive equality binds hop
+to 4.
+
+Rules:
+    GEN-8, GEN-2, GEN-3
+
+Status:
+    agreed
+*/
+test argument_and_requirement_bind_before_generic_defaults {
+    assert spacing() == 24
+}

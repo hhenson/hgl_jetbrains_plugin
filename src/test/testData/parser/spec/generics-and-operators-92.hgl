@@ -1,0 +1,48 @@
+module examples.generic_argument_kinds
+
+struct Box<T> { value: T }
+
+struct Row<T, ...Ts> { first: T }
+
+const limit: i64 = 2
+
+const fn count<T>(n: i64) -> list<T> => []
+
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+const fn valued() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    return Box<3>(value: 7).value
+}
+
+const fn typed() -> f64 {
+    # expect-error(type, "generic.argument_kind")
+    return sized<f64, i64>(1.0)[0]
+}
+
+const fn named() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let values = count<limit>(3)
+    return 1
+}
+
+const fn packed() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let row: Row<i64, 3> = Row(first: 1)
+    return 1
+}
+
+const fn runtime(n: i64) -> f64 {
+    # expect-error(type, "generic.argument_constant")
+    return sized<f64, n>(1.0)[0]
+}
+
+const fn rowed() -> i64 {
+    let row: Row<i64, str, bool> = Row(first: 1)
+    return row.first
+}
+
+test generic_argument_kinds {
+    assert sized<f64, limit>(1.0)[1] == 1.0
+    assert sized<f64, 2>(1.0)[1] == 1.0
+}

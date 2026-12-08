@@ -1,0 +1,7 @@
+module examples.requirement_negation
+
+operator first<T>(value: T) -> str
+operator second<T>(value: T) -> str
+
+impl const fn first<T>(value: T) -> str requires !second(T) => "first"
+impl const fn second<T>(value: T) -> str requires !first(T) => "second"

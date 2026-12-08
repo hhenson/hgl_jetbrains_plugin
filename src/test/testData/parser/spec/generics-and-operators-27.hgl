@@ -1,5 +1,45 @@
-operator read_one<X, Y>(left: X, right: Y) -> i64
+operator lists<A, B>(a: A, b: B) -> str
 
-impl const fn read_one<T, U>(left: T, right: U) -> i64
-    requires (T in {result<i64, error>} && U in {i64})
-          || (T in {i64} && U in {result<i64, error>}) => 0
+impl const fn lists(a: list<i64>, b: set<i64>) -> str => "list, set"
+impl const fn lists(a: set<i64>, b: list<i64>) -> str => "set, list"
+impl const fn lists(a: list<i64>, b: list<i64>) -> str => "list, list"
+
+operator mixed<A, B>(a: A, b: B) -> str
+
+impl const fn mixed(a: set<i64>, b: i64) -> str => "set, i64"
+impl const fn mixed(a: list<i64>, b: f64) -> str => "list, f64"
+
+operator size<C>(items: C) -> str
+
+impl const fn size<T>(items: list<T>) -> str => "list"
+impl const fn size<T>(items: set<T>) -> str => "set"
+impl const fn size<K, V>(items: dict<K, V>) -> str => "dictionary"
+
+operator split<A, B>(a: A, b: B) -> str
+
+impl const fn split(a: list<i64>, b: dict<str, i64>) -> str => "list, dictionary"
+impl const fn split(a: set<i64>, b: list<tuple<str, i64>>) -> str => "set, list"
+
+operator empty<A, C>(a: A, items: C) -> str
+
+impl const fn empty(a: i64, items: set<i64>) -> str => "set"
+impl const fn empty(a: f64, items: dict<str, i64>) -> str => "dictionary"
+
+test list_readings {
+    assert choose([8, 13]) == "list"
+    assert lists([1], [2]) == "list, list"
+    assert mixed([8, 13], 1) == "list, f64"
+    assert keyed(["a": 1]) == "list"
+    assert size([8, 13]) == "list"
+    assert size(["a": 1]) == "list"
+}
+
+test crossed_with_pairs {
+    # expect-error(operator, "operator.ambiguous")
+    assert split([1, 2], ["a": 1]) == "list, dictionary"
+}
+
+test set_or_dictionary {
+    # expect-error(operator, "operator.ambiguous")
+    assert empty(1, []) == "set"
+}

@@ -1,2 +1,20 @@
-struct Scaled<const k: f64> { value: f64 }
-const fn reciprocal<const k: f64>() -> f64 => 1.0 / k
+module examples.rooms
+
+use examples.shapes::{area}
+# expect-error(module, "import.private")
+use examples.shapes::{scaled_by}
+
+struct Room {
+    width: f64
+    depth: f64
+}
+
+impl const fn area(room: Room) -> f64 => room.width * room.depth
+
+# expect-error(operator, "impl.unknown_operator")
+impl const fn scaled_by(value: Room, factor: f64) -> Room => value
+
+test rooms {
+    assert area(Room(width: 2.0, depth: 3.0)) == 6.0
+    assert area(shape: 2.0) == 4.0
+}

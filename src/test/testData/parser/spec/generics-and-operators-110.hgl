@@ -1,0 +1,23 @@
+module examples.law_default
+
+operator plus<T>(a: T, b: T) -> T properties<i64> { associative }
+
+impl const fn plus(a: i64, b: i64) -> i64 => a + b
+
+const fn add(a: i64, b: i64) -> i64 => a + b
+
+operator fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative => "tree"
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires !associative => "chain"
+
+test law_default {
+    let xs: list<i64> = [1, 2, 3]
+    assert fold(plus, xs) == "tree"
+    assert fold(add, xs) == "chain"
+    assert fold(fn(a, b) => a - b, xs) == "chain"
+    assert fold{associative: true}(add, xs) == "tree"
+}

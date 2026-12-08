@@ -1,8 +1,24 @@
-module examples.tuple_specificity
+module examples.requires_categories
 
-operator p<T>(value: T) -> str
-impl const fn p<...Ts>(value: tuple<Ts>) -> str => "pack"
-impl const fn p<A, B>(value: tuple<A, B>) -> str => "pair"
+enum Side { bid, ask }
 
-test pair { assert p((1, "a")) == "pair" }
-test pack { assert p((1, "a", true)) == "pack" }
+struct Quote { bid: f64 }
+
+const fn concrete<T>(value: T) -> str requires T in struct => "struct"
+
+const fn member<T>(value: T) -> str requires T in enum => "enum"
+
+const fn number() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return member(1)
+}
+
+const fn side() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return concrete(Side.bid)
+}
+
+test categories {
+    assert concrete(Quote(bid: 1.0)) == "struct"
+    assert member(Side.bid) == "enum"
+}

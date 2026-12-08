@@ -1,0 +1,33 @@
+module examples.generic_argument_type_spelling
+
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+const fn empty<T>() -> list<T> => []
+
+const fn free<X>() -> i64 => 1
+
+const fn local_value() -> i64 {
+    let Type = 2
+    let kinds: list<Type> = empty<Type>()
+    # expect-error(type, "generic.argument_constant")
+    return free<Type>()
+}
+
+const fn no_value() -> f64 {
+    # expect-error(type, "generic.argument_kind")
+    return sized<f64, Type>(1.0)[0]
+}
+
+test with_constant {
+    const Type: i64 = 2
+    assert sized<f64, Type>(1.0)[1] == 1.0
+    let kinds: list<Type> = empty<Type>()
+    assert kinds == []
+    assert free<Type>() == 1
+}
+
+test without_value {
+    let kinds: list<Type> = empty<Type>()
+    assert kinds == []
+    assert free<Type>() == 1
+}

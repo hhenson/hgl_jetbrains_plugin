@@ -1,0 +1,4 @@
+module cold.bindery
+
+export operator stamp(page: i64) -> i64
+impl const fn stamp(n: i64) -> i64 => 3 * n

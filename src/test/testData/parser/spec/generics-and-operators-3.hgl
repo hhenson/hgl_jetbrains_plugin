@@ -1,12 +1,45 @@
-struct R {
-    x: i64
+module examples.generic_decided
+
+abstract struct Shape {
+    name: str
 }
 
-operator a<A, B>(x: A, y: B) -> str
-operator b<A, B>(x: A, y: B) -> str
+struct Round : Shape {
+    radius: f64
+}
 
-impl const fn a<B>(x: R, y: B) -> str => "a1"
-impl const fn a<A>(x: A, y: R) -> str requires b(i64, i64) -> str => "a2"
+struct Pair<T> {
+    left: T
+    right: T
+}
 
-impl const fn b<B>(x: i64, y: B) -> str => "b1"
-impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"
+const fn same<T>(a: T, b: T) -> T => a
+
+operator joined<T>(a: T, b: T) -> T
+
+impl const fn joined(a: i64, b: i64) -> i64 => a + b
+
+const fn named(round: Round, shape: Shape) -> str => same(round, shape).name
+
+const fn narrowed(round: Round, shape: Shape) -> str {
+    # expect-error(type, "type.mismatch")
+    return same<Round>(round, shape).name
+}
+
+const fn paired() -> f64 {
+    # expect-error(type, "type.mismatch")
+    return Pair(left: 1.0, right: "a").left
+}
+
+const fn mixed() -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return joined(1, "a")
+}
+
+test decided {
+    assert same<f64>(1, 2) == 1.0
+    let wide: f64 = same(1, 2)
+    assert wide == 1.0
+    assert same(1, 2) == 1
+    assert Pair(left: 1.0, right: 2).right == 2.0
+}

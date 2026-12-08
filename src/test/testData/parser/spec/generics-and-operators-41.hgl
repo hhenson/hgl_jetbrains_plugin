@@ -1,13 +1,40 @@
-operator tick<V>(value: V) -> V
+module examples.candidate_result
 
-impl fn tick(value: i64) -> i64 {
-    when { return value }
+operator fixed<T>(value: T) -> T
+
+impl const fn fixed(value: i64) -> i64 => value
+
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: f64) -> i64 => 1
+
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: str) -> str? => value
+
+operator parsed(text: str) -> result<i64, error>
+
+impl const fn parsed(text: str) -> i64 => 7
+
+operator made<T, R>(value: T) -> R
+
+impl const fn made(value: i64) -> result<i64, error> => ok(value)
+
+fn record(value: i64) {
 }
 
-impl const fn tick(value: f64) -> f64 => value
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
 
-operator pass<T>(a: T) -> T
+impl fn visit(f: fn(i64), a: i64) {
+    f(a)
+}
 
-impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
+fn recorded(count: i64) {
+    visit(record, count)
+}
 
-fn reals(x: f64) -> f64 => pass(x)
+test results {
+    assert fixed(3) == 3
+    let p: i64 = parsed("a")
+    assert p == 7
+    let m: result<i64, error> = made(1)
+    assert is_ok(m)
+}
