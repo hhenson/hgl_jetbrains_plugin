@@ -575,6 +575,9 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             memberships.map { it.text })
         val either = PsiTreeUtil.findChildrenOfType(file, HglOrExpr::class.java).single()
         assertEquals(2, either.children.count { it is HglComparisonExpr })
+        // EXPR-21 reads any collection expression; `arg_keys`'s arity is the compiler's (was a parse rejection).
+        val keys = accepted("module demo\nfn wrong() => combine(a in arg_keys(a, b))")
+        assertEquals("a in arg_keys(a, b)", PsiTreeUtil.findChildOfType(keys, HglComparisonExpr::class.java)?.text)
         // Outside a group `in` first on its line continues nothing.
         rejected("const fn found(x: i64, xs: list<i64>) -> bool {\n    let found = x\n        in xs\n    return found\n}")
         rejected("const fn found(x: i64, xs: list<i64>) -> bool => x\n    in xs")
@@ -639,7 +642,6 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "fn mixed() => [1, 2: 3]",
             "fn mixed() => [1: 2, 3]",
             "operator identity(x: i64) -> i64 => x",
-            "fn wrong() => combine(a in arg_keys(a, b))",
         )) rejected(declaration)
     }
 
