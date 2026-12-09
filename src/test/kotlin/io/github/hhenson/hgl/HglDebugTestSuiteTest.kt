@@ -19,6 +19,9 @@ import com.intellij.openapi.wm.impl.IdeGlassPaneImpl
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.ui.content.Content
+import com.intellij.ui.content.ContentManagerEvent
+import com.intellij.ui.content.ContentManagerListener
 import com.intellij.xdebugger.XDebugSession
 import com.intellij.xdebugger.XDebuggerManager
 import com.intellij.xdebugger.XDebuggerUtil
@@ -269,12 +272,24 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
     private fun assertGraphNavigation(session: XDebugSession, line: Int) {
         val stop = session.suspendContext
         var layout: RunnerLayoutUi? = null
-        session.runWhenUiReady { layout = it }
-        PlatformTestUtil.waitWithEventsDispatching("Waiting for the HGL Graph tab", {
-            layout?.findContent(HglGraphTab.ID) != null
-        }, 30)
+        var graph: Content? = null
+        session.runWhenUiReady { ui ->
+            layout = ui
+            graph = ui.findContent(HglGraphTab.ID)
+            // The runner attaches Graph in its own UI-ready callback. Both callbacks run on the EDT.
+            if (graph == null) {
+                ui.addListener(object : ContentManagerListener {
+                    override fun contentAdded(event: ContentManagerEvent) {
+                        if (ui.findContent(HglGraphTab.ID) === event.content) graph = event.content
+                    }
+                }, testRootDisposable)
+            }
+        }
+        PlatformTestUtil.waitWithEventsDispatching({
+            if (layout == null) "Debugger layout did not become ready" else "Debugger layout did not attach the HGL Graph tab"
+        }, { graph != null }, 30)
         val ui = checkNotNull(layout)
-        val tab = checkNotNull(ui.findContent(HglGraphTab.ID))
+        val tab = checkNotNull(graph)
         // The headless IDE builds the session layout without mounting a native window.
         val root = generateSequence<Component>(ui.component) { it.parent }.last()
         val mount = if (root.isDisplayable) null else JPanel(BorderLayout()).apply {
