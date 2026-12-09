@@ -1,0 +1,17 @@
+module examples.assignment_compound
+
+const fn bumped(xs: list<f64>) -> list<f64> {
+    var next = xs
+    next[0] += 1.5
+    return next
+}
+
+fn stepped(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
+    var next = prices
+    next[0] += by
+    return next
+}
+
+test compound {
+    assert bumped([1.0, 2.0]) == [2.5, 2.0]
+}

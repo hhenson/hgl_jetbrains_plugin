@@ -1,0 +1,24 @@
+module examples.requirement_value_candidates
+
+operator tick<V>(value: V) -> V
+
+impl fn tick(value: i64) -> i64 {
+    when { return value }
+}
+
+impl const fn tick(value: f64) -> f64 => value
+
+operator pass<T>(a: T) -> T
+
+impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
+
+fn reals(x: f64) -> f64 => pass(x)
+
+fn wholes(n: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return pass(n)
+}
+
+test value_candidate {
+    assert eval reals(x: [1.5]) == [1.5]
+}

@@ -1,16 +1,70 @@
-struct Track { points: list<f64> }
-struct Quote {
-    bid: f64
-    ask: f64
+module examples.generic_struct_arguments
+
+struct Box<T> { value: T }
+
+struct Window<const size: i64 = 3> { values: list<f64, size> }
+
+struct Pair<T> {
+    first: T
+    second: T
 }
 
-impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
+struct Listed<T> { values: list<T> }
 
-const fn third(values: list<f64>) -> f64 => values[2]   # core's candidate for a list
-const fn first(track: Track) -> f64 => track[0]         # the candidate above
-fn bid(quote: Quote) -> f64 => quote.bid                # structural: core's candidate, no node
-const fn moved(track: Track) -> Track {
-    var next = track
-    next.points[0] = 0.0                                # a place: GEN-20
-    return next
+struct Keyed<K, V> {
+    key: K
+    value: V
+}
+
+struct Holder {
+    # expect-error(type, "generic.argument_count")
+    value: Box
+}
+
+abstract struct Sized<T, const size: i64 = 3> {
+    values: list<T, size>
+}
+
+# expect-error(type, "generic.argument_count")
+struct Short : Sized<i64> {
+    name: str
+}
+
+struct Whole : Sized<i64, 3> {
+    name: str
+}
+
+const fn total(window: Window) -> f64 => window.values[0] + window.values[2]
+
+const fn partial() -> f64 {
+    # expect-error(type, "generic.argument_count")
+    return Keyed<str>(key: "a", value: 1.0).value
+}
+
+const fn mixed() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return Pair(first: 1, second: "a").first
+}
+
+const fn expected() -> f64 {
+    # expect-error(type, "type.mismatch")
+    let real: Box<f64> = Box(value: "a")
+    return real.value
+}
+
+const fn written() -> i64 {
+    # expect-error(type, "type.mismatch")
+    let whole: Box<i64> = Box<f64>(value: 1)
+    return whole.value
+}
+
+test struct_arguments {
+    assert Box(value: 7).value == 7
+    let real: Box<f64> = Box(value: 7)
+    assert real.value == 7.0
+    let xs: list<i64> = [1, 2]
+    assert Listed(values: xs).values[0] == 1
+    assert Pair(first: 1.0, second: 2).second == 2.0
+    let three: list<f64, 3> = [1.0, 2.0, 3.0]
+    assert total(Window(values: three)) == 4.0
 }

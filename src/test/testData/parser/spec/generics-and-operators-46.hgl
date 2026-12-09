@@ -1,15 +1,20 @@
-abstract struct Base<A> { value: A }
+module examples.candidate_roles
 
-struct Child<T>: Base<T> { label: str }
+operator doubled<T>(value: T) -> T
 
-const fn parent<T>(x: Child<T>) -> Base<i64> requires T in {i64} => x
+impl const fn doubled(value: i64) -> i64 => value * 2
+impl fn doubled(value: i64) -> i64 => value * 3
 
-struct Stamp<A> { a: A }
+operator tripled<T>(value: T) -> T
 
-const fn stamp_of(s: Stamp<i64>) -> i64 => s.a
+impl const fn tripled(value: i64) -> i64 => value * 3
 
-const fn apply_stamp<U>(s: Stamp<U>, f: const fn(Stamp<U>) -> i64) -> i64 =>
-  f(s)
+fn wired(count: i64) -> i64 => doubled(count)
 
-const fn go<T>(s: Stamp<T>) -> i64 requires T in {i64} => apply_stamp(s,
-  stamp_of)
+fn lifted(count: i64) -> i64 => tripled(count)
+
+test roles {
+    assert doubled(2) == 4
+    assert eval wired(count: [2]) == [6]
+    assert eval lifted(count: [2]) == [6]
+}

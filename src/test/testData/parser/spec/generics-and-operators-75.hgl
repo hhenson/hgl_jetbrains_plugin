@@ -1,0 +1,10 @@
+module examples.pack_any_binds
+
+const fn first_key<K, ...Ts>(items: ...Ts) -> K
+    requires any T in types(Ts) { T == list<K> } => items[0][0]
+
+test binds {
+    let names: list<str> = ["a"]
+    let sizes: list<i64> = [7]
+    assert first_key(names, sizes) == "a"
+}

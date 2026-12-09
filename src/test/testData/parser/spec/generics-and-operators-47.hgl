@@ -1,9 +1,24 @@
-export enum Zero { ieee, nan, error }
+module examples.candidate_function_kind
 
-operator ratio<L, R, O>(lhs: L, rhs: R) -> O
+operator applied<V>(f: fn(V) -> V, x: V) -> V
 
-native impl fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
-    requires zero in {.ieee, .nan}
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+impl fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x) + 100
 
-native impl fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> result<f64, error>
-    requires zero == .error
+const fn inc(x: i64) -> i64 => x + 1
+
+fn step(x: i64) -> i64 => x + 2
+
+fn stepped(count: i64) -> i64 => applied(step, count)
+
+const fn in_value(n: i64) -> i64 => applied(inc, n)
+
+test kinds {
+    assert eval stepped(count: [1]) == [103]
+    assert in_value(1) == 2
+}
+
+test temporal_function_in_value_code {
+    # expect-error(function-kind, "call.role")
+    assert applied(step, 1) == 3
+}

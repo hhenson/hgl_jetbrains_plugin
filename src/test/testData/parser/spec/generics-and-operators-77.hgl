@@ -1,0 +1,12 @@
+struct Pair<A, B> {
+    first: A
+    second: B
+}
+
+const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
+
+const fn boxed<...Ts>(value: tuple<...Ts>) -> bool {
+    let pair: Pair<...Ts>? = null
+    let flagged: tuple<bool, ...Ts>? = null
+    return true
+}

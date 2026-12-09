@@ -1,0 +1,33 @@
+module conformance.language.rejected part vials
+
+/**
+`strip_null` is a type only where a `requires` reads a type, so its use in the
+parameter type of `volume` rejects with `type.not_a_type` at `strip_null`.
+
+Rules:
+    GEN-3
+
+Status:
+    agreed
+*/
+const fn volume(
+    # expect-error(type, "type.not_a_type")
+    vial: strip_null(list<str?>?)
+) -> i64 => 14
+
+const fn counted<T>() -> i64 requires strip_null(T) in {list<str>} => 12
+
+/**
+`strip_null` removes only the outer null and leaves a nullable element untouched,
+so `counted<list<str?>?>()` rejects with `requires.unmet` at the call in `labels`.
+
+Rules:
+    GEN-3
+
+Status:
+    agreed
+*/
+const fn labels() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return counted<list<str?>?>()
+}

@@ -1,0 +1,30 @@
+module examples.generic_kind_inference
+
+struct Box<T> { value: T }
+
+struct Wrap<T> { inner: Box<T> }
+
+struct Sized<N> { values: list<f64, N> }
+
+# expect-error(type, "generic.kind_conflict")
+struct Mixed<X> { values: list<X, X> }
+
+# expect-error(type, "generic.kind_unresolved")
+struct Unused<X> { value: i64 }
+
+const fn typed<const N: f64>() -> f64 => N
+
+const fn free<X>() -> i64 => 1
+
+const fn unsupplied() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return free()
+}
+
+test kind_inference {
+    assert Wrap(inner: Box(value: 7)).inner.value == 7
+    let three: list<f64, 3> = [1.0, 2.0, 3.0]
+    assert Sized(values: three).values[2] == 3.0
+    assert typed<1>() == 1.0
+    assert free<i64>() == 1
+}

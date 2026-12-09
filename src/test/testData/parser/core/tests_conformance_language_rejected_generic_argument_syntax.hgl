@@ -1,0 +1,121 @@
+module conformance.language.rejected part generic_argument_syntax
+
+struct Notice<T> { payload: T }
+
+/**
+A generic constructor's opening angle bracket must touch its name. The gap
+before `<` rejects with `syntax.expected_token`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn previous() -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    return Notice <i64>(payload: 11).payload
+}
+
+/**
+A generic constructor's opening parenthesis must touch its closing angle
+bracket. The gap before `(` rejects with `syntax.expected_token`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn notice() -> str {
+    # expect-error(parse, "syntax.expected_token")
+    return Notice<str> (payload: "east").payload
+}
+
+const fn tickets<T>(first: T, second: T) -> T => second
+
+/**
+An unfinished generic application with a touching opener rejects without
+comparison fallback. The expression rejects with `generic.invalid_application`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn queue(gate: i64) -> bool {
+    # expect-error(type, "generic.invalid_application")
+    let early = tickets<gate
+    return early
+}
+
+struct Gauge<T> { mark: T }
+
+/**
+A spaced less-than comparison rejects when its left operand is a generic type
+name. The expression rejects with `generic.invalid_application`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn measure_gauge(reading: i64) -> bool {
+    # expect-error(type, "generic.invalid_application")
+    return Gauge < (reading + 1)
+}
+
+struct Manifest<T, ...Tags> { cargo: T }
+
+/**
+A type pack requires each argument to be a type. After `bool`, the pack
+argument `1 + 2` rejects with `generic.argument_kind`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn manifest() -> str {
+    # expect-error(type, "generic.argument_kind")
+    let m = Manifest<str, bool, 1 + 2>(cargo: "ore")
+    return m.cargo
+}
+
+const fn release_amount<Seal>(amount: i64) -> i64 => amount + 1
+
+/**
+When the call supplies the parameter kind, ordinary value lookup finds the
+parameter named `Type`. The parameter is a runtime value, so the generic
+argument rejects with `generic.argument_constant`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn entry(Type: i64) -> i64 {
+    # expect-error(type, "generic.argument_constant")
+    return release_amount<Type>(Type)
+}
+
+const fn offset<const Step: i64>(base: i64) -> i64 => base + Step
+
+/**
+A declared value slot needs a value for the spelling `Type`. With no value
+of that name in scope, the descriptor type rejects with `generic.argument_kind`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn eastern() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    return offset<Type>(16)
+}

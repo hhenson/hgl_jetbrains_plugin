@@ -1,0 +1,36 @@
+module conformance.runtime part generic_references
+
+fn latch<T>(bell: bool, ref feed: T) -> ref T {
+    when modified(bell) { return feed }
+}
+
+fn report<T>(sample: T) -> T requires T in {str, bool} {
+    when { return sample }
+}
+
+fn platform(bell: bool, labels: list<str, 2>) -> str {
+    let port = latch(bell, labels[1])
+    let message = report(port)
+    return message
+}
+
+/**
+A generic `ref` parameter and a `ref` result bind from the connection's type.
+The fixed-list projection `labels[1]` gives `latch` a `str` connection, binding
+`T = str` for both `ref feed: T` and `-> ref T`. The unannotated `let`s give
+neither call a requested output, so `report` also binds `T = str` from the
+`ref` result (satisfying `T in {str, bool}`) and observes `"West"` on the single
+arrival. Multi-arrival target switching and silence remain covered under TIME-10.
+
+Rules:
+    GEN-11, FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test generic_ref_input_and_ref_result_bind_from_connection_type {
+    assert eval platform(
+        bell:   [true],
+        labels: [["East", "West"]],
+    )  ==       ["West"]
+}

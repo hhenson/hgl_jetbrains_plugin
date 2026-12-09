@@ -1,0 +1,22 @@
+module examples.generic_arguments_written
+
+const fn count<T>(n: i64) -> list<T> => []
+
+operator recast<T, V>(value: V) -> T
+
+impl const fn recast(value: i64) -> f64 => 0.0 + value
+
+impl const fn recast(value: i64) -> str => "n"
+
+const fn unwritten() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let values = count(3)
+    return 1
+}
+
+test written {
+    let values = count<i64>(3)
+    assert values == []
+    assert recast<f64>(2) == 2.0
+    assert recast<str>(2) == "n"
+}

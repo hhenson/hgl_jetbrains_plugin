@@ -1,5 +1,30 @@
-operator doubled<T>(value: T) -> T
+module examples.selection_direct_or_lifted
 
-impl const fn doubled(value: i64) -> i64 => value * 2
+operator joined<T>(a: T, b: T) -> str
 
-impl fn doubled(value: f64) -> f64 => value * 2.0
+impl const fn joined(a: i64, b: i64) -> str => "value"
+impl fn joined(a: i64, b: i64) -> str => "graph"
+
+operator marked<T>(a: T) -> str
+
+impl const fn marked{upper: bool = false}(a: i64) -> str => "value"
+impl fn marked(a: i64) -> str => "graph"
+
+fn wired(count: i64) -> str => joined(count, 1)
+
+fn scalar() -> str => joined(1, 2)
+
+fn plain_mark(count: i64) -> str => marked(count)
+
+fn upper_mark(count: i64) -> str => marked{upper: true}(count)
+
+test direct {
+    assert joined(1, 2) == "value"
+    assert eval wired(count: [1]) == ["graph"]
+    assert eval scalar() == ["value"]
+}
+
+test option {
+    assert eval plain_mark(count: [1]) == ["graph"]
+    assert eval upper_mark(count: [1]) == ["value"]
+}

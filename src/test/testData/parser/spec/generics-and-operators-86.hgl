@@ -1,0 +1,20 @@
+module examples.generic_kinds
+
+struct Box<T> { value: T }
+
+struct Scaled<const k: f64> { value: f64 }
+
+const fn width<T, N>(items: list<T, N>) -> i64 => N
+
+const fn inner<const N: i64>() -> i64 => N
+
+const fn outer<const N: i64>() -> i64 => inner<N + 1>()
+
+test generic_kinds {
+    let three: list<i64, 3> = [1, 2, 3]
+    assert width(three) == 3
+    assert Box(value: 7).value == 7
+    let one: Scaled<1> = Scaled<1.0>(value: 2.0)
+    assert one.value == 2.0
+    assert outer<1>() == 2
+}

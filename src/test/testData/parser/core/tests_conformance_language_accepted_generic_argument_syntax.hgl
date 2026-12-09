@@ -1,0 +1,90 @@
+module conformance.language.accepted part generic_argument_syntax
+
+const cutoff: i64 = 12
+operator adjust<T>(x: T) -> T
+impl const fn adjust(x: i64) -> i64 => x + 2
+
+const fn beacon() -> bool {
+    let shifted = adjust<i64>(9)
+    return shifted < cutoff
+}
+
+/**
+A touching opener starts the operator's generic argument list, and a spaced
+less-than compares ordinary values. The integer candidate gives 11, which is
+less than the cutoff of 12.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+test explicit_operator_arguments_and_spaced_comparison {
+    assert adjust<i64>(9) == 11
+    assert beacon() == true
+}
+
+const fn berth<K>(dock: i64) -> i64 => dock + 6
+const fn destination() -> i64 => berth<Type>(14)
+
+/**
+When the call supplies the parameter kind and lookup finds no value named
+`Type`, the argument supplies the descriptor type. The call returns 20.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+test open_slot_uses_descriptor_type_when_no_value_is_in_scope {
+    assert destination() == 20
+}
+
+/**
+A type pack takes the descriptor type for `Type`, and a declared value slot
+looks up the value with that name. The descriptors for the two integers
+compare equal, and the value slot supplies 5 to add to 4.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+test type_pack_and_value_slot_resolve_type_by_kind {
+    const Type: i64 = 5
+    const fn labels<...Parts>(record: tuple<Parts>) -> tuple<Parts> => record
+    const fn lane<const Index: i64>(base: i64) -> i64 => base + Index
+    const fn matched() -> bool {
+        let pair = labels<Type, str>((type(11), "jetty"))
+        return pair[0] == type(22) && lane<Type>(4) == 9
+    }
+
+    assert matched() == true
+}
+
+struct TideReading<T> { depth: T }
+const high: i64 = 13
+const fn both<const First: bool, const Second: bool>() -> bool => First && Second
+
+const fn tide() -> bool {
+    let log: TideReading<list<i64>> = TideReading<list<i64>>(depth: [13])
+    return both<(high > 12), high >= 14>() || log.depth[0] < high
+}
+
+/**
+Adjacent closers end their own generic levels, and a greater-than argument
+needs parentheses at its generic level. Greater-or-equal is one token, so
+the bare comparison supplies false. The final ordinary comparison is also false.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+test nested_closers_and_comparison_arguments {
+    assert tide() == false
+}

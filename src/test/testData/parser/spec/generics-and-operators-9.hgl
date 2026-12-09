@@ -1,21 +1,33 @@
-module examples.categories
+module examples.requires_terms
 
-struct Point {
-    x: f64
-    y: f64
+enum Side { bid, ask }
+
+struct Quote { bid: f64 }
+
+const fn larger<T>(a: T, b: T) -> T requires T in {i64, f64} => if a < b { b } else { a }
+
+const fn named<T>(value: T) -> str requires T in struct || T in enum => "named"
+
+const fn zero<const k: f64>() -> bool requires k == 0.0 => true
+
+operator pair<A, B>(a: A, b: B) -> i64 requires A == B
+
+impl const fn pair<T>(a: i64, b: T) -> i64 => 1
+
+const fn text() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return larger("a", "b")
 }
 
-struct Label {
-    text: str
+const fn unpaired() -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return pair(1, "a")
 }
 
-operator shown<T>(value: T) -> str
-impl const fn shown<T>(value: T) -> str requires T in struct => "a struct"
-impl const fn shown(value: Point) -> str => "a point"
-impl const fn shown<...Ts>(value: tuple<Ts>) -> str => "a tuple"
-
-test selection {
-    assert shown(Label(text: "a")) == "a struct"
-    assert shown(Point(x: 1.0, y: 2.0)) == "a point"
-    assert shown((1, "a")) == "a tuple"
+test requires_terms {
+    assert larger(1, 2) == 2
+    assert named(Quote(bid: 1.0)) == "named"
+    assert named(Side.bid) == "named"
+    assert zero<0.0>()
+    assert pair(1, 2) == 1
 }

@@ -1,0 +1,26 @@
+module conformance.language.accepted part parcels
+
+operator parcel_postage<C>(cargo: C) -> str
+impl const fn parcel_postage<E, const N: i64>(cargo: list<E, N>) -> str => "standard"
+impl const fn parcel_postage<const M: i64>(cargo: list<bool, M>) -> str => "switches"
+
+const fn parcel_morning() -> str => parcel_postage([true, false])
+const fn parcel_evening() -> str => parcel_postage(["map", "pen"])
+
+/**
+Specificity compares fixed-size list candidates at their element and size
+components. Both candidates are equally specific at size, while `bool` is more
+specific than an element variable, so `parcel_morning()` returns `"switches"`.
+Only the generic element admits the string list, so `parcel_evening()` returns
+`"standard"`.
+
+Rules:
+    GEN-12, GEN-5
+
+Status:
+    agreed
+*/
+test fixed_size_list_element_specificity_selects_the_bool_candidate {
+    assert parcel_morning() == "switches"
+    assert parcel_evening() == "standard"
+}

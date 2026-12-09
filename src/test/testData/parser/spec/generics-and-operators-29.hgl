@@ -1,10 +1,24 @@
-module examples.rooms
+module examples.selection_option_condition
 
-use examples.shapes::{area}
+operator opt<T>(v: T) -> str
 
-struct Room {
-    width: f64
-    depth: f64
+impl const fn opt<const fast: bool = false>(v: i64) -> str requires fast == true => "i64"
+impl const fn opt(v: f64) -> str => "f64"
+
+operator cap<T>(v: T) -> str
+
+impl const fn cap<const strict: bool = false>(v: i64) -> str requires strict == true => "i64"
+impl const fn cap(v: i64?) -> str => "i64?"
+
+test option_given {
+    assert opt{fast: true}(1) == "i64"
 }
 
-impl const fn area(room: Room) -> f64 => room.width * room.depth
+test nullable_is_no_f64 {
+    assert cap(1) == "i64?"
+}
+
+test option_left_out {
+    # expect-error(operator, "operator.no_candidate")
+    assert opt(1) == "f64"
+}

@@ -1,15 +1,25 @@
-struct P {
-    x: i64
+module examples.generic_result_none
+
+fn record(value: i64) {
 }
 
-operator same<T>(l: T, r: T) -> bool
-operator differ<T>(l: T, r: T) -> bool
-impl const fn same<T>(l: T, r: T) -> bool requires differ(T, T) -> bool => !differ(l, r)
-impl const fn differ<T>(l: T, r: T) -> bool requires same(T, T) -> bool => !same(l, r)
-impl const fn same(l: i64, r: i64) -> bool => l == r
+fn plus_one(value: i64) -> i64 => value + 1
 
-operator pick<T>(value: T) -> str
-impl const fn pick<T>(value: T) -> str requires same(T, T) -> bool => "same"
-impl const fn pick<T>(value: T) -> str requires !same(T, T) => "none"
+fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
 
-const fn has_same<T>(value: T) -> bool requires same(T, T) -> bool => true
+fn listed<R>(f: fn(i64) -> R, a: i64) -> list<R, 1> => [f(a)]
+
+fn counted(count: i64) -> i64 => through(plus_one, count)
+
+fn recorded(count: i64) {
+    through(record, count)
+}
+
+fn rejected(count: i64) {
+    # expect-error(type, "type.mismatch")
+    listed(record, count)
+}
+
+test result_none {
+    assert eval counted(count: [1]) == [2]
+}

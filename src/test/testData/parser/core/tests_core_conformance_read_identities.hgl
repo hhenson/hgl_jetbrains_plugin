@@ -34,7 +34,7 @@ temporal candidate. The container-only tick on cycle 1 stays silent because
 the temporal candidate returns `key`.
 
 Rules:
-    IDX-1, IDX-6, GEN-5, GEN-19
+    IDX-1, IDX-6, GEN-4, GEN-5, GEN-19
 
 Status:
     agreed

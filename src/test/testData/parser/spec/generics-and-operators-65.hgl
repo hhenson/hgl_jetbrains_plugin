@@ -1,0 +1,22 @@
+module examples.generic_instance_report
+
+operator shown<T, R>(value: T) -> R
+
+impl const fn shown<T>(value: T) -> str => "value"
+impl const fn shown(value: i64) -> i64 => value
+
+const fn label<T>(value: T) -> str {
+    let text = shown(value)
+    return text
+}
+
+const fn relabel<T>(value: T) -> str => label(value)
+
+test through_two {
+    assert relabel(true) == "value"
+}
+
+test rejects_outside {
+    # expect-error(type, "type.mismatch")
+    assert relabel(7) == "value"
+}

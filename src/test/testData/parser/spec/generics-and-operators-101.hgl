@@ -1,0 +1,42 @@
+module examples.requirement_repeat
+
+struct P {
+    x: i64
+}
+
+operator same<T>(l: T, r: T) -> bool
+operator differ<T>(l: T, r: T) -> bool
+
+impl const fn same<T>(l: T, r: T) -> bool requires differ(T, T) -> bool => !differ(l, r)
+impl const fn differ<T>(l: T, r: T) -> bool requires same(T, T) -> bool => !same(l, r)
+impl const fn same(l: i64, r: i64) -> bool => l == r
+
+operator pick<T>(value: T) -> str
+
+impl const fn pick<T>(value: T) -> str requires same(T, T) -> bool => "same"
+impl const fn pick<T>(value: T) -> str requires !same(T, T) => "none"
+
+const fn has_same<T>(value: T) -> bool requires same(T, T) -> bool => true
+
+operator tag<T, R>(value: T) -> R
+
+impl const fn tag(value: i64) -> str requires !(tag(i64) -> bool) => "ok"
+
+const fn demo() -> str => tag(1)
+
+test repeat {
+    assert differ(1, 2)
+    assert pick(1) == "same"
+    assert pick(P(x: 1)) == "none"
+    assert demo() == "ok"
+}
+
+test own_requirement {
+    # expect-error(operator, "operator.no_candidate")
+    assert same(P(x: 1), P(x: 1))
+}
+
+test left_out {
+    # expect-error(constraint, "requires.unmet")
+    assert has_same(P(x: 1))
+}

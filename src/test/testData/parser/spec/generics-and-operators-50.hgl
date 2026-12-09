@@ -1,0 +1,22 @@
+module examples.generic_operator_use
+
+const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+
+operator kind_of<V>(value: V) -> i64
+
+impl const fn kind_of(value: i64) -> i64 => 1
+impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+
+const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+
+# expect-error(operator, "operator.no_candidate")
+const fn bare_less<T>(a: T, b: T) -> bool => a < b
+
+# expect-error(operator, "operator.no_candidate")
+const fn bare_wrap<U>(value: U) -> i64 => kind_of(value)
+
+test known_candidate {
+    assert less(1, 2)
+    assert wrap(7) == 1
+    assert wrap(true) == 2
+}

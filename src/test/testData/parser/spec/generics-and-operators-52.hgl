@@ -1,0 +1,20 @@
+module examples.generic_membership_conversion
+
+abstract struct Base<A> { value: A }
+
+struct Child<T>: Base<T> { label: str }
+
+# expect-error(type, "type.mismatch")
+const fn bare_parent<T>(x: Child<T>) -> Base<i64> => x
+
+# expect-error(type, "type.mismatch")
+const fn str_parent<T>(x: Child<T>) -> Base<i64> requires T in {str} => x
+
+struct Stamp<A> { a: A }
+
+const fn stamp_of(s: Stamp<i64>) -> i64 => s.a
+
+const fn apply_stamp<U>(s: Stamp<U>, f: const fn(Stamp<U>) -> i64) -> i64 => f(s)
+
+# expect-error(type, "type.mismatch")
+const fn bare_go<T>(s: Stamp<T>) -> i64 => apply_stamp(s, stamp_of)

@@ -1,0 +1,4 @@
+module cold.calendar
+
+export operator chime_for<T>(event: T) -> i64
+impl const fn chime_for(event: i64) -> i64 => event

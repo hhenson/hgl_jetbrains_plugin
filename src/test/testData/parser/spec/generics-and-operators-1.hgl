@@ -1,4 +1,24 @@
-operator first<T>(value: T) -> str
-operator second<T>(value: T) -> str
-impl const fn first<T>(value: T) -> str requires !second(T) => "first"
-impl const fn second<T>(value: T) -> str requires !first(T) => "second"
+module examples.generic_occurrences
+
+struct Quote { bid: f64 }
+
+fn passed<T>(x: T) -> T => x
+
+const fn kept<T>(x: T) -> T => x
+
+const fn published<T>(change: delta<T>) -> delta<T> => change
+
+fn whole(quote: atomic<Quote>) -> atomic<Quote> => passed(quote)
+
+fn window(prices: rolling_window<f64, 5>) -> rolling_window<f64, 5> => passed(prices)
+
+const fn keyed(change: delta<dict<str, f64>>) -> delta<dict<str, f64>> => published(change)
+
+fn rejected(prices: rolling_window<f64, 5>) -> rolling_window<f64, 5> {
+    # expect-error(type, "type.not_ordinary")
+    return kept(prices)
+}
+
+test occurrences {
+    assert eval whole(quote: [Quote(bid: 1.0)]) == [Quote(bid: 1.0)]
+}

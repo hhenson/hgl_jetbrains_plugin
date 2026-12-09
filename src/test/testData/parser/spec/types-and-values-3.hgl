@@ -1,20 +1,26 @@
-struct Node {
-    value: i64
-    next: atomic<Node?> = null
+module examples.delta_properties
+
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-struct Tree {
-    children: atomic<list<Tree>> = []
+const fn changed(change: delta<list<i64>>) -> dict<i64, i64> {
+    # expect-error(name, "member.unknown")
+    return change.modified
 }
 
-struct Index {
-    entries: atomic<dict<str, Index>> = []
-}
-
-struct Link {
-    next: Link?
-}
-
-struct Chain {
-    next: atomic<Chain>?
+test delta_properties {
+    let listed = delta<list<i64>>(updated: [0: 4], removed: [1])
+    let gone: set<i64> = [1]
+    assert listed.updated == [0: 4]
+    assert listed.removed == gone
+    assert listed.size_modified == null
+    let keyed = delta<dict<str, i64>>(updated: ["a": 10], removed: ["b"])
+    assert keyed.updated == ["a": 10]
+    let quoted = delta<Quote>(bid: 1.0)
+    assert quoted.bid == 1.0
+    assert quoted.ask == null
+    assert delta<i64?>(value: 7).value == 7
+    assert delta<atomic<list<i64>?>>(value: [1, 2]).value == [1, 2]
 }

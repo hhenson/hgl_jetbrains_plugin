@@ -1,0 +1,26 @@
+module conformance.language.accepted part bundles
+
+operator bundle<T>(a: T, b: T) -> T
+    properties<list<i64>> { commutative }
+
+impl const fn bundle(a: i64, b: i64) -> i64 => a * b
+impl const fn bundle(a: list<i64>, b: list<i64>) -> list<i64> => a
+
+const fn weigh<T>(f: const fn(T, T) -> T, a: T, b: T) -> T
+    requires !commutative(f) => f(a, b)
+
+const fn shipment() -> i64 => weigh(bundle, 6, 7)
+
+/**
+Recording `commutative` for `list<i64>` alone leaves `i64` without metadata, so
+`!commutative(f)` holds for `bundle` on `i64` and `shipment()` returns 42.
+
+Rules:
+    GEN-9, GEN-18
+
+Status:
+    agreed
+*/
+test missing_domain_metadata_leaves_negated_law_satisfied {
+    assert shipment() == 42
+}

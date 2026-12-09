@@ -1,0 +1,29 @@
+module conformance.language.accepted part etching
+
+enum Face { front, back }
+operator etch<A>(plate: A) -> i64
+impl const fn etch<const face: Face>(plate: i64) -> i64 requires face == .front => 11
+impl const fn etch<const face: Face>(plate: str) -> i64 requires face == .back => 17
+impl const fn etch<const face: Face>(plate: i64) -> i64 requires face == .back => 23
+
+const fn serial_plate<const F: Face>() -> i64
+    requires F in {.back, .front} => etch(8, face: F)
+
+const fn display() -> i64 => serial_plate(F: .front) + serial_plate(F: .back)
+
+/**
+A value membership authorizes an option argument where every listed value has
+a candidate, and each integer plate instance selects its own face candidate.
+The front and back calls return 11 and 23.
+
+Rules:
+    GEN-3, GEN-6, GEN-7
+
+Status:
+    agreed
+*/
+test option_membership_admits_both_integer_plate_faces {
+    assert serial_plate(F: .front) == 11
+    assert serial_plate(F: .back) == 23
+    assert display() == 34
+}

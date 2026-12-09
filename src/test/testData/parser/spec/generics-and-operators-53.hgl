@@ -1,0 +1,3 @@
+const fn parent<T>(x: Child<T>) -> Base<i64> requires T in {i64} => x
+
+const fn go<T>(s: Stamp<T>) -> i64 requires T in {i64} => apply_stamp(s, stamp_of)

@@ -1,6 +1,21 @@
-operator scaled<L, R, O>(lhs: L, rhs: R) -> O
+module examples.generic_declared
 
-impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 =>
-    lhs * rhs
+const fn total<N>(items: list<i64, N>) -> i64 {
+    var sum = 0
+    for i in 0..<N { sum += items[i] }
+    return sum
+}
 
-impl const fn scaled(lhs: str, rhs: i64) -> str => lhs * rhs
+# expect-error(type, "type.mismatch")
+const fn keep<T>(a: T) -> i64 => a
+
+const fn either<T>(a: T, flag: bool) -> i64 {
+    if flag { return 1 }
+    # expect-error(type, "type.mismatch")
+    return a
+}
+
+test declared {
+    let xs: list<i64, 3> = [1, 2, 3]
+    assert total(xs) == 6
+}

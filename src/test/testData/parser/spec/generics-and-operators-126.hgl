@@ -1,0 +1,25 @@
+module examples.composition_nested_places
+
+struct Level { qty: f64 }
+
+struct Book {
+    top: Level
+    name: str
+}
+
+fn requoted(book: Book, qty: f64) -> Book {
+    var next = book
+    next.top.qty = qty
+    return next
+}
+
+fn bumped(book: Book, by: f64) -> Book {
+    var next = book
+    next.top.qty += by
+    return next
+}
+
+test nested {
+    assert eval requoted(book: [Book(top: Level(qty: 1.0), name: "a")], qty: [5.0]) == [Book(top: Level(qty: 5.0), name: "a")]
+    assert eval bumped(book: [Book(top: Level(qty: 1.0), name: "a")], by: [2.0]) == [Book(top: Level(qty: 3.0), name: "a")]
+}

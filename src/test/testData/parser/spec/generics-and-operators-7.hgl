@@ -1,49 +1,29 @@
-struct Quote {
-    bid: f64
-    ask: f64
+module examples.generic_nullable_place
+
+const fn same<T>(a: T, b: T) -> T => a
+
+const fn larger<T>(a: T, b: T) -> T
+    requires T in {i64, f64} => if a < b { b } else { a }
+
+const fn required<T>(value: T?) -> T => value
+
+const fn fixed<T>() -> T requires T == i64 => 7
+
+const fn kept(a: i64, b: i64) -> i64? => same(a, b)
+
+const fn best(a: i64, b: i64) -> i64? => larger(a, b)
+
+const fn undecided() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let x: i64? = required(null)
+    return 1
 }
 
-fn mid(quote: Quote) -> f64 => (quote.bid + quote.ask) / 2.0   # getattr_: child connections, no node
-
-fn rebid(quote: atomic<Quote>, price: f64) -> atomic<Quote> {
-    var next = quote
-    next.bid = price                                            # a node: the payload, its `bid` from `price`
-    return next
-}
-
-fn price_of(prices: dict<str, f64>, symbol: str) -> f64 =>
-    prices[symbol]                                              # getitem_, `symbol` an input
-
-fn marked(book: dict<str, f64>, symbol: str, price: f64) -> dict<str, f64> {
-    var next = book
-    next[symbol] = price                                        # setitem_: `next` is rebound
-    return next
-}
-
-struct Level { qty: f64 }
-struct Book { rows: list<Level> }
-
-fn requoted(book: Book, qty: f64, by: f64) -> Book {
-    var next = book
-    next.rows[0].qty = qty                                      # three writes, innermost first
-    next.rows[1].qty += by                                      # `add_`: each level read once, for `+` and the write
-    return next
-}
-
-struct Track { points: list<f64> }
-
-impl fn setitem_(var container: Track, key: i64, value: f64) {
-    container.points[key] = value                               # `container` is a graph's `var`: rebound
-}
-
-fn patched(track: Track, at: i64, price: f64) -> Track {
-    var next = track
-    next[at] = price                                            # the candidate above rebinds `next`
-    return next
-}
-
-fn placed(row: list<f64>, at: i64, price: f64) -> list<f64> {
-    var next = row
-    setitem_{outside: .skip}(next, at, price)                   # `next[at] = price`, under the option
-    return next
+test nullable_place {
+    assert kept(1, 2) == 1
+    assert best(1, 2) == 2
+    let whole = same<i64?>(1, 2)
+    assert whole == 1
+    let bound: i64? = fixed()
+    assert bound == 7
 }

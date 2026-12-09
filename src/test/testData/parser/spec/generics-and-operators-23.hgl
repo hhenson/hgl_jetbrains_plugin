@@ -1,42 +1,29 @@
-module examples.abstract_category
+module examples.selection_fits
 
-abstract struct Leg {}
-
-struct Fixed : Leg {
-    rate: f64
+abstract struct Shape {
+    name: str
 }
 
-struct Timed : Leg {
-    rank: i64
-    at: zoned_datetime
+struct Round : Shape {
+    radius: f64
 }
 
-operator ordered_field<T>(value: T) -> bool
-impl const fn ordered_field(value: i64) -> bool => true
-impl const fn ordered_field(value: f64) -> bool => true
+operator label<T>(value: T) -> str
 
-operator pair_kind<L, R>(lhs: L, rhs: R) -> str
+impl const fn label(value: i64?) -> str => "nullable"
+impl const fn label(value: Shape) -> str => "shape"
+impl const fn label(value: f64) -> str => "f64"
+impl const fn label<T, const N: i64>(value: list<T, N>) -> str => "sized list"
 
-impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
-    requires S in abstract struct => "abstract"
+test fits {
+    let n: i64 = 3
+    assert label(n) == "nullable"
+    assert label(Round(name: "r", radius: 1.0)) == "shape"
+    assert label(1.5) == "f64"
+    assert label([1, 2]) == "sized list"
+}
 
-impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
-    requires S in struct && each T in field_types(S) { ordered_field(T) -> bool }
-    => "concrete"
-
-const fn as_legs(lhs: Leg, rhs: Leg) -> str => pair_kind(lhs, rhs)
-
-const fn any_struct<S>(value: S) -> bool
-    requires S in struct || S in abstract struct => true
-
-const fn leg_seen(value: Leg) -> bool => any_struct(value)
-
-test selection {
-    let low = Fixed(rate: 1.0)
-    let high = Fixed(rate: 2.0)
-    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
-    assert as_legs(low, london) == "abstract"
-    assert pair_kind(low, high) == "concrete"
-    assert leg_seen(low)
-    assert any_struct(low)
+test no_fit {
+    # expect-error(operator, "operator.no_candidate")
+    assert label("a") == "str"
 }

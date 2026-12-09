@@ -1,0 +1,19 @@
+module examples.requirement_counted
+
+struct R {
+    x: i64
+}
+
+operator a<A, B>(x: A, y: B) -> str
+operator b<A, B>(x: A, y: B) -> str
+
+impl const fn a<B>(x: R, y: B) -> str => "a1"
+impl const fn a<A>(x: A, y: R) -> str requires b(i64, i64) -> str => "a2"
+
+impl const fn b<B>(x: i64, y: B) -> str => "b1"
+impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"
+
+test one_candidate {
+    assert a(R(x: 1), 2) == "a1"
+    assert b(1, "x") == "b1"
+}

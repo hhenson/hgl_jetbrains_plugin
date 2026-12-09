@@ -1,9 +1,13 @@
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+module examples.candidates_resolvable
 
-operator kind_of<V>(value: V) -> i64
+operator amb<A, B>(a: A, b: B) -> i64
 
-impl const fn kind_of(value: i64) -> i64 => 1
+impl const fn amb<B>(a: i64, b: B) -> i64 => 1
+impl const fn amb<A>(a: A, b: i64) -> i64 => 2
+impl const fn amb(a: i64, b: i64) -> i64 => 3
 
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
-
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+test resolvable {
+    assert amb(1, "a") == 1
+    assert amb("a", 1) == 2
+    assert amb(1, 1) == 3
+}

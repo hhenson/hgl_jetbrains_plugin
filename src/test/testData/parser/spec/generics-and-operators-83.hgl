@@ -1,0 +1,40 @@
+module examples.generic_requested_output
+
+const fn head<T>(values: list<T>) -> T => values[0]
+
+const fn required<T>(value: T?) -> T => value
+
+const fn fixed<T>() -> T requires T == i64 => 7
+
+const fn undecided() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let x: i64? = required(null)
+    return 1
+}
+
+const fn written_first() -> f64 {
+    # expect-error(type, "type.mismatch")
+    let real: f64 = head<i64>([1, 2])
+    return real
+}
+
+const fn open_place() -> i64 {
+    # expect-error(type, "type.mismatch")
+    let real: f64? = head([1, 2])
+    return 1
+}
+
+test requested_output {
+    let real: f64 = head([1, 2])
+    assert real == 1.0
+    let whole = head([1, 2])
+    assert whole == 1
+    let written = head<i64?>([1, 2])
+    assert written == 1
+    let held: i64? = head([1, 2])
+    assert held == 1
+    let bound: i64? = fixed()
+    assert bound == 7
+    let kept: i64? = head<i64>([1, 2])
+    assert kept == 1
+}

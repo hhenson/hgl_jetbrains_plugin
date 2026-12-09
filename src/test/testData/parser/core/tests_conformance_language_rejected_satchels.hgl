@@ -1,0 +1,22 @@
+module conformance.language.rejected part satchels
+
+enum Zone { west, north }
+struct Label { zone: Zone }
+struct Satchel<T> requires T in enum { tag: T }
+
+/**
+A generic struct application whose category requirement does not hold rejects
+with `requires.unmet`: `Zone` admits `sent`, but the concrete struct `Label`
+does not admit `due`.
+
+Rules:
+    GEN-3, GEN-8
+
+Status:
+    agreed
+*/
+struct Dispatch {
+    sent: Satchel<Zone>
+    # expect-error(constraint, "requires.unmet")
+    due: Satchel<Label>
+}

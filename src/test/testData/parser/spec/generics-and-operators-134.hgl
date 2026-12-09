@@ -1,0 +1,26 @@
+const fn pick<const K: i64>(v: i64) -> str {
+    switch v {
+        case 1: return "one"
+        case K: return "other"
+    }
+    return "none"
+}
+
+fn watch<T>(x: T) -> bool {
+    when modified(x) {
+        let d: result<delta<T>, error> = delta_value(x)
+        return true
+    }
+}
+
+const fn check<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<...Ts>? = null
+    return true
+}
+
+const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<bool, ...Ts>? = null
+    return true
+}
+
+fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]

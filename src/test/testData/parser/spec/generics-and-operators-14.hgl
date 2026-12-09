@@ -1,6 +1,33 @@
-const fn same<T>(a: T, b: T) -> T => a
-const fn larger<T>(a: T, b: T) -> T
-    requires T in {i64, f64} => if a < b { b } else { a }
+module examples.operator_identity
 
-const fn kept(a: i64, b: i64) -> i64? => same(a, b)
-const fn best(a: i64, b: i64) -> i64? => larger(a, b)
+operator doubled<T>(value: T) -> T
+
+impl const fn doubled(count: i64) -> i64 => count * 2
+
+impl fn doubled(price: f64) -> f64 => price * 2.0
+
+const fn twice(value: i64) -> i64 => doubled(value: value)
+
+fn priced(price: f64) -> f64 => doubled(price)
+
+const fn real() -> f64 {
+    # expect-error(operator, "operator.no_candidate")
+    return doubled(1.5)
+}
+
+test identity {
+    assert twice(21) == 42
+    assert eval priced(price: [1.5]) == [3.0]
+}
+
+test first {
+    operator tagged<T>(value: T) -> str
+    impl const fn tagged(value: i64) -> str => "first"
+    assert tagged(1) == "first"
+}
+
+test second {
+    operator tagged<T>(value: T) -> str
+    impl const fn tagged(value: i64) -> str => "second"
+    assert tagged(1) == "second"
+}

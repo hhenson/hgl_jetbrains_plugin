@@ -1,0 +1,2 @@
+operator combined<T>(a: T, b: T) -> T
+    properties<i64, f64> { associative, commutative, identity = 0 }

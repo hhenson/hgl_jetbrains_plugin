@@ -1,0 +1,23 @@
+module examples.requirement_forms
+
+operator total<T>(l: T, r: T) -> T properties<i64> { associative }
+
+impl const fn total(l: i64, r: i64) -> i64 => l + r
+
+operator less<T>(l: T, r: T) -> T
+
+impl const fn less(l: i64, r: i64) -> i64 => l - r
+
+const fn fold3<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T requires associative(f) => f(f(a, b), c)
+
+const fn sum3<T>(a: T, b: T, c: T) -> T requires total(T, T) -> T => total(total(a, b), c)
+
+test forms {
+    assert fold3(total, 1, 2, 3) == 6
+    assert sum3(1, 2, 3) == 6
+}
+
+test no_law {
+    # expect-error(constraint, "requires.unmet")
+    assert fold3(less, 1, 2, 3) == 0
+}

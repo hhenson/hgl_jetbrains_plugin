@@ -1,0 +1,14 @@
+module examples.generic_constant_value
+
+const fn pick<const K: i64>(v: i64) -> str {
+    switch v {
+        case 1: return "one"
+        case K: return "other"
+    }
+    return "none"
+}
+
+test distinct_label {
+    assert pick<2>(2) == "other"
+    assert pick<2>(1) == "one"
+}

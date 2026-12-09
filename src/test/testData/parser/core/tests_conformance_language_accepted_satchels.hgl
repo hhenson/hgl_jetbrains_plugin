@@ -1,0 +1,23 @@
+module conformance.language.accepted part satchels
+
+enum Zone { west, north }
+struct Satchel<T> requires T in enum { tag: T }
+
+struct Dispatch {
+    sent: Satchel<Zone>
+}
+
+/**
+An enum satisfies a generic struct's category requirement, so the field
+`sent: Satchel<Zone>` accepts.
+
+Rules:
+    GEN-3, GEN-8
+
+Status:
+    agreed
+*/
+test enum_type_argument_satisfies_struct_requirement {
+    let dispatch = Dispatch(sent: Satchel(tag: Zone.west))
+    assert dispatch.sent.tag == Zone.west
+}

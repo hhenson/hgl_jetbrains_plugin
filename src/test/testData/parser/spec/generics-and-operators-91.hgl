@@ -1,0 +1,27 @@
+module examples.generic_argument_syntax
+
+struct Box<T> { value: T }
+
+const limit: i64 = 2
+
+const fn count<T>(n: i64) -> list<T> => []
+
+const fn unopened() -> bool {
+    # expect-error(type, "generic.invalid_application")
+    let less = count<3
+    return true
+}
+
+const fn ordered() -> bool {
+    # expect-error(type, "generic.invalid_application")
+    let less = Box < 3
+    return true
+}
+
+test generic_argument_syntax {
+    let small = limit < 3
+    assert small
+    assert Box<i64>(value: 7).value == 7
+    let values = count<i64>(3)
+    assert values == []
+}

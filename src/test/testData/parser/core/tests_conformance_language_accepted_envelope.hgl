@@ -1,0 +1,31 @@
+module conformance.language.accepted part envelope
+
+const fn echo<T>(parcel: T) -> T => parcel
+
+const fn vacant() -> bool {
+    let parcel = echo<str?>(null)
+    return parcel == null
+}
+
+const fn inscription() -> str {
+    let label = echo(error(message: "depot", code: "route.change").message)
+    return label
+}
+
+/**
+An explicit generic argument binds a bare result parameter whole, nullable
+included, so `echo<str?>(null)` in an unannotated `let` produces a null `str?`
+and `vacant()` returns `true`. Without a written argument or requested output,
+`echo` binds `T = str` from the built-in `error.message` projection and
+`inscription()` returns `"depot"`.
+
+Rules:
+    GEN-11, GEN-2
+
+Status:
+    agreed
+*/
+test written_nullable_argument_and_error_message_projection_bind_bare_result {
+    assert vacant() == true
+    assert inscription() == "depot"
+}

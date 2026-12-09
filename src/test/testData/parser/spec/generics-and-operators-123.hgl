@@ -1,0 +1,21 @@
+module examples.composition_places
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+fn mid(quote: Quote) -> f64 => (quote.bid + quote.ask) / 2.0
+
+fn rebid(quote: Quote, price: f64) -> Quote {
+    var next = quote
+    next.bid = price
+    return next
+}
+
+fn new_mid(quote: Quote, price: f64) -> f64 => mid(rebid(quote, price))
+
+test reads_and_writes {
+    assert eval mid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [2.0]
+    assert eval new_mid(quote: [Quote(bid: 1.0, ask: 3.0)], price: [5.0]) == [4.0]
+}

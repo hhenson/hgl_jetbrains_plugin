@@ -1,0 +1,27 @@
+module examples.generic_instances
+
+const fn inner<const N: i64>() -> i64 => N
+
+const fn middle<const N: i64>() -> i64 => inner<N + 1>()
+
+const fn outer<const N: i64>() -> i64 => middle<N + 1>()
+
+const fn turn<const N: i64>(steps: i64) -> i64 {
+    if steps <= 0 { return N }
+    return turn<(N + 1) % 4>(steps - 1)
+}
+
+const fn grow<const N: i64>(x: i64) -> i64 {
+    if x <= 0 { return N }
+    return grow<N + 1>(x - 1)
+}
+
+const fn grown() -> i64 {
+    # expect-error(type, "generic.instance_limit")
+    return grow<0>(3)
+}
+
+test instances {
+    assert outer<1>() == 3
+    assert turn<0>(6) == 2
+}

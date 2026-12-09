@@ -199,6 +199,14 @@ Newlines are explicit tokens. Whitespace and comments stay in the PSI.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
+A value generic argument is a constant expression; at the list's own level
+`>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
+tuple member or generic argument may be a type pack's expansion, `...Ts`,
+whose name resolves to the pack (GEN-10). `x in c` is a comparison; outside a
+group `in` first on a line continues nothing (EXPR-21, LEX-5). A `requires`
+operand may be an additive expression of constants (GEN-2).
+The corpus test expects a parse error exactly on each line a
+`# expect-error(parse, ...)` annotation applies to (TST-12), and nowhere else.
 
 Constraint membership admits `abstract struct` as well as `struct` and `enum`.
 Constraint-call operands may carry `var` or `const`. Compound assignments may

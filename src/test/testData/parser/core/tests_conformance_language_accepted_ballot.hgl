@@ -1,0 +1,32 @@
+module conformance.language.accepted part ballot
+
+operator ballot<T>(a: T, b: T) -> T
+    properties<bool, str> { commutative }
+
+impl const fn ballot(a: bool, b: bool) -> bool => a != b
+impl const fn ballot(a: str, b: str) -> str => b
+
+const fn choose<T>(f: const fn(T, T) -> T, a: T, b: T) -> T
+    requires commutative(f) => f(a, b)
+
+const fn flags() -> bool => choose(ballot, true, false)
+const fn outbound() -> str => choose(ballot, "dock", "hill")
+const fn inbound() -> str => choose(ballot, "hill", "dock")
+
+/**
+One property clause may declare `commutative` for both `bool` and `str`, and
+`commutative(f)` reads that recorded law on each domain. Returning the second
+argument in `ballot(str, str)` keeps operand order observable, so `flags()` is
+`true`, `outbound()` is `"hill"`, and `inbound()` is `"dock"`.
+
+Rules:
+    GEN-9, GEN-18
+
+Status:
+    agreed
+*/
+test property_clause_applies_commutative_to_both_named_domains {
+    assert flags() == true
+    assert outbound() == "hill"
+    assert inbound() == "dock"
+}

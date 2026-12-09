@@ -1,18 +1,47 @@
-operator fetch<T, R>(value: T) -> R
+module examples.requires_bindings
 
-impl const fn fetch<T>(value: T) -> i64 => 5
+const fn fixed<T>() -> T requires T == i64 => 7
 
-impl const fn fetch(value: i64) -> str => "other"
+const fn nested<A, B>() -> list<A> requires A == list<B> && B == i64 => []
 
-const fn inferred<T>(value: T) -> i64 {
-    let answer = fetch(value)
-    return answer
+const fn other<T>() -> i64 requires !(T == i64) => 7
+
+const fn split<T>() -> i64 requires T == i64 || T == f64 => 7
+
+const fn clash<T>() -> i64 requires T == i64 && T == f64 => 7
+
+const fn same<A, B>() -> i64 requires A == B => 7
+
+const fn zero<const k: f64>() -> bool requires k == 0.0 => true
+
+const fn negated() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return other()
 }
 
-operator items_of<T, C>(value: T) -> C
+const fn either() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return split()
+}
 
-impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
+const fn both() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return clash()
+}
 
-impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
+const fn unbound() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return same()
+}
 
-const fn first_of<T>(value: T) -> i64 => items_of(value)[0]
+test bindings {
+    let seven = fixed()
+    assert seven == 7
+    let lists = nested()
+    let checked: list<list<i64>> = lists
+    assert checked == []
+    assert other<f64>() == 7
+    assert split<f64>() == 7
+    assert zero<0.0>()
+    assert zero<-0.0>()
+}

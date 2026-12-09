@@ -1,0 +1,18 @@
+module examples.generic_value_type
+
+const fn configuration<N>() -> bool requires type(N) in {i64, f64} => true
+
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return configuration<"a">()
+}
+
+const fn unvalued() -> bool {
+    # expect-error(type, "generic.unresolved")
+    return configuration()
+}
+
+test value_type {
+    assert configuration<1>()
+    assert configuration<1.5>()
+}

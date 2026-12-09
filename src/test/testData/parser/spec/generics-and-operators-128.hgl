@@ -1,0 +1,23 @@
+module examples.composition_write_candidates
+
+fn marked(book: dict<str, f64>, symbol: str, price: f64) -> dict<str, f64> {
+    var next = book
+    next[symbol] = price
+    return next
+}
+
+fn placed(row: list<f64>, at: i64, price: f64) -> list<f64> {
+    var next = row
+    next[at] = price
+    return next
+}
+
+fn weighted(price: f64) -> f64 {
+    var weights = [1.0, 2.0]
+    weights[0] = 3.0
+    return price * weights[0]
+}
+
+test value_place {
+    assert eval weighted(price: [2.0]) == [6.0]
+}

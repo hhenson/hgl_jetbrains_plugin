@@ -1,8 +1,28 @@
-struct Box<T> { value: T }
-const fn boxed() -> Box<i64> => Box<i64>(value: 7)
+module examples.selection_setting
 
-fn preserve<T, N>(items: list<T, N>) -> list<T, N> => items
+operator doubled<T>(value: T) -> T
 
-fn numeric<T>(value: T) -> T requires T in {i64, f64} { return value }
+impl const fn doubled(value: i64) -> i64 => value * 2
+impl fn doubled(value: f64) -> f64 => value * 2.0
 
-const fn configuration<N>() -> bool requires type(N) in {i64, f64} { return true }
+const fn twice(n: i64) -> i64 => doubled(n)
+
+fn wired_count(count: i64) -> i64 => doubled(count)
+
+fn wired_price(price: f64) -> f64 => doubled(price)
+
+test value_and_composition {
+    assert twice(21) == 42
+    assert eval wired_count(count: [1, 2]) == [2, 4]
+    assert eval wired_price(price: [1.5]) == [3.0]
+}
+
+const fn half_twice(x: f64) -> f64 {
+    # expect-error(operator, "operator.no_candidate")
+    return doubled(x)
+}
+
+test temporal_in_value_code {
+    # expect-error(function-kind, "call.role")
+    assert doubled(1.5) == 3.0
+}

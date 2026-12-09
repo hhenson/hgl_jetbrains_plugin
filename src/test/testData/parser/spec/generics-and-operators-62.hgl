@@ -1,0 +1,14 @@
+module examples.generic_delta
+
+fn watch<T>(x: T) -> bool {
+    when modified(x) {
+        let d: result<delta<T>, error> = delta_value(x)
+        return true
+    }
+}
+
+fn counted(count: i64) -> bool => watch(count)
+
+test delta_of_instance {
+    assert eval counted(count: [1, 2]) == [true, true]
+}

@@ -1,8 +1,33 @@
-struct OnlyInt { v: i64 }
+module examples.candidate_options
 
-operator label<T>(value: T) -> str
-impl const fn label(value: OnlyInt) -> str => "only"
+enum Zero { ieee, nan, error }
 
-const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+operator ratio<L, R, O>(lhs: L, rhs: R) -> O
 
-const fn plain(x: OnlyInt) -> str => text(x)
+impl const fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
+    requires zero in {.ieee, .nan} => lhs / rhs
+
+impl const fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> result<f64, error>
+    requires zero == .error => ok(lhs / rhs)
+
+operator sorted<T>(values: list<T>) -> str
+
+impl const fn sorted<const stable: bool = false>(values: list<i64>) -> str requires stable => "stable"
+impl const fn sorted<const stable: bool = false>(values: list<i64>) -> str requires !stable => "fast"
+
+operator weighed<L, R, O>(lhs: L, rhs: R) -> O
+
+# expect-error(operator, "impl.option_kind")
+impl const fn weighed(lhs: f64, rhs: f64, exact: bool = false) -> f64 => lhs * rhs
+
+impl const fn weighed<const exact: bool = false>(lhs: i64, rhs: i64) -> i64 => lhs * rhs
+
+test options {
+    assert ratio(1.0, 2.0) == 0.5
+    assert ratio(1.0, 2.0, zero: .nan) == 0.5
+    let r: result<f64, error> = ratio(1.0, 2.0, zero: .error)
+    assert is_ok(r)
+    let xs: list<i64> = [2, 1]
+    assert sorted(xs) == "fast"
+    assert sorted(xs, stable: true) == "stable"
+}

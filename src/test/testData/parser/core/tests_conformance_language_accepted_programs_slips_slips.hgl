@@ -1,0 +1,7 @@
+module cold.slips
+
+operator checksum(raw: i64) -> i64
+impl const fn checksum(n: i64) -> i64 => n + 2
+
+export operator tally<T>(entry: T) -> i64
+impl const fn tally(n: i64) -> i64 => checksum(n)

@@ -1,17 +1,11 @@
-operator keyed<K, R, ...Ps, ...As>(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f},
-) -> dict<K, R>
-    requires any arg in arg_keys(As) { As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
-          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
-                                                   dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+module examples.selection_type_condition
 
-operator fold<V, const associative: bool = associative(f)>(
-    f: fn(V, V) -> V,
-    items: list<V>,
-) -> V
+operator dbl<T>(v: T) -> T
 
-impl const fn fold<V, const associative: bool = associative(f)>(
-    f: const fn(V, V) -> V,
-    items: list<V>,
-) -> V requires associative { return items[0] }
+impl const fn dbl<T>(v: T) -> T requires T in {str} => v
+impl const fn dbl(v: f64) -> f64 => v * 2.0
+
+test type_condition {
+    assert dbl(1) == 2.0
+    assert dbl("a") == "a"
+}

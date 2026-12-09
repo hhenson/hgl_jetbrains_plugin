@@ -1,0 +1,4 @@
+module cold.tables
+
+export operator fee<T>(item: T) -> i64
+impl const fn fee(n: i64) -> i64 => n

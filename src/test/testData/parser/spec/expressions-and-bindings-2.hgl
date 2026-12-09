@@ -1,9 +1,11 @@
-module examples.bindings
-
-const fn doubled(value: i64) -> i64 {
-    var total: i64 = value
-    total += value
-    return total
+const fn closed_on(closed: set<date>, day: date) -> bool => day in closed
+const fn known(limits: dict<str, i64>, name: str) -> bool => name in limits
+const fn has_limit(limits: dict<str, i64>, name: str, n: i64) -> bool => (name, n) in limits
+const fn listed(names: list<str>, name: str) -> bool => name in names
+const fn small(n: i64) -> bool => n in {1, 2, 3}
+const fn sized(n: i64) -> str {
+    if n in ({1, 2, 3}) { return "small" }
+    return "large"
 }
 
-test arithmetic { assert doubled(3) == 6 }
+fn open_today(day: date, closed: set<date>) -> bool => !(day in closed)

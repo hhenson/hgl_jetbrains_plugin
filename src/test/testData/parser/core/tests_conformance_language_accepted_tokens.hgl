@@ -1,0 +1,30 @@
+module conformance.language.accepted part tokens
+
+native const fn token_stamp<T>() -> T requires T == str
+native const fn token_label<T, ...Items>(items: ...Items) -> T
+    requires any I in types(Items) { I == list<T> }
+
+const fn collect(tags: list<bool>) -> bool? {
+    let message: str? = token_stamp()
+    let chosen: bool? = token_label(12, tags)
+    return chosen
+}
+
+/**
+A nullable place leaves a bare result parameter unbound, and a `requires`
+clause may bind it by an equality or a positive `any`. In `collect`,
+`T == str` binds `token_stamp`'s result to `str`, and `any I in types(Items)`
+skips `i64` to bind `token_label`'s `T = bool` from `list<bool>`; both results
+fit their nullable places. The test queries `type(collect([true]))` without
+calling the native declarations.
+
+Rules:
+    GEN-11, GEN-3, GEN-10
+
+Status:
+    agreed
+*/
+test requires_equality_and_positive_any_bind_bare_results_in_nullable_places {
+    let expected: bool? = null
+    assert type(collect([true])) == type(expected)
+}

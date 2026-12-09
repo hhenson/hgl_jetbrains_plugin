@@ -38,7 +38,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             HglTypes.ZONED_DATETIME_KW, HglTypes.ZONED_TIME_KW, HglTypes.TIMEZONE_KW, HglTypes.QUESTION, HglTypes.BYTES_KW, HglTypes.ANY_KW,
             HglTypes.DICT_KW, HglTypes.RESULT_KW, HglTypes.ATOMIC_KW, HglTypes.TUPLE_KW,
             HglTypes.LIST_KW, HglTypes.SET_KW, HglTypes.ENDPOINT_KW, HglTypes.TENOR_KW, HglTypes.ROLLING_WINDOW_KW, HglTypes.REF_KW,
-            HglTypes.SIGNAL_KW, HglTypes.DELTA_KW, HglTypes.ERROR_KW);
+            HglTypes.SIGNAL_KW, HglTypes.DELTA_KW, HglTypes.ERROR_KW,
+            // GEN-10 expansions and GEN-14 constant expressions other than a closing `>`.
+            HglTypes.ELLIPSIS, HglTypes.LE, HglTypes.GE, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.SPACESHIP,
+            HglTypes.ANDAND, HglTypes.OROR, HglTypes.BANG);
 
     private static final TokenSet TRIVIA = TokenSet.create(
             TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
@@ -149,14 +152,39 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     private static boolean withLayout(PsiBuilder b, int level, Parser parser, boolean grouped) {
+        return withLayout(b, level, parser, grouped, null);
+    }
+
+    /** Parse with a layout; a bracket, brace or parenthesis also ends any enclosing generic list's claim on `>`. */
+    private static boolean withLayout(PsiBuilder b, int level, Parser parser, boolean grouped, Boolean gtCloses) {
         Boolean previous = b.getUserData(GROUPED);
-        if (Boolean.TRUE.equals(previous) == grouped) return parser.parse(b, level);
+        Boolean previousGt = b.getUserData(GT_CLOSES);
         b.putUserData(GROUPED, grouped);
+        b.putUserData(GT_CLOSES, gtCloses);
         try {
             return parser.parse(b, level);
         } finally {
             b.putUserData(GROUPED, previous);
+            b.putUserData(GT_CLOSES, previousGt);
         }
+    }
+
+    /** Set while a generic argument is parsed, cleared inside any nested group (GEN-14c). */
+    private static final Key<Boolean> GT_CLOSES = Key.create("hgl.generic.gtCloses");
+
+    /** GEN-14a: a value generic argument is a constant expression. */
+    public static boolean genericValue(PsiBuilder b, int level) {
+        return withLayout(b, level, (builder, l) -> HglParser.expr(builder, l + 1, -1), true, true);
+    }
+
+    /** GEN-14c: at the argument list's own level `>` closes it and compares nothing. */
+    public static boolean gtCompares(PsiBuilder b, int level) {
+        return !Boolean.TRUE.equals(b.getUserData(GT_CLOSES));
+    }
+
+    /** Inside parentheses, brackets or braces, where a line break continues the expression. */
+    public static boolean grouped(PsiBuilder b, int level) {
+        return Boolean.TRUE.equals(b.getUserData(GROUPED));
     }
 
     public static boolean continuesLine(PsiBuilder b, int level) {

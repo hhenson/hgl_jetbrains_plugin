@@ -1,0 +1,24 @@
+module conformance.language.accepted part balance
+
+const fn anchor<T>(leading: T, trailing: T) -> T => leading
+
+const fn level() -> f64 {
+    let amount: f64 = anchor(trailing: 2.5, leading: 9)
+    return amount
+}
+
+/**
+A non-nullable place binds a bare result parameter before any argument is
+checked. With `leading` declared before `trailing`, the `f64` place fixes
+`T = f64` first, so the integer literal `leading: 9` takes `f64` in that
+argument place and `level()` returns `9.0`.
+
+Rules:
+    GEN-11, GEN-2, EXPR-5
+
+Status:
+    agreed
+*/
+test non_nullable_place_binds_bare_result_before_named_arguments {
+    assert level() == 9.0
+}

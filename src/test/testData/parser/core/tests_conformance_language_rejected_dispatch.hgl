@@ -1,0 +1,36 @@
+module conformance.language.rejected part dispatch
+
+operator dispatch<T>(from_value: T, finish: T) -> T requires T in {i64, str}
+impl const fn dispatch<T>(left: T, right: T) -> T => right
+
+/**
+An operator's public `requires` removes every candidate when the bound type is
+outside the membership, even though the candidate itself is unconstrained:
+`weekend` rejects with `operator.no_candidate` for `T = bool`.
+
+Rules:
+    GEN-4, GEN-3, GEN-5
+
+Status:
+    agreed
+*/
+const fn weekend() -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return dispatch(false, true)
+}
+
+/**
+An operator owns its generic type relationships across parameters: one `T`
+cannot bind both `str` and `bool`, so `detour` leaves no applicable candidate
+and rejects with `operator.no_candidate`.
+
+Rules:
+    GEN-4, GEN-5
+
+Status:
+    agreed
+*/
+const fn detour() -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return dispatch("desk", true)
+}

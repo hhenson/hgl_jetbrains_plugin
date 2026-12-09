@@ -1,5 +1,28 @@
-operator applied<V>(f: fn(V) -> V, x: V) -> V
+module examples.candidate_parameter_type
 
-impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+operator pick<T, R>(value: T) -> R
 
-impl fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x)
+impl const fn pick(value: any) -> i64 => 1
+impl const fn pick(value: str) -> str => value
+
+operator fixed(value: i64) -> i64
+
+impl const fn fixed(value: any) -> i64 => 2
+
+operator choose<T>(value: T, zero: T? = null) -> T
+
+impl const fn choose<T>(value: T, zero: T? = null) -> T => value
+impl const fn choose(value: i64, zero: i64) -> i64 => zero
+
+operator bounded<T>(value: T) -> T requires T in {i64, f64}
+
+impl const fn bounded(value: i64) -> i64 => value
+
+# expect-error(operator, "impl.requires")
+impl const fn bounded(value: str) -> str => value
+
+test types {
+    assert pick("a") == "a"
+    assert choose(1, 5) == 5
+    assert bounded(3) == 3
+}

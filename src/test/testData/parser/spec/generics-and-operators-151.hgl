@@ -1,0 +1,36 @@
+module examples.pack_patterns
+
+const fn columns<...Ts>(value: tuple<...list<Ts>>) -> tuple<...list<Ts>> => value
+
+const fn sample<R, ...Ps>(f: const fn(...{Ps}) -> R, given: tuple<...Ps>) -> bool => true
+
+const fn sized<...Ks>(kwargs: ...{Ks}) -> bool
+    requires tuple<...Ks> == tuple<i64, str> => true
+
+const fn after_flag<...Ts>(value: tuple<bool, ...Ts>) -> bool
+    requires tuple<...Ts> == tuple<i64, str> => value[0]
+
+const fn defaulted<...Ks>(defaults: tuple<...Ks>, kwargs: ...{Ks}) -> bool
+    requires any k in arg_keys(Ks) { k == "size" }
+          && any k in arg_keys(Ks) { k == "side" } => true
+
+const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
+
+const fn relay<...Us>(xs: tuple<...Us>) -> tuple<...Us> => echo<...Us>(xs)
+
+const fn split<...As, ...Bs>(value: tuple<...As, ...Bs>) -> bool => true
+
+const fn scaled(scale: f64, count: i64) -> f64 => scale
+
+test patterns {
+    let ints = [1, 2]
+    let names = ["a"]
+    let both = columns((ints, names))
+    let both_typed: tuple<list<i64>, list<str>> = both
+    assert sample(scaled, (2.0, 3))
+    assert sized(size: 2, side: "bid")
+    assert after_flag((true, 1, "a"))
+    assert defaulted((0, ""), size: 2, side: "bid")
+    let relayed = relay((1, "a"))
+    let relayed_typed: tuple<i64, str> = relayed
+}

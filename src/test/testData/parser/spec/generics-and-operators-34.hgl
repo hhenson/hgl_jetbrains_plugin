@@ -1,10 +1,32 @@
-operator each_wanted<K, R, ...Ps, ...As, const key: str = "key">{
-    const strict: bool = true,
-    keys: set<K>? = null,
-}(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without key},
-) -> dict<K, R>
-    requires each arg in arg_keys(As) {
-        As[arg] == Ps[arg] || As[arg] == dict<K, Ps[arg]>
-    }
+module examples.selection_function_arguments
+
+fn record(value: i64) {
+}
+
+const fn note(value: i64) {
+}
+
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+
+impl fn visit<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+impl fn visit(f: fn(i64), a: i64) {
+    f(a)
+}
+
+operator each<T, R>(f: fn(T), items: list<R>) -> str
+
+impl const fn each<R>(f: const fn(R), items: list<R>) -> str => "as given"
+impl const fn each<R>(f: const fn(R?), items: list<R>) -> str => "widened"
+
+fn counted(count: i64) -> i64 => visit(fn(x) => x + 1, count)
+
+fn recorded(count: i64) {
+    visit(fn(x) => record(x), count)
+}
+
+test function_arguments {
+    assert eval counted(count: [1, 2]) == [2, 3]
+    let items: list<i64> = [1, 2]
+    assert each(fn(x) => note(x), items) == "as given"
+    assert each(fn(x: i64?) => note(x), items) == "widened"
+}

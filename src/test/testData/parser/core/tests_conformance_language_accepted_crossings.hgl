@@ -1,0 +1,23 @@
+module conformance.language.accepted part crossings
+
+operator token<A, B>(entry: A, exit: B) -> str
+impl const fn token<T>(entry: T, exit: T) -> str => "local"
+impl const fn token<S, D>(entry: S, exit: D) -> str => "through"
+
+const fn fare() -> str => token(exit: "island", entry: true)
+
+/**
+A prior binding constrains a repeated variable at every later parameter during
+candidate admission. `entry` binds the first candidate's `T = bool`, so its
+string `exit` excludes that candidate; the independent-variable candidate
+survives and `fare()` returns `"through"`.
+
+Rules:
+    GEN-12, GEN-5, GEN-2
+
+Status:
+    agreed
+*/
+test a_later_repeated_variable_mismatch_eliminates_a_candidate {
+    assert fare() == "through"
+}
