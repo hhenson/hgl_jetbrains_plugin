@@ -612,6 +612,27 @@ class HglPlatformTest : HglEditorFixture() {
         assertEquals("key_sets.hgl", operator.containingFile.name)
     }
 
+    fun testPreludeIntrinsicFallbackAppliesToUnqualifiedCalls() {
+        myFixture.addFileToProject("other.hgl", "module other\nexport const fn identity(x: i64) -> i64 => x")
+        val source = """
+            module consumer
+            use other as dep
+            fn bare(x: i64) -> datetime? => last_modified(x)
+            fn qualified(x: i64) -> datetime? => dep::last_modified(x)
+        """.trimIndent()
+        myFixture.configureByText("consumer.hgl", source)
+        val highlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        val name = "last_modified"
+        fun coloursAt(start: Int) = highlights
+            .filter { it.startOffset == start && it.endOffset == start + name.length }
+            .map { it.forcedTextAttributesKey }
+
+        assertContainsElements(coloursAt(source.indexOf(name)), HglColors.INTRINSIC)
+        val qualifiedColours = coloursAt(source.lastIndexOf(name))
+        assertContainsElements(qualifiedColours, HglColors.FUNCTION_CALL)
+        assertDoesntContain(qualifiedColours, HglColors.INTRINSIC)
+    }
+
     fun testValidModuleHasNoErrorHighlights() {
         myFixture.configureByText("a.hgl", marketData)
         val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
