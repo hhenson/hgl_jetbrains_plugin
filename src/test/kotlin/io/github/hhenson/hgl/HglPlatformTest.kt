@@ -1,9 +1,10 @@
 package io.github.hhenson.hgl
 
+import com.intellij.ide.structureView.StructureViewTreeElement
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
-import com.intellij.ide.structureView.StructureViewTreeElement
+import com.intellij.testFramework.PlatformTestUtil
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglFile
@@ -670,13 +671,22 @@ class HglPlatformTest : HglEditorFixture() {
             }
 
             test midpoint_ticks {
-                assert eval midpoint(quote: [Quote(bid: 1.0, ask: 2.0)]) == [1.5]
+                const expected_midpoint: f64 = 1.5
+                assert eval midpoint(quote: [Quote(bid: 1.0, ask: 2.0)]) == [expected_midpoint]
             }
             """.trimIndent(),
         )
         val model = HglStructureViewModel(myFixture.file as HglFile, null)
+        fun childrenOf(element: StructureViewTreeElement) = element.children.map { it as StructureViewTreeElement }
+        val topLevel = childrenOf(model.root).associateBy { it.presentation.presentableText }
+        val midpointTicks = topLevel.getValue("midpoint_ticks")
+        val fixtureTicks = childrenOf(topLevel.getValue("test context"))
+            .single { it.presentation.presentableText == "fixture_ticks" }
+        assertFalse(model.isAlwaysLeaf(midpointTicks))
+        assertTrue(model.isAlwaysLeaf(fixtureTicks))
+
         fun render(element: StructureViewTreeElement, depth: Int): String {
-            val children = element.children.map { it as StructureViewTreeElement }
+            val children = childrenOf(element)
             val prefix = " ".repeat(depth) + (if (children.isEmpty()) "" else "-")
             return prefix + element.presentation.presentableText + "\n" +
                 children.joinToString("") { render(it, depth + 1) }
@@ -692,11 +702,18 @@ class HglPlatformTest : HglEditorFixture() {
              -test context
               fixture
               fixture_ticks
-             midpoint_ticks
+             -midpoint_ticks
+              expected_midpoint
 
             """.trimIndent(),
             render(model.root, 0),
         )
+
+        myFixture.testStructureView { view ->
+            PlatformTestUtil.expandAll(view.tree)
+            val tree = PlatformTestUtil.print(view.tree, false)
+            assertTrue(tree, tree.lineSequence().any { it.trim() == "expected_midpoint" })
+        }
     }
 
     fun testErrorsBlockStructureHighlightingFoldingCompletionAndNoUsages() {
