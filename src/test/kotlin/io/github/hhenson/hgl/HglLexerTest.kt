@@ -18,6 +18,8 @@ class HglLexerTest : LexerTestCase() {
 
     fun testLiterals() = doGoldenTest("literals")
 
+    fun testLiteralBoundaries() = doGoldenTest("literalBoundaries")
+
     fun testNativeForms() = doGoldenTest("nativeForms")
 
     fun testComments() = doGoldenTest("comments")
