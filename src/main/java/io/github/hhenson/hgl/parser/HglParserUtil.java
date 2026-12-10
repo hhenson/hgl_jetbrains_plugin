@@ -362,7 +362,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * Decide whether {@code name<} (or {@code name::name<}) at the current
      * position opens an applied struct constructor: every token up to the
      * matching {@code >} must be one a generic-argument list can contain, a
-     * nested {@code <} must touch a name that can take generic arguments, a
+     * nested {@code <} must touch a name that can take generic arguments (bare or
+     * {@code ::}-qualified, not a dot-selected member), a
      * parenthesised group is skipped by balance alone, a newline is admitted
      * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,},
      * prefix {@code !} or a binary operator, or before {@code >}, {@code ,},
@@ -415,6 +416,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         int depth = 1;
         int parens = 0;
         IElementType previous = HglTypes.LT;
+        // The significant token before `previous`: a DOT there makes `previous` a selected member.
+        IElementType selector = null;
         int previousAt = cursor.offset();
         // A comma of this list's own level (outside brackets, parentheses and nested generic
         // arguments): no statement holds one, so the tokens are a list.
@@ -458,7 +461,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
                 return UNCLOSED;
-            } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious())) {
+            } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious()) &&
+                    selector != HglTypes.DOT) {
+                // Only a bare or `::`-qualified name takes generic arguments (qualified_name); after a
+                // dot-selected member, `<` is a comparison however it is spaced.
                 depth++;
             } else if (kind == HglTypes.GT) {
                 depth--;
@@ -472,6 +478,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                     return next == HglTypes.LPAREN || next == HglTypes.LBRACE ? APPLICATION : NONE;
                 }
             }
+            selector = previous;
             previous = kind;
             previousAt = cursor.offset();
         }
