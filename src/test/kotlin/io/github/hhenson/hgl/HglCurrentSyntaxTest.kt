@@ -1307,6 +1307,42 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 com.intellij.openapi.util.text.StringUtil.offsetToLineNumber(missing, missingErrors.first().textOffset))
         }
 
+        // A condition after the break may begin with a parameter named `expect`.
+        for (condition in listOf("expect > 0", "expect - 1 >= 0", "expect in limits", "expect(limits)")) {
+            for (gap in listOf("\n    ", " /* one\nline */ ")) {
+                val text = "module demo\nconst fn named(expect: i64, limits: set<i64>) -> bool\n    expect${gap}$condition raises \"numeric.out_of_range\"\n{\n    return true\n}\n"
+                val file = createPsiFile("named.hgl", text)
+                val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+                assertTrue(text + errors.joinToString { it.errorDescription }, errors.isEmpty())
+                val clause = PsiTreeUtil.findChildOfType(file, io.github.hhenson.hgl.psi.HglExpectClause::class.java)!!
+                assertEquals(text, condition, clause.expr?.text)
+            }
+        }
+
+        // A bare `expect` reports its missing condition on its own line and leaves the next guard,
+        // or the next declaration, whole rather than taking its first token as the condition.
+        for (gap in listOf("\n    ", " /* one\nline */ ")) {
+            val guardText = "module demo\nconst fn editing(x: i64) -> i64\n    expect${gap}expect x > 0 raises \"numeric.out_of_range\"\n{\n    return x\n}\n"
+            val guardFile = createPsiFile("bare_guard.hgl", guardText)
+            val guardErrors = PsiTreeUtil.collectElementsOfType(guardFile, PsiErrorElement::class.java)
+            assertSize(1, guardErrors)
+            assertEquals(guardText, 2, com.intellij.openapi.util.text.StringUtil.offsetToLineNumber(guardText, guardErrors.single().textOffset))
+            val editing = PsiTreeUtil.findChildOfType(guardFile, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)!!
+            assertEquals(guardText, listOf(null, "x > 0"), editing.expectClauseList.map { it.expr?.text })
+            assertNotNull(guardText, editing.expectClauseList.last().raisesKw)
+            assertEquals(guardText, "return x", editing.block?.let { PsiTreeUtil.findChildOfType(it, HglReturnStmt::class.java) }?.text)
+
+            for (sibling in listOf("fn next() -> i64 { return 1 }", "const fn next() -> i64 { return 1 }")) {
+                val siblingText = "module demo\nconst fn editing(x: i64) -> i64\n    expect${gap}$sibling\n"
+                val siblingFile = createPsiFile("bare_sibling.hgl", siblingText)
+                assertFalse(siblingText, PsiTreeUtil.collectElementsOfType(siblingFile, PsiErrorElement::class.java).isEmpty())
+                val declarations = PsiTreeUtil.findChildrenOfType(siblingFile, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)
+                assertEquals(siblingText, listOf("editing", "next"), declarations.map { it.name })
+                assertEquals(siblingText, sibling, declarations.last().text)
+                assertEquals(siblingText, "return 1", declarations.last().block?.let { PsiTreeUtil.findChildOfType(it, HglReturnStmt::class.java) }?.text)
+            }
+        }
+
         rejected("operator clamp<T>(x: T) -> T\n    expect x > 0 raises \"numeric.out_of_range\"")
         rejected("native const fn allowed(lot: i64) -> bool\n    expect lot > 0 raises \"numeric.out_of_range\"")
         rejected("const fn wrong<T>(x: T) -> T\n    expect x > 0 raises \"numeric.out_of_range\"\n    requires T == i64\n{ return x }")
