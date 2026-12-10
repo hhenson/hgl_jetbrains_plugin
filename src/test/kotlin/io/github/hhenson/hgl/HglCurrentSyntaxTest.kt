@@ -1109,6 +1109,41 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("const fn broken<const n: i64>() -> i64 requires n == n + => n")
     }
 
+    fun testRequiresClauseHonorsLogicalBreaks() {
+        val oneBreak = listOf(" ", "\n    ", " /* one\nline */ ", " /** one\nline */ ")
+        val twoBreaks = listOf("\n\n", "\n    /* one\nline */ ", " /* one\nline */\n    ", " /* one\nline */ /* two\nlines */ ")
+        fun constrained(beforeRequires: String, afterRequires: String) =
+            "module demo\nconst fn constrained<T>(value: T) -> T${beforeRequires}requires${afterRequires}T == i64\n{\n    return value\n}\n"
+
+        for (gap in oneBreak) {
+            for (text in listOf(constrained(gap, " "), constrained("\n    ", gap))) {
+                val file = createPsiFile("constrained.hgl", text)
+                val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+                assertTrue(text + errors.joinToString { it.errorDescription }, errors.isEmpty())
+                val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+                assertEquals(text, "T == i64", function.requiresClause?.constraint?.text)
+            }
+        }
+        for (gap in twoBreaks) {
+            val detached = constrained(gap, " ")
+            val detachedFile = createPsiFile("detached_requires.hgl", detached)
+            val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java)
+            assertFalse(detached, detachedErrors.isEmpty())
+            val detachedFunction = PsiTreeUtil.findChildOfType(detachedFile, HglFunctionDecl::class.java)!!
+            assertNull(detached, detachedFunction.requiresClause)
+            assertTrue(detached, detachedErrors.first().textOffset <= detached.indexOf("requires"))
+
+            val missing = constrained("\n    ", gap)
+            val missingFile = createPsiFile("missing_constraint.hgl", missing)
+            val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java)
+            assertFalse(missing, missingErrors.isEmpty())
+            val missingFunction = PsiTreeUtil.findChildOfType(missingFile, HglFunctionDecl::class.java)!!
+            assertNotNull(missing, missingFunction.requiresClause)
+            val requiresLine = missing.lines().indexOfFirst { it.trimStart().startsWith("requires") }
+            assertEquals(missing, requiresLine, StringUtil.offsetToLineNumber(missing, missingErrors.first().textOffset))
+        }
+    }
+
     private fun rejected(declaration: String) {
         val file = createPsiFile("rejected.hgl", "module demo\n$declaration\n")
         assertFalse(declaration, PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())
