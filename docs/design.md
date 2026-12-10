@@ -262,8 +262,9 @@ admit `expect` clauses after `requires` (FN-20); `expect` is contextual only at
 the head of a clause. A clause attaches, and its condition follows `expect`,
 across one logical break, a multiline comment counting as one (LEX-5); two
 separate. After a bare `expect` and its break, a line that begins a declaration
-or the next guard (`expect x`) is no condition, so recovery keeps it whole;
-`expect > 0` is still a condition on a parameter named `expect`. Its condition resolves the declaration's parameters,
+or the next guard (`expect x`, `expect (x)`) is no condition, so recovery keeps
+it whole; `expect > 0`, an adjacent call `expect(x)` and a qualified
+`expect::f(x)` are still conditions (LEX-27). Its condition resolves the declaration's parameters,
 configuration and generic value parameters, and hover keeps `expect` lines with
 the signature (SDOC-4).
 
