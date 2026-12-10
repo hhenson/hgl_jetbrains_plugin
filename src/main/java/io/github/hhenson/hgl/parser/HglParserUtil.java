@@ -267,7 +267,12 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         IElementType next = b.lookAhead(1);
         if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;
         if (DECLARATION_KEYWORDS.contains(token)) return true;
-        if (token != HglTypes.IDENTIFIER || next == null || NAME_CONTINUATIONS.contains(next)) return false;
+        if (token != HglTypes.IDENTIFIER || next == null) return false;
+        // `expect -x` starts a guard unless the parser knows `expect` as a value to subtract from.
+        if (next == HglTypes.MINUS && isIdentifierWithText(b, HglTypes.EXPECT_KW)) {
+            return !isBound(b, b.getTokenText());
+        }
+        if (NAME_CONTINUATIONS.contains(next)) return false;
         if (ADJACENT_SUFFIXES.contains(next)) return b.rawLookup(1) != next; // `expect (x > 0)` is a guard.
         if (next != HglTypes.IDENTIFIER) return true;
         RawCursor cursor = new RawCursor(b);

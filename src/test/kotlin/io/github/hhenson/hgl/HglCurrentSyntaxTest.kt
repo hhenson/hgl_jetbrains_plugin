@@ -1185,10 +1185,13 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     }
 
     fun testBareExpectRecoversFollowingUnaryMinusGuard() {
-        for (gap in listOf("\n    ", " /* one\nline */ ")) {
-            val text = "module demo\nconst fn editing(x: i64) -> i64\n" +
+        fun source(parameters: String, gap: String) =
+            "module demo\nconst fn editing($parameters) -> i64\n" +
                 "    expect${gap}expect -x > 0 raises \"numeric.out_of_range\"\n" +
                 "{\n    return x\n}\n"
+
+        for (gap in listOf("\n    ", " /* one\nline */ ")) {
+            val text = source("x: i64", gap)
             val file = createPsiFile("unary_minus_guard.hgl", text)
             val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
             val clauses = function.expectClauseList
@@ -1200,6 +1203,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
             assertSize(1, errors)
             assertEquals(text, 2, StringUtil.offsetToLineNumber(text, errors.single().textOffset))
+
+            val continued = accepted(source("x: i64, expect: i64", gap))
+            val named = PsiTreeUtil.findChildOfType(continued, HglFunctionDecl::class.java)!!
+            assertEquals("expect -x > 0", named.expectClauseList.single().expr?.text)
         }
     }
 
