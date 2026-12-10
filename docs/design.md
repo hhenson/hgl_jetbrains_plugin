@@ -205,7 +205,8 @@ Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
 Look-ahead counts a nested `<` when it touches a name that can take generic
-arguments (LEX-27). A type alternative must reach a comma or `>` before the
+arguments (LEX-27): a bare or `::`-qualified name, never a dot-selected member,
+so `row.value<3` compares however it is spaced. A type alternative must reach a comma or `>` before the
 parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5). After a name
 the file declares generic (`fn`, `struct` or `operator` with generic
