@@ -152,6 +152,32 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
         }
     }
 
+    fun testCandidateTakesTheOperatorsDefaultWhereItsOptionAdmitsIt() {
+        val header = """
+            operator scaled{by: i64 = 2}(x: i64) -> i64
+            impl const fn scaled{by: i64, sample: i64 = 1}(x: i64) -> i64 => x
+            impl const fn scaled{gate: bool, sample: i64 = 1}(x: i64) -> i64 => x
+            operator capped{limit: i64? = null}(x: i64) -> i64
+            impl const fn capped{limit: i64, sample: i64 = 1}(x: i64) -> i64 => x
+            impl const fn capped{limit: i64?, sample: i64 = 1}(x: i64) -> i64 => x
+            const fn example(x: i64) -> i64 =>
+        """.trimIndent() + " "
+        for ((call, owner) in listOf(
+            "scaled{sam<caret>ple: 2}(x)" to "scaled{by: i64,",
+            "scaled{by: 3, sam<caret>ple: 2}(x)" to "scaled{by: i64,",
+            "capped{sam<caret>ple: 2}(x)" to "capped{limit: i64?,",
+            "capped{limit: 3, sam<caret>ple: 2}(x)" to null,
+        )) {
+            configure(header + call)
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as com.intellij.psi.PsiPolyVariantReference
+            val owners = reference.multiResolve(false).map {
+                it.element!!.parentOfType<io.github.hhenson.hgl.psi.HglFunctionDecl>()!!.text
+            }
+            if (owner == null) assertEquals(call, 2, owners.size)
+            else assertTrue("$call: $owners", owners.size == 1 && owners.single().contains(owner))
+        }
+    }
+
     fun testBorrowedEndpointPacksResolveTheirPayloadsAndKeepOnlyFixedLabels() {
         val declaration = "native const fn count_ready<...As, ...Ks>(const label: str, args: ...endpoint<As>, kwargs: ...{endpoint<Ks>}) -> i64"
         for (name in listOf("As", "Ks")) {

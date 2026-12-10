@@ -50,7 +50,7 @@ internal data class CallLabel(val parameter: HglNamedElement, val slot: Int? = n
 
 internal data class CallLabels(val arguments: List<CallLabel>, val configuration: List<CallLabel>)
 
-private class CallSignature(target: HglNamedElement, publicSlots: Int = 0) {
+private class CallSignature(target: HglNamedElement, publicSlots: Int = 0, inheritedDefaults: Set<String> = emptySet()) {
     private val inputs: List<HglNamedElement> = if (target is HglParameter) {
         target.functionType?.functionTypeParameterList.orEmpty()
     } else PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)?.parameterList.orEmpty()
@@ -67,8 +67,14 @@ private class CallSignature(target: HglNamedElement, publicSlots: Int = 0) {
     val arguments = (generics + fixed).distinctBy { it.name }
     private val options = PsiTreeUtil.getChildOfType(target, HglConfigurationParameters::class.java)
         ?.configurationParameterList.orEmpty()
-    /** UNIT-8. An option written `T?` defaults to null, so only one with neither `?` nor a default is required. */
-    val requiredOptions = options.filter { it.eq == null && it.type?.question == null }.mapNotNull { it.name }.toSet()
+    /**
+     * GEN-6g/UNIT-8. An option with no default of its own takes the operator's, and one written `T?` defaults to
+     * null. Only an option with none of these is required. A `null` the operator gives is admitted only by `T?`.
+     */
+    val requiredOptions = options.filter { it.eq == null && it.type?.question == null && it.name !in inheritedDefaults }
+        .mapNotNull { it.name }.toSet()
+    /** The options a candidate may inherit a default for: those given a default other than `null`. */
+    val defaultedOptions = options.filter { it.eq != null && it.lastChild.text != "null" }.mapNotNull { it.name }.toSet()
     val configuration = (options.map { CallLabel(it) } + arguments).distinctBy { it.name }
 }
 
@@ -91,7 +97,7 @@ internal fun HglArguments.callLabels(editing: PsiElement, selectedCandidates: Bo
     val usedArgs = extraNames(written.mapNotNull { it.namedArgument }, public.arguments)
     val suppliedOptions = configuration()?.namedArgumentList.orEmpty().map { it.memberName.text }.toSet()
     val usedOptions = extraNames(configuration()?.namedArgumentList.orEmpty(), public.configuration)
-    val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount) }.filter { signature ->
+    val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount, public.defaultedOptions) }.filter { signature ->
         fun available(labels: List<CallLabel>) = labels.filter { it.slot == null || it.slot >= positional }.map { it.name }
         (!selectedCandidates || suppliedOptions.containsAll(signature.requiredOptions)) &&
             (signature.takesPositionalPack || positional <= signature.slotCount) &&
