@@ -112,6 +112,76 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
         }
     }
 
+    fun testOmittedNullableOptionKeepsItsCandidate() {
+        val header = """
+            operator thin(x: i64) -> i64
+            /**
+            Keep every sample-th value, at most limit of them.
+
+            Options:
+                - `limit`: Most values kept. Omitted, it is null and nothing caps them.
+                - `sample`: Keeps one value in every that many from the nullable candidate.
+            */
+            impl const fn thin{limit: i64?, sample: i64 = 1}(x: i64) -> i64 => x
+            /**
+            Keep values the gate admits.
+
+            Options:
+                - `gate`: Whether any value is kept.
+                - `sample`: Keeps one value in every that many from the gated candidate.
+            */
+            impl const fn thin{gate: bool, sample: i64 = 1}(x: i64) -> i64 => x
+            const fn example(x: i64) -> i64 =>
+        """.trimIndent() + " "
+        for ((options, owner, text) in listOf(
+            Triple("""sam<caret>ple: 2""", "limit: i64?", "from the nullable candidate"),
+            Triple("""limit: 3, sam<caret>ple: 2""", "limit: i64?", "from the nullable candidate"),
+            Triple("""gate: true, sam<caret>ple: 2""", "gate: bool", "from the gated candidate"),
+        )) {
+            configure(header + "thin{$options}(x)")
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as com.intellij.psi.PsiPolyVariantReference
+            val option = reference.multiResolve(false).map { it.element }.single() as HglConfigurationParameter
+            assertEquals("sample", option.name)
+            assertTrue(options, owner in option.parentOfType<io.github.hhenson.hgl.psi.HglFunctionDecl>()!!.text)
+            assertSame(option, myFixture.elementAtCaret)
+            val target = HglDocumentationTargetProvider()
+                .documentationTargets(myFixture.file, myFixture.caretOffset).single()
+            assertNotNull(target.computeDocumentation())
+            val html = HglDocumentation.html(option)!!
+            assertTrue(html, text in html)
+        }
+    }
+
+    fun testCandidateTakesTheOperatorsDefaultWhereItsOptionAdmitsIt() {
+        val header = """
+            operator scaled{by: i64 = 2}(x: i64) -> i64
+            impl const fn scaled{by: i64, sample: i64 = 1}(x: i64) -> i64 => x
+            impl const fn scaled{by: i64 = 3, gate: bool, sample: i64 = 1}(x: i64) -> i64 => x
+            operator capped{limit: i64? = (null)}(x: i64) -> i64
+            impl const fn capped{limit: i64, sample: i64 = 1}(x: i64) -> i64 => x
+            impl const fn capped{limit: i64?, sample: i64 = 1}(x: i64) -> i64 => x
+            operator ticked{clock: signal = null}(x: i64) -> i64
+            impl fn ticked{clock: signal, sample: i64 = 1}(x: i64) -> i64 => x
+            const fn example(x: i64) -> i64 =>
+        """.trimIndent() + " "
+        for ((call, owner) in listOf(
+            "scaled{sam<caret>ple: 2}(x)" to "scaled{by: i64,",
+            "scaled{by: 3, sam<caret>ple: 2}(x)" to "scaled{by: i64,",
+            "scaled{gate: true, sam<caret>ple: 2}(x)" to "scaled{by: i64 = 3, gate: bool,",
+            "capped{sam<caret>ple: 2}(x)" to "capped{limit: i64?,",
+            "capped{limit: 3, sam<caret>ple: 2}(x)" to null,
+            "ticked{sam<caret>ple: 2}(x)" to "ticked{clock: signal,",
+        )) {
+            configure(header + call)
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as com.intellij.psi.PsiPolyVariantReference
+            val owners = reference.multiResolve(false).map {
+                it.element!!.parentOfType<io.github.hhenson.hgl.psi.HglFunctionDecl>()!!.text
+            }
+            if (owner == null) assertEquals(call, 2, owners.size)
+            else assertTrue("$call: $owners", owners.size == 1 && owners.single().contains(owner))
+        }
+    }
+
     fun testBorrowedEndpointPacksResolveTheirPayloadsAndKeepOnlyFixedLabels() {
         val declaration = "native const fn count_ready<...As, ...Ks>(const label: str, args: ...endpoint<As>, kwargs: ...{endpoint<Ks>}) -> i64"
         for (name in listOf("As", "Ks")) {

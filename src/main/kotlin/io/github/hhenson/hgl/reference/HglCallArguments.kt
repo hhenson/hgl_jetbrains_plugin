@@ -11,6 +11,7 @@ import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglCallExpr
+import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglFunctionDecl
@@ -54,7 +55,7 @@ internal data class CallLabel(val parameter: HglNamedElement, val slot: Int? = n
 
 internal data class CallLabels(val arguments: List<CallLabel>, val configuration: List<CallLabel>)
 
-private class CallSignature(target: HglNamedElement, publicSlots: Int = 0) {
+private class CallSignature(target: HglNamedElement, publicSlots: Int = 0, inheritedDefaults: Map<String, Boolean> = emptyMap()) {
     private val inputs: List<HglNamedElement> = if (target is HglParameter) {
         target.functionType?.functionTypeParameterList.orEmpty()
     } else PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)?.parameterList.orEmpty()
@@ -71,7 +72,19 @@ private class CallSignature(target: HglNamedElement, publicSlots: Int = 0) {
     val arguments = (generics + fixed).distinctBy { it.name }
     private val options = PsiTreeUtil.getChildOfType(target, HglConfigurationParameters::class.java)
         ?.configurationParameterList.orEmpty()
-    val requiredOptions = options.filter { it.eq == null }.mapNotNull { it.name }.toSet()
+    /**
+     * GEN-6g/UNIT-8. An option with no default of its own takes the operator's where it admits it, and one written
+     * `T?` defaults to null. Only an option with none of these is required. A `null` the operator gives is admitted
+     * only by `T?` and by `signal` (TYPE-12, TYPE-14).
+     */
+    val requiredOptions = options.filter { option ->
+        val inheritedNull = option.name?.let { inheritedDefaults[it] }
+        option.eq == null && option.type?.question == null &&
+            (inheritedNull == null || inheritedNull && option.type?.signalType == null)
+    }.mapNotNull { it.name }.toSet()
+    /** The options a candidate may inherit a default for, each with whether that default is `null`. */
+    val defaultedOptions: Map<String, Boolean> = options.filter { it.eq != null }
+        .mapNotNull { option -> option.name?.let { it to option.defaultsToNull } }.toMap()
     val configuration = (options.map { CallLabel(it) } + arguments).distinctBy { it.name }
 }
 
@@ -94,7 +107,7 @@ internal fun HglArguments.callLabels(editing: PsiElement, selectedCandidates: Bo
     val usedArgs = extraNames(written.mapNotNull { it.namedArgument }, public.arguments)
     val suppliedOptions = configuration()?.namedArgumentList.orEmpty().map { it.memberName.text }.toSet()
     val usedOptions = extraNames(configuration()?.namedArgumentList.orEmpty(), public.configuration)
-    val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount) }.filter { signature ->
+    val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount, public.defaultedOptions) }.filter { signature ->
         fun available(labels: List<CallLabel>) = labels.filter { it.slot == null || it.slot >= positional }.map { it.name }
         (!selectedCandidates || suppliedOptions.containsAll(signature.requiredOptions)) &&
             (signature.takesPositionalPack || positional <= signature.slotCount) &&
@@ -108,6 +121,18 @@ internal fun HglArguments.callLabels(editing: PsiElement, selectedCandidates: Bo
     }
     return CallLabels(labels { it.arguments }, labels { it.configuration })
 }
+
+/** The default is `null`, grouped or not: `(null)` is the same constant (GEN-6g). */
+private val HglConfigurationParameter.defaultsToNull: Boolean
+    get() {
+        val eq = eq ?: return false
+        val tokens = generateSequence(PsiTreeUtil.nextLeaf(eq)) { PsiTreeUtil.nextLeaf(it) }
+            .takeWhile { PsiTreeUtil.isAncestor(this, it, true) }
+            .filter { it !is PsiWhiteSpace && it !is PsiComment }
+            .map { it.node.elementType }
+            .filter { it != HglTypes.NEWLINE && it != HglTypes.LPAREN && it != HglTypes.RPAREN }
+        return tokens.toList() == listOf(HglTypes.NULL_KW)
+    }
 
 private val HglNamedElement.parameterPack: HglPack?
     get() = PsiTreeUtil.getChildOfType(this, HglPack::class.java)
