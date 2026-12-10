@@ -229,8 +229,8 @@ class HglCheckOnSaveTest : HglEditorFixture() {
             }, 15)
             assertTrue(myFixture.doHighlighting(HighlightSeverity.ERROR).any { "name.duplicate" in it.description.orEmpty() })
 
-            // Opening the broken file without saving shows its diagnostic.
-            myFixture.configureFromExistingVirtualFile(second)
+            // Open the file as-is. Configuring the fixture would rewrite it to strip caret markers.
+            myFixture.openFileInEditor(second)
             val secondDocument = myFixture.editor.document
             val duplicate = myFixture.doHighlighting(HighlightSeverity.ERROR).single { "name.duplicate" in it.description.orEmpty() }
             assertEquals("other", secondDocument.text.substring(duplicate.startOffset, duplicate.endOffset))
@@ -276,7 +276,7 @@ class HglCheckOnSaveTest : HglEditorFixture() {
             second.refresh(false, false)
             release.complete(Unit)
             PlatformTestUtil.waitWithEventsDispatching("held report did not finish", { job.isCompleted }, 15)
-            myFixture.configureFromExistingVirtualFile(second)
+            myFixture.openFileInEditor(second)
             assertTrue(service.diagnostics(second, myFixture.editor.document).isEmpty())
             assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
 
@@ -286,7 +286,7 @@ class HglCheckOnSaveTest : HglEditorFixture() {
             Files.writeString(thirdPath, "module m part third\nfn BB() {}\n")
             Files.setLastModifiedTime(thirdPath, FileTime.fromMillis(third.timeStamp + 2000))
             third.refresh(false, false)
-            myFixture.configureFromExistingVirtualFile(third)
+            myFixture.openFileInEditor(third)
             assertTrue(service.diagnostics(third, myFixture.editor.document).isEmpty())
             assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
         } finally {
