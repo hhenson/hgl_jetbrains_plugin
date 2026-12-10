@@ -203,8 +203,8 @@ Look-ahead counts a nested `<` when it touches a name that can take generic
 arguments (LEX-27). A type alternative must reach a comma or `>` before the
 parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5): look-ahead
-admits it after `<`, `,` or a binary operator, or before `>`, `,`, `.` or a
-binary operator, and never between two operands.
+admits it after `<`, `,`, prefix `!`, contextual `in` or a binary operator, or
+before `>`, `,`, `.`, `in` or a binary operator, and never between two operands.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,

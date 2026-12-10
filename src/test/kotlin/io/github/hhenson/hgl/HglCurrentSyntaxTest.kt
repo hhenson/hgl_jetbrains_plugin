@@ -653,6 +653,9 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "flagged<cfg::limit\n== 2>()",
             "flagged<0<limit &&\nlimit < 3>()",
             "Box<Box<\ni64\n>>(value: Box(value: 1))",
+            "flagged<!\ntrue>()",
+            "flagged<1\nin [1, 2]>()",
+            "flagged<1 in\n[1, 2]>()",
         )
         val references = listOf("apply(sized<f64, limit +\n1>, 1.0)")
         fun program(calls: List<String>) = """

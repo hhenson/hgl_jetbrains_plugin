@@ -53,13 +53,16 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             HglTypes.SPACESHIP, HglTypes.PLUS, HglTypes.MINUS, HglTypes.STAR, HglTypes.SLASH, HglTypes.FLOOR_SLASH,
             HglTypes.PERCENT);
 
-    /** LEX-5: inside an angle list a line break after these leaves the argument incomplete. */
+    /**
+     * LEX-5: inside an angle list a line break after these leaves the argument incomplete: a binary
+     * operator, contextual {@code in} (membership_op), prefix {@code !} (unaryExpression) or a comma.
+     */
     private static final TokenSet GROUPED_BREAK_AFTER = TokenSet.orSet(BINARY_OPERATORS,
-            TokenSet.create(HglTypes.COMMA));
+            TokenSet.create(HglTypes.IN_KW, HglTypes.BANG, HglTypes.COMMA));
 
     /** LEX-5: inside an angle list these continue the argument or list after a line break. */
     private static final TokenSet GROUPED_BREAK_BEFORE = TokenSet.orSet(BINARY_OPERATORS,
-            TokenSet.create(HglTypes.GT, HglTypes.COMMA, HglTypes.DOT));
+            TokenSet.create(HglTypes.IN_KW, HglTypes.GT, HglTypes.COMMA, HglTypes.DOT));
 
     private static final TokenSet TRIVIA = TokenSet.create(
             TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
@@ -328,9 +331,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * matching {@code >} must be one a generic-argument list can contain, a
      * nested {@code <} must touch a name that can take generic arguments, a
      * parenthesised group is skipped by balance alone, a newline is admitted
-     * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,}
-     * or a binary operator, or before {@code >}, {@code ,}, {@code .} or a
-     * binary operator, never between two operands, and
+     * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,},
+     * prefix {@code !}, contextual {@code in} or a binary operator, or before
+     * {@code >}, {@code ,}, {@code .}, {@code in} or a binary operator, never
+     * between two operands, and
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
@@ -368,7 +372,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             }
             if (kind == HglTypes.NEWLINE) {
                 if (GROUPED_BREAK_AFTER.contains(previous) ||
-                        GROUPED_BREAK_BEFORE.contains(cursor.peekPastNewlines())) continue;
+                        GROUPED_BREAK_BEFORE.contains(cursor.layoutPastNewlines())) continue;
                 return false;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
@@ -391,7 +395,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                     return next == HglTypes.LPAREN || next == HglTypes.LBRACE;
                 }
             }
-            previous = kind;
+            // A member named `in` after `.` is an operand, not the membership operator.
+            previous = previous == HglTypes.DOT ? kind : cursor.layoutType();
         }
         return false;
     }
@@ -426,13 +431,36 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
         /** The first token type after the current run of newlines, without moving. */
         IElementType peekPastNewlines() {
+            return builder.rawLookup(pastNewlines());
+        }
+
+        /** {@link #layoutType()} of the first token after the current run of newlines. */
+        IElementType layoutPastNewlines() {
+            return layoutType(pastNewlines());
+        }
+
+        /** The current token type, with an identifier spelled {@code in} read as the contextual operator. */
+        IElementType layoutType() {
+            return layoutType(offset);
+        }
+
+        private IElementType layoutType(int at) {
+            IElementType kind = builder.rawLookup(at);
+            if (kind != HglTypes.IDENTIFIER) return kind;
+            int start = builder.rawTokenTypeStart(at);
+            int end = builder.rawTokenTypeStart(at + 1);
+            CharSequence text = builder.getOriginalText().subSequence(start, end);
+            return HglTypes.IN_KW.toString().contentEquals(text) ? HglTypes.IN_KW : kind;
+        }
+
+        private int pastNewlines() {
             int probe = offset;
             IElementType kind;
             do {
                 probe++;
                 kind = builder.rawLookup(probe);
             } while (kind == HglTypes.NEWLINE || TRIVIA.contains(kind));
-            return kind;
+            return probe;
         }
     }
 }
