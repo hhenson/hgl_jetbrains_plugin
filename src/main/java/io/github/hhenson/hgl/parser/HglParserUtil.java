@@ -127,9 +127,15 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return text != null && text.contentEquals(keyword.toString());
     }
 
+    /** Set while look-ahead parses speculatively: every remap must roll back with the parse. */
+    private static final Key<Boolean> SPECULATIVE = Key.create("hgl.speculative");
+
     private static boolean remapAndAdvance(PsiBuilder b, IElementType keyword) {
-        if (keyword == HglTypes.STRIP_NULL_KW) b.remapCurrentTokenAndRestoreOnRollback(keyword);
-        else b.remapCurrentToken(keyword);
+        if (keyword == HglTypes.STRIP_NULL_KW || Boolean.TRUE.equals(b.getUserData(SPECULATIVE))) {
+            b.remapCurrentTokenAndRestoreOnRollback(keyword);
+        } else {
+            b.remapCurrentToken(keyword);
+        }
         b.advanceLexer();
         return true;
     }
@@ -399,7 +405,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
-                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return false;
+                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return incomplete(b, name, argumentReference);
                 if (kind == HglTypes.LPAREN) parens++;
                 if (kind == HglTypes.RPAREN) parens--;
                 continue;
@@ -421,7 +427,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 return false;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
-                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return false;
+                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) {
+                return incomplete(b, name, argumentReference);
+            }
             if (kind == HglTypes.LBRACKET) {
                 brackets++;
             } else if (kind == HglTypes.RBRACKET) {
@@ -432,7 +440,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (kind == HglTypes.LPAREN) {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
-                return false;
+                return incomplete(b, name, argumentReference);
             } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious())) {
                 depth++;
             } else if (kind == HglTypes.GT) {
@@ -450,7 +458,15 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             previous = kind;
             previousAt = cursor.offset();
         }
-        return false;
+        return incomplete(b, name, argumentReference);
+    }
+
+    /**
+     * GEN-14: after a known generic {@code <} opens its list even where no application shape
+     * follows, so an incomplete application keeps its generic-argument PSI and reports its error.
+     */
+    private static boolean incomplete(PsiBuilder b, String name, boolean argumentReference) {
+        return !argumentReference && name != null && knownGeneric(b, name);
     }
 
     /**
@@ -460,17 +476,23 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      */
     private static boolean indexFills(PsiBuilder b, int level, int open) {
         int inside = b.rawTokenIndex() + open + 1;
+        Boolean speculative = b.getUserData(SPECULATIVE);
+        b.putUserData(SPECULATIVE, true);
         PsiBuilder.Marker marker = enter_section_(b, level, _AND_);
         boolean result = false;
-        while (b.getTokenType() != null && b.rawTokenIndex() < inside) b.advanceLexer();
-        if (b.getTokenType() != null) {
-            HglParser.nls(b, level + 1);
-            if (withLayout(b, level + 1, (builder, l) -> HglParser.expr(builder, l + 1, -1), true, null)) {
+        try {
+            while (b.getTokenType() != null && b.rawTokenIndex() < inside) b.advanceLexer();
+            if (b.getTokenType() != null) {
                 HglParser.nls(b, level + 1);
-                result = b.getTokenType() == HglTypes.RBRACKET;
+                if (withLayout(b, level + 1, (builder, l) -> HglParser.expr(builder, l + 1, -1), true, null)) {
+                    HglParser.nls(b, level + 1);
+                    result = b.getTokenType() == HglTypes.RBRACKET;
+                }
             }
+        } finally {
+            exit_section_(b, level, marker, result, false, null);
+            b.putUserData(SPECULATIVE, speculative);
         }
-        exit_section_(b, level, marker, result, false, null);
         return result;
     }
 
@@ -519,15 +541,18 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /**
      * {@code name} is bound as a value in a scope enclosing the current token: a parameter,
-     * local, loop variable, injected name, field or top-level constant. Braces open and close
-     * scopes; names bound inside parentheses (parameters) belong to the block that follows
-     * them, or to the expression body after {@code =>}. Over-approximates, never under.
+     * generic parameter, local, loop variable, injected name, field or top-level constant.
+     * Braces open and close scopes. A signature's parameters (after {@code fn}, {@code operator}
+     * or {@code struct}) belong to the block that follows them, or to the expression body after
+     * {@code =>}. A name inside a call's parentheses, such as a named argument's label, binds
+     * nothing. Over-approximates, never under.
      */
     private static boolean boundInScope(PsiBuilder b, String name) {
         Deque<Boolean> scopes = new ArrayDeque<>();
+        Deque<Boolean> parens = new ArrayDeque<>(); // true for a signature's parameter list
         boolean top = false;
-        boolean pending = false; // bound inside parentheses, waiting for its body
-        int parens = 0;
+        boolean pending = false; // bound in a signature, waiting for its body
+        boolean signature = false;
         IElementType before = null;
         for (int i = -b.rawTokenIndex(); i < 0; i++) {
             if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
@@ -537,19 +562,23 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (kind == HglTypes.NEWLINE) {
                 // A top-level item's parameters end with its line, unless its body or clauses
                 // continue on the next (LEX-5). Inside a block they stay until the next brace.
-                if (parens == 0 && scopes.isEmpty() && !LINE_CONTINUES.contains(before)) {
+                if (parens.isEmpty() && scopes.isEmpty() && !LINE_CONTINUES.contains(before)) {
                     IElementType next = nextSignificant(b, i);
                     if (!BODY_CONTINUES.contains(next) && !GROUPED_BREAK_BEFORE.contains(next)) pending = false;
                 }
                 continue;
             }
-            if (kind == HglTypes.LPAREN) {
-                parens++;
+            if (SIGNATURE_KEYWORDS.contains(kind)) {
+                signature = true;
+            } else if (kind == HglTypes.LPAREN) {
+                parens.push(signature);
+                signature = false;
             } else if (kind == HglTypes.RPAREN) {
-                if (parens > 0) parens--;
+                if (!parens.isEmpty()) parens.pop();
             } else if (kind == HglTypes.LBRACE) {
                 scopes.push(pending);
                 pending = false;
+                signature = false;
             } else if (kind == HglTypes.RBRACE) {
                 if (!scopes.isEmpty()) scopes.pop();
                 pending = false;
@@ -557,21 +586,27 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 int after = i + 1;
                 while (TRIVIA.contains(b.rawLookup(after))) after++;
                 IElementType next = b.rawLookup(after);
-                if (next == HglTypes.COLON || (BINDING_BEFORE.contains(before) && !APPLIED_AFTER.contains(next))) {
-                    if (parens > 0) {
-                        pending = true;
-                    } else if (scopes.isEmpty()) {
-                        top = true;
-                    } else {
-                        scopes.pop();
-                        scopes.push(true);
-                    }
+                boolean binds = next == HglTypes.COLON ||
+                        (BINDING_BEFORE.contains(before) && !APPLIED_AFTER.contains(next));
+                boolean inParameters = !parens.isEmpty() && parens.peek();
+                if (!binds || (!parens.isEmpty() && !inParameters)) {
+                    // A use, or a label or use inside a call's or group's parentheses.
+                } else if (inParameters || signature) {
+                    pending = true;
+                } else if (scopes.isEmpty()) {
+                    top = true;
+                } else {
+                    scopes.pop();
+                    scopes.push(true);
                 }
             }
             before = kind;
         }
         return top || pending || scopes.contains(true);
     }
+
+    private static final TokenSet SIGNATURE_KEYWORDS = TokenSet.create(
+            HglTypes.FN_KW, HglTypes.OPERATOR_KW, HglTypes.STRUCT_KW);
 
     private static final TokenSet BODY_CONTINUES = TokenSet.create(
             HglTypes.LBRACE, HglTypes.ARROW, HglTypes.FAT_ARROW, HglTypes.REQUIRES_KW);

@@ -21,6 +21,7 @@ import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
+import io.github.hhenson.hgl.psi.HglReturnStmt
 import io.github.hhenson.hgl.psi.HglOrExpr
 import io.github.hhenson.hgl.psi.HglSwitchStmt
 import io.github.hhenson.hgl.psi.HglTypeExpansion
@@ -664,6 +665,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "flagged<1\nin[2,]>()",
             "flagged<1\nin[limit<2, 3>limit]>()",
             "flagged<true\nin[(limit<2), false]>()",
+            "flagged<true\nin[1 in [1], false]>()",
             "flagged<1\nin[2]>()",
             "flagged2<0, 1\nin[2]>()",
             "apply(flagged<1\nin[2]>(), 1.0)",
@@ -817,6 +819,43 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(listOf("f<1", "in[2]>(y)"),
             PsiTreeUtil.findChildrenOfType(shadowedFn, HglComparisonExpr::class.java).map { it.text })
         assertEquals(applications(single), applications(visibleFn))
+
+        // A named argument's label binds nothing; a local of the same name shadows the generic.
+        val labels = accepted("""
+            |module examples.labelled_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn labelled(y: i64) -> bool {
+            |    let r = lib::record(f: 0)
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn local(y: i64, in: list<i64>) -> bool {
+            |    let f = 0
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+        """.trimMargin())
+        val labelledFn = PsiTreeUtil.findChildrenOfType(labels, HglFunctionDecl::class.java).first { it.name == "labelled" }
+        val localFn = PsiTreeUtil.findChildrenOfType(labels, HglFunctionDecl::class.java).first { it.name == "local" }
+        assertEquals(applications(single), applications(labelledFn))
+        assertTrue(PsiTreeUtil.findChildrenOfType(localFn, HglAppliedConstructorExpr::class.java).isEmpty())
+        assertEquals(listOf("f<1", "in[2]>(y)"),
+            PsiTreeUtil.findChildrenOfType(localFn, HglComparisonExpr::class.java).map { it.text })
+
+        // GEN-14: after a known generic `<` opens its list, so an incomplete application keeps its
+        // generic-argument PSI and reports an error; the next statement still parses.
+        val incomplete = createPsiFile("incomplete.hgl", """
+            |module examples.incomplete_generic
+            |const fn f<const on: bool>() -> bool => on
+            |fn incomplete() -> bool {
+            |    let v = f<1
+            |    return true
+            |}
+        """.trimMargin())
+        assertFalse(PsiTreeUtil.collectElementsOfType(incomplete, PsiErrorElement::class.java).isEmpty())
+        val partial = PsiTreeUtil.findChildrenOfType(incomplete, HglAppliedConstructorExpr::class.java).single()
+        assertEquals("1", partial.genericArguments?.genericArgumentList?.single()?.text)
+        assertEquals("return true", PsiTreeUtil.findChildOfType(incomplete, HglReturnStmt::class.java)?.text)
     }
 
     /** The PSI shape of [element] without whitespace or line-break tokens. */

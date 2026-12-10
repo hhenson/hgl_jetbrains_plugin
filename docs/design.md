@@ -205,10 +205,12 @@ parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5). After a name
 the file declares generic (`fn`, `struct` or `operator` with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
-`<` and every break in it continues it; a malformed list then reports its
-errors. Scopes follow braces, and parameters belong to the body after them; a
-parameter, local, loop variable, injected name, field or constant of that name
-shadows the generic there. A qualified or imported name is unknown.
+`<` and every break in it continues it; a malformed or incomplete list keeps
+its generic-argument PSI and reports its errors. Scopes follow braces, and a
+signature's parameters belong to the body after them; a parameter, local, loop
+variable, injected name, field or constant of that name shadows the generic
+there, while a name inside a call's parentheses, such as a named argument's
+label, binds nothing. A qualified or imported name is unknown.
 Project-wide resolution is a follow-up (#110).
 For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between
@@ -220,7 +222,8 @@ continues the list there only when it is certain: an enclosing group, a comma
 of the angle list's own level (no statement holds one; a comma inside nested
 generic arguments belongs to them), or an `in[...]` that one
 clean expression does not fill (`[1, 2]`, `[2,]`; a comma belongs to the
-production that owns it, so `[idx<1, 2>()]` is an index). Otherwise the editor
+production that owns it, so `[idx<1, 2>()]` is an index; contextual remaps made
+by that rolled-back parse roll back with it). Otherwise the editor
 falls back to the statement boundary: `lib::flagged<1` + `in[2]>()` reads as two
 statements, as `x<y` + `in[z]>(y)` does.
 A value generic argument is a constant expression; at the list's own level
