@@ -47,6 +47,20 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             HglTypes.IDENTIFIER, HglTypes.TUPLE_KW, HglTypes.LIST_KW, HglTypes.SET_KW, HglTypes.DICT_KW,
             HglTypes.ROLLING_WINDOW_KW, HglTypes.ATOMIC_KW, HglTypes.ENDPOINT_KW, HglTypes.RESULT_KW, HglTypes.DELTA_KW);
 
+    /** The binary operators of the expression group; each takes a line break on either side (the *_op rules). */
+    private static final TokenSet BINARY_OPERATORS = TokenSet.create(
+            HglTypes.OROR, HglTypes.ANDAND, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.LT, HglTypes.LE, HglTypes.GE,
+            HglTypes.SPACESHIP, HglTypes.PLUS, HglTypes.MINUS, HglTypes.STAR, HglTypes.SLASH, HglTypes.FLOOR_SLASH,
+            HglTypes.PERCENT);
+
+    /** LEX-5: inside an angle list a line break after these leaves the argument incomplete. */
+    private static final TokenSet GROUPED_BREAK_AFTER = TokenSet.orSet(BINARY_OPERATORS,
+            TokenSet.create(HglTypes.COMMA));
+
+    /** LEX-5: inside an angle list these continue the argument or list after a line break. */
+    private static final TokenSet GROUPED_BREAK_BEFORE = TokenSet.orSet(BINARY_OPERATORS,
+            TokenSet.create(HglTypes.GT, HglTypes.COMMA, HglTypes.DOT));
+
     private static final TokenSet TRIVIA = TokenSet.create(
             TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
 
@@ -314,7 +328,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * matching {@code >} must be one a generic-argument list can contain, a
      * nested {@code <} must touch a name that can take generic arguments, a
      * parenthesised group is skipped by balance alone, a newline is admitted
-     * only after {@code <} or {@code ,} or before {@code >} or {@code ,}, and
+     * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,}
+     * or a binary operator, or before {@code >}, {@code ,}, {@code .} or a
+     * binary operator, never between two operands, and
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
@@ -351,9 +367,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 continue;
             }
             if (kind == HglTypes.NEWLINE) {
-                if (previous == HglTypes.LT || previous == HglTypes.COMMA) continue;
-                IElementType next = cursor.peekPastNewlines();
-                if (next == HglTypes.GT || next == HglTypes.COMMA) continue;
+                if (GROUPED_BREAK_AFTER.contains(previous) ||
+                        GROUPED_BREAK_BEFORE.contains(cursor.peekPastNewlines())) continue;
                 return false;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&

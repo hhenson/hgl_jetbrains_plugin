@@ -1,6 +1,8 @@
 package io.github.hhenson.hgl
 
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
@@ -11,6 +13,7 @@ import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglEqualityExpr
+import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
@@ -638,6 +641,59 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         val inner = PsiTreeUtil.findChildOfType(nested, HglNamedType::class.java)!!
         assertEquals("Box<i64>", inner.text)
         assertEquals("i64", inner.genericArguments?.genericArgumentList?.single()?.text)
+    }
+
+    /** LEX-5: a line break inside an angle list continues it, so application look-ahead keeps the call. */
+    fun testGroupedLineBreaksInGenericApplication() {
+        val split = listOf(
+            "sized<f64, limit +\n1>(1.0)",
+            "sized<f64, limit\n+ 1>(1.0)",
+            "sized<f64, limit *\n2 -\n1>(1.0)",
+            "flagged<limit <\n3>()",
+            "flagged<cfg::limit\n== 2>()",
+            "flagged<0<limit &&\nlimit < 3>()",
+            "Box<Box<\ni64\n>>(value: Box(value: 1))",
+        )
+        val references = listOf("apply(sized<f64, limit +\n1>, 1.0)")
+        fun program(calls: List<String>) = """
+            |module examples.grouped_generic_arguments
+            |struct Box<T> { value: T }
+            |const limit: i64 = 2
+            |const fn flagged<const on: bool>() -> bool => on
+            |const fn sized<T, const n: i64>(value: T) -> T => value
+            |test grouped {
+            |${(calls + references).withIndex().joinToString("\n") { (i, call) -> "    let v$i = $call" }}
+            |}
+        """.trimMargin()
+        val splitFile = accepted(program(split))
+        val singleFile = accepted(program(split.map { it.replace("\n", " ") }))
+        fun applications(file: PsiElement) =
+            PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map(::layoutFree)
+        val expected = applications(singleFile)
+        assertEquals(split.size, expected.size)
+        assertEquals(expected, applications(splitFile))
+        fun functionReferences(file: PsiElement) =
+            PsiTreeUtil.findChildrenOfType(file, HglFunctionReference::class.java).map(::layoutFree)
+        assertEquals(1, functionReferences(splitFile).size)
+        assertEquals(functionReferences(singleFile), functionReferences(splitFile))
+
+        // A break between two operands ends the line: no application forms across statements.
+        val statements = accepted("""
+            module examples.grouped_generic_statements
+            fn compare(x: i64, y: i64, z: i64) -> bool {
+                let a = x<y
+                z > (y)
+            }
+        """)
+        assertTrue(PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).isEmpty())
+    }
+
+    /** The PSI shape of [element] without whitespace or line-break tokens. */
+    private fun layoutFree(element: PsiElement): String {
+        val children = generateSequence(element.firstChild) { it.nextSibling }
+            .filter { it !is PsiWhiteSpace && it.node.elementType != HglTypes.NEWLINE }
+            .map(::layoutFree).toList()
+        return if (children.isEmpty()) element.text else "${element.node.elementType}(${children.joinToString(" ")})"
     }
 
     /** GEN-2: an operand of a `requires` relation may be an additive expression of constants. */
