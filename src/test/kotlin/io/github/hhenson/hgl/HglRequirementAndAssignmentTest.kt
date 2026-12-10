@@ -141,12 +141,19 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             impl const fn imod_{strict: bool = true}(var lhs: Meter, rhs: Meter) { lhs.value %= rhs.value }
         """.trimIndent() + "\n"
 
-        // Empty and spaced braces offer options and omit operand parameters and locals.
-        for (site in listOf("total +={<caret>} step", "total +={ <caret> } step", "total +={<caret>}")) {
+        // A same-line right operand establishes the configuration: options only, no operand parameters or locals.
+        for (site in listOf("total +={<caret>} step", "total +={ <caret> } step", "total += {<caret>} step")) {
             val names = completions(meter + "fn f(var total: Meter, step: Meter) {\n    $site\n}")
             assertContainsElements(names, "mode", "clamp", "other")
             assertEquals(1, names.count { it == "mode" })
             assertDoesntContain(names, "lhs", "rhs", "total", "step")
+        }
+
+        // Without a following operand the braces may be a braced right operand (EXPR-9/10), adjacent or spaced.
+        for (site in listOf("total +={<caret>}", "total += {<caret>}", "total +={ <caret> }")) {
+            val names = completions(meter + "fn f(var total: Meter, step: Meter) {\n    $site\n}")
+            assertContainsElements(names, "step", "total", "mode", "clamp", "other")
+            assertDoesntContain(names, "lhs", "rhs")
         }
 
         // Selecting an option inserts `: ` and moves the caret to the value.

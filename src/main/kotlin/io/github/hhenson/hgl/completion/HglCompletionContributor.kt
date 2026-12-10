@@ -132,8 +132,9 @@ class HglCompletionContributor : CompletionContributor() {
             val labels = assignment.compoundOptionLabels(editing = null)
             if (labels.isEmpty()) return false
             labels.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
-            val touchesOperator = assignment.firstChild.textRange.endOffset == blockExpr.textRange.startOffset
-            if (touchesOperator || hasSameLineFollower(blockExpr)) {
+            // Adjacency alone does not make a configuration: `x +={y}` may be a braced right operand (EXPR-9/10).
+            // An operand after the braces on the same line does.
+            if (hasSameLineFollower(blockExpr)) {
                 result.stopHere()
                 return true
             }
