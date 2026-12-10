@@ -281,8 +281,9 @@ native_hook ::= (START_KW | WHEN_KW | STOP_KW) SEMICOLON {pin=1}
 test_context ::= TEST_KW body_gap LBRACE test_context_item* RBRACE {pin=2}
 private test_context_item ::= !RBRACE (NEWLINE | test_member_item)
 private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recoverWhile=statement_recover}
-// Each context member is its own binding scope; the hooks keep the declaration's accessors.
-private test_member_body ::= <<openScope>> (function_decl | struct_decl | enum_decl | test_decl) <<closeScope>> &(NEWLINE | RBRACE) {pin=2}
+// Each context member is its own binding scope; the hooks keep the declaration's accessors, and
+// the frame closes whether or not a declaration matched.
+private test_member_body ::= <<openMemberScope>> ((function_decl | struct_decl | enum_decl | test_decl) <<closeMemberScope>> | <<abandonMemberScope>>) &(NEWLINE | RBRACE) {pin=2}
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
 test_block ::= LBRACE nls (test_declaration &(NEWLINE | RBRACE) nls)* block_item* RBRACE {pin=1 elementType=block}
 private test_declaration ::= !EXPORT_KW <<scope test_declaration_body>>

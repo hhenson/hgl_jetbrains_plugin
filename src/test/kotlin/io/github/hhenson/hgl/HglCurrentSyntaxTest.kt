@@ -1,5 +1,6 @@
 package io.github.hhenson.hgl
 
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiWhiteSpace
@@ -986,6 +987,26 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |    }
             |}
         """.trimMargin()), "probe", "return true")
+
+        // Recovery past rejected context members into sibling helpers: each member's frame closed
+        // whether or not a declaration matched, so `identity`'s `f` does not reach `probe`.
+        val recovered = createPsiFile("recovered.hgl", """
+            |module examples.context_recovery
+            |const fn f<const on: bool>() -> bool => on
+            |test {
+            |    ?
+            |    const fn identity(f: i64) -> i64 { return f }
+            |    ?
+            |    const fn probe() -> bool {
+            |        let a = f<1
+            |        return true
+            |    }
+            |}
+        """.trimMargin())
+        val errorLines = PsiTreeUtil.collectElementsOfType(recovered, PsiErrorElement::class.java)
+            .map { StringUtil.offsetToLineNumber(recovered.text, it.textOffset) }.toSet()
+        assertEquals(setOf(3, 5), errorLines)
+        assertOpen(recovered, "probe", "return true")
 
         // A named argument's label binds nothing; a local of the same name shadows the generic.
         val labels = accepted("""

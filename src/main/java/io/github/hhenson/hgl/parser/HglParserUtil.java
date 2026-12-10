@@ -6,8 +6,6 @@ import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -545,63 +543,74 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     /**
-     * Value bindings in scope while parsing: one frame per declaration (its generic,
-     * configuration and ordinary parameters), per block (its locals) and per speculative probe;
-     * the grammar's {@code <<bind ident>>} adds to the innermost. Frames follow the real parse, so
-     * a call's labels, a default's contents and a neighbouring declaration never bind here.
+     * Value bindings in scope while parsing ({@link ScopeFrames}): one frame per declaration,
+     * unnamed test-context member, anonymous function, block and look-ahead probe; the grammar's
+     * {@code ident <<bound>>} adds to the innermost. Frames follow the real parse, so a call's
+     * labels, a default's contents and a neighbouring declaration never bind here.
      */
-    private static final Key<Deque<Set<String>>> SCOPES = Key.create("hgl.scope.frames");
-    private static final Key<Set<String>> FILE_BINDINGS = Key.create("hgl.scope.file");
+    private static final Key<ScopeFrames> SCOPES = Key.create("hgl.scope.frames");
 
-    public static boolean scope(PsiBuilder b, int level, Parser parser) {
-        Deque<Set<String>> frames = frames(b);
-        int depth = frames.size();
-        frames.push(new HashSet<>());
-        try {
-            return parser.parse(b, level);
-        } finally {
-            // Also drops a frame an inner <<openScope>> left open when its rule failed before
-            // <<closeScope>>; until then that frame over-binds, which only falls back to statements.
-            while (frames.size() > depth) frames.pop();
-        }
-    }
-
-    /** Open a scope inside a rule whose accessors an enclosing {@link #scope} would hide. */
-    public static boolean openScope(PsiBuilder b, int level) {
-        frames(b).push(new HashSet<>());
-        return true;
-    }
-
-    /** Close the scope {@link #openScope} opened. */
-    public static boolean closeScope(PsiBuilder b, int level) {
-        Deque<Set<String>> frames = frames(b);
-        if (!frames.isEmpty()) frames.pop();
-        return true;
-    }
-
-    private static Deque<Set<String>> frames(PsiBuilder b) {
-        Deque<Set<String>> frames = b.getUserData(SCOPES);
+    private static ScopeFrames frames(PsiBuilder b) {
+        ScopeFrames frames = b.getUserData(SCOPES);
         if (frames == null) {
-            frames = new ArrayDeque<>();
+            frames = new ScopeFrames();
             b.putUserData(SCOPES, frames);
         }
         return frames;
     }
 
+    public static boolean scope(PsiBuilder b, int level, Parser parser) {
+        ScopeFrames frames = frames(b);
+        int depth = frames.depth();
+        frames.open(ScopeFrames.SCOPE);
+        try {
+            return parser.parse(b, level);
+        } finally {
+            frames.truncate(depth); // with anything an inner rule left open
+        }
+    }
+
+    /** FN-14: open an anonymous function's frame inside fn_expr, which keeps its accessors. */
+    public static boolean openScope(PsiBuilder b, int level) {
+        frames(b).open(ScopeFrames.FUNCTION);
+        return true;
+    }
+
+    /** Close the anonymous function's frame; fn_expr pins on {@code fn}, so this always runs. */
+    public static boolean closeScope(PsiBuilder b, int level) {
+        frames(b).close(ScopeFrames.FUNCTION);
+        return true;
+    }
+
+    /** Open an unnamed test-context member's frame before its declaration choice. */
+    public static boolean openMemberScope(PsiBuilder b, int level) {
+        frames(b).open(ScopeFrames.MEMBER);
+        return true;
+    }
+
+    /** Close the member's frame after a declaration. */
+    public static boolean closeMemberScope(PsiBuilder b, int level) {
+        frames(b).close(ScopeFrames.MEMBER);
+        return true;
+    }
+
+    /** Close the member's frame when no declaration matched, and fail so recovery takes over. */
+    public static boolean abandonMemberScope(PsiBuilder b, int level) {
+        frames(b).close(ScopeFrames.MEMBER);
+        return false;
+    }
+
     /** The name just parsed (the grammar's {@code ident <<bound>>}) binds in the innermost scope. */
     public static boolean bound(PsiBuilder b, int level) {
         String text = previousName(b);
-        if (text == null) return true;
-        Deque<Set<String>> frames = b.getUserData(SCOPES);
-        if (frames == null || frames.isEmpty()) fileBindings(b).add(text);
-        else frames.peek().add(text);
+        if (text != null) frames(b).bind(text);
         return true;
     }
 
     /** The constant name just parsed binds for the whole file. */
     public static boolean boundInFile(PsiBuilder b, int level) {
         String text = previousName(b);
-        if (text != null) fileBindings(b).add(text);
+        if (text != null) frames(b).bindFile(text);
         return true;
     }
 
@@ -613,24 +622,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return b.rawLookup(at) == HglTypes.IDENTIFIER ? rawText(b, at) : null;
     }
 
-    private static Set<String> fileBindings(PsiBuilder b) {
-        Set<String> names = b.getUserData(FILE_BINDINGS);
-        if (names == null) {
-            names = new HashSet<>();
-            b.putUserData(FILE_BINDINGS, names);
-        }
-        return names;
-    }
-
     private static boolean isBound(PsiBuilder b, String name) {
-        Set<String> file = b.getUserData(FILE_BINDINGS);
-        if (file != null && file.contains(name)) return true;
-        Deque<Set<String>> frames = b.getUserData(SCOPES);
-        if (frames == null) return false;
-        for (Set<String> frame : frames) {
-            if (frame.contains(name)) return true;
-        }
-        return false;
+        return frames(b).isBound(name);
     }
 
     private static String rawText(PsiBuilder b, int at) {
