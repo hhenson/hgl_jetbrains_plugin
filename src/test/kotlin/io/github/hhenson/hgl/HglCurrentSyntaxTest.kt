@@ -841,11 +841,15 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |    return a
             |}
             |const fn amount(f: i64) -> i64 => f
-            |fn defaulted{places: i64 = (2)}(f: i64, in: list<i64>, y: i64) -> bool {
+            |fn defaulted{low: bool = cutoff<3, high: bool = 3 > (2)}(f: i64, in: list<i64>, y: i64) -> bool {
             |    ${text.replace("\n", "\n    ")}
             |    return a
             |}
-            |fn labelled_default{places: i64 = amount(f: 2)}(y: i64) -> bool {
+            |fn parenthesised{places: i64 = (2)}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn labelled_default{places: i64 = amount{f: 2}()}(y: i64) -> bool {
             |    ${text.replace("\n", "\n    ")}
             |    return a
             |}
@@ -868,7 +872,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |    ${text.replace("\n", "\n    ")}
             |    return a
             |}
-            |fn configured_call{places: i64 = amount{f: 2}()}(y: i64) -> bool {
+            |fn call_label_default{places: i64 = amount(f: 2)}(y: i64) -> bool {
             |    ${text.replace("\n", "\n    ")}
             |    return a
             |}
@@ -884,7 +888,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         // binds nothing, and a configuration name binds across the clause's lines.
         fun declared(name: String) =
             PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == name }
-        for (name in listOf("configured", "defaulted", "configured_name", "configured_lines",
+        for (name in listOf("configured", "defaulted", "parenthesised", "configured_name", "configured_lines",
                 "cutoff_default", "compared_default")) {
             // The body only: a default such as `cutoff<3` is a comparison of its own.
             val function = PsiTreeUtil.getChildOfType(declared(name), HglBlock::class.java)!!
@@ -895,9 +899,12 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val second = PsiTreeUtil.getParentOfType(comparisons[1], HglExpressionStmt::class.java)!!
             assertTrue(name, previousStatement(second).let { it is HglLocalDecl && it.text == "let a = f<1" })
         }
-        assertEquals(applications(single), applications(declared("labelled_default")))
-        // A configured call's label in a default binds nothing; only the declaration's own entries do.
-        assertEquals(applications(single), applications(declared("configured_call")))
+        // A configured call's label (`amount{f: 2}()`) or named argument (`amount(f: 2)`) in a default
+        // binds nothing; only the declaration's own entries do. The body's single application matches
+        // the one-line control.
+        fun body(name: String) = PsiTreeUtil.getChildOfType(declared(name), HglBlock::class.java)!!
+        assertEquals(applications(single), applications(body("labelled_default")))
+        assertEquals(applications(single), applications(body("call_label_default")))
         // The same FN-18 cases each alone in a file, so no earlier declaration can mask them.
         fun alone(signature: String) = accepted("""
             |module examples.alone
@@ -920,28 +927,27 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(applications(single),
             applications(alone("configured_call{places: i64 = amount{f: 2}()}(y: i64)")).takeLast(1))
 
-        // A parameter of an expression-bodied function ends with its declaration, whether a LEX-21
-        // multiline comment or a line break separates the next one: there `f` is the generic again,
-        // so `f<1` is an unclosed GEN-14 application and `return true` stays separate.
-        val separated = accepted("""
-            |module examples.separated_generic
-            |const fn f<const on: bool>() -> bool => on
-            |fn shadow_comment(f: i64) -> i64 => f /* one
-            |declaration ends here */ fn after_comment() -> bool {
-            |    let v = f<1
-            |    return true
-            |}
-            |fn shadow_line(f: i64) -> i64 => f
-            |fn after_line() -> bool {
-            |    let v = f<1
-            |    return true
-            |}
-        """.trimMargin())
-        for (name in listOf("after_comment", "after_line")) {
-            val function = PsiTreeUtil.findChildrenOfType(separated, HglFunctionDecl::class.java).first { it.name == name }
-            assertEquals(name, listOf("f<1"),
-                PsiTreeUtil.findChildrenOfType(function, HglUnclosedApplicationExpr::class.java).map { it.text })
-            assertEquals(name, "return true", PsiTreeUtil.findChildOfType(function, HglReturnStmt::class.java)?.text)
+        // A parameter of an expression-bodied function ends with its declaration. Whether a line
+        // break or a LEX-21 multiline block or doc comment is the sole separator before the next
+        // declaration, `f` is the generic again there: `f<1` is one unclosed GEN-14 application with
+        // the argument `1` and no parse error, and `return true` is the next statement.
+        for (separator in listOf("\n", "/* one\nline */", "/** one\nline */")) {
+            val file = accepted("""
+                |module examples.separated_generic
+                |const fn f<const on: bool>() -> bool => on
+                |fn prior(f: i64) -> i64 => f${separator}fn probe() -> bool {
+                |    let v = f<1
+                |    return true
+                |}
+            """.trimMargin())
+            val declarations = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).toList()
+            assertEquals(separator, listOf("f", "prior", "probe"), declarations.map { it.name })
+            val open = PsiTreeUtil.findChildrenOfType(declarations[2], HglUnclosedApplicationExpr::class.java).single()
+            assertEquals(separator, "f<1", open.text)
+            assertEquals(separator, "1", open.genericArguments!!.genericArgumentList.single().text)
+            val returned = PsiTreeUtil.findChildOfType(declarations[2], HglReturnStmt::class.java)!!
+            assertEquals(separator, "return true", returned.text)
+            assertEquals(separator, "let v = f<1", previousStatement(returned).text)
         }
 
         // A named argument's label binds nothing; a local of the same name shadows the generic.
