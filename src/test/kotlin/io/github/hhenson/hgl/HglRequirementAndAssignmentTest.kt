@@ -116,14 +116,14 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         val meter = """
             enum Mode { fast, exact }
             enum ZeroPolicy { fail, skip }
-            struct Meter { value: i64 }
+            export struct Meter { value: i64 }
             struct Counter { value: i64 }
-            operator iadd_<L, R>(var lhs: L, rhs: R)
-            operator isub_<L, R>(var lhs: L, rhs: R)
-            operator imul_<L, R>(var lhs: L, rhs: R)
-            operator idiv_<L, R>(var lhs: L, rhs: R)
-            operator ifloordiv_<L, R>(var lhs: L, rhs: R)
-            operator imod_<L, R>(var lhs: L, rhs: R)
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            export operator isub_<L, R>(var lhs: L, rhs: R)
+            export operator imul_<L, R>(var lhs: L, rhs: R)
+            export operator idiv_<L, R>(var lhs: L, rhs: R)
+            export operator ifloordiv_<L, R>(var lhs: L, rhs: R)
+            export operator imod_<L, R>(var lhs: L, rhs: R)
             /** Add into a meter.
             Args:
                 mode: Rounding mode for the update.
@@ -140,32 +140,33 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             impl const fn ifloordiv_<const zero: ZeroPolicy = .fail>(var lhs: Meter, rhs: Meter) { lhs.value //= rhs.value }
             impl const fn imod_{strict: bool = true}(var lhs: Meter, rhs: Meter) { lhs.value %= rhs.value }
         """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + meter)
 
         // Empty and spaced braces offer options and omit operand parameters and locals.
         for (site in listOf("total +={<caret>} step", "total +={ <caret> } step", "total +={<caret>}")) {
-            val names = completions(meter + "fn f(var total: Meter, step: Meter) {\n    $site\n}")
+            val names = completions("fn f(var total: Meter, step: Meter) {\n    $site\n}")
             assertContainsElements(names, "mode", "clamp", "other")
             assertEquals(1, names.count { it == "mode" })
             assertDoesntContain(names, "lhs", "rhs", "total", "step")
         }
 
         // Selecting an option inserts `: ` and moves the caret to the value.
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>} step\n}")
         val variants = myFixture.completeBasic()
         if (variants != null) {
             val lookup = myFixture.lookup ?: error("expected compound option lookup")
             lookup.currentItem = lookup.items.single { it.lookupString == "mode" }
             myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
         }
-        myFixture.checkResult("module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={mode: <caret>} step\n}")
+        myFixture.checkResult("module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={mode: <caret>} step\n}")
 
         // Already-used options are omitted and filter viable candidates.
-        val second = completions(meter + "fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, <caret>} step\n}")
+        val second = completions("fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, <caret>} step\n}")
         assertContainsElements(second, "mode")
         assertDoesntContain(second, "clamp", "other")
 
         // Go to Declaration on a shared candidate option finds all declaring candidates; filtering narrows it.
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>de: .fast} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>de: .fast} step\n}")
         val sharedRef = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
         val sharedTargets = sharedRef.multiResolve(false).mapNotNull { it.element as? HglParameter }
         assertSize(2, sharedTargets)
@@ -176,7 +177,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertTrue(docTargets.any { it.computeDocumentationHint().orEmpty().contains("Rounding mode for the update.") })
 
         // Narrowed by `clamp`, `mode` resolves solely to the Meter candidate.
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, mo<caret>de: .fast} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, mo<caret>de: .fast} step\n}")
         val narrowed = myFixture.elementAtCaret as HglParameter
         assertEquals("mode", narrowed.name)
         assertTrue(narrowed.parentOfType<HglFunctionDecl>()!!.text.contains("lhs: Meter"))
@@ -190,8 +191,8 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             Triple("//=", "zero", HglGenericParameter::class.java),
             Triple("%=", "strict", HglConfigurationParameter::class.java),
         )) {
-            assertContainsElements(completions(meter + "fn f(var total: Meter, step: Meter) {\n    total $op{<caret>} step\n}"), option)
-            myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total $op{<caret>$option: .fail} step\n}")
+            assertContainsElements(completions("fn f(var total: Meter, step: Meter) {\n    total $op{<caret>} step\n}"), option)
+            myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total $op{<caret>$option: .fail} step\n}")
             val resolved = myFixture.elementAtCaret
             assertInstanceOf(resolved, expectedClass)
             assertEquals(option, (resolved as io.github.hhenson.hgl.psi.HglNamedElement).name)
@@ -205,21 +206,26 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             "total +={mode: .fast} <caret>",
             "total += {\n        let a = 1\n        <caret>\n    }",
         )) {
-            val names = completions(meter + "fn f(var total: Meter, step: Meter) {\n    $line\n}")
+            val names = completions("fn f(var total: Meter, step: Meter) {\n    $line\n}")
             assertDoesntContain(names, "mode", "clamp", "other")
         }
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={lh<caret>s: step} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={lh<caret>s: step} step\n}")
         assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve())
     }
 
-    fun testCompoundAssignmentRespectsImportsPublicOptionsAndTestScope() {
+    fun testCompoundAssignmentUsesCoreIdentityAndNamedCallsStayLexical() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export operator iadd_<L, R>{strict: bool = true}(var lhs: L, rhs: R)
+        """.trimIndent())
         myFixture.addFileToProject("ops.hgl", """
             module ops
-            export operator iadd_<L, R>{strict: bool = true}(var lhs: L, rhs: R)
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_<L, R>(var lhs: L, rhs: R, foreign: bool = false) {}
         """.trimIndent())
         myFixture.addFileToProject("meters.hgl", """
             module meters
-            use ops::{iadd_}
+            use core::{iadd_}
             export struct Meter { value: i64 }
             impl const fn iadd_{strict: bool = true}(var lhs: Meter, rhs: Meter, fast: bool = false) {
                 lhs.value += rhs.value
@@ -235,16 +241,31 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
 
         val inFunction = completions(consumer + "fn f(var a: Meter, b: Meter) {\n    a +={<caret>} b\n}")
         assertContainsElements(inFunction, "strict", "fast")
-        assertDoesntContain(inFunction, "trace")
+        assertDoesntContain(inFunction, "foreign")
 
+        // The test helper is bound to the unrelated import, not to the Core identity.
         val inTest = completions(consumer + "test t {\n    var a = Meter(value: 1)\n    a +={<caret>} a\n}")
-        assertContainsElements(inTest, "strict", "fast", "trace")
+        assertContainsElements(inTest, "strict", "fast")
+        assertDoesntContain(inTest, "foreign", "trace")
 
-        // Shared public option navigates to the public operator declaration.
         myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    a +={str<caret>ict: true} b\n}")
-        val target = myFixture.elementAtCaret as HglConfigurationParameter
-        assertEquals("strict", target.name)
-        assertInstanceOf(target.parentOfType<HglOperatorDecl>(), HglOperatorDecl::class.java)
+        val strict = myFixture.elementAtCaret as HglConfigurationParameter
+        assertEquals("strict", strict.name)
+        assertEquals("core.hgl", strict.containingFile.name)
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    a +={fa<caret>st: true} b\n}")
+        val fast = myFixture.elementAtCaret as HglParameter
+        assertEquals("fast", fast.name)
+        assertEquals("meters.hgl", fast.containingFile.name)
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    a +={for<caret>eign: true} b\n}")
+        assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve())
+
+        // An explicitly named call still resolves through the imported operator and its candidates.
+        myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    iadd_{for<caret>eign: true}(a, b)\n}")
+        val foreign = myFixture.elementAtCaret as HglParameter
+        assertEquals("foreign", foreign.name)
+        assertEquals("ops.hgl", foreign.containingFile.name)
     }
 
     fun testBytesAndAnyCompleteOnlyInTypeSlotsAndCarryNoCallHighlighting() {

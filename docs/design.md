@@ -310,8 +310,9 @@ Fixed parameters precede packs (FN-8). Named calls offer declared configuration
 parameters in braces, including Core’s `join{separator: "/"}("a", "b")`.
 Brace labels navigate to the public declaration. Configured compound assignments
 (`+={ }`, `-={ }`, `*={ }`, `/={ }`, `//={ }`, `%={ }`) complete and navigate option
-labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
-`ifloordiv_`, `imod_`) and its candidates (EXPR-18). TYPE-18’s `type(e)` is an
+labels against the corresponding Core compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
+`ifloordiv_`, `imod_`) and the candidates bound to it, even when lexical scope has a same-spelled
+operator (EXPR-18/19). Explicitly named calls keep lexical lookup. TYPE-18’s `type(e)` is an
 expression and accepts one operand. The descriptor spelling `Type` is contextual
 in annotations. A bare angle argument follows the declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).

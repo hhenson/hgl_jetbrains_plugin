@@ -168,8 +168,10 @@ internal fun HglAssignmentTail.compoundOperatorName(): String? = when (firstChil
 /** EXPR-18/GEN-6. Compound assignment options come from the compound identity and its viable candidates. */
 internal fun HglAssignmentTail.compoundOptionLabels(editing: PsiElement?): List<CallLabel> {
     val name = compoundOperatorName() ?: return emptyList()
-    val target = HglScope.resolve(this, name, includeImplementations = false)
-        .singleOrNull() as? HglOperatorDecl ?: return emptyList()
+    val target = HglModuleIndex.findFiles(project, "core")
+        .flatMap { HglScope.exportedDeclarations(it, name) }
+        .filterIsInstance<HglOperatorDecl>()
+        .singleOrNull() ?: return emptyList()
     val public = CallSignature(target)
     val shared = public.configuration.filter { it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT }
     val publicNames = shared.mapTo(mutableSetOf()) { it.name }
