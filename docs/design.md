@@ -304,7 +304,9 @@ Brace labels navigate to the public declaration. Configured compound assignments
 (`+={ }`, `-={ }`, `*={ }`, `/={ }`, `//={ }`, `%={ }`) complete and navigate option
 labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
 `ifloordiv_`, `imod_`) and its candidates (EXPR-18). A same-line right operand makes the
-braces options only; without one they may be a braced operand, so names in scope are offered too. TYPE-18’s `type(e)` is an
+braces options only; without one they may be a braced operand, so names in scope are offered too.
+A comment with a line break ends the line (LEX-21). Empty braces before `-x` are configuration;
+a written block before `- x` is an operand. TYPE-18’s `type(e)` is an
 expression and accepts one operand. The descriptor spelling `Type` is contextual
 in annotations. A bare angle argument follows the declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).
