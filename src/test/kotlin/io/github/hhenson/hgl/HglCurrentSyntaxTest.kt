@@ -681,14 +681,26 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(functionReferences(singleFile), functionReferences(splitFile))
 
         // A break between two operands ends the line: no application forms across statements.
+        // An ordinary name `in` on either side of the break is an operand, not membership (EXPR-21).
         val statements = accepted("""
             module examples.grouped_generic_statements
-            fn compare(x: i64, y: i64, z: i64) -> bool {
+            fn compare(x: i64, y: i64, z: i64, in: i64) -> bool {
                 let a = x<y
                 z > (y)
+                let b = x<in
+                z > (y)
+                let c = x<y
+                in > (y)
+                let d = x<ns::in
+                z > (y)
+                let e = x<y
+                in(z) > (y)
             }
         """)
         assertTrue(PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).isEmpty())
+        assertEquals(listOf("x<y", "z > (y)", "x<in", "z > (y)", "x<y", "in > (y)", "x<ns::in", "z > (y)",
+            "x<y", "in(z) > (y)"),
+            PsiTreeUtil.findChildrenOfType(statements, HglComparisonExpr::class.java).map { it.text })
     }
 
     /** The PSI shape of [element] without whitespace or line-break tokens. */

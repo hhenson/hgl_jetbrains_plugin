@@ -55,14 +55,29 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /**
      * LEX-5: inside an angle list a line break after these leaves the argument incomplete: a binary
-     * operator, contextual {@code in} (membership_op), prefix {@code !} (unaryExpression) or a comma.
+     * operator, prefix {@code !} (unaryExpression) or a comma. Contextual {@code in} is checked apart.
      */
     private static final TokenSet GROUPED_BREAK_AFTER = TokenSet.orSet(BINARY_OPERATORS,
-            TokenSet.create(HglTypes.IN_KW, HglTypes.BANG, HglTypes.COMMA));
+            TokenSet.create(HglTypes.BANG, HglTypes.COMMA));
 
     /** LEX-5: inside an angle list these continue the argument or list after a line break. */
     private static final TokenSet GROUPED_BREAK_BEFORE = TokenSet.orSet(BINARY_OPERATORS,
-            TokenSet.create(HglTypes.IN_KW, HglTypes.GT, HglTypes.COMMA, HglTypes.DOT));
+            TokenSet.create(HglTypes.GT, HglTypes.COMMA, HglTypes.DOT));
+
+    /** Tokens that end an operand, so a following {@code in} can be the membership operator. */
+    private static final TokenSet MEMBERSHIP_LEFT = TokenSet.create(
+            HglTypes.IDENTIFIER, HglTypes.INT_LITERAL, HglTypes.FLOAT_LITERAL, HglTypes.STRING_LITERAL,
+            HglTypes.TEMPORAL_LITERAL, HglTypes.PLACEHOLDER, HglTypes.TRUE_KW, HglTypes.FALSE_KW,
+            HglTypes.NULL_KW, HglTypes.RPAREN, HglTypes.RBRACKET, HglTypes.RBRACE);
+
+    /**
+     * Tokens that begin a membership collection after {@code in}. A prefix operator or {@code .}
+     * is left out: after a name {@code in} it also reads as a binary operator or a field.
+     */
+    private static final TokenSet MEMBERSHIP_RIGHT = TokenSet.create(
+            HglTypes.IDENTIFIER, HglTypes.INT_LITERAL, HglTypes.FLOAT_LITERAL, HglTypes.STRING_LITERAL,
+            HglTypes.TEMPORAL_LITERAL, HglTypes.PLACEHOLDER, HglTypes.TRUE_KW, HglTypes.FALSE_KW,
+            HglTypes.NULL_KW, HglTypes.LPAREN, HglTypes.LBRACKET, HglTypes.LBRACE);
 
     private static final TokenSet TRIVIA = TokenSet.create(
             TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
@@ -332,9 +347,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * nested {@code <} must touch a name that can take generic arguments, a
      * parenthesised group is skipped by balance alone, a newline is admitted
      * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,},
-     * prefix {@code !}, contextual {@code in} or a binary operator, or before
-     * {@code >}, {@code ,}, {@code .}, {@code in} or a binary operator, never
-     * between two operands, and
+     * prefix {@code !} or a binary operator, or before {@code >}, {@code ,},
+     * {@code .} or a binary operator, or on either side of an {@code in} that
+     * stands between two operands (EXPR-21), never between two operands, and
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
@@ -362,6 +377,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         int depth = 1;
         int parens = 0;
         IElementType previous = HglTypes.LT;
+        int previousAt = cursor.offset();
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
@@ -371,8 +387,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 continue;
             }
             if (kind == HglTypes.NEWLINE) {
-                if (GROUPED_BREAK_AFTER.contains(previous) ||
-                        GROUPED_BREAK_BEFORE.contains(cursor.layoutPastNewlines())) continue;
+                if (GROUPED_BREAK_AFTER.contains(previous) || cursor.isMembership(previousAt)) continue;
+                int nextAt = cursor.pastNewlines();
+                if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt)) || cursor.isMembership(nextAt)) continue;
                 return false;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
@@ -395,8 +412,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                     return next == HglTypes.LPAREN || next == HglTypes.LBRACE;
                 }
             }
-            // A member named `in` after `.` is an operand, not the membership operator.
-            previous = previous == HglTypes.DOT ? kind : cursor.layoutType();
+            previous = kind;
+            previousAt = cursor.offset();
         }
         return false;
     }
@@ -434,30 +451,44 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             return builder.rawLookup(pastNewlines());
         }
 
-        /** {@link #layoutType()} of the first token after the current run of newlines. */
-        IElementType layoutPastNewlines() {
-            return layoutType(pastNewlines());
+        int offset() {
+            return offset;
         }
 
-        /** The current token type, with an identifier spelled {@code in} read as the contextual operator. */
-        IElementType layoutType() {
-            return layoutType(offset);
+        IElementType typeAt(int at) {
+            return builder.rawLookup(at);
         }
 
-        private IElementType layoutType(int at) {
-            IElementType kind = builder.rawLookup(at);
-            if (kind != HglTypes.IDENTIFIER) return kind;
+        /**
+         * EXPR-21: the token at {@code at} is the contextual membership operator: an identifier
+         * spelled {@code in} between the end of one operand and the start of a collection. An
+         * {@code in} after an operator, {@code .} or {@code ::}, before an operator, or touching
+         * {@code (} or {@code [} (LEX-27) is an operand name.
+         */
+        boolean isMembership(int at) {
+            if (builder.rawLookup(at) != HglTypes.IDENTIFIER) return false;
             int start = builder.rawTokenTypeStart(at);
             int end = builder.rawTokenTypeStart(at + 1);
-            CharSequence text = builder.getOriginalText().subSequence(start, end);
-            return HglTypes.IN_KW.toString().contentEquals(text) ? HglTypes.IN_KW : kind;
+            if (!HglTypes.IN_KW.toString().contentEquals(builder.getOriginalText().subSequence(start, end))) {
+                return false;
+            }
+            IElementType touching = builder.rawLookup(at + 1);
+            if (touching == HglTypes.LPAREN || touching == HglTypes.LBRACKET) return false;
+            return MEMBERSHIP_LEFT.contains(builder.rawLookup(skipLayout(at, -1))) &&
+                    MEMBERSHIP_RIGHT.contains(builder.rawLookup(skipLayout(at, 1)));
         }
 
-        private int pastNewlines() {
-            int probe = offset;
+        /** The offset of the first token after the current run of newlines, without moving. */
+        int pastNewlines() {
+            return skipLayout(offset, 1);
+        }
+
+        /** The nearest offset from {@code at} in {@code step}'s direction that is not a newline or trivia. */
+        private int skipLayout(int at, int step) {
+            int probe = at;
             IElementType kind;
             do {
-                probe++;
+                probe += step;
                 kind = builder.rawLookup(probe);
             } while (kind == HglTypes.NEWLINE || TRIVIA.contains(kind));
             return probe;
