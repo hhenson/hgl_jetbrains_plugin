@@ -8,6 +8,7 @@ import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
+import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -333,6 +334,36 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     public static boolean afterCommentBreakOnLine(PsiBuilder b, int level) {
         b.getTokenType();
         return precedingBreaks(b, false) > 0;
+    }
+
+    private static final Key<ArrayDeque<Integer>> BLOCK_ITEM_STARTS = Key.create("hgl.layout.blockItemStarts");
+
+    public static boolean openBlockItem(PsiBuilder b, int level) {
+        ArrayDeque<Integer> starts = b.getUserData(BLOCK_ITEM_STARTS);
+        if (starts == null) {
+            starts = new ArrayDeque<>();
+            b.putUserData(BLOCK_ITEM_STARTS, starts);
+        }
+        b.getTokenType();
+        starts.push(b.rawTokenIndex());
+        return true;
+    }
+
+    public static boolean closeBlockItem(PsiBuilder b, int level) {
+        b.getUserData(BLOCK_ITEM_STARTS).pop();
+        return true;
+    }
+
+    public static boolean abandonBlockItem(PsiBuilder b, int level) {
+        closeBlockItem(b, level);
+        return false;
+    }
+
+    /** A comment break ends recovery once the current block item has consumed input. */
+    public static boolean afterBlockItemCommentBreak(PsiBuilder b, int level) {
+        ArrayDeque<Integer> starts = b.getUserData(BLOCK_ITEM_STARTS);
+        Integer start = starts == null ? null : starts.peek();
+        return start != null && afterCommentBreakOnLine(b, level) && b.rawTokenIndex() > start;
     }
 
     /** LEX-5/21: count up to two logical breaks. One multiline comment contributes one. */

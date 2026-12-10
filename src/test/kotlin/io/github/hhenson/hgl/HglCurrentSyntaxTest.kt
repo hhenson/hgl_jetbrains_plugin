@@ -8,6 +8,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
+import io.github.hhenson.hgl.psi.HglAssertStmt
 import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglCallExpr
@@ -24,6 +25,7 @@ import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
+import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
 import io.github.hhenson.hgl.psi.HglReturnStmt
@@ -42,6 +44,70 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     private fun accepted(text: String) = createPsiFile("current.hgl", text.trimIndent()).also {
         val errors = PsiTreeUtil.collectElementsOfType(it, PsiErrorElement::class.java)
         assertTrue(errors.joinToString { error -> error.errorDescription }, errors.isEmpty())
+    }
+
+    fun testCommentBreakSeparatesFileHeaderFromDeclaration() {
+        for (header in listOf("module demo", "application demo")) {
+            for (comment in listOf("/*", "/**")) {
+                val declaration = "fn helper() {}"
+                val file = accepted("$header $comment line\nbreak */ $declaration")
+                assertEquals(declaration, PsiTreeUtil.getChildOfType(file, HglFunctionDecl::class.java)?.text)
+                val invalid = createPsiFile("rejected.hgl", "$header $comment same line */ $declaration")
+                assertNotNull(PsiTreeUtil.findChildOfType(invalid, PsiErrorElement::class.java))
+            }
+        }
+    }
+
+    fun testCommentBreakSeparatesTestContextMembers() {
+        for (comment in listOf("/*", "/**")) {
+            val file = accepted("module demo\ntest { fn first() {} $comment line\nbreak */ fn second() {} }")
+            val helpers = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java)
+            assertEquals(listOf("first", "second"), helpers.map { it.name })
+            rejected("test { fn first() {} $comment same line */ fn second() {} }")
+        }
+    }
+
+    fun testCommentBreakSeparatesNamedTestDeclarationsAndStatements() {
+        for (comment in listOf("/*", "/**")) {
+            val first = "fn first() {}"
+            val second = "fn second() {}"
+            val statement = "assert true"
+            val gap = " $comment line\nbreak */ "
+            val file = accepted("module demo\ntest sample { $first$gap$second$gap$statement }")
+            val helpers = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java)
+            assertEquals(listOf("first", "second"), helpers.map { it.name })
+            assertEquals(statement, PsiTreeUtil.findChildOfType(file, HglAssertStmt::class.java)?.text)
+            rejected("test sample { $first $comment same line */ $second\n$statement }")
+            rejected("test sample { $first\n$second $comment same line */ $statement }")
+        }
+    }
+
+    fun testCommentBreakSeparatesNativeProperties() {
+        for (comment in listOf("/*", "/**")) {
+            val file = accepted("module demo\nnative type Row { first: i64 $comment line\nbreak */ second: i64 }")
+            val properties = PsiTreeUtil.findChildrenOfType(file, HglNativeProperty::class.java)
+            assertEquals(listOf("first: i64", "second: i64"), properties.map { it.text })
+            rejected("native type Row { first: i64 $comment same line */ second: i64 }")
+        }
+    }
+
+    fun testStatementRecoveryStopsAtCommentBreak() {
+        for (comment in listOf("/*", "/**")) {
+            val gap = " $comment line\nbreak */ "
+            val file = accepted("module demo\nfn f() { first()${gap}second() }")
+            val statements = PsiTreeUtil.findChildrenOfType(file, HglExpressionStmt::class.java)
+            assertEquals(listOf("first()", "second()"), statements.map { it.text })
+            rejected("fn f() { first() $comment same line */ second() }")
+
+            for (body in listOf("first();${gap}second()", "first()$gap;\nsecond()")) {
+                val source = "module demo\nfn f() { $body }"
+                val malformed = createPsiFile("malformed.hgl", source)
+                val errors = PsiTreeUtil.collectElementsOfType(malformed, PsiErrorElement::class.java)
+                assertEquals(source, setOf(source.indexOf(';')), errors.map { it.textOffset }.toSet())
+                val recovered = PsiTreeUtil.findChildrenOfType(malformed, HglExpressionStmt::class.java)
+                assertEquals(source, listOf("first()", "second()"), recovered.map { it.text })
+            }
+        }
     }
 
     fun testEnumSwitchAndNullableFields() {
