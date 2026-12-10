@@ -369,6 +369,38 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("struct Row { first: i64 /* same line */ second: i64 }")
     }
 
+    fun testMalformedDeclarationAfterCommentBreakKeepsNextSibling() {
+        val first = "const first: i64 = 1"
+        val third = "const third: i64 = 3"
+        for (gap in listOf(" /* line\nbreak */ ", " /** line\nbreak */ ")) {
+            for (malformed in listOf("const second: i64 = ?", "const second i64 = 2")) {
+                val text = "module demo\n$first$gap$malformed\n$third"
+                val file = createPsiFile("malformed.hgl", text)
+                assertEquals(text, setOf(2), errorLines(file))
+                val declarations = PsiTreeUtil.getChildrenOfTypeAsList(file, HglConstantDecl::class.java)
+                assertEquals(text, listOf(first, third), listOf(declarations.first(), declarations.last()).map { it.text })
+                assertEquals(text, "third", declarations.last().name)
+            }
+        }
+    }
+
+    fun testMalformedFieldAfterCommentBreakKeepsNextSibling() {
+        for (gap in listOf(" /* line\nbreak */ ", " /** line\nbreak */ ")) {
+            for (malformed in listOf("second: ?", "second i64")) {
+                val text = "module demo\nstruct Row {\n    first: i64$gap$malformed\n    third: i64\n}"
+                val file = createPsiFile("malformed.hgl", text)
+                assertEquals(text, setOf(3), errorLines(file))
+                val fields = PsiTreeUtil.findChildrenOfType(file, HglStructMember::class.java).toList()
+                assertEquals(text, listOf("first: i64", "third: i64"), listOf(fields.first(), fields.last()).map { it.text })
+                assertEquals(text, "third", fields.last().name)
+            }
+        }
+    }
+
+    private fun errorLines(file: PsiElement): Set<Int> =
+        PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            .map { StringUtil.offsetToLineNumber(file.text, it.textOffset) }.toSet()
+
     fun testSwitchAndRaisesOwnTheirBodiesAcrossOneLineBreak() {
         for (selector in listOf("(x)", " -x", " .buy", "(x).field", "(x, y)")) {
             for (gap in listOf(" ", "\n", " /* one\nbreak */ ")) {
