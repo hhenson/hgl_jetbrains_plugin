@@ -332,6 +332,50 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertEmpty(compoundTargets(value.replace("SITE", "total +={inv<caret>alid: .identity} b")))
     }
 
+    fun testAnonymousFunctionTakesItsKindFromTheAcceptingFunctionType() {
+        val ops = """
+            enum Mode { fast, exact }
+            enum Policy { identity, drop }
+            struct Meter { value: i64 }
+            operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+            operator add_<L, R, O>(lhs: L, rhs: R) -> O
+            impl fn add_<T, const invalid: Policy>(lhs: T, rhs: T) -> T requires invalid == .identity => lhs
+            const fn folded(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            fn wired(a: Meter, step: fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            operator combine<T, F>(a: T, step: F) -> T
+            impl const fn combine(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl fn combine(a: i64, step: fn(i64, i64) -> i64) -> i64 => step(a, a)
+        """.trimIndent() + "\n"
+        fun graph(call: String) = ops + "fn g(a: Meter, b: Meter) -> Meter {\n" +
+            "    var outer = a\n    OUTER\n" +
+            "    let r = " + call.replace("BODY", "fn(x, y) {\n        var total = x\n        SITE\n        return total\n    }") + "\n" +
+            "    return outer\n}"
+        fun at(source: String, site: String, outer: String = "outer += b") =
+            source.replace("SITE", site).replace("OUTER", outer)
+
+        // FN-17: a body accepted as `const fn(...)` is value code inside composition, positional or named.
+        for (call in listOf("folded(a, BODY)", "folded(a, step: BODY)")) {
+            val names = completions(at(graph(call), "total +={<caret>} y"))
+            assertContainsElements(names, "mode")
+            assertDoesntContain(names, "invalid")
+            assertEmpty(compoundTargets(at(graph(call), "total +={inv<caret>alid: .identity} y")))
+            assertEquals("iadd_", (compoundTargets(at(graph(call), "total +={mo<caret>de: .fast} y")).single() as HglParameter)
+                .parentOfType<HglFunctionDecl>()!!.name)
+            // The enclosing composition keeps both identities.
+            assertContainsElements(completions(at(graph(call), "total += y", "outer +={<caret>} b")), "mode", "invalid")
+        }
+
+        // Accepted as `fn(...)` the body is composed; with no or mixed accepting kinds it keeps its context's.
+        for (call in listOf("wired(a, BODY)", "BODY", "combine(a, BODY)")) {
+            assertContainsElements(completions(at(graph(call), "total +={<caret>} y")), "mode", "invalid")
+            assertEquals("add_", (compoundTargets(at(graph(call), "total +={inv<caret>alid: .identity} y")).single() as HglGenericParameter)
+                .parentOfType<HglFunctionDecl>()!!.name)
+        }
+        val value = ops + "const fn v(a: Meter) -> Meter {\n    let f = fn(x, y) {\n        var total = x\n        total +={<caret>} y\n        return total\n    }\n    return a\n}"
+        assertDoesntContain(completions(value), "invalid")
+    }
+
     fun testBytesAndAnyCompleteOnlyInTypeSlotsAndCarryNoCallHighlighting() {
         for (slot in listOf(
             "const fn f(x: <caret>) {}",

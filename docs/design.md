@@ -306,8 +306,11 @@ labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `
 `ifloordiv_`, `imod_`) and its candidates (EXPR-18). In a temporal `fn` outside its
 hooks and `yield` statements, the place may be a connection rebound through the
 symbol's identity (`add_` for `+=`). The editor has no types, so it offers both
-identities' options there. A written option keeps only the identities that take
-it. Value code, hooks, sources and tests use the compound identity. TYPE-18’s `type(e)` is an
+identities' options there, as in the call an `eval` or `run` takes. An anonymous
+function's body follows the function type that accepts it: `const fn(...)` is
+value code, `fn(...)` is composition (FN-17). With no accepting type, or candidates
+that disagree, the body keeps its context's kind. A written option keeps only the
+identities that take it. Value code, hooks, sources and tests use the compound identity. TYPE-18’s `type(e)` is an
 expression and accepts one operand. The descriptor spelling `Type` is contextual
 in annotations. A bare angle argument follows the declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).
