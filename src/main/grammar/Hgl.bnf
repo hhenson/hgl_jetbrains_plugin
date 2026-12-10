@@ -383,9 +383,10 @@ block ::= LBRACE <<inBlock block_items>> RBRACE {pin=1}
 private block_item ::= !RBRACE (NEWLINE | statement_item)
 private statement_item ::= !(NEWLINE | RBRACE) statement_body {pin=1 recoverWhile=statement_recover}
 private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
+// An ungrouped `in` after a comment break can start the next statement as a name.
 private statement_recover ::= !(NEWLINE | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
                                | START_KW | STOP_KW | WHEN_KW | FOR_KW | WHILE_KW | YIELD_KW
-                               | RETURN_KW | ASSERT_KW | SWITCH_KW)
+                               | RETURN_KW | ASSERT_KW | SWITCH_KW | (<<isKw "IN_KW">> <<afterCommentBreak>>))
 
 private statement ::= local_decl
             | state_decl
