@@ -168,9 +168,10 @@ class HglCompletionContributor : CompletionContributor() {
             while (leaf != null) {
                 val type = leaf.node.elementType
                 if (type == HglTypes.NEWLINE || type == HglTypes.RBRACE) return null
-                if (leaf is PsiComment || type == TokenType.WHITE_SPACE) {
+                // LEX-26: a `\` continuation is whitespace and keeps the line; a comment's break ends it (LEX-21).
+                if (leaf is PsiComment) {
                     if (leaf.textContains('\n') || leaf.textContains('\r')) return null
-                } else {
+                } else if (type != TokenType.WHITE_SPACE) {
                     return leaf
                 }
                 leaf = PsiTreeUtil.nextLeaf(leaf)

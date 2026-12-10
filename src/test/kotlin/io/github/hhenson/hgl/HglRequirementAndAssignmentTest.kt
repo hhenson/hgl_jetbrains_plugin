@@ -240,14 +240,27 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             assertContainsElements(names(line), "mode", "step", "total")
         }
         // A comment without a break leaves the following operand on the line: options only.
-        for (line in listOf("total +={<caret>} /* no break */ step", "total +={<caret>} /** no break */ step")) {
+        // LEX-26: a continuation keeps the operand on the next physical line on the logical line.
+        for (line in listOf(
+            "total +={<caret>} /* no break */ step",
+            "total +={<caret>} /** no break */ step",
+            "total +={<caret>} \\\n        step",
+            "total +={<caret>} \\ \r\n        step",
+            "total +={<caret>} /* no break */ \\\n        step",
+        )) {
             val found = names(line)
             assertContainsElements(found, "mode")
             assertDoesntContain(found, "step", "total")
         }
 
         // EXPR-10: `{}` before a unary-minus operand is configuration, though the completion copy reads `{…} - 1`.
-        for (line in listOf("count +={<caret>} -1", "count += { <caret> } -1", "total +={<caret>} -step")) {
+        for (line in listOf(
+            "count +={<caret>} -1",
+            "count += { <caret> } -1",
+            "total +={<caret>} -step",
+            "count +={<caret>} \\\n        -1",
+            "total +={<caret>} /* no break */ \\\n        -step",
+        )) {
             val found = names(line)
             assertContainsElements(found, if (line.startsWith("count")) "wrap" else "mode")
             assertDoesntContain(found, "step", "total", "count")
