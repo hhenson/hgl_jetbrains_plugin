@@ -335,10 +335,18 @@ function's body follows the function type that accepts it (FN-17). Accepted only
 `const fn(...)`, by the declaration or by every candidate, it is value code.
 Accepted as `fn(...)`, by candidates that disagree, by a candidate whose type is
 generic or absent, or by no known type, it may be composed even in value code, and it keeps
-both identities. A written option keeps only the
-identities that take it. Value code, hooks, sources and tests use the compound identity. TYPE-18’s `type(e)` is an
-expression and accepts one operand. The descriptor spelling `Type` is contextual
-in annotations. A bare angle argument follows the declared parameter kind.
+both identities. A written option keeps only the identities that take it.
+Value code, hooks, sources and tests use the compound identity.
+Go to Declaration and Quick Documentation omit candidates missing a mandatory
+option (GEN-6f). The check covers inputs past the two operands, configuration
+parameters and generic value parameters that no input type names. A candidate
+uses its own default, an admissible default from its identity or the implicit
+null of `T?` (GEN-6g, UNIT-8). An inherited `null`, grouped or not, reaches only
+`T?` and `signal`. A `var` input is always mandatory (FN-15). Completion offers
+missing options.
+TYPE-18’s `type(e)` is an expression and accepts one operand. The descriptor
+spelling `Type` is contextual in annotations. A bare angle argument follows the
+declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
