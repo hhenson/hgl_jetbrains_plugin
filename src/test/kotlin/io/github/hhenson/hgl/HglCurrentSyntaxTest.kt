@@ -7,6 +7,7 @@ import io.github.hhenson.hgl.parser.HglParserDefinition
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglComparisonExpr
+import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
@@ -15,6 +16,7 @@ import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
 import io.github.hhenson.hgl.psi.HglOrExpr
+import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglSwitchStmt
 import io.github.hhenson.hgl.psi.HglTypeExpansion
 import io.github.hhenson.hgl.psi.HglTypes
@@ -334,6 +336,26 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("fn f() => apply(fn() { if ready\n\n{ step() } })")
         rejected("fn f() /* one\nbreak */\n{}")
         rejected("test sample\n# blank line\n{}")
+    }
+
+    fun testCommentBreakSeparatesTopLevelDeclarations() {
+        val first = "const first: i64 = 1"
+        val second = "const second: i64 = 2"
+        for (gap in listOf(" /* line\nbreak */ ", " /** line\nbreak */ ")) {
+            val file = accepted("module demo\n$first$gap$second")
+            val declarations = PsiTreeUtil.getChildrenOfTypeAsList(file, HglConstantDecl::class.java)
+            assertEquals(listOf("first", "second"), declarations.map { it.name })
+        }
+        rejected("$first /* same line */ $second")
+    }
+
+    fun testCommentBreakSeparatesStructFields() {
+        for (gap in listOf(" /* line\nbreak */ ", " /** line\nbreak */ ")) {
+            val file = accepted("module demo\nstruct Row { first: i64${gap}second: i64 }")
+            val fields = PsiTreeUtil.findChildrenOfType(file, HglStructMember::class.java)
+            assertEquals(listOf("first", "second"), fields.map { it.name })
+        }
+        rejected("struct Row { first: i64 /* same line */ second: i64 }")
     }
 
     fun testSwitchAndRaisesOwnTheirBodiesAcrossOneLineBreak() {
