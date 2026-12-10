@@ -168,19 +168,21 @@ internal fun HglAssignmentTail.compoundOptionLabels(editing: PsiElement?, select
 /**
  * GEN-6f/6g. The options a compound assignment must write for this candidate of [operator]: those with no
  * default of their own, none taken from the operator and no implicit null (UNIT-8). A generic value
- * parameter that an input's type names is bound by the operands and is not required.
+ * parameter that an input's type names is bound by the operands and is not required. A `var` input is
+ * always given, whatever its type (FN-15).
  */
 private fun HglNamedElement.requiredCompoundOptions(operator: HglOperatorDecl): Set<String> {
     val typeNames = inputs().flatMap { input ->
         listOfNotNull(PsiTreeUtil.getChildOfType(input, HglType::class.java), input.parameterPack)
             .flatMap { type -> PsiTreeUtil.collectElements(type) { it.node.elementType == HglTypes.IDENT }.toList() }
     }.map { it.text }.toSet()
-    val required = compoundOptions().filter { option ->
+    val (places, others) = compoundOptions().partition { it.node.findChildByType(HglTypes.VAR_KW) != null }
+    val required = others.filter { option ->
         !option.hasDefault && PsiTreeUtil.getChildOfType(option, HglType::class.java)?.question == null &&
             (option !is HglGenericParameter || option.name !in typeNames)
     }
     val inherited = operator.compoundOptions().filter { it.hasDefault }.mapNotNull { it.name }.toSet()
-    return required.mapNotNull { it.name }.toSet() - inherited
+    return places.mapNotNull { it.name }.toSet() + (required.mapNotNull { it.name }.toSet() - inherited)
 }
 
 private fun HglNamedElement.inputs() =

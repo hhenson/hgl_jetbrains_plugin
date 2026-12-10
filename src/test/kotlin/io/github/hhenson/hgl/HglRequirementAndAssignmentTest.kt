@@ -302,6 +302,41 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertContainsElements(completions(meter + body("clamp: true, <caret>")), "mode", "policy", "limit")
     }
 
+    fun testCompoundAssignmentVarAndSignalInputs() {
+        val meter = """
+            struct Meter { value: i64 }
+            operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Takes a place.
+            Args:
+                target: Where the count goes.
+                mode: Mode with a place.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, var target: i64?, mode: bool = false) {}
+            /** Needs a tick.
+            Args:
+                mode: Mode with a tick.
+            */
+            impl fn iadd_(var lhs: Meter, rhs: Meter, tick: signal, mode: bool = false) {}
+            /** May omit its signals.
+            Args:
+                mode: Mode with optional signals.
+            */
+            impl fn iadd_(var lhs: Meter, rhs: Meter, pulse: signal = null, beat: signal?, mode: bool = false) {}
+        """.trimIndent() + "\n"
+        val placed = "var target: i64?" to "Mode with a place."
+        val ticked = "tick: signal, mode" to "Mode with a tick."
+        val optional = "pulse: signal = null" to "Mode with optional signals."
+        fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
+
+        // FN-15: a `var` input is given even when nullable. UNIT-8: a `signal` is omitted only as `?` or `= null`.
+        assertCompoundOptionTargets(meter + body("mo<caret>de: true"), listOf(optional))
+        assertCompoundOptionTargets(meter + body("target: spare, mo<caret>de: true"), listOf(placed))
+        assertCompoundOptionTargets(meter + body("tar<caret>get: spare"),
+            listOf("var target: i64?" to "Where the count goes."))
+        assertCompoundOptionTargets(meter + body("tick: step, mo<caret>de: true"), listOf(ticked))
+        assertContainsElements(completions(meter + body("mode: true, <caret>")), "target", "tick", "pulse", "beat")
+    }
+
     fun testCompoundAssignmentOptionDefaultedByTheIdentityIsNotMandatory() {
         val ops = """
             struct Meter { value: i64 }
