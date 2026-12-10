@@ -1,6 +1,8 @@
 package io.github.hhenson.hgl.parser;
 
+import com.intellij.lang.ASTNode;
 import com.intellij.lang.PsiBuilder;
+import com.intellij.lang.PsiBuilderFactory;
 import com.intellij.openapi.util.Key;
 import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.psi.TokenType;
@@ -9,6 +11,8 @@ import com.intellij.psi.tree.TokenSet;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import io.github.hhenson.hgl.lexer.HglLexerAdapter;
+import io.github.hhenson.hgl.psi.HglFileElementType;
 import io.github.hhenson.hgl.psi.HglTokenSets;
 import io.github.hhenson.hgl.psi.HglTypes;
 
@@ -274,12 +278,55 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         IElementType next = b.lookAhead(1);
         if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;
         if (DECLARATION_KEYWORDS.contains(token)) return true;
-        if (token != HglTypes.IDENTIFIER || next == null || NAME_CONTINUATIONS.contains(next)) return false;
+        if (token != HglTypes.IDENTIFIER || next == null) return false;
+        // `expect -x` starts a guard unless the parser knows `expect` as a value to subtract from.
+        if (next == HglTypes.MINUS && isIdentifierWithText(b, HglTypes.EXPECT_KW)) {
+            return !guardOperand(b, b.getTokenText());
+        }
+        if (NAME_CONTINUATIONS.contains(next)) return false;
         if (ADJACENT_SUFFIXES.contains(next)) return b.rawLookup(1) != next; // `expect (x > 0)` is a guard.
         if (next != HglTypes.IDENTIFIER) return true;
         RawCursor cursor = new RawCursor(b);
         cursor.next();
         return !cursor.isMembership(cursor.offset()); // EXPR-21: `expect in limits` continues.
+    }
+
+    private static final Key<Set<String>> GUARD_FILE_BINDINGS = Key.create("hgl.guard.fileBindings");
+    private static final TokenSet CONSTANT_DECLARATIONS = TokenSet.create(HglTypes.CONSTANT_DECL);
+    private static final TokenSet IMPORT_DECLARATIONS = TokenSet.create(HglTypes.USE_DECL);
+    private static final TokenSet IMPORT_ITEMS = TokenSet.create(HglTypes.IMPORT_ITEM);
+
+    private static boolean guardOperand(PsiBuilder b, String name) {
+        Boolean value = frames(b).valueBinding(name);
+        if (value != null) return value;
+        Set<String> names = b.getUserData(GUARD_FILE_BINDINGS);
+        if (names == null) {
+            names = guardFileBindings(b, name);
+            b.putUserData(GUARD_FILE_BINDINGS, names);
+        }
+        return names.contains(name);
+    }
+
+    /** UNIT-2/6: use the grammar to find file constants in either order and selective imports. */
+    private static Set<String> guardFileBindings(PsiBuilder b, String operand) {
+        PsiBuilder probe = PsiBuilderFactory.getInstance().createBuilder(
+                new HglParserDefinition(), new HglLexerAdapter(), b.getOriginalText());
+        // Continue the subtraction in this parse when the operand is unresolved, without another probe.
+        probe.putUserData(GUARD_FILE_BINDINGS, Set.of(operand));
+        ASTNode file = new HglParser().parse(HglFileElementType.INSTANCE, probe);
+        Set<String> names = new HashSet<>();
+        for (ASTNode constant : file.getChildren(CONSTANT_DECLARATIONS)) addBindingName(names, constant);
+        for (ASTNode use : file.getChildren(IMPORT_DECLARATIONS)) {
+            ASTNode imports = use.findChildByType(HglTypes.IMPORT_SET);
+            if (imports == null) continue;
+            for (ASTNode item : imports.getChildren(IMPORT_ITEMS)) addBindingName(names, item);
+        }
+        return names;
+    }
+
+    private static void addBindingName(Set<String> names, ASTNode declaration) {
+        ASTNode ident = declaration.findChildByType(HglTypes.IDENT);
+        if (ident != null) names.add(ident.getText());
     }
 
     /** Detect a comment break without looking back across a consumed NEWLINE. */
@@ -668,6 +715,13 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     private static boolean isBound(PsiBuilder b, String name) {
         return frames(b).isBound(name);
+    }
+
+    /** Type parameters and packs shadow generic names but supply no operand to a guard. */
+    public static boolean boundType(PsiBuilder b, int level) {
+        String text = previousName(b);
+        if (text != null) frames(b).bindType(text);
+        return true;
     }
 
     private static String rawText(PsiBuilder b, int at) {

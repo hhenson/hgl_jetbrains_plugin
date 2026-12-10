@@ -268,9 +268,12 @@ across one logical break, a multiline comment counting as one (LEX-5); two
 separate. After a bare `expect` and its break, a line that begins a declaration
 or the next guard (`expect x`, `expect (x)`) is no condition, so recovery keeps
 it whole; `expect > 0`, an adjacent call `expect(x)` and a qualified
-`expect::f(x)` are still conditions (LEX-27). Its condition resolves the declaration's parameters,
-configuration and generic value parameters, and hover keeps `expect` lines with
-the signature (SDOC-4).
+`expect::f(x)` are still conditions (LEX-27). After that break, `expect -x`
+continues a subtraction when `expect` binds a value. Type parameters and
+type packs leave it as a new guard. If the scope lookup finds no binding,
+the parser uses an isolated grammar pass and caches the module constants
+and selective imports it finds (UNIT-2, UNIT-6). The compiler resolves what
+an import names. Hover keeps `expect` lines with the signature (SDOC-4).
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under

@@ -32,6 +32,7 @@ import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglSwitchStmt
 import io.github.hhenson.hgl.psi.HglTypeExpansion
 import io.github.hhenson.hgl.psi.HglTypes
+import io.github.hhenson.hgl.psi.HglUnaryExpr
 import io.github.hhenson.hgl.psi.HglUnclosedApplicationExpr
 
 /** Regressions for current HGL forms absent from the original plugin. */
@@ -1236,6 +1237,53 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("errors { }")
         rejected("test { errors { \"test.code\" } }")
         rejected("test t { errors { \"test.code\" } }")
+    }
+
+    fun testBareExpectRecoversFollowingUnaryMinusGuard() {
+        fun function(signature: String, gap: String) =
+            "const fn editing$signature -> i64\n" +
+                "    expect${gap}expect -x > 0 raises \"numeric.out_of_range\"\n" +
+                "{\n    return x\n}\n"
+
+        fun assertRecovered(text: String) {
+            val file = createPsiFile("unary_minus_guard.hgl", text)
+            val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+            val clauses = function.expectClauseList
+            assertEquals(text, listOf(null, "-x > 0"), clauses.map { it.expr?.text })
+            assertEquals("-x", PsiTreeUtil.findChildOfType(clauses.last(), HglUnaryExpr::class.java)?.text)
+            assertEquals("expect -x > 0 raises \"numeric.out_of_range\"", clauses.last().text)
+            assertEquals("return x", PsiTreeUtil.findChildOfType(function.block, HglReturnStmt::class.java)?.text)
+
+            val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            assertSize(1, errors)
+            val bare = text.indexOf("    expect")
+            assertEquals(text, StringUtil.offsetToLineNumber(text, bare),
+                StringUtil.offsetToLineNumber(text, errors.single().textOffset))
+        }
+
+        fun assertContinued(text: String) {
+            val file = accepted(text)
+            val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+            assertEquals(text, "expect -x > 0", function.expectClauseList.single().expr?.text)
+            assertEquals("return x", PsiTreeUtil.findChildOfType(function.block, HglReturnStmt::class.java)?.text)
+        }
+
+        val module = "module demo\n"
+        val constant = "const expect: i64 = 10\n"
+        for (gap in listOf("\n    ", " /* one\nline */ ")) {
+            val ordinary = function("(x: i64)", gap)
+            assertRecovered(module + ordinary)
+            assertRecovered(module + function("<expect>(x: i64, y: expect)", gap) + constant)
+            assertRecovered(module + function("<...expect>(x: i64)", gap))
+            assertRecovered(module + "use limits as expect\n" + ordinary)
+            assertRecovered(module + ordinary + "const fn other<\n    const expect: i64 = 10\n>() -> i64 => expect\n")
+
+            assertContinued(module + function("(x: i64, expect: i64)", gap))
+            assertContinued(module + function("<const expect: i64>(x: i64)", gap))
+            assertContinued(module + constant + ordinary)
+            assertContinued(module + ordinary + constant)
+            assertContinued(module + "use limits::{unused,\n    expect}\n" + ordinary)
+        }
     }
 
     fun testExpectClausesOnFunctionsAndImplCandidates() {

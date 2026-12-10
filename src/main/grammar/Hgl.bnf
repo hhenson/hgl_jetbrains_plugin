@@ -296,7 +296,8 @@ timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_L
 // ---------------------------------------------------------------------------
 
 generic_parameters ::= <<adjacent>> LT nls <<list_of generic_parameter>> nls GT {pin=2}
-generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <<inGroup size_expression>>)? | ELLIPSIS ident <<bound>> pack_cardinality? | ident <<bound>>
+generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <<inGroup size_expression>>)?
+                    | ELLIPSIS ident <<boundType>> pack_cardinality? | ident <<boundType>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
 configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<bound>> COLON nls type (EQ nls grouped_expr)? {pin=4}
