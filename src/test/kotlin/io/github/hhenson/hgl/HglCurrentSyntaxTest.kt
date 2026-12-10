@@ -663,6 +663,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "flagged<1\nin[1, 2]>()",
             "flagged<1\nin[2,]>()",
             "flagged<1\nin[limit<2, 3>limit]>()",
+            "flagged<true\nin[(limit<2), false]>()",
             "flagged<1\nin[2]>()",
             "flagged2<0, 1\nin[2]>()",
             "apply(flagged<1\nin[2]>(), 1.0)",
@@ -739,24 +740,83 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 in[idx<1, 2>()]>(y)
                 let k = x<y
                 in[idx<1, 2>()] > (y)
+                let l = x<y
+                in[idx<(3 > 2), 2>()]>(y)
+                let m = x<idx<1, 2>()
+                in[z]>(y)
             }
         """)
-        // Only the indices' own `idx<1, 2>()` calls are applications.
-        assertEquals(listOf("idx<1, 2>()", "idx<1, 2>()"),
+        // Only the inner `idx<...>()` calls are applications: a comma belongs to the list that owns it.
+        assertEquals(listOf("idx<1, 2>()", "idx<1, 2>()", "idx<(3 > 2), 2>()", "idx<1, 2>()"),
             PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).map { it.text })
         assertEquals(listOf("x<y", "z > (y)", "x<in", "z > (y)", "x<y", "in > (y)", "x<ns::in", "z > (y)",
             "x<y", "in(z) >(y)", "x<y", "in(value: z) >(y)", "x<y", "in(z)>(y)",
             "x<y", "in[z] >(y)", "x<y", "in[z]>(y)",
-            "x<y", "in[idx<1, 2>()]>(y)", "x<y", "in[idx<1, 2>()] > (y)"),
+            "x<y", "in[idx<1, 2>()]>(y)", "x<y", "in[idx<1, 2>()] > (y)",
+            "x<y", "in[idx<(3 > 2), 2>()]>(y)", "3 > 2", "x<idx<1, 2>()", "in[z]>(y)"),
             PsiTreeUtil.findChildrenOfType(statements, HglComparisonExpr::class.java).map { it.text })
-        // Each `idx<1, 2>()` stays inside its index, in a statement that follows `let … = x<y`.
-        for (application in PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java)) {
+        // An index's `idx<...>()` stays inside it, in a statement that follows `let … = x<y`; the
+        // initializer's stays in its declaration, and `in[z]>(y)` is the next statement.
+        val (first, second, third, initializer) =
+            PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).toList()
+        for (application in listOf(first, second, third)) {
             assertNotNull(PsiTreeUtil.getParentOfType(application, HglIndexExpr::class.java))
             val statement = PsiTreeUtil.getParentOfType(application, HglExpressionStmt::class.java)!!
-            val previous = generateSequence(statement.prevSibling) { it.prevSibling }
-                .first { it !is PsiWhiteSpace && it.node.elementType != HglTypes.NEWLINE }
-            assertTrue(previous.text, previous is HglLocalDecl && previous.text.endsWith("= x<y"))
+            assertTrue(previousStatement(statement).let { it is HglLocalDecl && it.text.endsWith("= x<y") })
         }
+        val declaration = PsiTreeUtil.getParentOfType(initializer, HglLocalDecl::class.java)!!
+        assertEquals("let m = x<idx<1, 2>()", declaration.text)
+        assertTrue(PsiTreeUtil.getParentOfType(initializer, HglIndexExpr::class.java) == null)
+    }
+
+    private fun previousStatement(element: PsiElement): PsiElement =
+        generateSequence(element.prevSibling) { it.prevSibling }
+            .first { it !is PsiWhiteSpace && it.node.elementType != HglTypes.NEWLINE }
+
+    /** GEN-14 decides at `<` by the binding in scope; an unknown binding keeps the statement boundary. */
+    fun testGroupedMembershipBreakFollowsVisibleBinding() {
+        val text = "let a = f<1\nin[2]>(y)"
+        val known = accepted("""
+            |module examples.visible_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn use_generic(y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+        """.trimMargin())
+        val single = accepted("""
+            |module examples.visible_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn use_generic(y: i64) -> bool {
+            |    ${text.replace("\n", " ")}
+            |    return a
+            |}
+        """.trimMargin())
+        fun applications(file: PsiElement) =
+            PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map(::layoutFree)
+        assertEquals(1, applications(known).size)
+        assertEquals(applications(single), applications(known))
+
+        // The same text where a numeric parameter `f` shadows the generic: two statements. The
+        // generic is visible again in the next function.
+        val shadowed = accepted("""
+            |module examples.shadowed_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn shadowed(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn visible(y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+        """.trimMargin())
+        val shadowedFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "shadowed" }
+        val visibleFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "visible" }
+        assertTrue(PsiTreeUtil.findChildrenOfType(shadowedFn, HglAppliedConstructorExpr::class.java).isEmpty())
+        assertEquals(listOf("f<1", "in[2]>(y)"),
+            PsiTreeUtil.findChildrenOfType(shadowedFn, HglComparisonExpr::class.java).map { it.text })
+        assertEquals(applications(single), applications(visibleFn))
     }
 
     /** The PSI shape of [element] without whitespace or line-break tokens. */

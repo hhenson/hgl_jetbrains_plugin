@@ -204,11 +204,12 @@ arguments (LEX-27). A type alternative must reach a comma or `>` before the
 parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5). After a name
 the file declares generic (`fn`, `struct` or `operator` with generic
-parameters) and never binds as a value, GEN-14 opens the list at `<` and every
-break in it continues it; a malformed list then reports its errors. That fact is
-narrow and shadow-safe: a name also bound as a parameter, local, loop variable,
-injected name or field anywhere in the file, or a qualified or imported name, is
-unknown. Project-wide resolution is a follow-up.
+parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
+`<` and every break in it continues it; a malformed list then reports its
+errors. Scopes follow braces, and parameters belong to the body after them; a
+parameter, local, loop variable, injected name, field or constant of that name
+shadows the generic there. A qualified or imported name is unknown.
+Project-wide resolution is a follow-up (#110).
 For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between
 two operands. A name spelled `in` admits a break on either side only between an
@@ -216,7 +217,8 @@ operand (a keyword after `.` is a member name) and a collection's start
 (EXPR-21); elsewhere it is an operand. A line starting `in(` or `in[` can also
 begin a statement calling or indexing a name `in` (LEX-5, LEX-27). Look-ahead
 continues the list there only when it is certain: an enclosing group, a comma
-earlier in the angle list (no statement holds one), or an `in[...]` that one
+of the angle list's own level (no statement holds one; a comma inside nested
+generic arguments belongs to them), or an `in[...]` that one
 clean expression does not fill (`[1, 2]`, `[2,]`; a comma belongs to the
 production that owns it, so `[idx<1, 2>()]` is an index). Otherwise the editor
 falls back to the statement boundary: `lib::flagged<1` + `in[2]>()` reads as two

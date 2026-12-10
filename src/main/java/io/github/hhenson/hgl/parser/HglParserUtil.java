@@ -6,6 +6,8 @@ import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -389,7 +391,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         int parens = 0;
         IElementType previous = HglTypes.LT;
         int previousAt = cursor.offset();
-        // A comma outside brackets and parentheses: no statement holds one, so the tokens are a list.
+        // A comma of this list's own level (outside brackets, parentheses and nested generic
+        // arguments): no statement holds one, so the tokens are a list.
         boolean listComma = false;
         int brackets = 0;
         Boolean known = null;
@@ -423,7 +426,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 brackets++;
             } else if (kind == HglTypes.RBRACKET) {
                 if (brackets > 0) brackets--;
-            } else if (kind == HglTypes.COMMA && brackets == 0) {
+            } else if (kind == HglTypes.COMMA && brackets == 0 && depth == 1) {
                 listComma = true;
             }
             if (kind == HglTypes.LPAREN) {
@@ -485,9 +488,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /**
      * GEN-14: {@code name} is a generic this file declares ({@code fn}, {@code struct} or
-     * {@code operator} with generic parameters) and never binds as a value. A narrow,
-     * shadow-safe fact: a name also bound as a parameter, local, loop variable, injected
-     * name or field anywhere in the file is unknown, as is an imported or qualified one.
+     * {@code operator} with generic parameters) and no enclosing scope binds as a value before
+     * the current token. A narrow same-file fact: an imported or qualified name is unknown.
      */
     private static boolean knownGeneric(PsiBuilder b, String name) {
         Set<String> names = b.getUserData(GENERIC_DECLARATIONS);
@@ -495,35 +497,100 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             names = genericDeclarations(b);
             b.putUserData(GENERIC_DECLARATIONS, names);
         }
-        return names.contains(name);
+        return names.contains(name) && !boundInScope(b, name);
     }
 
     private static Set<String> genericDeclarations(PsiBuilder b) {
         Set<String> generic = new HashSet<>();
-        Set<String> bound = new HashSet<>();
-        CharSequence source = b.getOriginalText();
         IElementType before = null;
         for (int i = -b.rawTokenIndex(); ; i++) {
             if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
             IElementType kind = b.rawLookup(i);
             if (kind == null) break;
             if (kind == HglTypes.NEWLINE || TRIVIA.contains(kind)) continue;
-            if (kind == HglTypes.IDENTIFIER) {
+            if (kind == HglTypes.IDENTIFIER && GENERIC_DECLARATION_KEYWORDS.contains(before) &&
+                    b.rawLookup(i + 1) == HglTypes.LT) {
+                generic.add(rawText(b, i));
+            }
+            before = kind;
+        }
+        return generic;
+    }
+
+    /**
+     * {@code name} is bound as a value in a scope enclosing the current token: a parameter,
+     * local, loop variable, injected name, field or top-level constant. Braces open and close
+     * scopes; names bound inside parentheses (parameters) belong to the block that follows
+     * them, or to the expression body after {@code =>}. Over-approximates, never under.
+     */
+    private static boolean boundInScope(PsiBuilder b, String name) {
+        Deque<Boolean> scopes = new ArrayDeque<>();
+        boolean top = false;
+        boolean pending = false; // bound inside parentheses, waiting for its body
+        int parens = 0;
+        IElementType before = null;
+        for (int i = -b.rawTokenIndex(); i < 0; i++) {
+            if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
+            IElementType kind = b.rawLookup(i);
+            if (kind == null) break;
+            if (TRIVIA.contains(kind)) continue;
+            if (kind == HglTypes.NEWLINE) {
+                // A top-level item's parameters end with its line, unless its body or clauses
+                // continue on the next (LEX-5). Inside a block they stay until the next brace.
+                if (parens == 0 && scopes.isEmpty() && !LINE_CONTINUES.contains(before)) {
+                    IElementType next = nextSignificant(b, i);
+                    if (!BODY_CONTINUES.contains(next) && !GROUPED_BREAK_BEFORE.contains(next)) pending = false;
+                }
+                continue;
+            }
+            if (kind == HglTypes.LPAREN) {
+                parens++;
+            } else if (kind == HglTypes.RPAREN) {
+                if (parens > 0) parens--;
+            } else if (kind == HglTypes.LBRACE) {
+                scopes.push(pending);
+                pending = false;
+            } else if (kind == HglTypes.RBRACE) {
+                if (!scopes.isEmpty()) scopes.pop();
+                pending = false;
+            } else if (kind == HglTypes.IDENTIFIER && name.equals(rawText(b, i))) {
                 int after = i + 1;
                 while (TRIVIA.contains(b.rawLookup(after))) after++;
                 IElementType next = b.rawLookup(after);
-                String text = source.subSequence(b.rawTokenTypeStart(i), b.rawTokenTypeStart(i + 1)).toString();
-                if (GENERIC_DECLARATION_KEYWORDS.contains(before) && b.rawLookup(i + 1) == HglTypes.LT) {
-                    generic.add(text);
-                } else if (next == HglTypes.COLON ||
-                        (BINDING_BEFORE.contains(before) && !APPLIED_AFTER.contains(next))) {
-                    bound.add(text);
+                if (next == HglTypes.COLON || (BINDING_BEFORE.contains(before) && !APPLIED_AFTER.contains(next))) {
+                    if (parens > 0) {
+                        pending = true;
+                    } else if (scopes.isEmpty()) {
+                        top = true;
+                    } else {
+                        scopes.pop();
+                        scopes.push(true);
+                    }
                 }
             }
             before = kind;
         }
-        generic.removeAll(bound);
-        return generic;
+        return top || pending || scopes.contains(true);
+    }
+
+    private static final TokenSet BODY_CONTINUES = TokenSet.create(
+            HglTypes.LBRACE, HglTypes.ARROW, HglTypes.FAT_ARROW, HglTypes.REQUIRES_KW);
+
+    private static final TokenSet LINE_CONTINUES = TokenSet.orSet(GROUPED_BREAK_AFTER,
+            TokenSet.create(HglTypes.ARROW, HglTypes.FAT_ARROW, HglTypes.EQ));
+
+    private static IElementType nextSignificant(PsiBuilder b, int at) {
+        int probe = at;
+        IElementType kind;
+        do {
+            probe++;
+            kind = b.rawLookup(probe);
+        } while (kind == HglTypes.NEWLINE || TRIVIA.contains(kind));
+        return kind;
+    }
+
+    private static String rawText(PsiBuilder b, int at) {
+        return b.getOriginalText().subSequence(b.rawTokenTypeStart(at), b.rawTokenTypeStart(at + 1)).toString();
     }
 
     /** A forward-only cursor over the raw token stream that skips whitespace and comments. */
