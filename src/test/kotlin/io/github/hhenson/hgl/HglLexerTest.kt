@@ -1,7 +1,6 @@
 package io.github.hhenson.hgl
 
 import com.intellij.lexer.Lexer
-import com.intellij.psi.TokenType
 import com.intellij.psi.tree.IElementType
 import com.intellij.testFramework.LexerTestCase
 import io.github.hhenson.hgl.lexer.HglLexerAdapter
@@ -103,13 +102,13 @@ class HglLexerTest : LexerTestCase() {
                     Triple(HglTypes.IDENTIFIER, 4 + end, 5 + end),
                 ),
             )
-            // backslash before the break: the string stops at `"a`, and `\` plus the break is a
-            // line continuation outside the string, one whitespace token
+            // trailing backslash: the unclosed string keeps the `\` ([0,3)), so the break is a
+            // NEWLINE token and not a line continuation (LEX-26 does not apply inside a string)
             assertTokenRanges(
                 "\"a\\${lineBreak}x",
                 listOf(
-                    Triple(HglTypes.STRING_LITERAL, 0, 2),
-                    Triple(TokenType.WHITE_SPACE, 2, 3 + end),
+                    Triple(HglTypes.STRING_LITERAL, 0, 3),
+                    Triple(HglTypes.NEWLINE, 3, 3 + end),
                     Triple(HglTypes.IDENTIFIER, 3 + end, 4 + end),
                 ),
             )

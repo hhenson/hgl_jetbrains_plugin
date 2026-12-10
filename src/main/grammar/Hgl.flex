@@ -47,9 +47,9 @@ TENOR_LITERAL = {TENOR_YEAR}{TENOR_MONTH}?{TENOR_WEEK}?{TENOR_DAY}? | {TENOR_MON
 NUMBER_RUN = [0-9] ( [A-Za-z0-9_] | "." [0-9] )*
 
 TEXT_BLOCK = \"\"\" ( [^\"] | \" [^\"] | \"\" [^\"] )* \"\"\"
-// LEX-15: a line feed or carriage return ends an ordinary string, in plain and
-// escaped content alike; the unclosed string stops before the line break.
-STRING_LITERAL = \" ( [^\"\\\r\n] | \\ [^\r\n] )* \"?
+// LEX-15: CR, LF and CRLF all end an ordinary string, escaped or not. An
+// unclosed string keeps a trailing `\` before the break (LEX-2, LEX-26 does not apply inside a string).
+STRING_LITERAL = \" ( [^\"\\\r\n] | \\ [^\r\n] )* \\? \"?
 
 // `@` literals are scanned by shape: `@[zone]`, `@date[Ttime[offset]][[zone]]`,
 // or `@time[[zone]]`. Validation is the compiler's.
