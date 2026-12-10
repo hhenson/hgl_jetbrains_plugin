@@ -1,8 +1,11 @@
 package io.github.hhenson.hgl
 
 import com.intellij.lexer.Lexer
+import com.intellij.psi.TokenType
+import com.intellij.psi.tree.IElementType
 import com.intellij.testFramework.LexerTestCase
 import io.github.hhenson.hgl.lexer.HglLexerAdapter
+import io.github.hhenson.hgl.psi.HglTypes
 import java.io.File
 
 /**
@@ -64,6 +67,65 @@ class HglLexerTest : LexerTestCase() {
             assertEquals(text, com.intellij.psi.TokenType.BAD_CHARACTER, lexer.tokenType)
             assertEquals(text.length, lexer.tokenEnd)
         }
+    }
+
+    /**
+     * LEX-15: a line feed, a carriage return, or a CRLF pair ends an ordinary string in plain and
+     * escaped content. The string token stops before the break, and the break is one token.
+     */
+    fun testOrdinaryStringStopsAtEveryLineBreakForm() {
+        for (lineBreak in listOf("\n", "\r", "\r\n")) {
+            val end = lineBreak.length
+            // plain content: `"abc` is 0..4
+            assertTokenRanges(
+                "\"abc${lineBreak}x",
+                listOf(
+                    Triple(HglTypes.STRING_LITERAL, 0, 4),
+                    Triple(HglTypes.NEWLINE, 4, 4 + end),
+                    Triple(HglTypes.IDENTIFIER, 4 + end, 5 + end),
+                ),
+            )
+            // escaped quote: `"a\"b` is 0..5
+            assertTokenRanges(
+                "\"a\\\"b${lineBreak}x",
+                listOf(
+                    Triple(HglTypes.STRING_LITERAL, 0, 5),
+                    Triple(HglTypes.NEWLINE, 5, 5 + end),
+                    Triple(HglTypes.IDENTIFIER, 5 + end, 6 + end),
+                ),
+            )
+            // escaped backslash: `"a\\` is 0..4
+            assertTokenRanges(
+                "\"a\\\\${lineBreak}x",
+                listOf(
+                    Triple(HglTypes.STRING_LITERAL, 0, 4),
+                    Triple(HglTypes.NEWLINE, 4, 4 + end),
+                    Triple(HglTypes.IDENTIFIER, 4 + end, 5 + end),
+                ),
+            )
+            // backslash before the break: the string stops at `"a`, and `\` plus the break is a
+            // line continuation outside the string, one whitespace token
+            assertTokenRanges(
+                "\"a\\${lineBreak}x",
+                listOf(
+                    Triple(HglTypes.STRING_LITERAL, 0, 2),
+                    Triple(TokenType.WHITE_SPACE, 2, 3 + end),
+                    Triple(HglTypes.IDENTIFIER, 3 + end, 4 + end),
+                ),
+            )
+        }
+    }
+
+    private fun assertTokenRanges(text: String, expected: List<Triple<IElementType, Int, Int>>) {
+        val lexer = createLexer()
+        lexer.start(text)
+        val actual = mutableListOf<Triple<IElementType, Int, Int>>()
+        while (true) {
+            val type = lexer.tokenType ?: break
+            actual += Triple(type, lexer.tokenStart, lexer.tokenEnd)
+            lexer.advance()
+        }
+        assertEquals(text.replace("\r", "\\r").replace("\n", "\\n"), expected, actual)
     }
 
     private fun doGoldenTest(name: String) {
