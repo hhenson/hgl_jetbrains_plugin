@@ -656,12 +656,16 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "flagged<!\ntrue>()",
             "flagged<1\nin [1, 2]>()",
             "flagged<1 in\n[1, 2]>()",
+            "flagged<limits.error\nin [1, 2]>()",
+            "flagged<1\nin[1, 2]>()",
         )
         val references = listOf("apply(sized<f64, limit +\n1>, 1.0)")
         fun program(calls: List<String>) = """
             |module examples.grouped_generic_arguments
             |struct Box<T> { value: T }
+            |struct Limits { error: i64 }
             |const limit: i64 = 2
+            |const limits: Limits = Limits(error: 1)
             |const fn flagged<const on: bool>() -> bool => on
             |const fn sized<T, const n: i64>(value: T) -> T => value
             |test grouped {
@@ -695,11 +699,13 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 z > (y)
                 let e = x<y
                 in(z) > (y)
+                let f = x<y
+                in[z] > (y)
             }
         """)
         assertTrue(PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).isEmpty())
         assertEquals(listOf("x<y", "z > (y)", "x<in", "z > (y)", "x<y", "in > (y)", "x<ns::in", "z > (y)",
-            "x<y", "in(z) > (y)"),
+            "x<y", "in(z) > (y)", "x<y", "in[z] > (y)"),
             PsiTreeUtil.findChildrenOfType(statements, HglComparisonExpr::class.java).map { it.text })
     }
 

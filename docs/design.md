@@ -205,8 +205,10 @@ parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5): look-ahead
 admits it after `<`, `,`, prefix `!` or a binary operator, or before `>`, `,`,
 `.` or a binary operator, and never between two operands. A name spelled `in`
-admits a break on either side only between an operand and a collection's start,
-with no `(` or `[` touching it (EXPR-21); elsewhere it is an operand.
+admits a break on either side only between an operand (a keyword after `.` is a
+member name) and a collection's start (EXPR-21); elsewhere it is an operand. A
+line starting `in(` or `in[` can also call or index a name `in`, so after such
+a break the application's arguments must touch its `>` (LEX-27).
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,
