@@ -95,20 +95,26 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
             java.io.File("src/test/testData/parser/core/hgl_core_formatting.hgl").readText())
         val header = "fn sample(price: i64, beat: bool) -> str => "
         val inputs = """("at {}", price)"""
-        for ((options, triggered, text) in listOf(
-            Triple("""trigger: beat, sam<caret>ple: 2""", true, "second, the fourth and so on"),
-            Triple("""sam<caret>ple: 2""", false, "the tenth, the twentieth and so on"),
+        val triggeredText = "second, the fourth and so on"
+        val untriggeredText = "the tenth, the twentieth and so on"
+        for ((options, triggered) in listOf(
+            """trigger: beat, sam<caret>ple: 2""" to true,
+            """sam<caret>ple: 2""" to false,
         )) {
             configure(header + "format{$options}" + inputs)
             val option = myFixture.elementAtCaret as HglConfigurationParameter
             val owner = option.parentOfType<io.github.hhenson.hgl.psi.HglFunctionDecl>()!!
             assertEquals(triggered, "trigger: signal" in owner.text)
+            // The full Quick Documentation from the caret target is the selected candidate's own page.
             val target = HglDocumentationTargetProvider()
                 .documentationTargets(myFixture.file, myFixture.caretOffset).single()
-            assertNotNull(target.computeDocumentation())
-            val html = HglDocumentation.html(option)!!
-            assertTrue(html, text in html)
-            if (triggered) assertTrue(html, "is not counted" in html)
+            val html = (target.computeDocumentation()
+                as com.intellij.platform.backend.documentation.DocumentationData).html
+            assertEquals(HglDocumentation.html(option), html)
+            assertTrue(html, "<h4>Options:</h4>" in html)
+            assertEquals(html, triggered, triggeredText in html)
+            assertEquals(html, !triggered, untriggeredText in html)
+            assertEquals(html, triggered, "is not counted" in html)
         }
     }
 

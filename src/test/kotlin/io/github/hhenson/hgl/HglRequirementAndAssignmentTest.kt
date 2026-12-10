@@ -171,15 +171,27 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertSize(2, sharedTargets)
         assertTrue(sharedTargets.all { it.name == "mode" })
 
-        // Quick Documentation on the option label shows the candidate's Args entry.
+        // Quick Documentation on the option label gives one page per candidate; only Meter's has the Args entry.
         val docTargets = HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
-        assertTrue(docTargets.any { it.computeDocumentationHint().orEmpty().contains("Rounding mode for the update.") })
+        val sharedPages = docTargets.map {
+            (it.computeDocumentation() as com.intellij.platform.backend.documentation.DocumentationData).html
+        }
+        assertEquals(sharedTargets.map { io.github.hhenson.hgl.documentation.HglDocumentation.html(it) }, sharedPages)
+        val documented = sharedTargets.indexOfFirst { it.parentOfType<HglFunctionDecl>()!!.text.contains("lhs: Meter") }
+        sharedPages.forEachIndexed { index, page ->
+            assertEquals(page, index == documented, page.contains("Rounding mode for the update."))
+        }
 
         // Narrowed by `clamp`, `mode` resolves solely to the Meter candidate.
         myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, mo<caret>de: .fast} step\n}")
         val narrowed = myFixture.elementAtCaret as HglParameter
         assertEquals("mode", narrowed.name)
         assertTrue(narrowed.parentOfType<HglFunctionDecl>()!!.text.contains("lhs: Meter"))
+        // Its full Quick Documentation from the caret is Meter's page with the Args entry.
+        val narrowedPage = (HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
+            .single().computeDocumentation() as com.intellij.platform.backend.documentation.DocumentationData).html
+        assertEquals(io.github.hhenson.hgl.documentation.HglDocumentation.html(narrowed), narrowedPage)
+        assertTrue(narrowedPage, narrowedPage.contains("Rounding mode for the update."))
 
         // All six compound operators complete and resolve (trailing parameter, const generic, configuration parameter).
         for ((op, option, expectedClass) in listOf(
