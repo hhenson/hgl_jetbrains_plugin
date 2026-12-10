@@ -1,10 +1,14 @@
 package io.github.hhenson.hgl
 
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
+import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglComparisonExpr
 import io.github.hhenson.hgl.psi.HglConstantDecl
@@ -12,16 +16,21 @@ import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglEqualityExpr
+import io.github.hhenson.hgl.psi.HglExpressionStmt
+import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
+import io.github.hhenson.hgl.psi.HglReturnStmt
 import io.github.hhenson.hgl.psi.HglOrExpr
 import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglSwitchStmt
 import io.github.hhenson.hgl.psi.HglTypeExpansion
 import io.github.hhenson.hgl.psi.HglTypes
+import io.github.hhenson.hgl.psi.HglUnclosedApplicationExpr
 
 /** Regressions for current HGL forms absent from the original plugin. */
 class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinition()) {
@@ -660,6 +669,402 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         val inner = PsiTreeUtil.findChildOfType(nested, HglNamedType::class.java)!!
         assertEquals("Box<i64>", inner.text)
         assertEquals("i64", inner.genericArguments?.genericArgumentList?.single()?.text)
+    }
+
+    /** LEX-5: a line break inside an angle list continues it, so application look-ahead keeps the call. */
+    fun testGroupedLineBreaksInGenericApplication() {
+        // Names this file declares generic: GEN-14 opens the list at `<`, so every break continues it.
+        val known = listOf(
+            "sized<f64, limit +\n1>(1.0)",
+            "sized<f64, limit\n+ 1>(1.0)",
+            "sized<f64, limit *\n2 -\n1>(1.0)",
+            "flagged<limit <\n3>()",
+            "flagged<cfg::limit\n== 2>()",
+            "flagged<0<limit &&\nlimit < 3>()",
+            "Box<Box<\ni64\n>>(value: Box(value: 1))",
+            "flagged<!\ntrue>()",
+            "flagged<1\nin [1, 2]>()",
+            "flagged<1 in\n[1, 2]>()",
+            "flagged<limits.error\nin [1, 2]>()",
+            "flagged<1\nin[1, 2]>()",
+            "flagged<1\nin[2,]>()",
+            "flagged<1\nin[limit<2, 3>limit]>()",
+            "flagged<true\nin[(limit<2), false]>()",
+            "flagged<true\nin[1 in [1], false]>()",
+            "flagged<1\nin[2]>()",
+            "flagged2<0, 1\nin[2]>()",
+            "apply(flagged<1\nin[2]>(), 1.0)",
+        )
+        // A qualified name is not resolved, so the grouped layout's token rules decide: a comma
+        // before the break, an enclosing group, or an `in[...]` no single index fills makes the list
+        // certain. `lib::flagged<1` + `in[2]>()` at statement level stays a tie (checked below).
+        val unknown = known.filter { it != "flagged<1\nin[2]>()" && !it.startsWith("apply(") }.map { "lib::$it" } +
+            "apply(lib::flagged<1\nin[2]>(), 1.0)"
+        val references = listOf("apply(sized<f64, limit +\n1>, 1.0)")
+        fun program(calls: List<String>) = """
+            |module examples.grouped_generic_arguments
+            |struct Box<T> { value: T }
+            |struct Limits { error: i64 }
+            |const limit: i64 = 2
+            |const limits: Limits = Limits(error: 1)
+            |const fn flagged<const on: bool>() -> bool => on
+            |const fn flagged2<const n: i64, const on: bool>() -> bool => on
+            |const fn sized<T, const n: i64>(value: T) -> T => value
+            |test grouped {
+            |${(calls + references).withIndex().joinToString("\n") { (i, call) -> "    let v$i = $call" }}
+            |}
+        """.trimMargin()
+        fun applications(file: PsiElement) =
+            PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map(::layoutFree)
+        for (split in listOf(unknown, known)) {
+            val expected = applications(accepted(program(split.map { it.replace("\n", " ") })))
+            assertEquals(split.size, expected.size)
+            assertEquals(expected, applications(accepted(program(split))))
+        }
+        val splitFile = accepted(program(known))
+        val singleFile = accepted(program(known.map { it.replace("\n", " ") }))
+        fun functionReferences(file: PsiElement) =
+            PsiTreeUtil.findChildrenOfType(file, HglFunctionReference::class.java).map(::layoutFree)
+        assertEquals(1, functionReferences(splitFile).size)
+        assertEquals(functionReferences(singleFile), functionReferences(splitFile))
+
+        // Editor fallback for an unresolved tie: the statement boundary stands.
+        val tie = accepted(program(listOf("lib::flagged<1\nin[2]>()")))
+        assertTrue(PsiTreeUtil.findChildrenOfType(tie, HglAppliedConstructorExpr::class.java).none {
+            it.text.startsWith("lib::flagged") })
+        assertEquals(listOf("lib::flagged<1", "in[2]>()"),
+            PsiTreeUtil.findChildrenOfType(tie, HglComparisonExpr::class.java).map { it.text })
+
+        // A break between two operands ends the line: no application forms across statements.
+        // An ordinary name `in` on either side of the break is an operand, not membership (EXPR-21).
+        val statements = accepted("""
+            module examples.grouped_generic_statements
+            const fn idx<const a: i64, const b: i64>() -> i64 => a - 1
+            fn compare(x: i64, y: i64, z: i64, in: i64) -> bool {
+                let a = x<y
+                z > (y)
+                let b = x<in
+                z > (y)
+                let c = x<y
+                in > (y)
+                let d = x<ns::in
+                z > (y)
+            }
+            fn touching(x: i64, y: i64, z: i64, in: fn(value: i64) -> i64) -> bool {
+                let e = x<y
+                in(z) >(y)
+                let f = x<y
+                in(value: z) >(y)
+                let g = x<y
+                in(z)>(y)
+            }
+            fn indexed(x: i64, y: i64, z: i64, in: list<i64>) -> bool {
+                let h = x<y
+                in[z] >(y)
+                let i = x<y
+                in[z]>(y)
+                let j = x<y
+                in[idx<1, 2>()]>(y)
+                let k = x<y
+                in[idx<1, 2>()] > (y)
+                let l = x<y
+                in[idx<(3 > 2), 2>()]>(y)
+                let m = x<idx<1, 2>()
+                in[z]>(y)
+            }
+        """)
+        // Only the inner `idx<...>()` calls are applications: a comma belongs to the list that owns it.
+        assertEquals(listOf("idx<1, 2>()", "idx<1, 2>()", "idx<(3 > 2), 2>()", "idx<1, 2>()"),
+            PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).map { it.text })
+        assertEquals(listOf("x<y", "z > (y)", "x<in", "z > (y)", "x<y", "in > (y)", "x<ns::in", "z > (y)",
+            "x<y", "in(z) >(y)", "x<y", "in(value: z) >(y)", "x<y", "in(z)>(y)",
+            "x<y", "in[z] >(y)", "x<y", "in[z]>(y)",
+            "x<y", "in[idx<1, 2>()]>(y)", "x<y", "in[idx<1, 2>()] > (y)",
+            "x<y", "in[idx<(3 > 2), 2>()]>(y)", "3 > 2", "x<idx<1, 2>()", "in[z]>(y)"),
+            PsiTreeUtil.findChildrenOfType(statements, HglComparisonExpr::class.java).map { it.text })
+        // An index's `idx<...>()` stays inside it, in a statement that follows `let … = x<y`; the
+        // initializer's stays in its declaration, and `in[z]>(y)` is the next statement.
+        val (first, second, third, initializer) =
+            PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).toList()
+        for (application in listOf(first, second, third)) {
+            assertNotNull(PsiTreeUtil.getParentOfType(application, HglIndexExpr::class.java))
+            val statement = PsiTreeUtil.getParentOfType(application, HglExpressionStmt::class.java)!!
+            assertTrue(previousStatement(statement).let { it is HglLocalDecl && it.text.endsWith("= x<y") })
+        }
+        val declaration = PsiTreeUtil.getParentOfType(initializer, HglLocalDecl::class.java)!!
+        assertEquals("let m = x<idx<1, 2>()", declaration.text)
+        assertTrue(PsiTreeUtil.getParentOfType(initializer, HglIndexExpr::class.java) == null)
+    }
+
+    private fun previousStatement(element: PsiElement): PsiElement =
+        generateSequence(element.prevSibling) { it.prevSibling }
+            .first { it !is PsiWhiteSpace && it.node.elementType != HglTypes.NEWLINE }
+
+    /** GEN-14 decides at `<` by the binding in scope; an unknown binding keeps the statement boundary. */
+    fun testGroupedMembershipBreakFollowsVisibleBinding() {
+        val text = "let a = f<1\nin[2]>(y)"
+        val known = accepted("""
+            |module examples.visible_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn use_generic(y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+        """.trimMargin())
+        val single = accepted("""
+            |module examples.visible_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn use_generic(y: i64) -> bool {
+            |    ${text.replace("\n", " ")}
+            |    return a
+            |}
+        """.trimMargin())
+        fun applications(file: PsiElement) =
+            PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map(::layoutFree)
+        assertEquals(1, applications(known).size)
+        assertEquals(applications(single), applications(known))
+
+        // The same text where a numeric parameter `f` shadows the generic: two statements. The
+        // generic is visible again in the next function.
+        val shadowed = accepted("""
+            |module examples.shadowed_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn shadowed(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn visible(y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn configured{places: i64 = 2}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |const fn amount(f: i64) -> i64 => f
+            |fn defaulted{low: bool = cutoff<3, high: bool = 3 > (2)}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn parenthesised{places: i64 = (2)}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn labelled_default{places: i64 = amount{f: 2}()}(y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn configured_name{f: i64 = 2}(in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn configured_lines{
+            |    f: i64 = 2
+            |}(in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |const cutoff: i64 = 2
+            |fn cutoff_default{places: bool = cutoff<3}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn compared_default{places: bool = 3 > (2)}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn call_label_default{places: i64 = amount(f: 2)}(y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+        """.trimMargin())
+        val shadowedFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "shadowed" }
+        val visibleFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "visible" }
+        assertTrue(PsiTreeUtil.findChildrenOfType(shadowedFn, HglAppliedConstructorExpr::class.java).isEmpty())
+        assertEquals(listOf("f<1", "in[2]>(y)"),
+            PsiTreeUtil.findChildrenOfType(shadowedFn, HglComparisonExpr::class.java).map { it.text })
+        assertEquals(applications(single), applications(visibleFn))
+        // FN-18: a configuration clause before the parameters keeps them in the signature. A
+        // parenthesised default does not take the parameter list's place, a call label in a default
+        // binds nothing, and a configuration name binds across the clause's lines.
+        fun declared(name: String) =
+            PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == name }
+        for (name in listOf("configured", "defaulted", "parenthesised", "configured_name", "configured_lines",
+                "cutoff_default", "compared_default")) {
+            // The body only: a default such as `cutoff<3` is a comparison of its own.
+            val function = PsiTreeUtil.getChildOfType(declared(name), HglBlock::class.java)!!
+            assertTrue(name, PsiTreeUtil.findChildrenOfType(function, HglAppliedConstructorExpr::class.java).isEmpty())
+            val comparisons = PsiTreeUtil.findChildrenOfType(function, HglComparisonExpr::class.java).toList()
+            assertEquals(name, listOf("f<1", "in[2]>(y)"), comparisons.map { it.text })
+            // Two sibling statements: the declaration, then the expression statement.
+            val second = PsiTreeUtil.getParentOfType(comparisons[1], HglExpressionStmt::class.java)!!
+            assertTrue(name, previousStatement(second).let { it is HglLocalDecl && it.text == "let a = f<1" })
+        }
+        // A configured call's label (`amount{f: 2}()`) or named argument (`amount(f: 2)`) in a default
+        // binds nothing; only the declaration's own entries do. The body's single application matches
+        // the one-line control.
+        fun body(name: String) = PsiTreeUtil.getChildOfType(declared(name), HglBlock::class.java)!!
+        assertEquals(applications(single), applications(body("labelled_default")))
+        assertEquals(applications(single), applications(body("call_label_default")))
+        // The same FN-18 cases each alone in a file, so no earlier declaration can mask them.
+        fun alone(signature: String) = accepted("""
+            |module examples.alone
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |const cutoff: i64 = 2
+            |const fn amount{f: i64 = 0}() -> i64 => f
+            |fn $signature -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+        """.trimMargin())
+        for (signature in listOf("cutoff_default{places: bool = cutoff<3}(f: i64, in: list<i64>, y: i64)",
+                "compared_default{places: bool = 3 > (2)}(f: i64, in: list<i64>, y: i64)")) {
+            val body = PsiTreeUtil.findChildrenOfType(alone(signature), HglFunctionDecl::class.java).last()
+                .let { PsiTreeUtil.getChildOfType(it, HglBlock::class.java)!! }
+            assertTrue(signature, PsiTreeUtil.findChildrenOfType(body, HglAppliedConstructorExpr::class.java).isEmpty())
+            assertEquals(signature, listOf("f<1", "in[2]>(y)"),
+                PsiTreeUtil.findChildrenOfType(body, HglComparisonExpr::class.java).map { it.text })
+        }
+        assertEquals(applications(single),
+            applications(alone("configured_call{places: i64 = amount{f: 2}()}(y: i64)")).takeLast(1))
+
+        // A parameter of an expression-bodied function ends with its declaration. Whether a line
+        // break or a LEX-21 multiline block or doc comment is the sole separator before the next
+        // declaration, `f` is the generic again there: `f<1` is one unclosed GEN-14 application with
+        // the argument `1` and no parse error, and `return true` is the next statement.
+        for (separator in listOf("\n", "/* one\nline */", "/** one\nline */")) {
+            val file = accepted("""
+                |module examples.separated_generic
+                |const fn f<const on: bool>() -> bool => on
+                |fn prior(f: i64) -> i64 => f${separator}fn probe() -> bool {
+                |    let v = f<1
+                |    return true
+                |}
+            """.trimMargin())
+            val declarations = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).toList()
+            assertEquals(separator, listOf("f", "prior", "probe"), declarations.map { it.name })
+            val open = PsiTreeUtil.findChildrenOfType(declarations[2], HglUnclosedApplicationExpr::class.java).single()
+            assertEquals(separator, "f<1", open.text)
+            assertEquals(separator, "1", open.genericArguments!!.genericArgumentList.single().text)
+            val returned = PsiTreeUtil.findChildOfType(declarations[2], HglReturnStmt::class.java)!!
+            assertEquals(separator, "return true", returned.text)
+            assertEquals(separator, "let v = f<1", previousStatement(returned).text)
+        }
+
+        // FN-14: an anonymous function's parameter binds only within it, and each helper of an
+        // unnamed test context is its own scope. After either, `f` is the generic again: `f<1` is one
+        // unclosed GEN-14 application with the argument `1`, and the return is the next statement.
+        fun assertOpen(file: PsiElement, function: String, returned: String) {
+            val probe = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single { it.name == function }
+            val open = PsiTreeUtil.findChildrenOfType(probe, HglUnclosedApplicationExpr::class.java).single()
+            assertEquals("f<1", open.text)
+            assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+            // The probe's own return, after any anonymous function's.
+            val statement = PsiTreeUtil.findChildrenOfType(probe, HglReturnStmt::class.java).last()
+            assertEquals(returned, statement.text)
+            assertEquals("let a = f<1", previousStatement(statement).text)
+        }
+        assertOpen(accepted("""
+            |module examples.anonymous_scope
+            |const fn f<const on: bool>() -> bool => on
+            |const fn apply_one(callback: const fn(i64) -> i64) -> i64 => callback(2)
+            |const fn probe() -> bool {
+            |    let n = apply_one(fn(f) { return f })
+            |    # expect-error(type, "generic.invalid_application")
+            |    let a = f<1
+            |    return n == 2
+            |}
+        """.trimMargin()), "probe", "return n == 2")
+        assertOpen(accepted("""
+            |module examples.context_scope
+            |const fn f<const on: bool>() -> bool => on
+            |test {
+            |    const fn identity(f: i64) -> i64 { return f }
+            |    const fn probe() -> bool {
+            |        # expect-error(type, "generic.invalid_application")
+            |        let a = f<1
+            |        return true
+            |    }
+            |}
+        """.trimMargin()), "probe", "return true")
+
+        // Recovery past rejected context members into sibling helpers: each member's frame closed
+        // whether or not a declaration matched, so `identity`'s `f` does not reach `probe`.
+        val recovered = createPsiFile("recovered.hgl", """
+            |module examples.context_recovery
+            |const fn f<const on: bool>() -> bool => on
+            |test {
+            |    ?
+            |    const fn identity(f: i64) -> i64 { return f }
+            |    ?
+            |    const fn probe() -> bool {
+            |        let a = f<1
+            |        return true
+            |    }
+            |}
+        """.trimMargin())
+        val errorLines = PsiTreeUtil.collectElementsOfType(recovered, PsiErrorElement::class.java)
+            .map { StringUtil.offsetToLineNumber(recovered.text, it.textOffset) }.toSet()
+        assertEquals(setOf(3, 5), errorLines)
+        assertOpen(recovered, "probe", "return true")
+
+        // A named argument's label binds nothing; a local of the same name shadows the generic.
+        val labels = accepted("""
+            |module examples.labelled_generic
+            |const fn f<const on: bool>(value: i64) -> bool => on
+            |fn labelled(y: i64) -> bool {
+            |    let r = lib::record(f: 0)
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn local(y: i64, in: list<i64>) -> bool {
+            |    let f = 0
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+        """.trimMargin())
+        val labelledFn = PsiTreeUtil.findChildrenOfType(labels, HglFunctionDecl::class.java).first { it.name == "labelled" }
+        val localFn = PsiTreeUtil.findChildrenOfType(labels, HglFunctionDecl::class.java).first { it.name == "local" }
+        assertEquals(applications(single), applications(labelledFn))
+        assertTrue(PsiTreeUtil.findChildrenOfType(localFn, HglAppliedConstructorExpr::class.java).isEmpty())
+        assertEquals(listOf("f<1", "in[2]>(y)"),
+            PsiTreeUtil.findChildrenOfType(localFn, HglComparisonExpr::class.java).map { it.text })
+
+        // GEN-14: after a known generic `<` opens its arguments even when the list never closes.
+        // The tree records the open list; generic.invalid_application is a type-phase rejection
+        // (corpus expect-error(type, ...)) the compiler reports, so there is no parse error, and
+        // the next statement still parses.
+        val incomplete = accepted("""
+            |module examples.incomplete_generic
+            |const fn f<const on: bool>() -> bool => on
+            |fn incomplete() -> bool {
+            |    let v = f<1
+            |    return true
+            |}
+        """.trimMargin())
+        val open = PsiTreeUtil.findChildrenOfType(incomplete, HglUnclosedApplicationExpr::class.java).single()
+        assertEquals("f<1", open.text)
+        assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+        assertTrue(PsiTreeUtil.findChildrenOfType(incomplete, HglComparisonExpr::class.java).isEmpty())
+        assertEquals("return true", PsiTreeUtil.findChildOfType(incomplete, HglReturnStmt::class.java)?.text)
+        // An unknown name keeps the comparison reading.
+        val unknownOpen = accepted("""
+            |module examples.incomplete_unknown
+            |fn incomplete(g: i64) -> bool {
+            |    let v = g<1
+            |    return true
+            |}
+        """.trimMargin())
+        assertTrue(PsiTreeUtil.findChildrenOfType(unknownOpen, HglUnclosedApplicationExpr::class.java).isEmpty())
+        assertEquals(listOf("g<1"), PsiTreeUtil.findChildrenOfType(unknownOpen, HglComparisonExpr::class.java).map { it.text })
+    }
+
+    /** The PSI shape of [element] without whitespace or line-break tokens. */
+    private fun layoutFree(element: PsiElement): String {
+        val children = generateSequence(element.firstChild) { it.nextSibling }
+            .filter { it !is PsiWhiteSpace && it.node.elementType != HglTypes.NEWLINE }
+            .map(::layoutFree).toList()
+        return if (children.isEmpty()) element.text else "${element.node.elementType}(${children.joinToString(" ")})"
     }
 
     /** GEN-2: an operand of a `requires` relation may be an additive expression of constants. */
