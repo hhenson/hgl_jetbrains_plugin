@@ -342,38 +342,43 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             operator add_<L, R, O>(lhs: L, rhs: R) -> O
             impl fn add_<T, const invalid: Policy>(lhs: T, rhs: T) -> T requires invalid == .identity => lhs
             const fn folded(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
-            fn wired(a: Meter, step: fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            const fn lifted(a: Meter, step: fn(Meter, Meter) -> Meter) -> Meter => a
             operator combine<T, F>(a: T, step: F) -> T
             impl const fn combine(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
-            impl fn combine(a: i64, step: fn(i64, i64) -> i64) -> i64 => step(a, a)
+            impl const fn combine(a: i64, step: fn(i64, i64) -> i64) -> i64 => a
         """.trimIndent() + "\n"
-        fun graph(call: String) = ops + "fn g(a: Meter, b: Meter) -> Meter {\n" +
-            "    var outer = a\n    OUTER\n" +
-            "    let r = " + call.replace("BODY", "fn(x, y) {\n        var total = x\n        SITE\n        return total\n    }") + "\n" +
-            "    return outer\n}"
-        fun at(source: String, site: String, outer: String = "outer += b") =
-            source.replace("SITE", site).replace("OUTER", outer)
-
-        // FN-17: a body accepted as `const fn(...)` is value code inside composition, positional or named.
-        for (call in listOf("folded(a, BODY)", "folded(a, step: BODY)")) {
-            val names = completions(at(graph(call), "total +={<caret>} y"))
+        val body = "fn(x, y) {\n        var total = x\n        SITE\n        return total\n    }"
+        fun source(kind: String, call: String, site: String, outer: String = "outer += b") =
+            ops + "$kind g(a: Meter, b: Meter) -> Meter {\n    var outer = a\n    $outer\n" +
+                "    let r = ${call.replace("BODY", body)}\n    return outer\n}".replace("SITE", site)
+        fun assertValue(kind: String, call: String) {
+            val names = completions(source(kind, call, "total +={<caret>} y"))
             assertContainsElements(names, "mode")
             assertDoesntContain(names, "invalid")
-            assertEmpty(compoundTargets(at(graph(call), "total +={inv<caret>alid: .identity} y")))
-            assertEquals("iadd_", (compoundTargets(at(graph(call), "total +={mo<caret>de: .fast} y")).single() as HglParameter)
+            assertEmpty(compoundTargets(source(kind, call, "total +={inv<caret>alid: .identity} y")))
+            assertEquals("iadd_", (compoundTargets(source(kind, call, "total +={mo<caret>de: .fast} y")).single() as HglParameter)
                 .parentOfType<HglFunctionDecl>()!!.name)
-            // The enclosing composition keeps both identities.
-            assertContainsElements(completions(at(graph(call), "total += y", "outer +={<caret>} b")), "mode", "invalid")
+        }
+        fun assertBoth(kind: String, call: String) {
+            assertContainsElements(completions(source(kind, call, "total +={<caret>} y")), "mode", "invalid")
+            assertEquals("iadd_", (compoundTargets(source(kind, call, "total +={mo<caret>de: .fast} y")).single() as HglParameter)
+                .parentOfType<HglFunctionDecl>()!!.name)
+            val invalid = compoundTargets(source(kind, call, "total +={inv<caret>alid: .identity} y")).single() as HglGenericParameter
+            assertEquals("add_", invalid.parentOfType<HglFunctionDecl>()!!.name)
         }
 
-        // Accepted as `fn(...)` the body is composed; with no or mixed accepting kinds it keeps its context's.
-        for (call in listOf("wired(a, BODY)", "BODY", "combine(a, BODY)")) {
-            assertContainsElements(completions(at(graph(call), "total +={<caret>} y")), "mode", "invalid")
-            assertEquals("add_", (compoundTargets(at(graph(call), "total +={inv<caret>alid: .identity} y")).single() as HglGenericParameter)
-                .parentOfType<HglFunctionDecl>()!!.name)
+        for (kind in listOf("fn", "const fn")) {
+            // FN-17: a body accepted only as `const fn(...)` is value code, positional or named.
+            assertValue(kind, "folded(a, BODY)")
+            assertValue(kind, "folded(a, step: BODY)")
+            // Accepted as `fn(...)`, by candidates that disagree, or by nothing known, it may be composed.
+            for (call in listOf("lifted(a, BODY)", "lifted(a, step: BODY)", "combine(a, BODY)", "BODY", "unknown(a, BODY)")) {
+                assertBoth(kind, call)
+            }
         }
-        val value = ops + "const fn v(a: Meter) -> Meter {\n    let f = fn(x, y) {\n        var total = x\n        total +={<caret>} y\n        return total\n    }\n    return a\n}"
-        assertDoesntContain(completions(value), "invalid")
+        // The enclosing function keeps its own kind.
+        assertContainsElements(completions(source("fn", "folded(a, BODY)", "total += y", "outer +={<caret>} b")), "mode", "invalid")
+        assertDoesntContain(completions(source("const fn", "lifted(a, BODY)", "total += y", "outer +={<caret>} b")), "invalid")
     }
 
     fun testBytesAndAnyCompleteOnlyInTypeSlotsAndCarryNoCallHighlighting() {

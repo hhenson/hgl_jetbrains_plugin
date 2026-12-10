@@ -172,13 +172,14 @@ internal fun HglAssignmentTail.compoundOperators(): List<HglOperatorDecl> = comp
 /**
  * Composition is a temporal `fn`'s body outside its hooks, and the call an `eval` or `run` takes; a
  * source's statements are value code (FN-15, SOURCE-1). An anonymous function's body takes its kind
- * from the function type that accepts it (FN-17); where none is known, it keeps its context's.
+ * from the function type that accepts it (FN-17). Unless every accepting type is `const fn(...)`, it
+ * may be composed, whatever its context.
  */
 private fun HglAssignmentTail.inComposition(): Boolean {
     var element: PsiElement? = parent
     while (element != null) {
         when (element) {
-            is HglFnExpr -> element.composedByAcceptingType()?.let { return it }
+            is HglFnExpr -> return !element.acceptedAsValueFunction()
             is HglHarnessTarget -> return true
             is HglWhenStmt, is HglLifecycleStmt, is HglTestDecl, is HglTestContext, is PsiFile -> return false
             is HglFunctionDecl -> return element.node.findChildByType(HglTypes.CONST_KW) == null && !element.isSource()
@@ -188,21 +189,21 @@ private fun HglAssignmentTail.inComposition(): Boolean {
     return false
 }
 
-/** FN-17: true where the accepting parameter is `fn(...)`, false where `const fn(...)`, null where unknown or mixed. */
-private fun HglFnExpr.composedByAcceptingType(): Boolean? {
+/** FN-17: the callee's declaration and candidates accept this argument only as `const fn(...)`. */
+private fun HglFnExpr.acceptedAsValueFunction(): Boolean {
     val named = parent as? HglNamedArgument
-    val argument = (named?.parent ?: parent) as? HglArgument ?: return null
-    val arguments = argument.parent as? HglArguments ?: return null
-    val target = arguments.calleeReference()?.declarations(includeImplementations = false)?.singleOrNull() ?: return null
+    val argument = (named?.parent ?: parent) as? HglArgument ?: return false
+    val arguments = argument.parent as? HglArguments ?: return false
+    val target = arguments.calleeReference()?.declarations(includeImplementations = false)?.singleOrNull() ?: return false
     val declarations = listOf(target) + ((target as? HglOperatorDecl)?.callCandidates(this) ?: emptyList())
     val slot = arguments.argumentList.takeWhile { it != argument }.count { it.namedArgument == null && it.ellipsis == null }
-    val kinds = declarations.mapNotNullTo(mutableSetOf()) { declaration ->
+    val constKinds = declarations.mapNotNullTo(mutableSetOf()) { declaration ->
         val parameters = PsiTreeUtil.getChildOfType(declaration, HglFunctionSignature::class.java)?.parameterList.orEmpty()
         val parameter = if (named != null) parameters.firstOrNull { it.name == named.memberName.text }
         else parameters.takeWhile { it.parameterPack == null }.getOrNull(slot)
-        parameter?.functionType?.let { it.node.findChildByType(HglTypes.CONST_KW) == null }
+        parameter?.functionType?.let { it.node.findChildByType(HglTypes.CONST_KW) != null }
     }
-    return kinds.singleOrNull()
+    return constKinds == setOf(true)
 }
 
 private fun HglFunctionDecl.isSource(): Boolean =
