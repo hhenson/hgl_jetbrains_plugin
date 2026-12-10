@@ -21,6 +21,7 @@ final class ScopeFrames {
     private static final class Frame {
         final int kind;
         final Set<String> names = new HashSet<>();
+        final Set<String> types = new HashSet<>();
 
         Frame(int kind) {
             this.kind = kind;
@@ -67,10 +68,19 @@ final class ScopeFrames {
     }
 
     boolean isBound(String name) {
-        if (file.contains(name)) return true;
+        return valueBinding(name) != null;
+    }
+
+    void bindType(String name) {
+        frames.peek().types.add(name);
+    }
+
+    /** Whether the nearest binding supplies a value, or null when no binding is recorded. */
+    Boolean valueBinding(String name) {
         for (Frame frame : frames) {
             if (frame.names.contains(name)) return true;
+            if (frame.types.contains(name)) return false;
         }
-        return false;
+        return file.contains(name) ? Boolean.TRUE : null;
     }
 }

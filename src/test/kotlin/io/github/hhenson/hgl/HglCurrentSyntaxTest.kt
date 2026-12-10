@@ -1185,13 +1185,12 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     }
 
     fun testBareExpectRecoversFollowingUnaryMinusGuard() {
-        fun source(parameters: String, gap: String) =
-            "module demo\nconst fn editing($parameters) -> i64\n" +
+        fun function(signature: String, gap: String) =
+            "const fn editing$signature -> i64\n" +
                 "    expect${gap}expect -x > 0 raises \"numeric.out_of_range\"\n" +
                 "{\n    return x\n}\n"
 
-        for (gap in listOf("\n    ", " /* one\nline */ ")) {
-            val text = source("x: i64", gap)
+        fun assertRecovered(text: String) {
             val file = createPsiFile("unary_minus_guard.hgl", text)
             val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
             val clauses = function.expectClauseList
@@ -1202,11 +1201,33 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
             val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
             assertSize(1, errors)
-            assertEquals(text, 2, StringUtil.offsetToLineNumber(text, errors.single().textOffset))
+            val bare = text.indexOf("    expect")
+            assertEquals(text, StringUtil.offsetToLineNumber(text, bare),
+                StringUtil.offsetToLineNumber(text, errors.single().textOffset))
+        }
 
-            val continued = accepted(source("x: i64, expect: i64", gap))
-            val named = PsiTreeUtil.findChildOfType(continued, HglFunctionDecl::class.java)!!
-            assertEquals("expect -x > 0", named.expectClauseList.single().expr?.text)
+        fun assertContinued(text: String) {
+            val file = accepted(text)
+            val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+            assertEquals(text, "expect -x > 0", function.expectClauseList.single().expr?.text)
+            assertEquals("return x", PsiTreeUtil.findChildOfType(function.block, HglReturnStmt::class.java)?.text)
+        }
+
+        val module = "module demo\n"
+        val constant = "const expect: i64 = 10\n"
+        for (gap in listOf("\n    ", " /* one\nline */ ")) {
+            val ordinary = function("(x: i64)", gap)
+            assertRecovered(module + ordinary)
+            assertRecovered(module + function("<expect>(x: i64, y: expect)", gap) + constant)
+            assertRecovered(module + function("<...expect>(x: i64)", gap))
+            assertRecovered(module + "use limits as expect\n" + ordinary)
+            assertRecovered(module + ordinary + "const fn other<\n    const expect: i64 = 10\n>() -> i64 => expect\n")
+
+            assertContinued(module + function("(x: i64, expect: i64)", gap))
+            assertContinued(module + function("<const expect: i64>(x: i64)", gap))
+            assertContinued(module + constant + ordinary)
+            assertContinued(module + ordinary + constant)
+            assertContinued(module + "use limits::{unused,\n    expect}\n" + ordinary)
         }
     }
 
