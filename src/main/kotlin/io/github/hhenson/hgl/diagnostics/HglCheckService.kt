@@ -10,7 +10,9 @@ import com.intellij.execution.process.ProcessOutput
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
@@ -19,8 +21,17 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.psi.PsiManager
+import io.github.hhenson.hgl.HglFileType
 import io.github.hhenson.hgl.run.buildSettings
 import io.github.hhenson.hgl.run.HglTestSettings
 import io.github.hhenson.hgl.run.hglCommandLine
@@ -37,36 +48,44 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
 @Service(Service.Level.PROJECT)
-class HglCheckService(private val project: Project, private val scope: CoroutineScope) {
-    private data class Snapshot(val document: Long, val file: Long) {
-        /** Whether the file and document still hold what this snapshot checked. */
-        fun matches(file: VirtualFile, document: Document): Boolean {
-            if (!file.isValid) return false
-            if (this.document == CLOSED) {
-                // A file closed during the check: its findings match an unmodified open whose
-                // content is the checked one. The file's stamp is unreliable before its first load.
-                return !FileDocumentManager.getInstance().isDocumentUnsaved(document) &&
-                    this.file == file.contentsToByteArray().contentHashCode().toLong()
-            }
-            return this.document == document.modificationStamp && this.file == file.modificationStamp
-        }
+class HglCheckService(private val project: Project, private val scope: CoroutineScope) : Disposable {
+    private data class Snapshot(val document: Long, val file: Long)
+    private data class Findings(val stamp: Snapshot?, val diagnostics: List<CheckDiagnostic>)
+    private data class Check(val job: Job, val changed: MutableSet<VirtualFile>)
 
-        companion object {
-            /** The stamp of a file closed during the check: matched by any saved, unmodified document. */
-            const val CLOSED = -1L
-        }
-    }
-
-    private data class Findings(val stamp: Snapshot, val diagnostics: List<CheckDiagnostic>)
-
-    // The annotator reads on background threads. Saves and result replacement are serialized on the EDT.
+    // The annotator reads on background threads. VFS events, saves and publication run on the EDT.
     private val findings = ConcurrentHashMap<VirtualFile, Findings>()
-    private val running = mutableMapOf<List<Path>, Job>()
+    private val running = mutableMapOf<List<Path>, Check>()
     private var lastFailure: String? = null
 
+    init {
+        project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+            override fun before(events: List<VFileEvent>) {
+                if (running.isEmpty() && findings.isEmpty()) return
+                for (event in events) {
+                    if (event.fileSystem != LocalFileSystem.getInstance()) continue
+                    when (event) {
+                        is VFileContentChangeEvent, is VFileDeleteEvent, is VFileMoveEvent -> Unit
+                        is VFilePropertyChangeEvent -> if (event.propertyName != VirtualFile.PROP_NAME &&
+                            event.propertyName != VirtualFile.PROP_SYMLINK_TARGET) continue
+                        else -> continue
+                    }
+                    val file = event.file ?: continue
+                    for (check in running.values) check.changed.add(file)
+                    if (file.isDirectory) findings.keys.removeIf { VfsUtilCore.isAncestor(file, it, false) }
+                    else findings.remove(file)
+                }
+            }
+        })
+    }
+
+    override fun dispose() {}
+
     internal fun diagnostics(file: VirtualFile, document: Document): List<CheckDiagnostic> {
+        if (!file.isValid || !file.isInLocalFileSystem) return emptyList()
         val result = findings[file] ?: return emptyList()
-        return if (result.stamp.matches(file, document)) result.diagnostics else emptyList()
+        if (FileDocumentManager.getInstance().isDocumentUnsaved(document)) return emptyList()
+        return if (result.stamp == null || result.stamp == stamp(file, document)) result.diagnostics else emptyList()
     }
 
     private fun stamp(file: VirtualFile, document: Document) = Snapshot(document.modificationStamp, file.modificationStamp)
@@ -88,67 +107,67 @@ class HglCheckService(private val project: Project, private val scope: Coroutine
             warn(e.message ?: "Invalid HGL source root")
             return null
         }
-        if (!inRoots(file, roots)) return null
-        running.remove(roots)?.cancel()
+        val sourceRoots = roots.mapNotNull(LocalFileSystem.getInstance()::findFileByNioFile)
+        if (!inRoots(file, sourceRoots)) return null
+        running.remove(roots)?.job?.cancel()
         val executable = build.compiler
         val documents = FileDocumentManager.getInstance()
         val openFiles = FileEditorManager.getInstance(project).openFiles.toSet() + file
-        val targets = openFiles.filter { it.isLocalHgl && inRoots(it, roots) }.mapNotNull { target ->
+        val targets = openFiles.filter { it.isLocalHgl && inRoots(it, sourceRoots) }.mapNotNull { target ->
             val document = documents.getCachedDocument(target) ?: return@mapNotNull null
             if (documents.isDocumentUnsaved(document)) return@mapNotNull null
             target to stamp(target, document)
         }.toMap()
 
         // Save All can report every file in one set of roots. Only its latest check is useful.
+        val changed = mutableSetOf<VirtualFile>()
         val job = scope.launch(Dispatchers.EDT) {
             delay(150)
             val result = try {
-                checkRoots(directory, roots, executable, execute).also { lastFailure = null }
+                checkRoots(directory, roots, sourceRoots, executable, execute).also { lastFailure = null }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 warn(e.message ?: "Invalid hgl check output")
                 emptyMap()
             }
-            publish(roots, targets, result)
+            publish(sourceRoots, targets, changed, result)
         }
-        running[roots] = job
+        val check = Check(job, changed)
+        running[roots] = check
         job.invokeOnCompletion {
-            scope.launch(Dispatchers.EDT) { running.remove(roots, job) }
+            scope.launch(Dispatchers.EDT) { running.remove(roots, check) }
         }
         return job
     }
 
-    private fun inRoots(file: VirtualFile, roots: List<Path>) = roots.any { file.toNioPath().startsWith(it) }
+    private fun inRoots(file: VirtualFile, roots: List<VirtualFile>) = roots.any { VfsUtilCore.isAncestor(it, file, false) }
 
-    private fun publish(roots: List<Path>, targets: Map<VirtualFile, Snapshot>, report: Map<Path, List<CheckDiagnostic>>) {
+    private fun publish(
+        roots: List<VirtualFile>,
+        targets: Map<VirtualFile, Snapshot>,
+        changed: Set<VirtualFile>,
+        report: Map<VirtualFile, List<CheckDiagnostic>>,
+    ) {
         val documents = FileDocumentManager.getInstance()
-        // Retire findings for closed files too. A later reopen must not resurrect an earlier report.
-        val affected = targets.keys + findings.keys.filter { !it.isValid || inRoots(it, roots) }
-        for (file in affected) {
-            val expected = targets[file]
-            val document = if (file.isValid) documents.getCachedDocument(file) else null
-            val current = if (document != null && expected != null && expected == stamp(file, document)
-                && !documents.isDocumentUnsaved(document)) {
-                report[file.toNioPath()]?.let { Findings(expected, it) }
-            } else null
+        // Replace the whole report for these roots, including findings on files still closed.
+        val files = report.keys + findings.keys.filter { inRoots(it, roots) }
+        for (file in files) {
+            val current = report[file]?.let { diagnostics ->
+                if (!file.isValid || generateSequence(file) { it.parent }.any { it in changed }) return@let null
+                val document = documents.getCachedDocument(file)
+                if (document != null && documents.isDocumentUnsaved(document)) return@let null
+                val expected = targets[file]
+                if (expected != null && (document == null || stamp(file, document) != expected)) return@let null
+                Findings(expected, diagnostics)
+            }
             val previous = if (current == null) findings.remove(file) else findings.put(file, current)
-            if (previous != current) refresh(file)
-        }
-        // A file not open during the check still has its report's findings: opening
-        // it unmodified shows them, and an unsaved edit hides them again.
-        for ((path, diagnostics) in report) {
-            val file = LocalFileSystem.getInstance().findFileByNioFile(path) ?: continue
-            if (file in targets) continue
-            val document = documents.getCachedDocument(file)
-            if (document != null && documents.isDocumentUnsaved(document)) continue
-            val current = Findings(Snapshot(Snapshot.CLOSED, file.contentsToByteArray().contentHashCode().toLong()), diagnostics)
-            if (findings.put(file, current) != current && document != null) refresh(file)
+            if (current != previous && file.isValid && documents.getCachedDocument(file) != null) refresh(file)
         }
     }
 
     internal fun reset() {
-        running.values.toList().forEach { it.cancel() }
+        running.values.toList().forEach { it.job.cancel() }
         running.clear()
         lastFailure = null
         val affected = findings.keys.toList()
@@ -173,17 +192,41 @@ class HglCheckService(private val project: Project, private val scope: Coroutine
 private suspend fun checkRoots(
     directory: Path,
     roots: List<Path>,
+    sourceRoots: List<VirtualFile>,
     executable: String,
     execute: suspend (GeneralCommandLine) -> ProcessOutput,
-): Map<Path, List<CheckDiagnostic>> = withContext(Dispatchers.IO) {
+): Map<VirtualFile, List<CheckDiagnostic>> = withContext(Dispatchers.IO) {
     val command = hglCommandLine(executable).withParameters("check", "--json", "--")
         .withWorkDirectory(directory.toFile()).withParameters(roots.map(Path::toString))
         .withCharset(Charsets.UTF_8)
+    // A refresh can omit changes to children the VFS has never seen. Observe source
+    // identities and versions before launching the compiler, including unindexed roots.
+    val versions = readAction {
+        buildMap<VirtualFile, Long> {
+            for (root in sourceRoots) {
+                if (!root.isValid) continue
+                VfsUtilCore.iterateChildrenRecursively(root, null) { file ->
+                    if (!file.isDirectory && (file == root || file.extension.equals(HglFileType.EXTENSION, ignoreCase = true))) {
+                        put(file, file.modificationStamp)
+                    }
+                    true
+                }
+            }
+        }
+    }
     val output = execute(command)
     if (output.exitCode !in 0..1) {
         throw ExecutionException(output.stderr.trim().ifEmpty { "hgl check exited ${output.exitCode}" })
     }
-    parseCheckReport(output.stdout, directory)
+    val report = parseCheckReport(output.stdout, directory)
+    readAction {
+        val byFile = mutableMapOf<VirtualFile, MutableList<CheckDiagnostic>>()
+        for ((path, diagnostics) in report) {
+            val file = LocalFileSystem.getInstance().findFileByNioFile(path) ?: continue
+            if (versions[file] == file.modificationStamp) byFile.getOrPut(file) { mutableListOf() }.addAll(diagnostics)
+        }
+        byFile
+    }
 }
 
 /** Cancellation stops the compiler and discards its buffered output. */
