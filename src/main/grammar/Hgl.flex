@@ -52,17 +52,29 @@ STRING_LITERAL = \" ( [^\"\\\n] | \\ [^\n] )* \"?
 
 // A datetime zone requires an explicit offset. The compiler validates field values.
 CLOCK_MINUTES = [0-9]{2} ":" [0-9]{2}
-CLOCK = {CLOCK_MINUTES} ( ":" [0-9]{2} ( "." [0-9]{1,6} )? )?
-OFFSET = "Z" | [+-] [0-9] [0-9] ( ":" [0-9] [0-9] )?
+CLOCK_SECONDS = {CLOCK_MINUTES} ":" [0-9]{2} ( "." [0-9]{1,6} )?
+CLOCK = {CLOCK_MINUTES} | {CLOCK_SECONDS}
+SHORT_OFFSET = [+-] [0-9]{2}
+OFFSET_MINUTES = {SHORT_OFFSET} ":" [0-9]{2}
+OFFSET = "Z" | {SHORT_OFFSET} | {OFFSET_MINUTES}
 ZONE = "[" [^\]\n]* "]"
 DATE = [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}
-LOCAL_DATETIME = "@" {DATE} "T" {CLOCK}
-TEMPORAL_AT = "@" ( {ZONE} | {DATE} | {CLOCK} {ZONE}? ) | {LOCAL_DATETIME} ( {OFFSET} {ZONE}? )?
+DATETIME_PREFIX = "@" {DATE} "T"
+LOCAL_DATETIME = {DATETIME_PREFIX} {CLOCK}
+DATE_OR_TIME = "@" ( {DATE} | {CLOCK} {ZONE}? ) | {LOCAL_DATETIME} ( {OFFSET} {ZONE}? )?
+ZONE_AT = "@" {ZONE}
 TEMPORAL_RUN = ( {IDENTIFIER_CONTINUE} | ":" )*
-// Recover through colons only when there is no complete clock prefix.
+// Recover incomplete clocks through colons.
 MALFORMED_TEMPORAL = ! ( ! ( [0-9] {TEMPORAL_RUN} | {DATE} [tT] {TEMPORAL_RUN} )
                         | ( {CLOCK_MINUTES} | {DATE} "T" {CLOCK_MINUTES} ) {TEMPORAL_RUN} )
-OVERLONG_OFFSET = [+-] ( [0-9]{3} | [0-9]{2} ":" [0-9]{3} ) {IDENTIFIER_CONTINUE}*
+OVERLONG_OFFSET = [+-] ( [0-9]{3} | [0-9]{2} ":" [0-9]{3} ) {TEMPORAL_RUN}
+
+// Only a clock without seconds or a short offset can take another colon field.
+COLON_FIELD_PREFIX = ( "@" | {DATETIME_PREFIX} ) {CLOCK_MINUTES} | {LOCAL_DATETIME} {SHORT_OFFSET}
+MISSING_COLON_FIELD = ! ( !{TEMPORAL_RUN} | [0-9]{2} {TEMPORAL_RUN} )
+TEMPORAL_BEFORE_COLON = "@" ( {DATE} | {CLOCK_SECONDS} | {CLOCK} {ZONE} )
+                      | {DATETIME_PREFIX} {CLOCK_SECONDS}
+                      | {LOCAL_DATETIME} ( "Z" | {OFFSET_MINUTES} | {OFFSET} {ZONE} )
 
 
 %%
@@ -151,8 +163,12 @@ OVERLONG_OFFSET = [+-] ( [0-9]{3} | [0-9]{2} ":" [0-9]{3} ) {IDENTIFIER_CONTINUE
   {NUMBER_RUN}|{FLOAT_LITERAL}{IDENTIFIER_CONTINUE}+ { return BAD_CHARACTER; }
   // Extra offset digits leave the sign available as an operator.
   {LOCAL_DATETIME} / {OVERLONG_OFFSET} { return TEMPORAL_LITERAL; }
-  {TEMPORAL_AT}                  { return TEMPORAL_LITERAL; }
-  {TEMPORAL_AT}{IDENTIFIER_CONTINUE}+ { return BAD_CHARACTER; }
+  {DATE_OR_TIME}|{ZONE_AT}       { return TEMPORAL_LITERAL; }
+  // Keep a punctuation colon after a complete literal ahead of suffix recovery.
+  {TEMPORAL_BEFORE_COLON} / ":" {TEMPORAL_RUN} { return TEMPORAL_LITERAL; }
+  {COLON_FIELD_PREFIX} / ":" {MISSING_COLON_FIELD} { return TEMPORAL_LITERAL; }
+  {DATE_OR_TIME}{IDENTIFIER_CONTINUE}{TEMPORAL_RUN} { return BAD_CHARACTER; }
+  {ZONE_AT}{IDENTIFIER_CONTINUE}+ { return BAD_CHARACTER; }
   "@" {MALFORMED_TEMPORAL}        { return BAD_CHARACTER; }
   {TEXT_BLOCK} { return STRING_LITERAL; }
   {STRING_LITERAL}               { return STRING_LITERAL; }
