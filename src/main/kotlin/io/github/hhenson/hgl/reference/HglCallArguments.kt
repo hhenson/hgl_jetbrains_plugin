@@ -202,13 +202,17 @@ private fun HglNamedElement.compoundOptions(): List<HglNamedElement> =
 private val HglNamedElement.hasDefault: Boolean
     get() = node.findChildByType(HglTypes.EQ) != null
 
-/** The default is `null`, however it is grouped. */
+/** The default is `null`, grouped or not and over any line breaks (LEX-5, GEN-6g). */
 private val HglNamedElement.hasNullDefault: Boolean
-    get() = generateSequence(node.findChildByType(HglTypes.EQ)?.treeNext) { it.treeNext }
-        .flatMap { PsiTreeUtil.collectElements(it.psi) { leaf -> leaf.firstChild == null }.asSequence() }
-        .filter { it !is PsiWhiteSpace && it !is PsiComment }
-        .joinToString("") { it.text }
-        .trim('(', ')') == "null"
+    get() {
+        val eq = node.findChildByType(HglTypes.EQ)?.psi ?: return false
+        val tokens = generateSequence(PsiTreeUtil.nextLeaf(eq)) { PsiTreeUtil.nextLeaf(it) }
+            .takeWhile { PsiTreeUtil.isAncestor(this, it, true) }
+            .filter { it !is PsiWhiteSpace && it !is PsiComment }
+            .map { it.node.elementType }
+            .filter { it != HglTypes.NEWLINE && it != HglTypes.LPAREN && it != HglTypes.RPAREN }
+        return tokens.toList() == listOf(HglTypes.NULL_KW)
+    }
 
 internal class HglCompoundOptionReference(element: HglNamedArgument, private val assignment: HglAssignmentTail) :
     PsiPolyVariantReferenceBase<HglNamedArgument>(element, element.memberName.textRangeInParent) {

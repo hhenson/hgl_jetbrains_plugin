@@ -358,11 +358,11 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
     }
 
     fun testCompoundAssignmentIdentityNullDefaultReachesOnlyANullableOption() {
-        // GEN-6g: `null`, grouped or not, is no default for an `i64`.
-        for (default in listOf("null", "( (null) )")) {
+        // GEN-6g: `null`, grouped or not and over any line breaks (LEX-5), is no default for an `i64`.
+        for (default in listOf("null", "( (null) )", "(\n    null\n)", "(  # why\n    (null)\n)", "\n    null")) {
             val meter = """
                 struct Meter { value: i64 }
-                operator iadd_<L, R>{limit: i64? = $default}(var lhs: L, rhs: R)
+                operator iadd_<L, R>{limit: i64? = DEFAULT}(var lhs: L, rhs: R)
                 /** Needs a limit.
                 Args:
                     mode: Mode with a limit.
@@ -373,7 +373,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
                     mode: Mode with a nullable limit.
                 */
                 impl const fn iadd_{limit: i64?}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
-            """.trimIndent() + "\n"
+            """.trimIndent().replace("DEFAULT", default) + "\n"
             val required = "iadd_{limit: i64}" to "Mode with a limit."
             val nullable = "iadd_{limit: i64?}" to "Mode with a nullable limit."
             fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
