@@ -197,7 +197,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     public static boolean inBlock(PsiBuilder b, int level, Parser parser) {
-        return withLayout(b, level, parser, false);
+        return scope(b, level, (builder, l) -> withLayout(builder, l, parser, false));
     }
 
     private static boolean withLayout(PsiBuilder b, int level, Parser parser, boolean grouped) {
@@ -495,7 +495,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             while (b.getTokenType() != null && b.rawTokenIndex() < inside) b.advanceLexer();
             if (b.getTokenType() != null) {
                 HglParser.nls(b, level + 1);
-                if (withLayout(b, level + 1, (builder, l) -> HglParser.expr(builder, l + 1, -1), true, null)) {
+                // Its own scope frame keeps a probe's bindings (an anonymous function's parameters) out.
+                if (scope(b, level + 1, (builder, l) -> withLayout(builder, l, (bb, ll) -> HglParser.expr(bb, ll + 1, -1), true, null))) {
                     HglParser.nls(b, level + 1);
                     result = b.getTokenType() == HglTypes.RBRACKET;
                 }
@@ -512,17 +513,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     private static final TokenSet GENERIC_DECLARATION_KEYWORDS = TokenSet.create(
             HglTypes.FN_KW, HglTypes.STRUCT_KW, HglTypes.OPERATOR_KW);
 
-    private static final TokenSet BINDING_BEFORE = TokenSet.create(
-            HglTypes.LET_KW, HglTypes.VAR_KW, HglTypes.STATE_KW, HglTypes.CACHE_KW, HglTypes.FOR_KW,
-            HglTypes.INJECT_KW, HglTypes.LPAREN, HglTypes.COMMA);
-
-    private static final TokenSet APPLIED_AFTER = TokenSet.create(
-            HglTypes.LT, HglTypes.LPAREN, HglTypes.COLONCOLON, HglTypes.DOT);
-
     /**
      * GEN-14: {@code name} is a generic this file declares ({@code fn}, {@code struct} or
-     * {@code operator} with generic parameters) and no enclosing scope binds as a value before
-     * the current token. A narrow same-file fact: an imported or qualified name is unknown.
+     * {@code operator} with generic parameters) and no binding in scope at the current token
+     * shadows. A narrow same-file fact: an imported or qualified name is unknown.
      */
     private static boolean knownGeneric(PsiBuilder b, String name) {
         Set<String> names = b.getUserData(GENERIC_DECLARATIONS);
@@ -530,7 +524,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             names = genericDeclarations(b);
             b.putUserData(GENERIC_DECLARATIONS, names);
         }
-        return names.contains(name) && !boundInScope(b, name);
+        return names.contains(name) && !isBound(b, name);
     }
 
     private static Set<String> genericDeclarations(PsiBuilder b) {
@@ -551,120 +545,71 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     /**
-     * {@code name} is bound as a value in a scope enclosing the current token: a parameter,
-     * generic parameter, local, loop variable, injected name, field or top-level constant.
-     * Braces open and close scopes. A signature's parameters (after {@code fn}, {@code operator}
-     * or {@code struct}, including an {@code fn} or {@code operator} configuration clause before
-     * its parameter list, FN-18) belong to the block that follows them, or to the expression body
-     * after {@code =>}. A name inside a call's parentheses, such as a named argument's label, binds
-     * nothing. Over-approximates, never under.
+     * Value bindings in scope while parsing: one frame per declaration (its generic,
+     * configuration and ordinary parameters), per block (its locals) and per speculative probe;
+     * the grammar's {@code <<bind ident>>} adds to the innermost. Frames follow the real parse, so
+     * a call's labels, a default's contents and a neighbouring declaration never bind here.
      */
-    private static boolean boundInScope(PsiBuilder b, String name) {
-        Deque<Boolean> scopes = new ArrayDeque<>();
-        Deque<Boolean> parens = new ArrayDeque<>(); // true for a signature's parameter list
-        boolean top = false;
-        boolean pending = false; // bound in a signature, waiting for its body
-        boolean signature = false;
-        boolean callable = false; // the signature is an fn's or operator's, which may take a configuration clause
-        int configuration = 0; // brace depth inside a configuration clause
-        boolean defaulted = false; // inside a configuration or generic parameter's default expression
-        int defaultAngles = 0; // generic arguments nested in that default, such as `Box<i64>(...)`
-        IElementType before = null;
-        for (int i = -b.rawTokenIndex(); i < 0; i++) {
-            if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
-            IElementType kind = b.rawLookup(i);
-            if (kind == null) break;
-            if (TRIVIA.contains(kind)) continue;
-            if (kind == HglTypes.NEWLINE) {
-                // A top-level item's parameters end with its line, unless its body or clauses
-                // continue on the next (LEX-5). Inside a block they stay until the next brace,
-                // and an open signature or configuration clause keeps them across its lines.
-                if (parens.isEmpty() && scopes.isEmpty() && !signature && configuration == 0 &&
-                        !LINE_CONTINUES.contains(before)) {
-                    IElementType next = nextSignificant(b, i);
-                    if (!BODY_CONTINUES.contains(next) && !GROUPED_BREAK_BEFORE.contains(next)) pending = false;
-                }
-                continue;
-            }
-            boolean signatureLevel = signature && parens.isEmpty();
-            if (defaulted && parens.isEmpty() && configuration <= 1) {
-                // A default ends at its parameter list's own `,`, `}` or `>`; a `<` touching a name
-                // nests generic arguments inside it (as look-ahead counts them).
-                if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(b.rawLookup(i - 1))) {
-                    defaultAngles++;
-                } else if (kind == HglTypes.GT && defaultAngles > 0) {
-                    defaultAngles--;
-                } else if ((kind == HglTypes.COMMA || kind == HglTypes.GT || kind == HglTypes.RBRACE) &&
-                        defaultAngles == 0) {
-                    defaulted = false;
-                }
-            }
-            if (SIGNATURE_KEYWORDS.contains(kind)) {
-                signature = true;
-                callable = kind != HglTypes.STRUCT_KW;
-            } else if (kind == HglTypes.EQ && signatureLevel && !defaulted) {
-                defaulted = true; // a configuration or generic parameter's default expression
-                defaultAngles = 0;
-            } else if (kind == HglTypes.LBRACE && (configuration > 0 || (signature && callable && parens.isEmpty()))) {
-                configuration++; // FN-18: `{...}` before the parameter list stays in the signature
-            } else if (kind == HglTypes.RBRACE && configuration > 0) {
-                configuration--;
-            } else if (kind == HglTypes.LPAREN) {
-                if (defaulted) {
-                    parens.push(false); // a call or group in a default, not the parameter list
-                } else {
-                    parens.push(signature);
-                    signature = false;
-                }
-            } else if (kind == HglTypes.RPAREN) {
-                if (!parens.isEmpty()) parens.pop();
-            } else if (kind == HglTypes.LBRACE) {
-                scopes.push(pending);
-                pending = false;
-                signature = false;
-            } else if (kind == HglTypes.RBRACE) {
-                if (!scopes.isEmpty()) scopes.pop();
-                pending = false;
-            } else if (kind == HglTypes.IDENTIFIER && name.equals(rawText(b, i))) {
-                int after = i + 1;
-                while (TRIVIA.contains(b.rawLookup(after))) after++;
-                IElementType next = b.rawLookup(after);
-                boolean binds = next == HglTypes.COLON ||
-                        (BINDING_BEFORE.contains(before) && !APPLIED_AFTER.contains(next));
-                boolean inParameters = !parens.isEmpty() && parens.peek();
-                if (!binds || (!parens.isEmpty() && !inParameters)) {
-                    // A use, or a label or use inside a call's or group's parentheses.
-                } else if (inParameters || signature) {
-                    pending = true;
-                } else if (scopes.isEmpty()) {
-                    top = true;
-                } else {
-                    scopes.pop();
-                    scopes.push(true);
-                }
-            }
-            before = kind;
+    private static final Key<Deque<Set<String>>> SCOPES = Key.create("hgl.scope.frames");
+    private static final Key<Set<String>> FILE_BINDINGS = Key.create("hgl.scope.file");
+
+    public static boolean scope(PsiBuilder b, int level, Parser parser) {
+        Deque<Set<String>> frames = b.getUserData(SCOPES);
+        if (frames == null) {
+            frames = new ArrayDeque<>();
+            b.putUserData(SCOPES, frames);
         }
-        return top || pending || scopes.contains(true);
+        frames.push(new HashSet<>());
+        try {
+            return parser.parse(b, level);
+        } finally {
+            frames.pop();
+        }
     }
 
-    private static final TokenSet SIGNATURE_KEYWORDS = TokenSet.create(
-            HglTypes.FN_KW, HglTypes.OPERATOR_KW, HglTypes.STRUCT_KW);
+    /** The name just parsed (the grammar's {@code ident <<bound>>}) binds in the innermost scope. */
+    public static boolean bound(PsiBuilder b, int level) {
+        String text = previousName(b);
+        if (text == null) return true;
+        Deque<Set<String>> frames = b.getUserData(SCOPES);
+        if (frames == null || frames.isEmpty()) fileBindings(b).add(text);
+        else frames.peek().add(text);
+        return true;
+    }
 
-    private static final TokenSet BODY_CONTINUES = TokenSet.create(
-            HglTypes.LBRACE, HglTypes.ARROW, HglTypes.FAT_ARROW, HglTypes.REQUIRES_KW);
+    /** The constant name just parsed binds for the whole file. */
+    public static boolean boundInFile(PsiBuilder b, int level) {
+        String text = previousName(b);
+        if (text != null) fileBindings(b).add(text);
+        return true;
+    }
 
-    private static final TokenSet LINE_CONTINUES = TokenSet.orSet(GROUPED_BREAK_AFTER,
-            TokenSet.create(HglTypes.ARROW, HglTypes.FAT_ARROW, HglTypes.EQ));
+    /** The identifier just consumed, skipping the whitespace and comments after it. */
+    private static String previousName(PsiBuilder b) {
+        b.getTokenType(); // Position past trailing whitespace before looking back.
+        int at = -1;
+        while (TRIVIA.contains(b.rawLookup(at))) at--;
+        return b.rawLookup(at) == HglTypes.IDENTIFIER ? rawText(b, at) : null;
+    }
 
-    private static IElementType nextSignificant(PsiBuilder b, int at) {
-        int probe = at;
-        IElementType kind;
-        do {
-            probe++;
-            kind = b.rawLookup(probe);
-        } while (kind == HglTypes.NEWLINE || TRIVIA.contains(kind));
-        return kind;
+    private static Set<String> fileBindings(PsiBuilder b) {
+        Set<String> names = b.getUserData(FILE_BINDINGS);
+        if (names == null) {
+            names = new HashSet<>();
+            b.putUserData(FILE_BINDINGS, names);
+        }
+        return names;
+    }
+
+    private static boolean isBound(PsiBuilder b, String name) {
+        Set<String> file = b.getUserData(FILE_BINDINGS);
+        if (file != null && file.contains(name)) return true;
+        Deque<Set<String>> frames = b.getUserData(SCOPES);
+        if (frames == null) return false;
+        for (Set<String> frame : frames) {
+            if (frame.contains(name)) return true;
+        }
+        return false;
     }
 
     private static String rawText(PsiBuilder b, int at) {

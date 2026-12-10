@@ -212,14 +212,12 @@ generic-argument PSI and reports its errors. A list that never closes, such as
 `count<3` before `return true`, is parsed as an unclosed application with its
 generic arguments and no parse error: GEN-14's `generic.invalid_application` is
 a type-phase rejection (corpus `expect-error(type, ...)`), which the compiler
-reports on save. Scopes follow braces, and a
-signature's parameters, after any FN-18 configuration clause, belong to the body
-after them; a parameter, local, loop
-variable, injected name, field or constant of that name shadows the generic
-there, while a name inside a call's parentheses, such as a named argument's
-label, binds nothing, including in a configuration or generic parameter's
-default, whose parentheses never take the parameter list's place. A
-configuration name binds across the clause's lines. A qualified or imported
+reports on save. Bindings come from the parse itself: each declaration, block
+and look-ahead probe opens a scope, and the grammar records each parameter
+(generic, configuration and ordinary), local, loop variable and injected name as
+it parses it, and each constant for the file. A binding of that name in scope
+shadows the generic there; a call's labels and a default's contents bind
+nothing, and a declaration's parameters end with it. A qualified or imported
 name is unknown.
 Project-wide resolution is a follow-up (#110).
 For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a

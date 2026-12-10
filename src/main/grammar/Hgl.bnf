@@ -176,7 +176,8 @@ hglFile ::= nls module_line? top_item*
 private module_line ::= (module_decl | application_decl) &(NEWLINE | <<eof>>) {pin=1}
 private top_item ::= !<<eof>> (NEWLINE | declaration_item)
 private declaration_item ::= !NEWLINE declaration_body {pin=1 recoverWhile=line_recover}
-private declaration_body ::= declaration &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
+// Each declaration is a binding scope for its parameters (GEN-14 shadowing, HglParserUtil.knownGeneric).
+private declaration_body ::= <<scope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
 // Recovery stops at the line end or at a word that can only start a
 // declaration, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
@@ -216,7 +217,7 @@ private declaration ::= use_decl
 error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of error_code>> nls RBRACE {pin=1}
 error_code ::= STRING_LITERAL
 
-constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident COLON nls type initializer {pin=3}
+constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<boundInFile>> COLON nls type initializer {pin=3}
 run_statement ::= (EVAL_KW | RUN_KW) harness_target
 store_call ::= simple_name call_suffix
 
@@ -283,7 +284,8 @@ private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recover
 private test_member_body ::= (function_decl | struct_decl | enum_decl | test_decl) &(NEWLINE | RBRACE) {pin=1}
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
 test_block ::= LBRACE nls (test_declaration &(NEWLINE | RBRACE) nls)* block_item* RBRACE {pin=1 elementType=block}
-private test_declaration ::= !EXPORT_KW (function_decl | constant_decl | struct_decl | enum_decl | operator_decl)
+private test_declaration ::= !EXPORT_KW <<scope test_declaration_body>>
+private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl
 private integration_test_head ::= timeout_annotation? <<kw "INTEGRATION_TEST_KW">>
 timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_LITERAL nls RPAREN NEWLINE+ {pin=2}
 
@@ -292,16 +294,16 @@ timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_L
 // ---------------------------------------------------------------------------
 
 generic_parameters ::= <<adjacent>> LT nls <<list_of generic_parameter>> nls GT {pin=2}
-generic_parameter ::= <<kw "CONST_KW">> ident COLON nls type (EQ nls <<inGroup size_expression>>)? | ELLIPSIS ident pack_cardinality? | ident
+generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <<inGroup size_expression>>)? | ELLIPSIS ident <<bound>> pack_cardinality? | ident <<bound>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
-configuration_parameter ::= (<<kw "CONST_KW">>)? ident COLON nls type (EQ nls grouped_expr)? {pin=3}
+configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<bound>> COLON nls type (EQ nls grouped_expr)? {pin=4}
 
 function_signature ::= <<adjacent>> LPAREN nls <<list_of parameter>>? nls RPAREN (arrow_op REF_KW? type)? {pin=2}
-parameter ::= VAR_KW ident COLON nls type
-            | REF_KW ident COLON nls type (EQ nls grouped_expr)?
-            | <<kw "CONST_KW">> ident COLON nls value_parameter
-            | ident COLON nls (function_type | value_parameter)
+parameter ::= VAR_KW ident <<bound>> COLON nls type
+            | REF_KW ident <<bound>> COLON nls type (EQ nls grouped_expr)?
+            | <<kw "CONST_KW">> ident <<bound>> COLON nls value_parameter
+            | ident <<bound>> COLON nls (function_type | value_parameter)
 private value_parameter ::= (pack | type) (EQ nls grouped_expr)?
 function_type ::= (<<kw "CONST_KW">>)? FN_KW <<adjacent>> LPAREN nls <<list_of function_type_parameter>>? nls RPAREN (arrow_op REF_KW? type)? {pin=2}
 function_type_parameter ::= pack | (ident COLON nls)? type
@@ -407,17 +409,17 @@ private statement ::= local_decl
             | assert_stmt
             | expression_stmt
 
-local_decl ::= (LET_KW | VAR_KW) ident (COLON nls type)? initializer? {pin=1}
-state_decl ::= STATE_KW ident (COLON nls type)? initializer {pin=1}
-cache_decl ::= CACHE_KW ident (COLON nls type)? initializer {pin=1}
+local_decl ::= (LET_KW | VAR_KW) ident <<bound>> (COLON nls type)? initializer? {pin=1}
+state_decl ::= STATE_KW ident <<bound>> (COLON nls type)? initializer {pin=1}
+cache_decl ::= CACHE_KW ident <<bound>> (COLON nls type)? initializer {pin=1}
 // Pinned after `=` so `let x =` reads "expression expected" at the line end.
 private initializer ::= EQ nls expr {pin=1}
 inject_decl ::= INJECT_KW nls inject_item (&(nls COMMA nls IDENTIFIER) nls COMMA nls inject_item)* (nls COMMA)? {pin=1}
-inject_item ::= ident operator_configuration?
+inject_item ::= ident <<bound>> operator_configuration?
 lifecycle_stmt ::= (START_KW | STOP_KW) body_gap block {pin=1}
 when_stmt ::= WHEN_KW (!LBRACE <<header expr>>)? body_gap block {pin=1}
 for_stmt ::= FOR_KW for_binding (COMMA for_binding)? <<kw "IN_KW">> <<header iterable>> body_gap block {pin=1}
-for_binding ::= ident
+for_binding ::= ident <<bound>>
 iterable ::= (<<sizeExpr>> RANGE nls <<sizeExpr>>) | expr
 // SOURCE-1: an omitted condition is an unbounded loop; yield schedules a value.
 while_stmt ::= WHILE_KW (!LBRACE <<header expr>>)? body_gap block {pin=1}
@@ -520,7 +522,7 @@ sequence_pair ::= expr COLON nls expr {pin=2}
 loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5}
 pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup loop_entries>> nls RBRACE
 fn_expr ::= FN_KW <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? (fat_arrow_op expr | body_gap block) {pin=1}
-anonymous_parameter ::= ident (COLON nls type)?
+anonymous_parameter ::= ident <<bound>> (COLON nls type)?
 if_expr ::= IF_KW <<header expr>> body_gap block (nls else_arm)? {pin=1}
 else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
