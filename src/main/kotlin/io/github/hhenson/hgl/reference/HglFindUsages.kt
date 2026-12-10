@@ -5,8 +5,13 @@ import com.intellij.lang.cacheBuilder.WordsScanner
 import com.intellij.lang.findUsages.FindUsagesProvider
 import com.intellij.lang.refactoring.RefactoringSupportProvider
 import com.intellij.psi.PsiElement
+import com.intellij.refactoring.rename.RenamePsiElementProcessor
+import com.intellij.refactoring.rename.UnresolvableCollisionUsageInfo
+import com.intellij.usageView.UsageInfo
 import io.github.hhenson.hgl.lexer.HglLexerAdapter
 import io.github.hhenson.hgl.psi.HglNamedElement
+import io.github.hhenson.hgl.psi.HglQualifiedName
+import io.github.hhenson.hgl.psi.HglUseAlias
 import io.github.hhenson.hgl.psi.HglTokenSets
 import io.github.hhenson.hgl.structure.HglPresentation
 
@@ -34,4 +39,24 @@ class HglRefactoringSupportProvider : RefactoringSupportProvider() {
         element is HglNamedElement
 
     override fun isSafeDeleteAvailable(element: PsiElement): Boolean = false
+}
+
+class HglAliasRenameProcessor : RenamePsiElementProcessor() {
+    override fun canProcessElement(element: PsiElement): Boolean = element is HglUseAlias
+
+    override fun findCollisions(
+        element: PsiElement, newName: String, allRenames: Map<out PsiElement, String>, result: MutableList<UsageInfo>,
+    ) {
+        val alias = element as HglUseAlias
+        val conflicts = result.mapNotNull { usage ->
+            val name = usage.element as? HglQualifiedName ?: return@mapNotNull null
+            val binding = HglScope.aliasRenameConflict(name, alias, newName) ?: return@mapNotNull null
+            val message = "Renaming '${alias.name}' to '$newName' conflicts with the " +
+                "${HglPresentation.kindOf(binding)} '$newName' at this use."
+            object : UnresolvableCollisionUsageInfo(name, binding) {
+                override fun getDescription() = message
+            }
+        }
+        result.addAll(conflicts)
+    }
 }

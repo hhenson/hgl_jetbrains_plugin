@@ -34,10 +34,10 @@ Navigation, name completion and documentation use the nearest binding (UNIT-10/1
 A local hides an outer name after its initializer. Switch cases share the enclosing
 block. In `alias::name`, the qualifier references the visible file-local import alias
 and the final identifier references its exported declarations. Find Usages and Rename
-follow each segment independently. A hidden import alias cannot qualify a name.
+follow each segment independently. Before editing, Rename reports any use where
+another binding would hide the renamed alias or make the qualifier ambiguous.
 Signature types and ordinary defaults see the declaration's generics and enclosing
-scope. A reflected pack and a
-generic law default can name their callback (FN-8, GEN-18).
+scope. A reflected pack and a generic law default can name their callback (FN-8, GEN-18).
 
 Operator gutters link a declaration to its HGL and native candidates in both
 directions (GEN-4). A name index narrows the search to files with an `impl`
