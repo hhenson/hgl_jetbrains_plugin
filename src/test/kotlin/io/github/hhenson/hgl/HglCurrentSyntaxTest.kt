@@ -658,6 +658,9 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "flagged<1 in\n[1, 2]>()",
             "flagged<limits.error\nin [1, 2]>()",
             "flagged<1\nin[1, 2]>()",
+            // A comma before the break, or an enclosing group, makes the list certain.
+            "flagged2<0, 1\nin[2]>()",
+            "apply(flagged<1\nin[2]>(), 1.0)",
         )
         val references = listOf("apply(sized<f64, limit +\n1>, 1.0)")
         fun program(calls: List<String>) = """
@@ -667,6 +670,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |const limit: i64 = 2
             |const limits: Limits = Limits(error: 1)
             |const fn flagged<const on: bool>() -> bool => on
+            |const fn flagged2<const n: i64, const on: bool>() -> bool => on
             |const fn sized<T, const n: i64>(value: T) -> T => value
             |test grouped {
             |${(calls + references).withIndex().joinToString("\n") { (i, call) -> "    let v$i = $call" }}
@@ -688,6 +692,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         // An ordinary name `in` on either side of the break is an operand, not membership (EXPR-21).
         val statements = accepted("""
             module examples.grouped_generic_statements
+            const fn idx<const a: i64, const b: i64>() -> i64 => a - 1
             fn compare(x: i64, y: i64, z: i64, in: i64) -> bool {
                 let a = x<y
                 z > (y)
@@ -711,12 +716,19 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 in[z] >(y)
                 let i = x<y
                 in[z]>(y)
+                let j = x<y
+                in[idx<1, 2>()]>(y)
+                let k = x<y
+                in[idx<1, 2>()] > (y)
             }
         """)
-        assertTrue(PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).isEmpty())
+        // Only the indices' own `idx<1, 2>()` calls are applications.
+        assertEquals(listOf("idx<1, 2>()", "idx<1, 2>()"),
+            PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).map { it.text })
         assertEquals(listOf("x<y", "z > (y)", "x<in", "z > (y)", "x<y", "in > (y)", "x<ns::in", "z > (y)",
             "x<y", "in(z) >(y)", "x<y", "in(value: z) >(y)", "x<y", "in(z)>(y)",
-            "x<y", "in[z] >(y)", "x<y", "in[z]>(y)"),
+            "x<y", "in[z] >(y)", "x<y", "in[z]>(y)",
+            "x<y", "in[idx<1, 2>()]>(y)", "x<y", "in[idx<1, 2>()] > (y)"),
             PsiTreeUtil.findChildrenOfType(statements, HglComparisonExpr::class.java).map { it.text })
     }
 

@@ -354,7 +354,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * {@code .} or a binary operator, or on either side of an {@code in} that
      * stands between two operands (EXPR-21), never between two operands, nor
      * before an {@code in(} or {@code in[} that can start a statement calling or
-     * indexing a name {@code in} (LEX-5), and
+     * indexing a name {@code in} (LEX-5) unless a list is already certain, and
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
@@ -383,6 +383,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         int parens = 0;
         IElementType previous = HglTypes.LT;
         int previousAt = cursor.offset();
+        // A comma outside brackets and parentheses: no statement holds one, so the tokens are a list.
+        boolean listComma = false;
+        int brackets = 0;
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
@@ -397,13 +400,21 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt))) continue;
                 if (!cursor.isMembership(nextAt)) return false;
                 // `in(` or `in[` starting a line can also begin a statement that calls or indexes a
-                // name `in` (LEX-5, LEX-27); prefer it. An index holds one expression, so `in[a, b]`
-                // can only be membership.
-                if (cursor.touchesBracket(nextAt) && !cursor.listFollows(nextAt)) return false;
+                // name `in` (LEX-5, LEX-27); prefer it unless a list is certain: an enclosing group, a
+                // comma already in this list, or `in[a, b]`, which no index holds.
+                if (cursor.touchesBracket(nextAt) && !grouped(b, 0) && !listComma &&
+                        !cursor.listFollows(nextAt)) return false;
                 continue;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
                     !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return false;
+            if (kind == HglTypes.LBRACKET) {
+                brackets++;
+            } else if (kind == HglTypes.RBRACKET) {
+                if (brackets > 0) brackets--;
+            } else if (kind == HglTypes.COMMA && brackets == 0) {
+                listComma = true;
+            }
             if (kind == HglTypes.LPAREN) {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
@@ -494,11 +505,13 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
         /**
          * A bracket touches the token at {@code at} and holds a comma at its own level: a
-         * sequence, never an index (index_suffix holds one expression).
+         * sequence, never an index (index_suffix holds one expression). A comma inside nested
+         * generic arguments, after a {@code <} touching a name, belongs to one expression.
          */
         boolean listFollows(int at) {
             if (builder.rawLookup(at + 1) != HglTypes.LBRACKET) return false;
             int depth = 0;
+            int angles = 0;
             for (int probe = at + 2; ; probe++) {
                 IElementType kind = builder.rawLookup(probe);
                 if (kind == null) return false;
@@ -507,7 +520,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 } else if (kind == HglTypes.RPAREN || kind == HglTypes.RBRACKET || kind == HglTypes.RBRACE) {
                     if (depth == 0) return false;
                     depth--;
-                } else if (kind == HglTypes.COMMA && depth == 0) {
+                } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(builder.rawLookup(probe - 1))) {
+                    angles++;
+                } else if (kind == HglTypes.GT && angles > 0) {
+                    angles--;
+                } else if (kind == HglTypes.COMMA && depth == 0 && angles == 0) {
                     return true;
                 }
             }
