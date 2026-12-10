@@ -199,6 +199,9 @@ Newlines are explicit tokens. Whitespace and comments stay in the PSI.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
+Look-ahead counts a nested `<` when it touches a name that can take generic
+arguments (LEX-27). A type alternative must reach a comma or `>` before the
+parser commits to it.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,

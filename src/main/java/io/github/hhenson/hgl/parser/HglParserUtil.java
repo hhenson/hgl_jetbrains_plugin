@@ -43,6 +43,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             HglTypes.ELLIPSIS, HglTypes.LE, HglTypes.GE, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.SPACESHIP,
             HglTypes.ANDAND, HglTypes.OROR, HglTypes.BANG);
 
+    private static final TokenSet GENERIC_TYPE_NAMES = TokenSet.create(
+            HglTypes.IDENTIFIER, HglTypes.TUPLE_KW, HglTypes.LIST_KW, HglTypes.SET_KW, HglTypes.DICT_KW,
+            HglTypes.ROLLING_WINDOW_KW, HglTypes.ATOMIC_KW, HglTypes.ENDPOINT_KW, HglTypes.RESULT_KW, HglTypes.DELTA_KW);
+
     private static final TokenSet TRIVIA = TokenSet.create(
             TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
 
@@ -315,6 +319,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * Decide whether {@code name<} (or {@code name::name<}) at the current
      * position opens an applied struct constructor: every token up to the
      * matching {@code >} must be one a generic-argument list can contain, a
+     * nested {@code <} must touch a name that can take generic arguments, a
      * parenthesised group is skipped by balance alone, a newline is admitted
      * only after {@code <} or {@code ,} or before {@code >} or {@code ,}, and
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
@@ -341,12 +346,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         }
         if (!touchesGeneric) return false;
 
-        int depth = 0;
+        int depth = 1;
         int parens = 0;
         IElementType previous = HglTypes.LT;
-        for (; cursor.type() != null; cursor.next()) {
+        for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
-            if (kind == null) return false;
             if (parens > 0) {
                 if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return false;
                 if (kind == HglTypes.LPAREN) parens++;
@@ -365,7 +369,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
                 return false;
-            } else if (kind == HglTypes.LT) {
+            } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious())) {
                 depth++;
             } else if (kind == HglTypes.GT) {
                 depth--;
@@ -399,6 +403,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
         IElementType type() {
             return builder.rawLookup(offset);
+        }
+
+        IElementType rawPrevious() {
+            return builder.rawLookup(offset - 1);
         }
 
         void next() {
