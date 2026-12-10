@@ -357,6 +357,29 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             .documentationTargets(myFixture.file, myFixture.caretOffset).size)
     }
 
+    fun testCompoundAssignmentIdentityNullDefaultReachesOnlyANullableOption() {
+        val meter = """
+            struct Meter { value: i64 }
+            operator iadd_<L, R>{limit: i64? = null}(var lhs: L, rhs: R)
+            /** Needs a limit.
+            Args:
+                mode: Mode with a limit.
+            */
+            impl const fn iadd_{limit: i64}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+            /** May omit the limit.
+            Args:
+                mode: Mode with a nullable limit.
+            */
+            impl const fn iadd_{limit: i64?}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+        """.trimIndent() + "\n"
+        val required = "iadd_{limit: i64}" to "Mode with a limit."
+        val nullable = "iadd_{limit: i64?}" to "Mode with a nullable limit."
+        fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
+
+        assertCompoundOptionTargets(meter + body("mo<caret>de: true"), listOf(nullable))
+        assertCompoundOptionTargets(meter + body("limit: 1, mo<caret>de: true"), listOf(required, nullable))
+    }
+
     fun testCompoundAssignmentRespectsImportsPublicOptionsAndTestScope() {
         myFixture.addFileToProject("ops.hgl", """
             module ops

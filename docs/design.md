@@ -312,7 +312,8 @@ labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `
 Quick Documentation omit a candidate whose mandatory option the braces leave
 out (GEN-6f): an input past the two operands, a configuration parameter or a
 generic value parameter that no input type names, with no default of its own or
-the identity’s and not written `T?`. A `var` input is mandatory whatever it
+the identity’s and not written `T?`. The identity’s `null` default is not one for a
+parameter written without `?` (GEN-6g). A `var` input is mandatory whatever it
 declares (FN-15). Completion still offers it. TYPE-18’s `type(e)` is an
 expression and accepts one operand. The descriptor spelling `Type` is contextual
 in annotations. A bare angle argument follows the declared parameter kind.
