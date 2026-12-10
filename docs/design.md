@@ -202,17 +202,25 @@ semantic disambiguation belongs to the compiler.
 Look-ahead counts a nested `<` when it touches a name that can take generic
 arguments (LEX-27). A type alternative must reach a comma or `>` before the
 parser commits to it.
-Inside the list a line break follows the grouped layout (LEX-5): look-ahead
-admits it after `<`, `,`, prefix `!` or a binary operator, or before `>`, `,`,
-`.` or a binary operator, and never between two operands. A name spelled `in`
-admits a break on either side only between an operand (a keyword after `.` is a
-member name) and a collection's start (EXPR-21); elsewhere it is an operand. A
-line starting `in(` or `in[` can also begin a statement calling or indexing a
-name `in` (LEX-5, LEX-27), and look-ahead prefers that reading unless a list is
-certain: an enclosing group, a comma earlier in the angle list (no statement
-holds one), or `in[a, b]`, which no index holds (a comma inside nested generic
-arguments belongs to one expression). Otherwise only name resolution separates
-`flagged<1` + `in[2]>()` from `x<y` + `in[z]>(y)` (GEN-14).
+Inside the list a line break follows the grouped layout (LEX-5). After a name
+the file declares generic (`fn`, `struct` or `operator` with generic
+parameters) and never binds as a value, GEN-14 opens the list at `<` and every
+break in it continues it; a malformed list then reports its errors. That fact is
+narrow and shadow-safe: a name also bound as a parameter, local, loop variable,
+injected name or field anywhere in the file, or a qualified or imported name, is
+unknown. Project-wide resolution is a follow-up.
+For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
+binary operator, or before `>`, `,`, `.` or a binary operator, and never between
+two operands. A name spelled `in` admits a break on either side only between an
+operand (a keyword after `.` is a member name) and a collection's start
+(EXPR-21); elsewhere it is an operand. A line starting `in(` or `in[` can also
+begin a statement calling or indexing a name `in` (LEX-5, LEX-27). Look-ahead
+continues the list there only when it is certain: an enclosing group, a comma
+earlier in the angle list (no statement holds one), or an `in[...]` that one
+clean expression does not fill (`[1, 2]`, `[2,]`; a comma belongs to the
+production that owns it, so `[idx<1, 2>()]` is an index). Otherwise the editor
+falls back to the statement boundary: `lib::flagged<1` + `in[2]>()` reads as two
+statements, as `x<y` + `in[z]>(y)` does.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,

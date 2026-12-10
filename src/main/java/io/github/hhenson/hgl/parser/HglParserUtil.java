@@ -6,7 +6,9 @@ import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import io.github.hhenson.hgl.psi.HglTokenSets;
 import io.github.hhenson.hgl.psi.HglTypes;
 
@@ -354,24 +356,28 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * {@code .} or a binary operator, or on either side of an {@code in} that
      * stands between two operands (EXPR-21), never between two operands, nor
      * before an {@code in(} or {@code in[} that can start a statement calling or
-     * indexing a name {@code in} (LEX-5) unless a list is already certain, and
+     * indexing a name {@code in} (LEX-5) unless a list is already certain. After
+     * a name this file declares generic (GEN-14, {@link #knownGeneric}) the
+     * {@code <} opens a list and every break in it continues it. And
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
     public static boolean appliedConstructorAhead(PsiBuilder b, int level) {
-        return genericAhead(b, false);
+        return genericAhead(b, level, false);
     }
 
     public static boolean functionReferenceAhead(PsiBuilder b, int level) {
-        return genericAhead(b, true);
+        return genericAhead(b, level, true);
     }
 
-    private static boolean genericAhead(PsiBuilder b, boolean argumentReference) {
+    private static boolean genericAhead(PsiBuilder b, int level, boolean argumentReference) {
         if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
+        String name = String.valueOf(b.getTokenText());
         RawCursor cursor = new RawCursor(b);
         boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
         cursor.next(); // past the identifier
         if (cursor.type() == HglTypes.COLONCOLON) {
+            name = null; // A module-qualified name is not resolved here.
             cursor.next();
             if (cursor.type() != HglTypes.IDENTIFIER) return false;
             touchesGeneric = cursor.followedBy(HglTypes.LT);
@@ -386,6 +392,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         // A comma outside brackets and parentheses: no statement holds one, so the tokens are a list.
         boolean listComma = false;
         int brackets = 0;
+        Boolean known = null;
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
@@ -395,16 +402,20 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 continue;
             }
             if (kind == HglTypes.NEWLINE) {
+                if (known == null) known = name != null && knownGeneric(b, name);
+                if (known) continue;
                 if (GROUPED_BREAK_AFTER.contains(previous) || cursor.isMembership(previousAt)) continue;
                 int nextAt = cursor.pastNewlines();
                 if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt))) continue;
                 if (!cursor.isMembership(nextAt)) return false;
                 // `in(` or `in[` starting a line can also begin a statement that calls or indexes a
                 // name `in` (LEX-5, LEX-27); prefer it unless a list is certain: an enclosing group, a
-                // comma already in this list, or `in[a, b]`, which no index holds.
-                if (cursor.touchesBracket(nextAt) && !grouped(b, 0) && !listComma &&
-                        !cursor.listFollows(nextAt)) return false;
-                continue;
+                // comma already in this list, or an `in[...]` that no single index expression fills.
+                IElementType touching = cursor.typeAt(nextAt + 1);
+                if (touching != HglTypes.LPAREN && touching != HglTypes.LBRACKET) continue;
+                if (grouped(b, level) || listComma) continue;
+                if (touching == HglTypes.LBRACKET && !indexFills(b, level, nextAt + 1)) continue;
+                return false;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
                     !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return false;
@@ -437,6 +448,82 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             previousAt = cursor.offset();
         }
         return false;
+    }
+
+    /**
+     * The bracket at raw offset {@code open} holds one clean expression reaching its {@code ]}:
+     * an index (index_suffix). A comma belongs to the production that owns it, so
+     * {@code [idx<1, 2>()]} is an index and {@code [1, 2]} and {@code [2,]} are not. Consumes nothing.
+     */
+    private static boolean indexFills(PsiBuilder b, int level, int open) {
+        int inside = b.rawTokenIndex() + open + 1;
+        PsiBuilder.Marker marker = enter_section_(b, level, _AND_);
+        boolean result = false;
+        while (b.getTokenType() != null && b.rawTokenIndex() < inside) b.advanceLexer();
+        if (b.getTokenType() != null) {
+            HglParser.nls(b, level + 1);
+            if (withLayout(b, level + 1, (builder, l) -> HglParser.expr(builder, l + 1, -1), true, null)) {
+                HglParser.nls(b, level + 1);
+                result = b.getTokenType() == HglTypes.RBRACKET;
+            }
+        }
+        exit_section_(b, level, marker, result, false, null);
+        return result;
+    }
+
+    private static final Key<Set<String>> GENERIC_DECLARATIONS = Key.create("hgl.generic.declarations");
+
+    private static final TokenSet GENERIC_DECLARATION_KEYWORDS = TokenSet.create(
+            HglTypes.FN_KW, HglTypes.STRUCT_KW, HglTypes.OPERATOR_KW);
+
+    private static final TokenSet BINDING_BEFORE = TokenSet.create(
+            HglTypes.LET_KW, HglTypes.VAR_KW, HglTypes.STATE_KW, HglTypes.CACHE_KW, HglTypes.FOR_KW,
+            HglTypes.INJECT_KW, HglTypes.LPAREN, HglTypes.COMMA);
+
+    private static final TokenSet APPLIED_AFTER = TokenSet.create(
+            HglTypes.LT, HglTypes.LPAREN, HglTypes.COLONCOLON, HglTypes.DOT);
+
+    /**
+     * GEN-14: {@code name} is a generic this file declares ({@code fn}, {@code struct} or
+     * {@code operator} with generic parameters) and never binds as a value. A narrow,
+     * shadow-safe fact: a name also bound as a parameter, local, loop variable, injected
+     * name or field anywhere in the file is unknown, as is an imported or qualified one.
+     */
+    private static boolean knownGeneric(PsiBuilder b, String name) {
+        Set<String> names = b.getUserData(GENERIC_DECLARATIONS);
+        if (names == null) {
+            names = genericDeclarations(b);
+            b.putUserData(GENERIC_DECLARATIONS, names);
+        }
+        return names.contains(name);
+    }
+
+    private static Set<String> genericDeclarations(PsiBuilder b) {
+        Set<String> generic = new HashSet<>();
+        Set<String> bound = new HashSet<>();
+        CharSequence source = b.getOriginalText();
+        IElementType before = null;
+        for (int i = -b.rawTokenIndex(); ; i++) {
+            if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
+            IElementType kind = b.rawLookup(i);
+            if (kind == null) break;
+            if (kind == HglTypes.NEWLINE || TRIVIA.contains(kind)) continue;
+            if (kind == HglTypes.IDENTIFIER) {
+                int after = i + 1;
+                while (TRIVIA.contains(b.rawLookup(after))) after++;
+                IElementType next = b.rawLookup(after);
+                String text = source.subSequence(b.rawTokenTypeStart(i), b.rawTokenTypeStart(i + 1)).toString();
+                if (GENERIC_DECLARATION_KEYWORDS.contains(before) && b.rawLookup(i + 1) == HglTypes.LT) {
+                    generic.add(text);
+                } else if (next == HglTypes.COLON ||
+                        (BINDING_BEFORE.contains(before) && !APPLIED_AFTER.contains(next))) {
+                    bound.add(text);
+                }
+            }
+            before = kind;
+        }
+        generic.removeAll(bound);
+        return generic;
     }
 
     /** A forward-only cursor over the raw token stream that skips whitespace and comments. */
@@ -501,39 +588,6 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             IElementType kind = builder.rawLookup(at);
             return MEMBERSHIP_LEFT.contains(kind) || (HglTokenSets.KEYWORDS.contains(kind) &&
                     builder.rawLookup(skipLayout(at, -1)) == HglTypes.DOT);
-        }
-
-        /**
-         * A bracket touches the token at {@code at} and holds a comma at its own level: a
-         * sequence, never an index (index_suffix holds one expression). A comma inside nested
-         * generic arguments, after a {@code <} touching a name, belongs to one expression.
-         */
-        boolean listFollows(int at) {
-            if (builder.rawLookup(at + 1) != HglTypes.LBRACKET) return false;
-            int depth = 0;
-            int angles = 0;
-            for (int probe = at + 2; ; probe++) {
-                IElementType kind = builder.rawLookup(probe);
-                if (kind == null) return false;
-                if (kind == HglTypes.LPAREN || kind == HglTypes.LBRACKET || kind == HglTypes.LBRACE) {
-                    depth++;
-                } else if (kind == HglTypes.RPAREN || kind == HglTypes.RBRACKET || kind == HglTypes.RBRACE) {
-                    if (depth == 0) return false;
-                    depth--;
-                } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(builder.rawLookup(probe - 1))) {
-                    angles++;
-                } else if (kind == HglTypes.GT && angles > 0) {
-                    angles--;
-                } else if (kind == HglTypes.COMMA && depth == 0 && angles == 0) {
-                    return true;
-                }
-            }
-        }
-
-        /** LEX-27: {@code (} or {@code [} directly follows the token at {@code at}. */
-        boolean touchesBracket(int at) {
-            IElementType touching = builder.rawLookup(at + 1);
-            return touching == HglTypes.LPAREN || touching == HglTypes.LBRACKET;
         }
 
         /** The offset of the first token after the current run of newlines, without moving. */

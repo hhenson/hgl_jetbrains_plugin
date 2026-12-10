@@ -13,8 +13,10 @@ import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglEqualityExpr
+import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
@@ -645,7 +647,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
     /** LEX-5: a line break inside an angle list continues it, so application look-ahead keeps the call. */
     fun testGroupedLineBreaksInGenericApplication() {
-        val split = listOf(
+        // Names this file declares generic: GEN-14 opens the list at `<`, so every break continues it.
+        val known = listOf(
             "sized<f64, limit +\n1>(1.0)",
             "sized<f64, limit\n+ 1>(1.0)",
             "sized<f64, limit *\n2 -\n1>(1.0)",
@@ -658,10 +661,17 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "flagged<1 in\n[1, 2]>()",
             "flagged<limits.error\nin [1, 2]>()",
             "flagged<1\nin[1, 2]>()",
-            // A comma before the break, or an enclosing group, makes the list certain.
+            "flagged<1\nin[2,]>()",
+            "flagged<1\nin[limit<2, 3>limit]>()",
+            "flagged<1\nin[2]>()",
             "flagged2<0, 1\nin[2]>()",
             "apply(flagged<1\nin[2]>(), 1.0)",
         )
+        // A qualified name is not resolved, so the grouped layout's token rules decide: a comma
+        // before the break, an enclosing group, or an `in[...]` no single index fills makes the list
+        // certain. `lib::flagged<1` + `in[2]>()` at statement level stays a tie (checked below).
+        val unknown = known.filter { it != "flagged<1\nin[2]>()" && !it.startsWith("apply(") }.map { "lib::$it" } +
+            "apply(lib::flagged<1\nin[2]>(), 1.0)"
         val references = listOf("apply(sized<f64, limit +\n1>, 1.0)")
         fun program(calls: List<String>) = """
             |module examples.grouped_generic_arguments
@@ -676,17 +686,26 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |${(calls + references).withIndex().joinToString("\n") { (i, call) -> "    let v$i = $call" }}
             |}
         """.trimMargin()
-        val splitFile = accepted(program(split))
-        val singleFile = accepted(program(split.map { it.replace("\n", " ") }))
         fun applications(file: PsiElement) =
             PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map(::layoutFree)
-        val expected = applications(singleFile)
-        assertEquals(split.size, expected.size)
-        assertEquals(expected, applications(splitFile))
+        for (split in listOf(unknown, known)) {
+            val expected = applications(accepted(program(split.map { it.replace("\n", " ") })))
+            assertEquals(split.size, expected.size)
+            assertEquals(expected, applications(accepted(program(split))))
+        }
+        val splitFile = accepted(program(known))
+        val singleFile = accepted(program(known.map { it.replace("\n", " ") }))
         fun functionReferences(file: PsiElement) =
             PsiTreeUtil.findChildrenOfType(file, HglFunctionReference::class.java).map(::layoutFree)
         assertEquals(1, functionReferences(splitFile).size)
         assertEquals(functionReferences(singleFile), functionReferences(splitFile))
+
+        // Editor fallback for an unresolved tie: the statement boundary stands.
+        val tie = accepted(program(listOf("lib::flagged<1\nin[2]>()")))
+        assertTrue(PsiTreeUtil.findChildrenOfType(tie, HglAppliedConstructorExpr::class.java).none {
+            it.text.startsWith("lib::flagged") })
+        assertEquals(listOf("lib::flagged<1", "in[2]>()"),
+            PsiTreeUtil.findChildrenOfType(tie, HglComparisonExpr::class.java).map { it.text })
 
         // A break between two operands ends the line: no application forms across statements.
         // An ordinary name `in` on either side of the break is an operand, not membership (EXPR-21).
@@ -730,6 +749,14 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "x<y", "in[z] >(y)", "x<y", "in[z]>(y)",
             "x<y", "in[idx<1, 2>()]>(y)", "x<y", "in[idx<1, 2>()] > (y)"),
             PsiTreeUtil.findChildrenOfType(statements, HglComparisonExpr::class.java).map { it.text })
+        // Each `idx<1, 2>()` stays inside its index, in a statement that follows `let … = x<y`.
+        for (application in PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java)) {
+            assertNotNull(PsiTreeUtil.getParentOfType(application, HglIndexExpr::class.java))
+            val statement = PsiTreeUtil.getParentOfType(application, HglExpressionStmt::class.java)!!
+            val previous = generateSequence(statement.prevSibling) { it.prevSibling }
+                .first { it !is PsiWhiteSpace && it.node.elementType != HglTypes.NEWLINE }
+            assertTrue(previous.text, previous is HglLocalDecl && previous.text.endsWith("= x<y"))
+        }
     }
 
     /** The PSI shape of [element] without whitespace or line-break tokens. */
