@@ -27,8 +27,8 @@ import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglTestContext
-import io.github.hhenson.hgl.reference.helperDeclarations
 import io.github.hhenson.hgl.psi.HglTestDecl
+import io.github.hhenson.hgl.reference.helperDeclarations
 import javax.swing.Icon
 
 class HglStructureViewFactory : PsiStructureViewFactory {
@@ -48,9 +48,11 @@ class HglStructureViewModel(file: HglFile, editor: Editor?) :
 
     override fun isAlwaysShowsPlus(element: StructureViewTreeElement): Boolean = element.value is HglFile
 
-    override fun isAlwaysLeaf(element: StructureViewTreeElement): Boolean =
-        element.value !is HglFile && element.value !is HglEnumDecl && element.value !is HglStructDecl &&
-            element.value !is HglNativeTypeDecl && element.value !is HglTestContext && element.value !is HglErrorCodesDecl
+    override fun isAlwaysLeaf(element: StructureViewTreeElement): Boolean = when (val value = element.value) {
+        is HglFile, is HglEnumDecl, is HglStructDecl, is HglNativeTypeDecl, is HglTestContext, is HglErrorCodesDecl -> false
+        is HglTestDecl -> value.helperDeclarations.isEmpty()
+        else -> true
+    }
 }
 
 class HglStructureViewElement(private val element: NavigatablePsiElement) :
