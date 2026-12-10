@@ -274,7 +274,8 @@ fold and highlight like enum-member comments. Functions and `impl` candidates
 admit `expect` clauses after `requires` (FN-20); `expect` is contextual only at
 the head of a clause. A clause attaches, and its condition follows `expect`,
 across one logical break, a multiline comment counting as one (LEX-5); two
-separate. After a bare `expect` and its break, a line that begins a declaration
+separate. A `requires` clause and its constraint follow the same rule.
+After a bare `expect` and its break, a line that begins a declaration
 or the next guard (`expect x`, `expect (x)`) is no condition, so recovery keeps
 it whole; `expect > 0`, an adjacent call `expect(x)` and a qualified
 `expect::f(x)` are still conditions (LEX-27). After that break, `expect -x`
