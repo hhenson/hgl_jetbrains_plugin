@@ -48,7 +48,9 @@ TENOR_LITERAL = {TENOR_YEAR}{TENOR_MONTH}?{TENOR_WEEK}?{TENOR_DAY}? | {TENOR_MON
 NUMBER_RUN = [0-9] ( {IDENTIFIER_CONTINUE} | "." [0-9] )*
 
 TEXT_BLOCK = \"\"\" ( [^\"] | \" [^\"] | \"\" [^\"] )* \"\"\"
-STRING_LITERAL = \" ( [^\"\\\n] | \\ [^\n] )* \"?
+// LEX-15: CR, LF and CRLF all end an ordinary string, escaped or not. An
+// unclosed string keeps a trailing `\` before the break (LEX-2, LEX-26 does not apply inside a string).
+STRING_LITERAL = \" ( [^\"\\\r\n] | \\ [^\r\n] )* \\? \"?
 
 // A datetime zone requires an explicit offset. The compiler validates field values.
 CLOCK_MINUTES = [0-9]{2} ":" [0-9]{2}
