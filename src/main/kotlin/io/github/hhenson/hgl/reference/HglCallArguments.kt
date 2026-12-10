@@ -2,9 +2,11 @@ package io.github.hhenson.hgl.reference
 
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementResolveResult
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiPolyVariantReferenceBase
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.util.parentOfType
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssignmentTail
@@ -15,6 +17,7 @@ import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionSignature
 import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglHarnessTarget
+import io.github.hhenson.hgl.psi.HglLifecycleStmt
 import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
@@ -23,7 +26,11 @@ import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglPack
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglReferenceExpr
+import io.github.hhenson.hgl.psi.HglTestContext
+import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglTypes
+import io.github.hhenson.hgl.psi.HglWhenStmt
+import io.github.hhenson.hgl.psi.HglYieldStmt
 
 internal fun HglArguments.calleeReference(): HglQualifiedNameReference? {
     val callee = when (val call = parent) {
@@ -128,26 +135,68 @@ internal class HglCallLabelReference(element: HglNamedArgument, private val argu
 
 private const val COMPOUND_POSITIONAL_COUNT = 2
 
-internal fun HglAssignmentTail.compoundOperatorName(): String? = when (firstChild?.node?.elementType) {
-    HglTypes.PLUS_EQ -> "iadd_"
-    HglTypes.MINUS_EQ -> "isub_"
-    HglTypes.STAR_EQ -> "imul_"
-    HglTypes.SLASH_EQ -> "idiv_"
-    HglTypes.FLOOR_SLASH_EQ -> "ifloordiv_"
-    HglTypes.PERCENT_EQ -> "imod_"
-    else -> null
+/** EXPR-18/19: a compound token's own identity and the identity of its symbol. */
+private enum class CompoundSymbol(val identity: String, val symbol: String) {
+    ADD("iadd_", "add_"), SUB("isub_", "sub_"), MUL("imul_", "mul_"),
+    DIV("idiv_", "div_"), FLOOR_DIV("ifloordiv_", "floordiv_"), MOD("imod_", "mod_"),
 }
 
-/** EXPR-18/GEN-6. Compound assignment options come from the compound identity and its viable candidates. */
+private val HglAssignmentTail.compoundSymbol: CompoundSymbol?
+    get() = when (firstChild?.node?.elementType) {
+        HglTypes.PLUS_EQ -> CompoundSymbol.ADD
+        HglTypes.MINUS_EQ -> CompoundSymbol.SUB
+        HglTypes.STAR_EQ -> CompoundSymbol.MUL
+        HglTypes.SLASH_EQ -> CompoundSymbol.DIV
+        HglTypes.FLOOR_SLASH_EQ -> CompoundSymbol.FLOOR_DIV
+        HglTypes.PERCENT_EQ -> CompoundSymbol.MOD
+        else -> null
+    }
+
+/**
+ * EXPR-18. The identities whose options a compound assignment can carry. Value code binds the
+ * compound identity. In composition the place may be a connection, rebound through the symbol's
+ * identity (`a = a + b`), or an ordinary value; the editor has no types, so it keeps both.
+ */
+internal fun HglAssignmentTail.compoundOperatorNames(): List<String> {
+    val symbol = compoundSymbol ?: return emptyList()
+    return if (inComposition()) listOf(symbol.identity, symbol.symbol) else listOf(symbol.identity)
+}
+
+/** The shared lookup of a compound assignment's identity declarations. */
+internal fun HglAssignmentTail.compoundOperators(): List<HglOperatorDecl> = compoundOperatorNames().mapNotNull { name ->
+    HglScope.resolve(this, name, includeImplementations = false).singleOrNull() as? HglOperatorDecl
+}
+
+/** Composition is a temporal `fn`'s body outside its hooks; a source's statements are value code (FN-15, SOURCE-1). */
+private fun HglAssignmentTail.inComposition(): Boolean {
+    var element: PsiElement? = parent
+    while (element != null) {
+        when (element) {
+            is HglWhenStmt, is HglLifecycleStmt, is HglTestDecl, is HglTestContext, is PsiFile -> return false
+            is HglFunctionDecl -> return element.node.findChildByType(HglTypes.CONST_KW) == null && !element.isSource()
+        }
+        element = element.parent
+    }
+    return false
+}
+
+private fun HglFunctionDecl.isSource(): Boolean =
+    PsiTreeUtil.findChildrenOfType(this, HglYieldStmt::class.java).any { it.parentOfType<HglFunctionDecl>() == this }
+
+/** EXPR-18/GEN-6. Compound assignment options come from its identities and their viable candidates. */
 internal fun HglAssignmentTail.compoundOptionLabels(editing: PsiElement?): List<CallLabel> {
-    val name = compoundOperatorName() ?: return emptyList()
-    val target = HglScope.resolve(this, name, includeImplementations = false)
-        .singleOrNull() as? HglOperatorDecl ?: return emptyList()
+    val written = operatorConfiguration?.namedArgumentList.orEmpty().filter { it != editing }.map { it.memberName.text }.toSet()
+    val perIdentity = compoundOperators().map { compoundOptionLabels(it, written) }
+    // Options already written keep the identities that can take them, unless none can.
+    val viable = perIdentity.filter { labels -> labels.mapTo(mutableSetOf()) { it.name }.containsAll(written) }
+    return viable.ifEmpty { perIdentity }.flatten()
+}
+
+private fun HglAssignmentTail.compoundOptionLabels(target: HglOperatorDecl, written: Set<String>): List<CallLabel> {
     val public = CallSignature(target)
     val shared = public.configuration.filter { it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT }
     val publicNames = shared.mapTo(mutableSetOf()) { it.name }
-    val written = operatorConfiguration?.namedArgumentList.orEmpty()
-    val usedOptions = written.filter { it != editing }.map { it.memberName.text }.toSet() - publicNames
+    val usedOptions = written - publicNames
     val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount) }.filter { signature ->
         val available = signature.configuration
             .filter { it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT }
