@@ -145,6 +145,32 @@ class HglLexerTest : LexerTestCase() {
                     Triple(HglTypes.RBRACKET, 10 + end, 11 + end),
                 ),
             )
+            // standalone attempt, invalid character then more text: the attempt stops at `*`
+            // (0..5), so the rest of the line is not swallowed even without a same-line `]`
+            assertTokenRanges(
+                "@[UTC*abc${lineBreak}]",
+                listOf(
+                    Triple(bad, 0, 5),
+                    Triple(HglTypes.STAR, 5, 6),
+                    Triple(HglTypes.IDENTIFIER, 6, 9),
+                    Triple(HglTypes.NEWLINE, 9, 9 + end),
+                    Triple(HglTypes.RBRACKET, 9 + end, 10 + end),
+                ),
+            )
+            // time then bracket with an invalid character and no same-line close: `@09:30` is
+            // 0..6, `[` indexes and the rest of the line lexes as ordinary tokens
+            assertTokenRanges(
+                "@09:30[UTC*abc${lineBreak}]",
+                listOf(
+                    Triple(HglTypes.TEMPORAL_LITERAL, 0, 6),
+                    Triple(HglTypes.LBRACKET, 6, 7),
+                    Triple(HglTypes.IDENTIFIER, 7, 10),
+                    Triple(HglTypes.STAR, 10, 11),
+                    Triple(HglTypes.IDENTIFIER, 11, 14),
+                    Triple(HglTypes.NEWLINE, 14, 14 + end),
+                    Triple(HglTypes.RBRACKET, 14 + end, 15 + end),
+                ),
+            )
         }
     }
 
