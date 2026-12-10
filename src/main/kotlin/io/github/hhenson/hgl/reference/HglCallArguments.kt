@@ -11,7 +11,6 @@ import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglCallExpr
-import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglFunctionDecl
@@ -84,7 +83,7 @@ private class CallSignature(target: HglNamedElement, publicSlots: Int = 0, inher
     }.mapNotNull { it.name }.toSet()
     /** The options a candidate may inherit a default for, each with whether that default is `null`. */
     val defaultedOptions: Map<String, Boolean> = options.filter { it.eq != null }
-        .mapNotNull { option -> option.name?.let { it to option.defaultsToNull } }.toMap()
+        .mapNotNull { option -> option.name?.let { it to option.hasNullDefault } }.toMap()
     val configuration = (options.map { CallLabel(it) } + arguments).distinctBy { it.name }
 }
 
@@ -121,18 +120,6 @@ internal fun HglArguments.callLabels(editing: PsiElement, selectedCandidates: Bo
     }
     return CallLabels(labels { it.arguments }, labels { it.configuration })
 }
-
-/** The default is `null`, grouped or not: `(null)` is the same constant (GEN-6g). */
-private val HglConfigurationParameter.defaultsToNull: Boolean
-    get() {
-        val eq = eq ?: return false
-        val tokens = generateSequence(PsiTreeUtil.nextLeaf(eq)) { PsiTreeUtil.nextLeaf(it) }
-            .takeWhile { PsiTreeUtil.isAncestor(this, it, true) }
-            .filter { it !is PsiWhiteSpace && it !is PsiComment }
-            .map { it.node.elementType }
-            .filter { it != HglTypes.NEWLINE && it != HglTypes.LPAREN && it != HglTypes.RPAREN }
-        return tokens.toList() == listOf(HglTypes.NULL_KW)
-    }
 
 private val HglNamedElement.parameterPack: HglPack?
     get() = PsiTreeUtil.getChildOfType(this, HglPack::class.java)
