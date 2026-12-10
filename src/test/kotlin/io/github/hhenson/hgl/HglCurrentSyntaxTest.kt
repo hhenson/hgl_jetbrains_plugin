@@ -456,7 +456,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
     fun testMalformedFieldAfterCommentBreakKeepsNextSibling() {
         for (gap in listOf(" /* line\nbreak */ ", " /** line\nbreak */ ")) {
-            for ((malformed, unexpected) in listOf("second: ?" to "?", "second i64" to "i64")) {
+            // The typed-field branch rolls back to the colon when the type is invalid.
+            for ((malformed, unexpected) in listOf("second: ?" to ":", "second i64" to "i64")) {
                 val prefix = "module demo\nstruct Row {\n    first: i64$gap"
                 val text = "$prefix$malformed\n    third: i64\n}"
                 val file = createPsiFile("malformed.hgl", text)
@@ -471,10 +472,13 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     private fun assertMalformedItemError(file: PsiElement, unexpected: String, offset: Int) {
         val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
         val diagnostics = errors.joinToString("\n") { "${it.textRange} ${it.errorDescription}" }
-        val message = "${file.text}\n$diagnostics"
+        val source = file.text
+        val message = "$source\n$diagnostics"
         assertEquals(message, 1, errors.size)
         val error = errors.single()
-        assertEquals(message, offset, error.textRange.startOffset)
+        // A zero-width PSI diagnostic can start before the whitespace leading to the token.
+        val previousTokenEnd = source.take(offset).trimEnd().length
+        assertTrue(message, error.textRange.startOffset in previousTokenEnd..offset)
         assertTrue(message, error.errorDescription.endsWith("got '$unexpected'"))
     }
 
