@@ -217,7 +217,7 @@ private declaration ::= use_decl
 error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of error_code>> nls RBRACE {pin=1}
 error_code ::= STRING_LITERAL
 
-constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<boundInFile>> COLON nls type initializer {pin=3}
+constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<boundConstant>> COLON nls type initializer {pin=3}
 run_statement ::= (EVAL_KW | RUN_KW) harness_target
 store_call ::= simple_name call_suffix
 
@@ -285,7 +285,9 @@ private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recover
 // the frame closes whether or not a declaration matched.
 private test_member_body ::= <<openMemberScope>> ((function_decl | struct_decl | enum_decl | test_decl) <<closeMemberScope>> | <<abandonMemberScope>>) &(NEWLINE | RBRACE) {pin=2}
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
-test_block ::= LBRACE nls (test_declaration &(NEWLINE | RBRACE) nls)* block_item* RBRACE {pin=1 elementType=block}
+// A named test is one binding scope (TST-1): its constants, complete or not, end with it.
+test_block ::= LBRACE <<testScope test_block_items>> RBRACE {pin=1 elementType=block}
+private test_block_items ::= nls (test_declaration &(NEWLINE | RBRACE) nls)* block_item*
 private test_declaration ::= !EXPORT_KW <<scope test_declaration_body>>
 private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl
 private integration_test_head ::= timeout_annotation? <<kw "INTEGRATION_TEST_KW">>

@@ -8,7 +8,7 @@ import java.util.Set;
 /**
  * The value bindings in scope while parsing (GEN-14 shadowing): a stack of frames, each of a
  * kind, plus the file's constants. A frame closes through its own kind, so whatever a failed
- * inner rule left open above it closes with it.
+ * inner rule left open above it closes with it. A named test's constants bind in its frame.
  */
 final class ScopeFrames {
     /** A declaration, block or look-ahead probe: opened and closed around a parse. */
@@ -17,6 +17,8 @@ final class ScopeFrames {
     static final int MEMBER = 1;
     /** An anonymous function (FN-14). */
     static final int FUNCTION = 2;
+    /** A named test's body (TST-1): its constants end with it. */
+    static final int TEST = 3;
 
     private static final class Frame {
         final int kind;
@@ -62,7 +64,14 @@ final class ScopeFrames {
         else frames.peek().names.add(name);
     }
 
-    void bindFile(String name) {
+    /** A constant binds for the innermost named test, or for the file outside one. */
+    void bindConstant(String name) {
+        for (Frame frame : frames) {
+            if (frame.kind == TEST) {
+                frame.names.add(name);
+                return;
+            }
+        }
         file.add(name);
     }
 

@@ -41,9 +41,22 @@ class ScopeFramesTest : TestCase() {
         val frames = ScopeFrames()
         frames.bind("top")
         frames.open(ScopeFrames.SCOPE)
-        frames.bindFile("limit")
+        frames.bindConstant("limit")
         frames.truncate(0)
         assertTrue(frames.isBound("top"))
         assertTrue(frames.isBound("limit"))
+    }
+
+    /** #125: a named test's constant ends with the test, even from a declaration scope inside it. */
+    fun testNamedTestConstantsEndWithTheTest() {
+        val frames = ScopeFrames()
+        frames.open(ScopeFrames.SCOPE) // the test's declaration scope
+        frames.open(ScopeFrames.TEST)
+        frames.open(ScopeFrames.SCOPE) // the constant's own declaration scope
+        frames.bindConstant("f")
+        frames.truncate(2)
+        assertTrue(frames.isBound("f"))
+        frames.truncate(0)
+        assertFalse(frames.isBound("f"))
     }
 }

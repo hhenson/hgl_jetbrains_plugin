@@ -551,9 +551,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /**
      * Value bindings in scope while parsing ({@link ScopeFrames}): one frame per declaration,
-     * unnamed test-context member, anonymous function, block and look-ahead probe; the grammar's
-     * {@code ident <<bound>>} adds to the innermost. Frames follow the real parse, so a call's
-     * labels, a default's contents and a neighbouring declaration never bind here.
+     * unnamed test-context member, named test body, anonymous function, block and look-ahead
+     * probe; the grammar's {@code ident <<bound>>} adds to the innermost and a constant to its
+     * named test or the file. Frames follow the real parse, so a call's labels, a default's
+     * contents and a neighbouring declaration never bind here.
      */
     private static final Key<ScopeFrames> SCOPES = Key.create("hgl.scope.frames");
 
@@ -589,6 +590,18 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return true;
     }
 
+    /** A named test's body is one frame (TST-1); it closes on every outcome of the body. */
+    public static boolean testScope(PsiBuilder b, int level, Parser parser) {
+        ScopeFrames frames = frames(b);
+        int depth = frames.depth();
+        frames.open(ScopeFrames.TEST);
+        try {
+            return parser.parse(b, level);
+        } finally {
+            frames.truncate(depth);
+        }
+    }
+
     /** Open an unnamed test-context member's frame before its declaration choice. */
     public static boolean openMemberScope(PsiBuilder b, int level) {
         frames(b).open(ScopeFrames.MEMBER);
@@ -614,10 +627,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return true;
     }
 
-    /** The constant name just parsed binds for the whole file. */
-    public static boolean boundInFile(PsiBuilder b, int level) {
+    /** The constant name just parsed binds for the enclosing named test, or for the whole file. */
+    public static boolean boundConstant(PsiBuilder b, int level) {
         String text = previousName(b);
-        if (text != null) frames(b).bindFile(text);
+        if (text != null) frames(b).bindConstant(text);
         return true;
     }
 
