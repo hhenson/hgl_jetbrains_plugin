@@ -193,21 +193,28 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     public static boolean continuesLine(PsiBuilder b, int level) {
         b.getTokenType(); // Advance past whitespace and comments before counting breaks.
-        return Boolean.TRUE.equals(b.getUserData(GROUPED)) || precedingBreaks(b) < 2;
+        return Boolean.TRUE.equals(b.getUserData(GROUPED)) || precedingBreaks(b, true) < 2;
     }
 
     /** A multiline comment can separate statements even when the lexer has no NEWLINE token there. */
     public static boolean afterCommentBreak(PsiBuilder b, int level) {
         b.getTokenType(); // Skip leading whitespace and comments before examining them.
-        return precedingBreaks(b) > 0;
+        return precedingBreaks(b, true) > 0;
+    }
+
+    /** Detect a comment break without looking back across a consumed NEWLINE. */
+    public static boolean afterCommentBreakOnLine(PsiBuilder b, int level) {
+        b.getTokenType();
+        return precedingBreaks(b, false) > 0;
     }
 
     /** LEX-5/21: count up to two logical breaks. One multiline comment contributes one. */
-    private static int precedingBreaks(PsiBuilder b) {
+    private static int precedingBreaks(PsiBuilder b, boolean countNewlines) {
         int breaks = 0;
         for (int i = -1; breaks < 2; i--) {
             IElementType token = b.rawLookup(i);
             if (token == HglTypes.NEWLINE) {
+                if (!countNewlines) break;
                 breaks++;
             } else if (token == HglTypes.BLOCK_COMMENT || token == HglTypes.DOC_COMMENT) {
                 CharSequence source = b.getOriginalText();
