@@ -442,10 +442,11 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         val first = "const first: i64 = 1"
         val third = "const third: i64 = 3"
         for (gap in listOf(" /* line\nbreak */ ", " /** line\nbreak */ ")) {
-            for (malformed in listOf("const second: i64 = ?", "const second i64 = 2")) {
-                val text = "module demo\n$first$gap$malformed\n$third"
+            for ((malformed, unexpected) in listOf("const second: i64 = ?" to "?", "const second i64 = 2" to "i64")) {
+                val prefix = "module demo\n$first$gap"
+                val text = "$prefix$malformed\n$third"
                 val file = createPsiFile("malformed.hgl", text)
-                assertEquals(text, setOf(2), errorLines(file))
+                assertMalformedItemError(file, unexpected, prefix.length + malformed.indexOf(unexpected))
                 val declarations = PsiTreeUtil.getChildrenOfTypeAsList(file, HglConstantDecl::class.java)
                 assertEquals(text, listOf(first, third), listOf(declarations.first(), declarations.last()).map { it.text })
                 assertEquals(text, "third", declarations.last().name)
@@ -455,10 +456,12 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
     fun testMalformedFieldAfterCommentBreakKeepsNextSibling() {
         for (gap in listOf(" /* line\nbreak */ ", " /** line\nbreak */ ")) {
-            for (malformed in listOf("second: ?", "second i64")) {
-                val text = "module demo\nstruct Row {\n    first: i64$gap$malformed\n    third: i64\n}"
+            // The typed-field branch rolls back to the colon when the type is invalid.
+            for ((malformed, unexpected) in listOf("second: ?" to ":", "second i64" to "i64")) {
+                val prefix = "module demo\nstruct Row {\n    first: i64$gap"
+                val text = "$prefix$malformed\n    third: i64\n}"
                 val file = createPsiFile("malformed.hgl", text)
-                assertEquals(text, setOf(3), errorLines(file))
+                assertMalformedItemError(file, unexpected, prefix.length + malformed.indexOf(unexpected))
                 val fields = PsiTreeUtil.findChildrenOfType(file, HglStructMember::class.java).toList()
                 assertEquals(text, listOf("first: i64", "third: i64"), listOf(fields.first(), fields.last()).map { it.text })
                 assertEquals(text, "third", fields.last().name)
@@ -466,9 +469,18 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         }
     }
 
-    private fun errorLines(file: PsiElement): Set<Int> =
-        PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
-            .map { StringUtil.offsetToLineNumber(file.text, it.textOffset) }.toSet()
+    private fun assertMalformedItemError(file: PsiElement, unexpected: String, offset: Int) {
+        val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+        val diagnostics = errors.joinToString("\n") { "${it.textRange} ${it.errorDescription}" }
+        val source = file.text
+        val message = "$source\n$diagnostics"
+        assertEquals(message, 1, errors.size)
+        val error = errors.single()
+        // A zero-width PSI diagnostic can start before the whitespace leading to the token.
+        val previousTokenEnd = source.take(offset).trimEnd().length
+        assertTrue(message, error.textRange.startOffset in previousTokenEnd..offset)
+        assertTrue(message, error.errorDescription.endsWith("got '$unexpected'"))
+    }
 
     fun testSwitchAndRaisesOwnTheirBodiesAcrossOneLineBreak() {
         for (selector in listOf("(x)", " -x", " .buy", "(x).field", "(x, y)")) {
