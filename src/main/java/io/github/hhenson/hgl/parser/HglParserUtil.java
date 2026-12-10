@@ -245,6 +245,36 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return precedingBreaks(b, true) > 0;
     }
 
+    /** Keywords that begin a declaration and no expression. */
+    private static final TokenSet DECLARATION_KEYWORDS = TokenSet.create(
+            HglTypes.USE_KW, HglTypes.OPERATOR_KW, HglTypes.INSTANTIATE_KW, HglTypes.STRUCT_KW, HglTypes.ENUM_KW,
+            HglTypes.TEST_KW, HglTypes.EXPORT_KW, HglTypes.IMPL_KW, HglTypes.ABSTRACT_KW, HglTypes.MODULE_KW, HglTypes.AT);
+
+    /** Tokens that continue an expression after a name: an operator, a qualifier, options or a field. */
+    private static final TokenSet NAME_CONTINUATIONS = TokenSet.orSet(BINARY_OPERATORS, TokenSet.create(
+            HglTypes.GT, HglTypes.COLONCOLON, HglTypes.LBRACE, HglTypes.DOT, HglTypes.RAISES_KW, HglTypes.NEWLINE));
+
+    /** LEX-27: a call's or an index's opening delimiter continues a name only directly after it. */
+    private static final TokenSet ADJACENT_SUFFIXES = TokenSet.create(HglTypes.LPAREN, HglTypes.LBRACKET);
+
+    /**
+     * FN-20, LEX-5: a bare {@code expect} continues across one logical break, but a line that begins
+     * a declaration, or a name nothing continues (the next guard's {@code expect x}), is no condition.
+     */
+    public static boolean nextClauseAfterBreak(PsiBuilder b, int level) {
+        IElementType token = b.getTokenType();
+        if (precedingBreaks(b, true) == 0) return false;
+        IElementType next = b.lookAhead(1);
+        if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;
+        if (DECLARATION_KEYWORDS.contains(token)) return true;
+        if (token != HglTypes.IDENTIFIER || next == null || NAME_CONTINUATIONS.contains(next)) return false;
+        if (ADJACENT_SUFFIXES.contains(next)) return b.rawLookup(1) != next; // `expect (x > 0)` is a guard.
+        if (next != HglTypes.IDENTIFIER) return true;
+        RawCursor cursor = new RawCursor(b);
+        cursor.next();
+        return !cursor.isMembership(cursor.offset()); // EXPR-21: `expect in limits` continues.
+    }
+
     /** Detect a comment break without looking back across a consumed NEWLINE. */
     public static boolean afterCommentBreakOnLine(PsiBuilder b, int level) {
         b.getTokenType();
