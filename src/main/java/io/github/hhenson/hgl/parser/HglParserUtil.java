@@ -547,8 +547,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * {@code name} is bound as a value in a scope enclosing the current token: a parameter,
      * generic parameter, local, loop variable, injected name, field or top-level constant.
      * Braces open and close scopes. A signature's parameters (after {@code fn}, {@code operator}
-     * or {@code struct}) belong to the block that follows them, or to the expression body after
-     * {@code =>}. A name inside a call's parentheses, such as a named argument's label, binds
+     * or {@code struct}, including an {@code fn} or {@code operator} configuration clause before
+     * its parameter list, FN-18) belong to the block that follows them, or to the expression body
+     * after {@code =>}. A name inside a call's parentheses, such as a named argument's label, binds
      * nothing. Over-approximates, never under.
      */
     private static boolean boundInScope(PsiBuilder b, String name) {
@@ -557,6 +558,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         boolean top = false;
         boolean pending = false; // bound in a signature, waiting for its body
         boolean signature = false;
+        boolean callable = false; // the signature is an fn's or operator's, which may take a configuration clause
+        int configuration = 0; // brace depth inside a configuration clause
         IElementType before = null;
         for (int i = -b.rawTokenIndex(); i < 0; i++) {
             if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
@@ -574,6 +577,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             }
             if (SIGNATURE_KEYWORDS.contains(kind)) {
                 signature = true;
+                callable = kind != HglTypes.STRUCT_KW;
+            } else if (kind == HglTypes.LBRACE && (configuration > 0 || (signature && callable && parens.isEmpty()))) {
+                configuration++; // FN-18: `{...}` before the parameter list stays in the signature
+            } else if (kind == HglTypes.RBRACE && configuration > 0) {
+                configuration--;
             } else if (kind == HglTypes.LPAREN) {
                 parens.push(signature);
                 signature = false;

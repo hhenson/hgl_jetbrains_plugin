@@ -813,6 +813,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |    ${text.replace("\n", "\n    ")}
             |    return a
             |}
+            |fn configured{places: i64 = 2}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
         """.trimMargin())
         val shadowedFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "shadowed" }
         val visibleFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "visible" }
@@ -820,6 +824,11 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(listOf("f<1", "in[2]>(y)"),
             PsiTreeUtil.findChildrenOfType(shadowedFn, HglComparisonExpr::class.java).map { it.text })
         assertEquals(applications(single), applications(visibleFn))
+        // FN-18: a configuration clause before the parameters keeps them in the signature.
+        val configuredFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "configured" }
+        assertTrue(PsiTreeUtil.findChildrenOfType(configuredFn, HglAppliedConstructorExpr::class.java).isEmpty())
+        assertEquals(listOf("f<1", "in[2]>(y)"),
+            PsiTreeUtil.findChildrenOfType(configuredFn, HglComparisonExpr::class.java).map { it.text })
 
         // A named argument's label binds nothing; a local of the same name shadows the generic.
         val labels = accepted("""
