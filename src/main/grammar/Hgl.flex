@@ -59,12 +59,18 @@ CLOCK = {CLOCK_MINUTES} | {CLOCK_SECONDS}
 SHORT_OFFSET = [+-] [0-9]{2}
 OFFSET_MINUTES = {SHORT_OFFSET} ":" [0-9]{2}
 OFFSET = "Z" | {SHORT_OFFSET} | {OFFSET_MINUTES}
-ZONE = "[" [^\]\n]* "]"
+// LEX-12: the lexer takes zone characters and `/` between the brackets; the
+// compiler checks the name's components with the value.
+ZONE_CHARACTER = [A-Za-z0-9_+./\-]
+ZONE = "[" {ZONE_CHARACTER}* "]"
 DATE = [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}
 DATETIME_PREFIX = "@" {DATE} "T"
 LOCAL_DATETIME = {DATETIME_PREFIX} {CLOCK}
 DATE_OR_TIME = "@" ( {DATE} | {CLOCK} {ZONE}? ) | {LOCAL_DATETIME} ( {OFFSET} {ZONE}? )?
 ZONE_AT = "@" {ZONE}
+// LEX-18: `@[` begins a temporal attempt. A malformed one runs to the first `]`
+// on its physical line, or else through its zone characters.
+MALFORMED_ZONE_AT = "@[" ( [^\]\r\n]* "]" | {ZONE_CHARACTER}* )
 TEMPORAL_RUN = ( {IDENTIFIER_CONTINUE} | ":" )*
 // Recover incomplete clocks through colons.
 MALFORMED_TEMPORAL = ! ( ! ( [0-9] {TEMPORAL_RUN} | {DATE} [tT] {TEMPORAL_RUN} )
@@ -171,6 +177,7 @@ TEMPORAL_BEFORE_COLON = "@" ( {DATE} | {CLOCK_SECONDS} | {CLOCK} {ZONE} )
   {COLON_FIELD_PREFIX} / ":" {MISSING_COLON_FIELD} { return TEMPORAL_LITERAL; }
   {DATE_OR_TIME}{IDENTIFIER_CONTINUE}{TEMPORAL_RUN} { return BAD_CHARACTER; }
   {ZONE_AT}{IDENTIFIER_CONTINUE}+ { return BAD_CHARACTER; }
+  {MALFORMED_ZONE_AT}            { return BAD_CHARACTER; }
   "@" {MALFORMED_TEMPORAL}        { return BAD_CHARACTER; }
   {TEXT_BLOCK} { return STRING_LITERAL; }
   {STRING_LITERAL}               { return STRING_LITERAL; }
