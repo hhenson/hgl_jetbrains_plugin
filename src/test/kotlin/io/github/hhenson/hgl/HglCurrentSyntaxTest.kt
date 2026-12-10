@@ -671,6 +671,35 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals("i64", inner.genericArguments?.genericArgumentList?.single()?.text)
     }
 
+    /** GEN-14: a `<` after a dot-selected field compares; only a bare or `::`-qualified name takes arguments. */
+    fun testDotSelectedComparisonInGenericArguments() {
+        fun program(comparison: String) = accepted("""
+            module examples.generic_argument_fields
+            struct Box<T> { value: T }
+            struct Row { value: i64 }
+            const row: Row = Row(value: 2)
+            const fn flagged<const on: bool>() -> bool => on
+            test generic_argument_fields {
+                assert flagged<$comparison>()
+                let nested = Box<Box<i64>>(value: Box(value: 1))
+            }
+        """)
+        val shapes = listOf("row.value<3", "row.value < 3").map { comparison ->
+            val file = program(comparison)
+            val applications = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).toList()
+            assertEquals(listOf("flagged<$comparison>()", "Box<Box<i64>>(value: Box(value: 1))"),
+                applications.map { it.text })
+            val (flagged, nested) = applications
+            val argument = requireNotNull(flagged.genericArguments).genericArgumentList.single()
+            assertEquals(comparison, PsiTreeUtil.getChildOfType(argument, HglComparisonExpr::class.java)?.text)
+            val inner = PsiTreeUtil.findChildOfType(nested, HglNamedType::class.java)!!
+            assertEquals("Box<i64>", inner.text)
+            assertEquals("i64", inner.genericArguments?.genericArgumentList?.single()?.text)
+            layoutFree(flagged)
+        }
+        assertEquals(shapes[0], shapes[1])
+    }
+
     /** LEX-5: a line break inside an angle list continues it, so application look-ahead keeps the call. */
     fun testGroupedLineBreaksInGenericApplication() {
         // Names this file declares generic: GEN-14 opens the list at `<`, so every break continues it.
