@@ -96,11 +96,14 @@ the section’s `recognized` field.
 Saving a local HGL file in a trusted project starts `hgl check --json` on
 the configured source roots or the saved file. Saves for the same roots
 supersede each other and cancel the previous process. Checks run in the
-background. The annotator applies errors and warnings to saved documents
-whose file and document stamps still match the check. A file closed during
-the check keeps its findings: opening it unmodified shows them, and an
-unsaved edit hides them. A clean report clears previous findings for those
-roots.
+background. Before launching the compiler, the check records the VFS identity
+and modification stamp of sources under its roots, including unindexed directories.
+It accepts a reported file only if it resolves to an observed version. VFS events
+track edits, replacements and moves through publication and retire findings already
+published for the affected files. Opening an unchanged
+closed file shows its findings. The annotator checks saved document and file
+stamps for files open at launch and hides findings on unsaved edits. A clean
+report clears previous findings for those roots.
 
 Version 1 uses zero-based UTF-16 positions and half-open ranges. Tooltips
 include the code, rule, notes and related locations. Bundled-core locations
@@ -196,8 +199,10 @@ struct. The compiler owns contextual typing and GEN-5’s
 `operator.sequence_reading` warning.
 
 Newlines are explicit tokens. Whitespace and comments stay in the PSI.
-Top-level declaration and struct-field parsing and recovery honor line breaks
-inside block and documentation comments (LEX-21).
+Line breaks inside block and documentation comments also separate file headers,
+declarations, test-context members, test-local declarations, struct fields,
+native properties, and statements where a newline would (LEX-21). Recovery at
+declaration, struct-field, test-context, and statement boundaries honors those breaks.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
@@ -248,8 +253,9 @@ statements, as `x<y` + `in[z]>(y)` does.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,
-whose name resolves to the pack (GEN-10). `x in c` is a comparison; outside a
-group `in` first on a line continues nothing (EXPR-21, LEX-5). A `requires`
+whose name resolves to the pack (GEN-10). `x in c` is a comparison. Outside a
+group, a logical break before `in`, including one inside a comment, ends
+the expression (EXPR-21, LEX-5/21). A `requires`
 operand may be an additive expression of constants (GEN-2).
 The corpus test expects a parse error exactly on each line a
 `# expect-error(parse, ...)` annotation applies to (TST-12), and nowhere else.
@@ -271,9 +277,12 @@ across one logical break, a multiline comment counting as one (LEX-5); two
 separate. After a bare `expect` and its break, a line that begins a declaration
 or the next guard (`expect x`, `expect (x)`) is no condition, so recovery keeps
 it whole; `expect > 0`, an adjacent call `expect(x)` and a qualified
-`expect::f(x)` are still conditions (LEX-27). Its condition resolves the declaration's parameters,
-configuration and generic value parameters, and hover keeps `expect` lines with
-the signature (SDOC-4).
+`expect::f(x)` are still conditions (LEX-27). After that break, `expect -x`
+continues a subtraction when `expect` binds a value. Type parameters and
+type packs leave it as a new guard. If the scope lookup finds no binding,
+the parser uses an isolated grammar pass and caches the module constants
+and selective imports it finds (UNIT-2, UNIT-6). The compiler resolves what
+an import names. Hover keeps `expect` lines with the signature (SDOC-4).
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
@@ -307,7 +316,10 @@ filled by positional or named arguments.
 An operator candidate may add options (GEN-6). Completion shows each label once,
 including a required option that would select its candidate. Go to Declaration
 offers candidates compatible with the supplied arguments and omits one whose
-required option is absent. Shared labels navigate to the public signature.
+required option is absent. An option is required when it has no default of its
+own, takes none from the operator (GEN-6g), and its type is not written `T?`,
+which defaults to null (UNIT-8). An operator's `null` default, grouped or not,
+reaches only a `T?` or `signal` option (TYPE-12, TYPE-14). Shared labels navigate to the public signature.
 Candidate lookup uses the gutter’s implementation index and the caller’s test
 scope. The compiler selects candidates by type.
 Fixed parameters precede packs (FN-8). Named calls offer declared configuration
