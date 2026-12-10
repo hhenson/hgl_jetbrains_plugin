@@ -697,15 +697,26 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 in > (y)
                 let d = x<ns::in
                 z > (y)
+            }
+            fn touching(x: i64, y: i64, z: i64, in: fn(value: i64) -> i64) -> bool {
                 let e = x<y
-                in(z) > (y)
+                in(z) >(y)
                 let f = x<y
-                in[z] > (y)
+                in(value: z) >(y)
+                let g = x<y
+                in(z)>(y)
+            }
+            fn indexed(x: i64, y: i64, z: i64, in: list<i64>) -> bool {
+                let h = x<y
+                in[z] >(y)
+                let i = x<y
+                in[z]>(y)
             }
         """)
         assertTrue(PsiTreeUtil.findChildrenOfType(statements, HglAppliedConstructorExpr::class.java).isEmpty())
         assertEquals(listOf("x<y", "z > (y)", "x<in", "z > (y)", "x<y", "in > (y)", "x<ns::in", "z > (y)",
-            "x<y", "in(z) > (y)", "x<y", "in[z] > (y)"),
+            "x<y", "in(z) >(y)", "x<y", "in(value: z) >(y)", "x<y", "in(z)>(y)",
+            "x<y", "in[z] >(y)", "x<y", "in[z]>(y)"),
             PsiTreeUtil.findChildrenOfType(statements, HglComparisonExpr::class.java).map { it.text })
     }
 

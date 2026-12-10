@@ -352,9 +352,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,},
      * prefix {@code !} or a binary operator, or before {@code >}, {@code ,},
      * {@code .} or a binary operator, or on either side of an {@code in} that
-     * stands between two operands (EXPR-21), never between two operands, and
-     * after a break before {@code in(} or {@code in[} the call delimiter touches
-     * the closing {@code >} (LEX-27), and
+     * stands between two operands (EXPR-21), never between two operands, nor
+     * before an {@code in(} or {@code in[} that can start a statement calling or
+     * indexing a name {@code in} (LEX-5), and
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
@@ -383,7 +383,6 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         int parens = 0;
         IElementType previous = HglTypes.LT;
         int previousAt = cursor.offset();
-        boolean touchingCall = false;
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
@@ -398,8 +397,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt))) continue;
                 if (!cursor.isMembership(nextAt)) return false;
                 // `in(` or `in[` starting a line can also begin a statement that calls or indexes a
-                // name `in`. Only an application whose arguments touch its `>` reads otherwise.
-                touchingCall |= cursor.touchesBracket(nextAt);
+                // name `in` (LEX-5, LEX-27); prefer it. An index holds one expression, so `in[a, b]`
+                // can only be membership.
+                if (cursor.touchesBracket(nextAt) && !cursor.listFollows(nextAt)) return false;
                 continue;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
@@ -419,7 +419,6 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
                         return next == HglTypes.COMMA || next == HglTypes.RPAREN;
                     }
-                    if (touchingCall && cursor.rawPrevious() != HglTypes.GT) return false;
                     return next == HglTypes.LPAREN || next == HglTypes.LBRACE;
                 }
             }
@@ -491,6 +490,27 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             IElementType kind = builder.rawLookup(at);
             return MEMBERSHIP_LEFT.contains(kind) || (HglTokenSets.KEYWORDS.contains(kind) &&
                     builder.rawLookup(skipLayout(at, -1)) == HglTypes.DOT);
+        }
+
+        /**
+         * A bracket touches the token at {@code at} and holds a comma at its own level: a
+         * sequence, never an index (index_suffix holds one expression).
+         */
+        boolean listFollows(int at) {
+            if (builder.rawLookup(at + 1) != HglTypes.LBRACKET) return false;
+            int depth = 0;
+            for (int probe = at + 2; ; probe++) {
+                IElementType kind = builder.rawLookup(probe);
+                if (kind == null) return false;
+                if (kind == HglTypes.LPAREN || kind == HglTypes.LBRACKET || kind == HglTypes.LBRACE) {
+                    depth++;
+                } else if (kind == HglTypes.RPAREN || kind == HglTypes.RBRACKET || kind == HglTypes.RBRACE) {
+                    if (depth == 0) return false;
+                    depth--;
+                } else if (kind == HglTypes.COMMA && depth == 0) {
+                    return true;
+                }
+            }
         }
 
         /** LEX-27: {@code (} or {@code [} directly follows the token at {@code at}. */
