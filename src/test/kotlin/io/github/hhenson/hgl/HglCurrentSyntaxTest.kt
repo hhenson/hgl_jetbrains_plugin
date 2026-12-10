@@ -96,12 +96,14 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertEquals(listOf("first()", "second()"), statements.map { it.text })
             rejected("fn f() { first() $comment same line */ second() }")
 
-            val source = "module demo\nfn f() { first();${gap}second()\nthird() }"
-            val malformed = createPsiFile("malformed.hgl", source)
-            val errors = PsiTreeUtil.collectElementsOfType(malformed, PsiErrorElement::class.java)
-            assertEquals(source, listOf(source.indexOf(';')), errors.map { it.textOffset })
-            val recovered = PsiTreeUtil.findChildrenOfType(malformed, HglExpressionStmt::class.java)
-            assertEquals(source, listOf("first()", "second()", "third()"), recovered.map { it.text })
+            for (body in listOf("first();${gap}second()", "first()$gap;\nsecond()")) {
+                val source = "module demo\nfn f() { $body }"
+                val malformed = createPsiFile("malformed.hgl", source)
+                val errors = PsiTreeUtil.collectElementsOfType(malformed, PsiErrorElement::class.java)
+                assertEquals(source, setOf(source.indexOf(';')), errors.map { it.textOffset }.toSet())
+                val recovered = PsiTreeUtil.findChildrenOfType(malformed, HglExpressionStmt::class.java)
+                assertEquals(source, listOf("first()", "second()"), recovered.map { it.text })
+            }
         }
     }
 

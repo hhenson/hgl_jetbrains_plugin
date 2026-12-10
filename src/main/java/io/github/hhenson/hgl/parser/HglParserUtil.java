@@ -281,6 +281,25 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return precedingBreaks(b, false) > 0;
     }
 
+    private static final Key<Integer> BLOCK_ITEM_START = Key.create("hgl.layout.blockItemStart");
+
+    public static boolean blockItem(PsiBuilder b, int level, Parser parser) {
+        Integer previous = b.getUserData(BLOCK_ITEM_START);
+        b.getTokenType();
+        b.putUserData(BLOCK_ITEM_START, b.rawTokenIndex());
+        try {
+            return parser.parse(b, level);
+        } finally {
+            b.putUserData(BLOCK_ITEM_START, previous);
+        }
+    }
+
+    /** A comment break ends recovery once the current block item has consumed input. */
+    public static boolean afterBlockItemCommentBreak(PsiBuilder b, int level) {
+        Integer start = b.getUserData(BLOCK_ITEM_START);
+        return start != null && afterCommentBreakOnLine(b, level) && b.rawTokenIndex() > start;
+    }
+
     /** LEX-5/21: count up to two logical breaks. One multiline comment contributes one. */
     private static int precedingBreaks(PsiBuilder b, boolean countNewlines) {
         int breaks = 0;
