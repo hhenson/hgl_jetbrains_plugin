@@ -159,6 +159,10 @@ tasks.withType<Test>().configureEach {
     }
     // Compiler tests also build native fixtures and run them under LLDB.
     timeout = Duration.ofMinutes(if (runsCompilerTests) 10 else 5)
+    // A failing test prints its full message in the step log.
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 tasks.verifyPlugin {
