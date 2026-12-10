@@ -259,7 +259,9 @@ it remains an ordinary identifier and the compiler diagnoses misuse.
 children without becoming named symbols, and documentation comments before codes
 fold and highlight like enum-member comments. Functions and `impl` candidates
 admit `expect` clauses after `requires` (FN-20); `expect` is contextual only at
-the head of a clause, its condition resolves the declaration's parameters,
+the head of a clause. A clause attaches, and its condition follows `expect`,
+across one logical break, a multiline comment counting as one (LEX-5); two
+separate. Its condition resolves the declaration's parameters,
 configuration and generic value parameters, and hover keeps `expect` lines with
 the signature (SDOC-4).
 

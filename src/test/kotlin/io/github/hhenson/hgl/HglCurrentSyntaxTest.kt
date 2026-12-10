@@ -1269,6 +1269,44 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals("error should stay on the expect line without raises", expectLine, errorLine)
         assertSize(2, PsiTreeUtil.findChildrenOfType(missingRaises, io.github.hhenson.hgl.psi.HglExpectClause::class.java))
 
+        // LEX-5: an incomplete header continues across one logical break, so a guard attaches to
+        // its signature, and the condition follows `expect`, across zero or one break. A LEX-21
+        // multiline comment supplies a break. Two breaks, as around a blank line, separate.
+        val oneBreak = listOf(" ", "\n", " /* one\nline */ ", " /** one\nline */ ")
+        val twoBreaks = listOf("\n\n", "\n/* one\nline */ ", " /* one\nline */\n", " /* one\nline */ /* two\nlines */ ")
+        fun guarded(beforeExpect: String, afterExpect: String) =
+            "module demo\nconst fn guarded(x: i64) -> i64${beforeExpect}expect${afterExpect}x > 0 raises \"numeric.out_of_range\"\n{\n    return x\n}\n"
+        for (gap in oneBreak) {
+            for (text in listOf(guarded(gap, " "), guarded("\n    ", gap))) {
+                val file = createPsiFile("guarded.hgl", text)
+                val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+                assertTrue(text + errors.joinToString { it.errorDescription }, errors.isEmpty())
+                val function = PsiTreeUtil.findChildOfType(file, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)!!
+                val clause = function.expectClauseList.single()
+                assertEquals(text, "x > 0", clause.expr?.text)
+                assertNotNull(text, clause.raisesKw)
+            }
+        }
+        for (gap in twoBreaks) {
+            // A separated guard is no clause of the signature before it, whose body is missing.
+            val detached = guarded(gap, " ")
+            val detachedFile = createPsiFile("detached.hgl", detached)
+            val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java)
+            assertFalse(detached, detachedErrors.isEmpty())
+            assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, io.github.hhenson.hgl.psi.HglExpectClause::class.java).isEmpty())
+            assertTrue(detached, detachedErrors.first().textOffset <= detached.indexOf("expect"))
+
+            // A separated condition leaves the clause without one, reported on the `expect` line.
+            val missing = guarded("\n    ", gap)
+            val missingFile = createPsiFile("missing_condition.hgl", missing)
+            val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java)
+            assertFalse(missing, missingErrors.isEmpty())
+            assertNotNull(missing, PsiTreeUtil.findChildOfType(missingFile, io.github.hhenson.hgl.psi.HglExpectClause::class.java))
+            val expectLine = missing.lines().indexOfFirst { it.trimStart().startsWith("expect") }
+            assertEquals(missing, expectLine,
+                com.intellij.openapi.util.text.StringUtil.offsetToLineNumber(missing, missingErrors.first().textOffset))
+        }
+
         rejected("operator clamp<T>(x: T) -> T\n    expect x > 0 raises \"numeric.out_of_range\"")
         rejected("native const fn allowed(lot: i64) -> bool\n    expect lot > 0 raises \"numeric.out_of_range\"")
         rejected("const fn wrong<T>(x: T) -> T\n    expect x > 0 raises \"numeric.out_of_range\"\n    requires T == i64\n{ return x }")
