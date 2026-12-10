@@ -247,6 +247,153 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertInstanceOf(target.parentOfType<HglOperatorDecl>(), HglOperatorDecl::class.java)
     }
 
+    private fun compoundTargets(source: String): List<com.intellij.psi.PsiElement> {
+        myFixture.configureByText("sample.hgl", "module sample\n" + source.trimIndent())
+        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as? PsiPolyVariantReference ?: return emptyList()
+        return reference.multiResolve(false).mapNotNull { it.element }
+    }
+
+    private fun optionDocs(): String = HglDocumentationTargetProvider()
+        .documentationTargets(myFixture.file, myFixture.caretOffset)
+        .joinToString("\n") { it.computeDocumentationHint().orEmpty() }
+
+    fun testConnectionRebindingTakesSymbolOptionsFromPinnedCore() {
+        myFixture.addFileToProject("core.hgl", File("src/test/testData/parser/core/hgl_core_core.hgl").readText())
+        val composition = """
+            fn doubled(price: f64) -> f64 {
+                var total = price
+                SITE
+                return total
+            }
+        """
+        // EXPR-18: a connection in composition is rebound by `+`, whose Core candidate declares `invalid`.
+        for (site in listOf("total +={<caret>} price", "total +={ <caret> } price")) {
+            assertContainsElements(completions(composition.replace("SITE", site)), "invalid")
+        }
+        val targets = compoundTargets(composition.replace("SITE", "total +={inv<caret>alid: .identity} price"))
+        val invalid = targets.single() as HglGenericParameter
+        assertEquals("invalid", invalid.name)
+        val candidate = invalid.parentOfType<HglFunctionDecl>()!!
+        assertEquals("add_", candidate.name)
+        assertTrue(candidate.text.startsWith("impl fn add_<T, const invalid: InvalidInputPolicy>"))
+        assertTrue(optionDocs().contains("invalid"))
+
+        // An ordinary value binds `iadd_`, which this Core does not declare: no options and no target.
+        for (code in listOf(
+            "const fn summed(a: f64) -> f64 {\n    var total = a\n    SITE\n    return total\n}",
+            "fn running(price: f64) -> f64 {\n    inject out\n    when {\n        if valid(out) { SITE }\n    }\n}",
+            "fn ticks(price: f64) -> f64 {\n    var total = price\n    while {\n        SITE\n        yield clock.now: total\n    }\n}",
+            "test sums {\n    var total = 1.0\n    var price = 2.0\n    SITE\n}",
+        )) {
+            val site = code.replace("SITE", "out +={<caret>} price").takeIf { "inject out" in code }
+                ?: code.replace("SITE", "total +={<caret>} price")
+            assertDoesntContain(completions(site), "invalid")
+            assertEmpty(compoundTargets(site.replace("{<caret>}", "{inv<caret>alid: .identity}")))
+        }
+    }
+
+    fun testCompositionRetainsCompoundAndSymbolOptionsWhenThePlaceIsUnknown() {
+        val ops = """
+            enum Mode { fast, exact }
+            enum Policy { identity, drop }
+            struct Meter { value: i64 }
+            operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Add into a meter.
+            Args:
+                mode: Rounding mode for the update.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+            operator add_<L, R, O>(lhs: L, rhs: R) -> O
+            /** Add connections.
+            Type Args:
+                invalid: What an invalid input gives.
+            */
+            impl fn add_<T, const invalid: Policy>(lhs: T, rhs: T) -> T requires invalid == .identity => lhs
+        """.trimIndent() + "\n"
+        val graph = ops + "fn f(a: Meter, b: Meter) -> Meter {\n    var total = a\n    SITE\n    return total\n}"
+        val value = ops + "const fn f(a: Meter, b: Meter) -> Meter {\n    var total = a\n    SITE\n    return total\n}"
+
+        assertContainsElements(completions(graph.replace("SITE", "total +={<caret>} b")), "mode", "invalid")
+        val valueNames = completions(value.replace("SITE", "total +={<caret>} b"))
+        assertContainsElements(valueNames, "mode")
+        assertDoesntContain(valueNames, "invalid")
+
+        // A written option keeps only the identities that can take it.
+        assertDoesntContain(completions(graph.replace("SITE", "total +={invalid: .identity, <caret>} b")), "mode")
+        assertDoesntContain(completions(graph.replace("SITE", "total +={mode: .fast, <caret>} b")), "invalid")
+
+        // Go to Declaration and Quick Documentation reach each identity's candidate.
+        val mode = compoundTargets(graph.replace("SITE", "total +={mo<caret>de: .fast} b")).single() as HglParameter
+        assertEquals("iadd_", mode.parentOfType<HglFunctionDecl>()!!.name)
+        assertTrue(optionDocs().contains("Rounding mode for the update."))
+        val invalid = compoundTargets(graph.replace("SITE", "total +={inv<caret>alid: .identity} b")).single() as HglGenericParameter
+        assertEquals("add_", invalid.parentOfType<HglFunctionDecl>()!!.name)
+        assertTrue(optionDocs().contains("What an invalid input gives."))
+        assertEmpty(compoundTargets(value.replace("SITE", "total +={inv<caret>alid: .identity} b")))
+    }
+
+    fun testAnonymousFunctionTakesItsKindFromTheAcceptingFunctionType() {
+        val ops = """
+            enum Mode { fast, exact }
+            enum Policy { identity, drop }
+            struct Meter { value: i64 }
+            operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+            operator add_<L, R, O>(lhs: L, rhs: R) -> O
+            impl fn add_<T, const invalid: Policy>(lhs: T, rhs: T) -> T requires invalid == .identity => lhs
+            const fn folded(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            const fn lifted(a: Meter, step: fn(Meter, Meter) -> Meter) -> Meter => a
+            operator combine<T, F>(a: T, step: F) -> T
+            impl const fn combine(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn combine(a: i64, step: fn(i64, i64) -> i64) -> i64 => a
+            operator reduce<T, F>(a: T, step: F) -> T
+            impl const fn reduce(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn reduce<G>(a: i64, step: G) -> i64 => a
+            impl const fn reduce(a: str, other: const fn(str, str) -> str) -> str => a
+            operator settle<T, F>(a: T, step: F) -> T
+            impl const fn settle(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn settle(a: i64, step: const fn(i64, i64) -> i64) -> i64 => step(a, a)
+        """.trimIndent() + "\n"
+        val body = "fn(x, y) {\n        var total = x\n        SITE\n        return total\n    }"
+        fun source(kind: String, call: String, site: String, outer: String = "outer += b") =
+            ops + "$kind g(a: Meter, b: Meter) -> Meter {\n    var outer = a\n    $outer\n" +
+                "    let r = ${call.replace("BODY", body)}\n    return outer\n}".replace("SITE", site)
+        fun assertValue(kind: String, call: String) {
+            val names = completions(source(kind, call, "total +={<caret>} y"))
+            assertContainsElements(names, "mode")
+            assertDoesntContain(names, "invalid")
+            assertEmpty(compoundTargets(source(kind, call, "total +={inv<caret>alid: .identity} y")))
+            assertEquals("iadd_", (compoundTargets(source(kind, call, "total +={mo<caret>de: .fast} y")).single() as HglParameter)
+                .parentOfType<HglFunctionDecl>()!!.name)
+        }
+        fun assertBoth(kind: String, call: String) {
+            assertContainsElements(completions(source(kind, call, "total +={<caret>} y")), "mode", "invalid")
+            assertEquals("iadd_", (compoundTargets(source(kind, call, "total +={mo<caret>de: .fast} y")).single() as HglParameter)
+                .parentOfType<HglFunctionDecl>()!!.name)
+            val invalid = compoundTargets(source(kind, call, "total +={inv<caret>alid: .identity} y")).single() as HglGenericParameter
+            assertEquals("add_", invalid.parentOfType<HglFunctionDecl>()!!.name)
+        }
+
+        for (kind in listOf("fn", "const fn")) {
+            // FN-17: a body accepted only as `const fn(...)` is value code, positional or named.
+            assertValue(kind, "folded(a, BODY)")
+            assertValue(kind, "folded(a, step: BODY)")
+            assertValue(kind, "settle(a, BODY)")
+            assertValue(kind, "settle(a, step: BODY)")
+            // Accepted as `fn(...)`, by candidates that disagree or whose type is unknown (generic or no such
+            // parameter), or by nothing known, it may be composed.
+            for (call in listOf(
+                "lifted(a, BODY)", "lifted(a, step: BODY)", "combine(a, BODY)",
+                "reduce(a, BODY)", "reduce(a, step: BODY)", "BODY", "unknown(a, BODY)",
+            )) {
+                assertBoth(kind, call)
+            }
+        }
+        // The enclosing function keeps its own kind.
+        assertContainsElements(completions(source("fn", "folded(a, BODY)", "total += y", "outer +={<caret>} b")), "mode", "invalid")
+        assertDoesntContain(completions(source("const fn", "lifted(a, BODY)", "total += y", "outer +={<caret>} b")), "invalid")
+    }
+
     fun testBytesAndAnyCompleteOnlyInTypeSlotsAndCarryNoCallHighlighting() {
         for (slot in listOf(
             "const fn f(x: <caret>) {}",
