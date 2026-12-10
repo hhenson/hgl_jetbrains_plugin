@@ -1,10 +1,14 @@
 package io.github.hhenson.hgl
 
 import com.intellij.ide.structureView.StructureViewTreeElement
+import com.intellij.lang.LanguageStructureViewBuilder
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglFile
@@ -17,6 +21,7 @@ import io.github.hhenson.hgl.psi.HglStateDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglUseAlias
 import io.github.hhenson.hgl.structure.HglStructureViewModel
+import javax.swing.JTree
 
 /**
  * End-to-end checks in a headless IDE: the plugin descriptor loads, the
@@ -709,10 +714,17 @@ class HglPlatformTest : HglEditorFixture() {
             render(model.root, 0),
         )
 
-        myFixture.testStructureView { view ->
-            PlatformTestUtil.expandAll(view.tree)
-            val tree = PlatformTestUtil.print(view.tree, false)
-            assertTrue(tree, tree.lineSequence().any { it.trim() == "expected_midpoint" })
+        val file = myFixture.file
+        val builder = requireNotNull(LanguageStructureViewBuilder.INSTANCE.getStructureViewBuilder(file))
+        val fileEditor = FileEditorManager.getInstance(project).getSelectedEditor(file.virtualFile)
+        val view = builder.createStructureView(fileEditor, project)
+        try {
+            val tree = requireNotNull(UIUtil.findComponentOfType(view.component, JTree::class.java))
+            PlatformTestUtil.expandAll(tree)
+            val expanded = PlatformTestUtil.print(tree, false)
+            assertTrue(expanded, expanded.lineSequence().any { it.trim() == "expected_midpoint" })
+        } finally {
+            Disposer.dispose(view)
         }
     }
 
