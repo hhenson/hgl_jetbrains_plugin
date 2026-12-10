@@ -11,8 +11,10 @@ import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
+import io.github.hhenson.hgl.psi.HglEqualityExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
+import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
 import io.github.hhenson.hgl.psi.HglOrExpr
@@ -631,6 +633,33 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         // LEX-27, asked twice of a constructor: no gap before `<` or before `(`.
         rejected("const fn gap() -> i64 => Box <i64>(value: 1).value")
         rejected("const fn gap() -> i64 => Box<i64> (value: 1).value")
+    }
+
+    fun testGenericArgumentComparisonAndNestedTypePsi() {
+        val file = accepted("""
+            module examples.generic_argument_comparisons
+            struct Box<T> { value: T }
+            const limit: i64 = 2
+            const fn flagged<const on: bool>() -> bool => on
+            test generic_arguments {
+                assert flagged<limit < 3>()
+                assert flagged<cfg::limit == 2>()
+                assert flagged<0<limit>()
+                let nested = Box<Box<i64>>(value: Box(value: 1))
+            }
+        """)
+        val applications = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).toList()
+        assertEquals(listOf("flagged<limit < 3>()", "flagged<cfg::limit == 2>()", "flagged<0<limit>()",
+            "Box<Box<i64>>(value: Box(value: 1))"), applications.map { it.text })
+        val (lessThan, equality, adjacentLessThan, nested) = applications.map {
+            requireNotNull(it.genericArguments).genericArgumentList.single()
+        }
+        assertEquals("limit < 3", PsiTreeUtil.getChildOfType(lessThan, HglComparisonExpr::class.java)?.text)
+        assertEquals("cfg::limit == 2", PsiTreeUtil.getChildOfType(equality, HglEqualityExpr::class.java)?.text)
+        assertEquals("0<limit", PsiTreeUtil.getChildOfType(adjacentLessThan, HglComparisonExpr::class.java)?.text)
+        val inner = PsiTreeUtil.findChildOfType(nested, HglNamedType::class.java)!!
+        assertEquals("Box<i64>", inner.text)
+        assertEquals("i64", inner.genericArguments?.genericArgumentList?.single()?.text)
     }
 
     /** GEN-2: an operand of a `requires` relation may be an additive expression of constants. */
