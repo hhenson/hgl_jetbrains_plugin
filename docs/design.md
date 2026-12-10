@@ -217,7 +217,10 @@ signature's parameters, after any FN-18 configuration clause, belong to the body
 after them; a parameter, local, loop
 variable, injected name, field or constant of that name shadows the generic
 there, while a name inside a call's parentheses, such as a named argument's
-label, binds nothing. A qualified or imported name is unknown.
+label, binds nothing, including in a configuration or generic parameter's
+default, whose parentheses never take the parameter list's place. A
+configuration name binds across the clause's lines. A qualified or imported
+name is unknown.
 Project-wide resolution is a follow-up (#110).
 For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between

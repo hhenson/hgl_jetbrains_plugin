@@ -839,6 +839,25 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |    ${text.replace("\n", "\n    ")}
             |    return a
             |}
+            |const fn amount(f: i64) -> i64 => f
+            |fn defaulted{places: i64 = (2)}(f: i64, in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn labelled_default{places: i64 = amount(f: 2)}(y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn configured_name{f: i64 = 2}(in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
+            |fn configured_lines{
+            |    f: i64 = 2
+            |}(in: list<i64>, y: i64) -> bool {
+            |    ${text.replace("\n", "\n    ")}
+            |    return a
+            |}
         """.trimMargin())
         val shadowedFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "shadowed" }
         val visibleFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "visible" }
@@ -846,11 +865,21 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(listOf("f<1", "in[2]>(y)"),
             PsiTreeUtil.findChildrenOfType(shadowedFn, HglComparisonExpr::class.java).map { it.text })
         assertEquals(applications(single), applications(visibleFn))
-        // FN-18: a configuration clause before the parameters keeps them in the signature.
-        val configuredFn = PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == "configured" }
-        assertTrue(PsiTreeUtil.findChildrenOfType(configuredFn, HglAppliedConstructorExpr::class.java).isEmpty())
-        assertEquals(listOf("f<1", "in[2]>(y)"),
-            PsiTreeUtil.findChildrenOfType(configuredFn, HglComparisonExpr::class.java).map { it.text })
+        // FN-18: a configuration clause before the parameters keeps them in the signature. A
+        // parenthesised default does not take the parameter list's place, a call label in a default
+        // binds nothing, and a configuration name binds across the clause's lines.
+        fun declared(name: String) =
+            PsiTreeUtil.findChildrenOfType(shadowed, HglFunctionDecl::class.java).first { it.name == name }
+        for (name in listOf("configured", "defaulted", "configured_name", "configured_lines")) {
+            val function = declared(name)
+            assertTrue(name, PsiTreeUtil.findChildrenOfType(function, HglAppliedConstructorExpr::class.java).isEmpty())
+            val comparisons = PsiTreeUtil.findChildrenOfType(function, HglComparisonExpr::class.java).toList()
+            assertEquals(name, listOf("f<1", "in[2]>(y)"), comparisons.map { it.text })
+            // Two sibling statements: the declaration, then the expression statement.
+            val second = PsiTreeUtil.getParentOfType(comparisons[1], HglExpressionStmt::class.java)!!
+            assertTrue(name, previousStatement(second).let { it is HglLocalDecl && it.text == "let a = f<1" })
+        }
+        assertEquals(applications(single), applications(declared("labelled_default")))
 
         // A named argument's label binds nothing; a local of the same name shadows the generic.
         val labels = accepted("""

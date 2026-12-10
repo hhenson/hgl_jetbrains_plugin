@@ -567,6 +567,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         boolean signature = false;
         boolean callable = false; // the signature is an fn's or operator's, which may take a configuration clause
         int configuration = 0; // brace depth inside a configuration clause
+        boolean defaulted = false; // inside a configuration or generic parameter's default expression
+        int defaultAngles = 0; // generic arguments nested in that default, such as `Box<i64>(...)`
         IElementType before = null;
         for (int i = -b.rawTokenIndex(); i < 0; i++) {
             if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
@@ -575,23 +577,45 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (TRIVIA.contains(kind)) continue;
             if (kind == HglTypes.NEWLINE) {
                 // A top-level item's parameters end with its line, unless its body or clauses
-                // continue on the next (LEX-5). Inside a block they stay until the next brace.
-                if (parens.isEmpty() && scopes.isEmpty() && !LINE_CONTINUES.contains(before)) {
+                // continue on the next (LEX-5). Inside a block they stay until the next brace,
+                // and an open signature or configuration clause keeps them across its lines.
+                if (parens.isEmpty() && scopes.isEmpty() && !signature && configuration == 0 &&
+                        !LINE_CONTINUES.contains(before)) {
                     IElementType next = nextSignificant(b, i);
                     if (!BODY_CONTINUES.contains(next) && !GROUPED_BREAK_BEFORE.contains(next)) pending = false;
                 }
                 continue;
             }
+            boolean signatureLevel = signature && parens.isEmpty();
+            if (defaulted && parens.isEmpty() && configuration <= 1) {
+                // A default ends at its parameter list's own `,`, `}` or `>`; a `<` touching a name
+                // nests generic arguments inside it (as look-ahead counts them).
+                if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(b.rawLookup(i - 1))) {
+                    defaultAngles++;
+                } else if (kind == HglTypes.GT && defaultAngles > 0) {
+                    defaultAngles--;
+                } else if ((kind == HglTypes.COMMA || kind == HglTypes.GT || kind == HglTypes.RBRACE) &&
+                        defaultAngles == 0) {
+                    defaulted = false;
+                }
+            }
             if (SIGNATURE_KEYWORDS.contains(kind)) {
                 signature = true;
                 callable = kind != HglTypes.STRUCT_KW;
+            } else if (kind == HglTypes.EQ && signatureLevel && !defaulted) {
+                defaulted = true; // a configuration or generic parameter's default expression
+                defaultAngles = 0;
             } else if (kind == HglTypes.LBRACE && (configuration > 0 || (signature && callable && parens.isEmpty()))) {
                 configuration++; // FN-18: `{...}` before the parameter list stays in the signature
             } else if (kind == HglTypes.RBRACE && configuration > 0) {
                 configuration--;
             } else if (kind == HglTypes.LPAREN) {
-                parens.push(signature);
-                signature = false;
+                if (defaulted) {
+                    parens.push(false); // a call or group in a default, not the parameter list
+                } else {
+                    parens.push(signature);
+                    signature = false;
+                }
             } else if (kind == HglTypes.RPAREN) {
                 if (!parens.isEmpty()) parens.pop();
             } else if (kind == HglTypes.LBRACE) {
