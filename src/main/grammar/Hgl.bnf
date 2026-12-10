@@ -443,6 +443,7 @@ expr ::= or_expr
 
 private postfix_group ::= call_expr | index_expr | field_expr
 private primary_group ::= applied_constructor_expr
+                        | unclosed_application_expr
                         | delta_expr
                         | literal_expr
                         | tuple_or_group_expr
@@ -530,6 +531,11 @@ reference_expr ::= &IDENTIFIER qualified_name
 // `name<...>(...)` is an applied struct constructor only when the token
 // look-ahead says so (looks_like_applied_constructor in the compiler).
 applied_constructor_expr ::= <<appliedConstructorAhead>> qualified_name generic_arguments call_suffix {pin=1}
+// GEN-14: after a name the file declares generic, `<` opens generic arguments even where the list
+// never closes. That is generic.invalid_application, a type-phase rejection the compiler reports,
+// so the tree records the open list without a parse error.
+unclosed_application_expr ::= <<unclosedApplicationAhead>> qualified_name unclosed_generic_arguments {pin=1}
+unclosed_generic_arguments ::= LT (nls <<list_of generic_argument>>)? {elementType=generic_arguments}
 delta_expr ::= DELTA_KW LT nls type nls GT arguments {pin=1}
 
 arguments ::= <<adjacent>> LPAREN nls <<list_of argument>>? nls RPAREN {pin=2}

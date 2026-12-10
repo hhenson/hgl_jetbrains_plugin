@@ -206,9 +206,11 @@ Inside the list a line break follows the grouped layout (LEX-5). After a name
 the file declares generic (`fn`, `struct` or `operator` with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
 `<` and every break in it continues it; a malformed list keeps its
-generic-argument PSI and reports its errors. An unclosed one is GEN-14's
-type-phase `generic.invalid_application` (corpus `expect-error(type, ...)`), so
-it stays free of parse errors. Scopes follow braces, and a
+generic-argument PSI and reports its errors. A list that never closes, such as
+`count<3` before `return true`, is parsed as an unclosed application with its
+generic arguments and no parse error: GEN-14's `generic.invalid_application` is
+a type-phase rejection (corpus `expect-error(type, ...)`), which the compiler
+reports on save. Scopes follow braces, and a
 signature's parameters belong to the body after them; a parameter, local, loop
 variable, injected name, field or constant of that name shadows the generic
 there, while a name inside a call's parentheses, such as a named argument's

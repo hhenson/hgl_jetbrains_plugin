@@ -371,15 +371,29 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * Consumes nothing.
      */
     public static boolean appliedConstructorAhead(PsiBuilder b, int level) {
-        return genericAhead(b, level, false);
+        return genericAhead(b, level, false) == APPLICATION;
     }
 
     public static boolean functionReferenceAhead(PsiBuilder b, int level) {
-        return genericAhead(b, level, true);
+        return genericAhead(b, level, true) == APPLICATION;
     }
 
-    private static boolean genericAhead(PsiBuilder b, int level, boolean argumentReference) {
-        if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
+    /**
+     * GEN-14: a name this file declares generic, touching a {@code <} whose list never closes.
+     * The tree records the open list; the compiler reports generic.invalid_application.
+     */
+    public static boolean unclosedApplicationAhead(PsiBuilder b, int level) {
+        if (b.getTokenType() != HglTypes.IDENTIFIER || b.rawLookup(1) != HglTypes.LT) return false;
+        return genericAhead(b, level, false) == UNCLOSED && knownGeneric(b, String.valueOf(b.getTokenText()));
+    }
+
+    /** {@link #genericAhead} outcomes: no application, an application, or a list that never closes. */
+    private static final int NONE = 0;
+    private static final int APPLICATION = 1;
+    private static final int UNCLOSED = 2;
+
+    private static int genericAhead(PsiBuilder b, int level, boolean argumentReference) {
+        if (b.getTokenType() != HglTypes.IDENTIFIER) return NONE;
         String name = String.valueOf(b.getTokenText());
         RawCursor cursor = new RawCursor(b);
         boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
@@ -387,11 +401,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (cursor.type() == HglTypes.COLONCOLON) {
             name = null; // A module-qualified name is not resolved here.
             cursor.next();
-            if (cursor.type() != HglTypes.IDENTIFIER) return false;
+            if (cursor.type() != HglTypes.IDENTIFIER) return NONE;
             touchesGeneric = cursor.followedBy(HglTypes.LT);
             cursor.next();
         }
-        if (!touchesGeneric) return false;
+        if (!touchesGeneric) return NONE;
 
         int depth = 1;
         int parens = 0;
@@ -405,7 +419,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
-                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return false;
+                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return UNCLOSED;
                 if (kind == HglTypes.LPAREN) parens++;
                 if (kind == HglTypes.RPAREN) parens--;
                 continue;
@@ -416,7 +430,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (GROUPED_BREAK_AFTER.contains(previous) || cursor.isMembership(previousAt)) continue;
                 int nextAt = cursor.pastNewlines();
                 if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt))) continue;
-                if (!cursor.isMembership(nextAt)) return false;
+                if (!cursor.isMembership(nextAt)) return NONE;
                 // `in(` or `in[` starting a line can also begin a statement that calls or indexes a
                 // name `in` (LEX-5, LEX-27); prefer it unless a list is certain: an enclosing group, a
                 // comma already in this list, or an `in[...]` that no single index expression fills.
@@ -424,10 +438,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (touching != HglTypes.LPAREN && touching != HglTypes.LBRACKET) continue;
                 if (grouped(b, level) || listComma) continue;
                 if (touching == HglTypes.LBRACKET && !indexFills(b, level, nextAt + 1)) continue;
-                return false;
+                return NONE;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
-                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return false;
+                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return UNCLOSED;
             if (kind == HglTypes.LBRACKET) {
                 brackets++;
             } else if (kind == HglTypes.RBRACKET) {
@@ -438,7 +452,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (kind == HglTypes.LPAREN) {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
-                return false;
+                return UNCLOSED;
             } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious())) {
                 depth++;
             } else if (kind == HglTypes.GT) {
@@ -448,17 +462,15 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                     IElementType next = cursor.type();
                     if (argumentReference) {
                         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
-                        return next == HglTypes.COMMA || next == HglTypes.RPAREN;
+                        return next == HglTypes.COMMA || next == HglTypes.RPAREN ? APPLICATION : NONE;
                     }
-                    return next == HglTypes.LPAREN || next == HglTypes.LBRACE;
+                    return next == HglTypes.LPAREN || next == HglTypes.LBRACE ? APPLICATION : NONE;
                 }
             }
             previous = kind;
             previousAt = cursor.offset();
         }
-        // An unclosed list after a known generic is GEN-14's generic.invalid_application, a
-        // type-phase rejection (core and spec corpus): no parse error here.
-        return false;
+        return UNCLOSED;
     }
 
     /**

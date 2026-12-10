@@ -26,6 +26,7 @@ import io.github.hhenson.hgl.psi.HglOrExpr
 import io.github.hhenson.hgl.psi.HglSwitchStmt
 import io.github.hhenson.hgl.psi.HglTypeExpansion
 import io.github.hhenson.hgl.psi.HglTypes
+import io.github.hhenson.hgl.psi.HglUnclosedApplicationExpr
 
 /** Regressions for current HGL forms absent from the original plugin. */
 class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinition()) {
@@ -842,9 +843,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(listOf("f<1", "in[2]>(y)"),
             PsiTreeUtil.findChildrenOfType(localFn, HglComparisonExpr::class.java).map { it.text })
 
-        // GEN-14: an unclosed list after a known generic is generic.invalid_application, which the
-        // pinned corpus marks as a type-phase rejection (expect-error(type, ...)): the known binding
-        // must not turn it into a parse error, and the next statement still parses.
+        // GEN-14: after a known generic `<` opens its arguments even when the list never closes.
+        // The tree records the open list; generic.invalid_application is a type-phase rejection
+        // (corpus expect-error(type, ...)) the compiler reports, so there is no parse error, and
+        // the next statement still parses.
         val incomplete = accepted("""
             |module examples.incomplete_generic
             |const fn f<const on: bool>() -> bool => on
@@ -853,7 +855,21 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |    return true
             |}
         """.trimMargin())
+        val open = PsiTreeUtil.findChildrenOfType(incomplete, HglUnclosedApplicationExpr::class.java).single()
+        assertEquals("f<1", open.text)
+        assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+        assertTrue(PsiTreeUtil.findChildrenOfType(incomplete, HglComparisonExpr::class.java).isEmpty())
         assertEquals("return true", PsiTreeUtil.findChildOfType(incomplete, HglReturnStmt::class.java)?.text)
+        // An unknown name keeps the comparison reading.
+        val unknownOpen = accepted("""
+            |module examples.incomplete_unknown
+            |fn incomplete(g: i64) -> bool {
+            |    let v = g<1
+            |    return true
+            |}
+        """.trimMargin())
+        assertTrue(PsiTreeUtil.findChildrenOfType(unknownOpen, HglUnclosedApplicationExpr::class.java).isEmpty())
+        assertEquals(listOf("g<1"), PsiTreeUtil.findChildrenOfType(unknownOpen, HglComparisonExpr::class.java).map { it.text })
     }
 
     /** The PSI shape of [element] without whitespace or line-break tokens. */
