@@ -374,8 +374,20 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         b.advanceLexer();
         operatorOptions(b, level + 1);
         HglParser.nls(b, level + 1);
-        if (!HglParser.expr(b, level + 1, 5)) b.error("operand expected");
+        if (!HglParser.expr(b, level + 1, 5)) reportError(b, "operand expected");
         return true;
+    }
+
+    /**
+     * Report a syntax error at the current token the way Grammar-Kit's own reports do: the
+     * enclosing frame records its position, so it reaches the parent frames when its rule is
+     * kept and is discarded when the rule rolls back ({@link #lastErrorAt}). Every direct error
+     * in this parser goes through here (ScopeFramesTest checks it).
+     */
+    private static void reportError(PsiBuilder b, String message) {
+        b.error(message);
+        Frame frame = ErrorState.get(b).currentFrame;
+        if (frame != null) frame.errorReportedAt = Math.max(frame.errorReportedAt, b.rawTokenIndex());
     }
 
     /** Keep configured operands outside Grammar-Kit's expression-group expansion. */

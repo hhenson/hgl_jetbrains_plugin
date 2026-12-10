@@ -77,6 +77,19 @@ class ScopeFramesTest : TestCase() {
         assertFalse(frames.isBound("g"))
     }
 
+    /**
+     * Review 7832: a declaration's constant binds only when no syntax error was recorded in it, so
+     * every error the parser reports itself must go through HglParserUtil.reportError, which
+     * records it in Grammar-Kit's frame. A bare builder or marker error would bypass that.
+     */
+    fun testDirectParserErrorsGoThroughReportError() {
+        val source = java.io.File("src/main/java/io/github/hhenson/hgl/parser/HglParserUtil.java").readText()
+        val calls = Regex("""\.error(Before)?\(""").findAll(source).map { it.range.first }.toList()
+        val helper = source.indexOf("private static void reportError(PsiBuilder b, String message)")
+        assertTrue(helper >= 0)
+        assertEquals(listOf(source.indexOf(".error(message);", helper)), calls)
+    }
+
     /** #125: a named test's constant ends with the test, even from a declaration scope inside it. */
     fun testNamedTestConstantsEndWithTheTest() {
         val frames = ScopeFrames()

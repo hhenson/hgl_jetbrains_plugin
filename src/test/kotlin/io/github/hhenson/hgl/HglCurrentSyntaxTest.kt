@@ -1240,6 +1240,42 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         """.trimMargin())
         malformedType(typeTest, typeTest, PsiTreeUtil.findChildrenOfType(typeTest, HglAssertStmt::class.java).single())
 
+        // Review 7832: the same for an initializer the parser reports itself (`!` without its
+        // operand, a direct builder error); `[true]` is the valid control and binds.
+        fun operandProgram(scope: String, value: String) = createPsiFile("operand_$scope.hgl", if (scope == "file") """
+            |module examples.operand_error
+            |const fn f<const on: bool>() -> bool => on
+            |const f: list<bool> = $value
+            |fn probe() -> bool {
+            |    let a = f<1
+            |    return true
+            |}
+        """.trimMargin() else """
+            |module examples.operand_error_test
+            |const fn f<const on: bool>() -> bool => on
+            |test recovery {
+            |    const f: list<bool> = $value
+            |    let a = f<1
+            |    assert true
+            |}
+        """.trimMargin())
+        for (scope in listOf("file", "test")) {
+            val broken = operandProgram(scope, "[!]")
+            val declared = PsiTreeUtil.findChildOfType(broken, HglConstantDecl::class.java)!!
+            assertEquals(scope, "f", declared.name)
+            val errors = PsiTreeUtil.collectElementsOfType(broken, PsiErrorElement::class.java)
+            assertEquals(scope, listOf("operand expected"), errors.map { it.errorDescription })
+            assertTrue(scope, PsiTreeUtil.isAncestor(declared, errors.single(), false))
+            val next = if (scope == "file") PsiTreeUtil.findChildOfType(broken, HglReturnStmt::class.java)!!
+                else PsiTreeUtil.findChildrenOfType(broken, HglAssertStmt::class.java).single()
+            assertOpenBefore(broken, next)
+
+            val valid = operandProgram(scope, "[true]")
+            assertTrue(scope, PsiTreeUtil.collectElementsOfType(valid, PsiErrorElement::class.java).isEmpty())
+            assertTrue(scope, PsiTreeUtil.findChildrenOfType(valid, HglUnclosedApplicationExpr::class.java).isEmpty())
+            assertEquals(scope, listOf("f<1"), PsiTreeUtil.findChildrenOfType(valid, HglComparisonExpr::class.java).map { it.text })
+        }
+
         // Within its own test the constant shadows the generic: `f<1` there is a comparison.
         val within = accepted("""
             |module examples.test_constant_within
