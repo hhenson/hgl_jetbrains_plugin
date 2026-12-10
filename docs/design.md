@@ -96,11 +96,12 @@ the section’s `recognized` field.
 Saving a local HGL file in a trusted project starts `hgl check --json` on
 the configured source roots or the saved file. Saves for the same roots
 supersede each other and cancel the previous process. Checks run in the
-background. The annotator applies errors and warnings to saved documents
-whose file and document stamps still match the check. A file closed during
-the check keeps its findings: opening it unmodified shows them, and an
-unsaved edit hides them. A clean report clears previous findings for those
-roots.
+background. Each check tracks local VFS changes from before compiler launch
+through publication. An edit, replacement or move discards findings for the
+affected path, including findings already published. Opening an unchanged
+closed file shows its findings. The annotator checks saved document and file
+stamps for files open at launch and hides findings on unsaved edits. A clean
+report clears previous findings for those roots.
 
 Version 1 uses zero-based UTF-16 positions and half-open ranges. Tooltips
 include the code, rule, notes and related locations. Bundled-core locations

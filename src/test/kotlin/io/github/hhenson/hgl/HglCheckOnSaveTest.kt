@@ -13,11 +13,13 @@ import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import io.github.hhenson.hgl.diagnostics.HglCheckService
+import io.github.hhenson.hgl.diagnostics.parseCheckReport
 import io.github.hhenson.hgl.diagnostics.runCheck
 import io.github.hhenson.hgl.run.HglTestSettings
 import kotlinx.coroutines.CompletableDeferred
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 
 class HglCheckOnSaveTest : HglEditorFixture() {
     private val descriptor = LightProjectDescriptor()
@@ -239,6 +241,56 @@ class HglCheckOnSaveTest : HglEditorFixture() {
             assertTrue(service.diagnostics(second, secondDocument).isEmpty())
             assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
         } finally {
+            service.reset()
+            settings.loadState(before)
+        }
+    }
+
+    fun testRefreshingClosedPartsBeforeAndAfterPublicationDropsTheirObsoleteDiagnostics() {
+        val dir = Files.createDirectory(Path.of(project.basePath!!, "refresh"))
+        Files.writeString(dir.resolve("first.hgl"), "module m\nfn stale() {}\nfn Aa() {}\n")
+        val secondPath = Files.writeString(dir.resolve("second.hgl"), "module m part second\nfn stale() {}\n")
+        val thirdPath = Files.writeString(dir.resolve("third.hgl"), "module m part third\nfn Aa() {}\n")
+        val root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)!!
+        PsiTestUtil.addContentRoot(module, root)
+        val first = root.findChild("first.hgl")!!
+        val second = root.findChild("second.hgl")!!
+        val third = root.findChild("third.hgl")!!
+        myFixture.configureFromExistingVirtualFile(first)
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        val service = project.service<HglCheckService>()
+        val checked = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        try {
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), dir.fileName.toString()))
+            val job = service.saved(first) { command ->
+                val output = runCheck(command)
+                val report = parseCheckReport(output.stdout, dir.parent)
+                if (report[secondPath].orEmpty().any { "name.duplicate" in it.message }) checked.complete(Unit)
+                release.await()
+                output
+            }!!
+            PlatformTestUtil.waitWithEventsDispatching("compiler did not report the closed second part", { checked.isCompleted }, 15)
+            Files.writeString(secondPath, "module m part second\nfn repaired() {}\n")
+            second.refresh(false, false)
+            release.complete(Unit)
+            PlatformTestUtil.waitWithEventsDispatching("held report did not finish", { job.isCompleted }, 15)
+            myFixture.configureFromExistingVirtualFile(second)
+            assertTrue(service.diagnostics(second, myFixture.editor.document).isEmpty())
+            assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
+
+            // The other closed part kept its finding. Aa and BB give the same 32-bit byte hash.
+            val thirdDocument = FileDocumentManager.getInstance().getDocument(third)!!
+            assertTrue(service.diagnostics(third, thirdDocument).any { "name.duplicate" in it.message })
+            Files.writeString(thirdPath, "module m part third\nfn BB() {}\n")
+            Files.setLastModifiedTime(thirdPath, FileTime.fromMillis(third.timeStamp + 2000))
+            third.refresh(false, false)
+            myFixture.configureFromExistingVirtualFile(third)
+            assertTrue(service.diagnostics(third, myFixture.editor.document).isEmpty())
+            assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
+        } finally {
+            release.complete(Unit)
             service.reset()
             settings.loadState(before)
         }
