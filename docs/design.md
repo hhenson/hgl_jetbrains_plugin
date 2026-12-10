@@ -297,8 +297,8 @@ including a required option that would select its candidate. Go to Declaration
 offers candidates compatible with the supplied arguments and omits one whose
 required option is absent. An option is required when it has no default of its
 own, takes none from the operator (GEN-6g), and its type is not written `T?`,
-which defaults to null (UNIT-8). An operator's `null` default reaches only a
-`T?` option. Shared labels navigate to the public signature.
+which defaults to null (UNIT-8). An operator's `null` default, grouped or not,
+reaches only a `T?` or `signal` option (TYPE-12, TYPE-14). Shared labels navigate to the public signature.
 Candidate lookup uses the gutter’s implementation index and the caller’s test
 scope. The compiler selects candidates by type.
 Fixed parameters precede packs (FN-8). Named calls offer declared configuration
