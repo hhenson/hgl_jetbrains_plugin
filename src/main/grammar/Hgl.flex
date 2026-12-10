@@ -50,14 +50,18 @@ NUMBER_RUN = [0-9] ( {IDENTIFIER_CONTINUE} | "." [0-9] )*
 TEXT_BLOCK = \"\"\" ( [^\"] | \" [^\"] | \"\" [^\"] )* \"\"\"
 STRING_LITERAL = \" ( [^\"\\\n] | \\ [^\n] )* \"?
 
-// `@` literals are scanned by shape: `@[zone]`, `@date[Ttime[offset]][[zone]]`,
-// or `@time[[zone]]`. The compiler validates field values.
-CLOCK = [0-9]{2} ":" [0-9]{2} ( ":" [0-9]{2} ( "." [0-9]{1,6} )? )?
+// A datetime zone requires an explicit offset. The compiler validates field values.
+CLOCK_MINUTES = [0-9]{2} ":" [0-9]{2}
+CLOCK = {CLOCK_MINUTES} ( ":" [0-9]{2} ( "." [0-9]{1,6} )? )?
 OFFSET = "Z" | [+-] [0-9] [0-9] ( ":" [0-9] [0-9] )?
 ZONE = "[" [^\]\n]* "]"
 DATE = [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}
 LOCAL_DATETIME = "@" {DATE} "T" {CLOCK}
-TEMPORAL_AT = "@" ( {ZONE} | ( {DATE} | {CLOCK} ) {ZONE}? ) | {LOCAL_DATETIME} {OFFSET}? {ZONE}?
+TEMPORAL_AT = "@" ( {ZONE} | {DATE} | {CLOCK} {ZONE}? ) | {LOCAL_DATETIME} ( {OFFSET} {ZONE}? )?
+TEMPORAL_RUN = ( {IDENTIFIER_CONTINUE} | ":" )*
+// Recover through colons only when there is no complete clock prefix.
+MALFORMED_TEMPORAL = ! ( ! ( [0-9] {TEMPORAL_RUN} | {DATE} [tT] {TEMPORAL_RUN} )
+                        | ( {CLOCK_MINUTES} | {DATE} "T" {CLOCK_MINUTES} ) {TEMPORAL_RUN} )
 OVERLONG_OFFSET = [+-] ( [0-9]{3} | [0-9]{2} ":" [0-9]{3} ) {IDENTIFIER_CONTINUE}*
 
 
@@ -149,6 +153,7 @@ OVERLONG_OFFSET = [+-] ( [0-9]{3} | [0-9]{2} ":" [0-9]{3} ) {IDENTIFIER_CONTINUE
   {LOCAL_DATETIME} / {OVERLONG_OFFSET} { return TEMPORAL_LITERAL; }
   {TEMPORAL_AT}                  { return TEMPORAL_LITERAL; }
   {TEMPORAL_AT}{IDENTIFIER_CONTINUE}+ { return BAD_CHARACTER; }
+  "@" {MALFORMED_TEMPORAL}        { return BAD_CHARACTER; }
   {TEXT_BLOCK} { return STRING_LITERAL; }
   {STRING_LITERAL}               { return STRING_LITERAL; }
 
