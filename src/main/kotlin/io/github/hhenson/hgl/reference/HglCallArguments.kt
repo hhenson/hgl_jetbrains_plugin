@@ -189,21 +189,26 @@ private fun HglAssignmentTail.inComposition(): Boolean {
     return false
 }
 
-/** FN-17: the callee's declaration and candidates accept this argument only as `const fn(...)`. */
+/**
+ * FN-17: the callee accepts this argument only as `const fn(...)`. A function type the declaration
+ * writes is shared by an operator's candidates (GEN-6). Otherwise every candidate must write one; a
+ * candidate whose parameter is missing or not written as a function type leaves the kind unknown.
+ */
 private fun HglFnExpr.acceptedAsValueFunction(): Boolean {
     val named = parent as? HglNamedArgument
     val argument = (named?.parent ?: parent) as? HglArgument ?: return false
     val arguments = argument.parent as? HglArguments ?: return false
     val target = arguments.calleeReference()?.declarations(includeImplementations = false)?.singleOrNull() ?: return false
-    val declarations = listOf(target) + ((target as? HglOperatorDecl)?.callCandidates(this) ?: emptyList())
     val slot = arguments.argumentList.takeWhile { it != argument }.count { it.namedArgument == null && it.ellipsis == null }
-    val constKinds = declarations.mapNotNullTo(mutableSetOf()) { declaration ->
+    fun acceptsValueFunction(declaration: PsiElement): Boolean? {
         val parameters = PsiTreeUtil.getChildOfType(declaration, HglFunctionSignature::class.java)?.parameterList.orEmpty()
         val parameter = if (named != null) parameters.firstOrNull { it.name == named.memberName.text }
         else parameters.takeWhile { it.parameterPack == null }.getOrNull(slot)
-        parameter?.functionType?.let { it.node.findChildByType(HglTypes.CONST_KW) != null }
+        return parameter?.functionType?.let { it.node.findChildByType(HglTypes.CONST_KW) != null }
     }
-    return constKinds == setOf(true)
+    acceptsValueFunction(target)?.let { return it }
+    val candidates = (target as? HglOperatorDecl)?.callCandidates(this).orEmpty()
+    return candidates.isNotEmpty() && candidates.all { acceptsValueFunction(it) == true }
 }
 
 private fun HglFunctionDecl.isSource(): Boolean =

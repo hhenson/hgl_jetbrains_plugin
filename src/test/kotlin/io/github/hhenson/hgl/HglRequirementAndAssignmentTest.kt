@@ -346,6 +346,13 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             operator combine<T, F>(a: T, step: F) -> T
             impl const fn combine(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
             impl const fn combine(a: i64, step: fn(i64, i64) -> i64) -> i64 => a
+            operator reduce<T, F>(a: T, step: F) -> T
+            impl const fn reduce(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn reduce<G>(a: i64, step: G) -> i64 => a
+            impl const fn reduce(a: str, other: const fn(str, str) -> str) -> str => a
+            operator settle<T, F>(a: T, step: F) -> T
+            impl const fn settle(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn settle(a: i64, step: const fn(i64, i64) -> i64) -> i64 => step(a, a)
         """.trimIndent() + "\n"
         val body = "fn(x, y) {\n        var total = x\n        SITE\n        return total\n    }"
         fun source(kind: String, call: String, site: String, outer: String = "outer += b") =
@@ -371,8 +378,14 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             // FN-17: a body accepted only as `const fn(...)` is value code, positional or named.
             assertValue(kind, "folded(a, BODY)")
             assertValue(kind, "folded(a, step: BODY)")
-            // Accepted as `fn(...)`, by candidates that disagree, or by nothing known, it may be composed.
-            for (call in listOf("lifted(a, BODY)", "lifted(a, step: BODY)", "combine(a, BODY)", "BODY", "unknown(a, BODY)")) {
+            assertValue(kind, "settle(a, BODY)")
+            assertValue(kind, "settle(a, step: BODY)")
+            // Accepted as `fn(...)`, by candidates that disagree or whose type is unknown (generic or no such
+            // parameter), or by nothing known, it may be composed.
+            for (call in listOf(
+                "lifted(a, BODY)", "lifted(a, step: BODY)", "combine(a, BODY)",
+                "reduce(a, BODY)", "reduce(a, step: BODY)", "BODY", "unknown(a, BODY)",
+            )) {
                 assertBoth(kind, call)
             }
         }
