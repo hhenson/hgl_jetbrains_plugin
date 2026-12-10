@@ -212,8 +212,9 @@ generic-argument PSI and reports its errors. A list that never closes, such as
 `count<3` before `return true`, is parsed as an unclosed application with its
 generic arguments and no parse error: GEN-14's `generic.invalid_application` is
 a type-phase rejection (corpus `expect-error(type, ...)`), which the compiler
-reports on save. Bindings come from the parse itself: each declaration, block
-and look-ahead probe opens a scope, and the grammar records each parameter
+reports on save. Bindings come from the parse itself: each declaration (also
+each member of an unnamed test context), anonymous function (FN-14), block and
+look-ahead probe opens a scope, and the grammar records each parameter
 (generic, configuration and ordinary), local, loop variable and injected name as
 it parses it, and each constant for the file. A binding of that name in scope
 shadows the generic there; a call's labels and a default's contents bind

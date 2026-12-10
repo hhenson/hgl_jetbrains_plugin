@@ -281,7 +281,8 @@ native_hook ::= (START_KW | WHEN_KW | STOP_KW) SEMICOLON {pin=1}
 test_context ::= TEST_KW body_gap LBRACE test_context_item* RBRACE {pin=2}
 private test_context_item ::= !RBRACE (NEWLINE | test_member_item)
 private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recoverWhile=statement_recover}
-private test_member_body ::= (function_decl | struct_decl | enum_decl | test_decl) &(NEWLINE | RBRACE) {pin=1}
+// Each context member is its own binding scope; the hooks keep the declaration's accessors.
+private test_member_body ::= <<openScope>> (function_decl | struct_decl | enum_decl | test_decl) <<closeScope>> &(NEWLINE | RBRACE) {pin=2}
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
 test_block ::= LBRACE nls (test_declaration &(NEWLINE | RBRACE) nls)* block_item* RBRACE {pin=1 elementType=block}
 private test_declaration ::= !EXPORT_KW <<scope test_declaration_body>>
@@ -521,7 +522,8 @@ private sequence_entries ::= expr (COLON nls expr (comma_sep sequence_pair)* | (
 sequence_pair ::= expr COLON nls expr {pin=2}
 loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5}
 pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup loop_entries>> nls RBRACE
-fn_expr ::= FN_KW <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? (fat_arrow_op expr | body_gap block) {pin=1}
+// FN-14: the parameters bind only within the anonymous function.
+fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
 anonymous_parameter ::= ident <<bound>> (COLON nls type)?
 if_expr ::= IF_KW <<header expr>> body_gap block (nls else_arm)? {pin=1}
 else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}

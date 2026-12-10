@@ -554,17 +554,38 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     private static final Key<Set<String>> FILE_BINDINGS = Key.create("hgl.scope.file");
 
     public static boolean scope(PsiBuilder b, int level, Parser parser) {
+        Deque<Set<String>> frames = frames(b);
+        int depth = frames.size();
+        frames.push(new HashSet<>());
+        try {
+            return parser.parse(b, level);
+        } finally {
+            // Also drops a frame an inner <<openScope>> left open when its rule failed before
+            // <<closeScope>>; until then that frame over-binds, which only falls back to statements.
+            while (frames.size() > depth) frames.pop();
+        }
+    }
+
+    /** Open a scope inside a rule whose accessors an enclosing {@link #scope} would hide. */
+    public static boolean openScope(PsiBuilder b, int level) {
+        frames(b).push(new HashSet<>());
+        return true;
+    }
+
+    /** Close the scope {@link #openScope} opened. */
+    public static boolean closeScope(PsiBuilder b, int level) {
+        Deque<Set<String>> frames = frames(b);
+        if (!frames.isEmpty()) frames.pop();
+        return true;
+    }
+
+    private static Deque<Set<String>> frames(PsiBuilder b) {
         Deque<Set<String>> frames = b.getUserData(SCOPES);
         if (frames == null) {
             frames = new ArrayDeque<>();
             b.putUserData(SCOPES, frames);
         }
-        frames.push(new HashSet<>());
-        try {
-            return parser.parse(b, level);
-        } finally {
-            frames.pop();
-        }
+        return frames;
     }
 
     /** The name just parsed (the grammar's {@code ident <<bound>>}) binds in the innermost scope. */

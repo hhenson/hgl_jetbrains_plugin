@@ -950,6 +950,43 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertEquals(separator, "let v = f<1", previousStatement(returned).text)
         }
 
+        // FN-14: an anonymous function's parameter binds only within it, and each helper of an
+        // unnamed test context is its own scope. After either, `f` is the generic again: `f<1` is one
+        // unclosed GEN-14 application with the argument `1`, and the return is the next statement.
+        fun assertOpen(file: PsiElement, function: String, returned: String) {
+            val probe = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single { it.name == function }
+            val open = PsiTreeUtil.findChildrenOfType(probe, HglUnclosedApplicationExpr::class.java).single()
+            assertEquals("f<1", open.text)
+            assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+            // The probe's own return, after any anonymous function's.
+            val statement = PsiTreeUtil.findChildrenOfType(probe, HglReturnStmt::class.java).last()
+            assertEquals(returned, statement.text)
+            assertEquals("let a = f<1", previousStatement(statement).text)
+        }
+        assertOpen(accepted("""
+            |module examples.anonymous_scope
+            |const fn f<const on: bool>() -> bool => on
+            |const fn apply_one(callback: const fn(i64) -> i64) -> i64 => callback(2)
+            |const fn probe() -> bool {
+            |    let n = apply_one(fn(f) { return f })
+            |    # expect-error(type, "generic.invalid_application")
+            |    let a = f<1
+            |    return n == 2
+            |}
+        """.trimMargin()), "probe", "return n == 2")
+        assertOpen(accepted("""
+            |module examples.context_scope
+            |const fn f<const on: bool>() -> bool => on
+            |test {
+            |    const fn identity(f: i64) -> i64 { return f }
+            |    const fn probe() -> bool {
+            |        # expect-error(type, "generic.invalid_application")
+            |        let a = f<1
+            |        return true
+            |    }
+            |}
+        """.trimMargin()), "probe", "return true")
+
         // A named argument's label binds nothing; a local of the same name shadows the generic.
         val labels = accepted("""
             |module examples.labelled_generic
