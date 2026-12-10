@@ -8,7 +8,8 @@ import java.util.Set;
 /**
  * The value bindings in scope while parsing (GEN-14 shadowing): a stack of frames, each of a
  * kind, plus the file's constants. A frame closes through its own kind, so whatever a failed
- * inner rule left open above it closes with it. A named test's constants bind in its frame.
+ * inner rule left open above it closes with it. A constant is pending until its declaration
+ * is kept; then it binds in its named test's frame, or for the file.
  */
 final class ScopeFrames {
     /** A declaration, block or look-ahead probe: opened and closed around a parse. */
@@ -31,6 +32,18 @@ final class ScopeFrames {
 
     private final Deque<Frame> frames = new ArrayDeque<>();
     private final Set<String> file = new HashSet<>();
+
+    /** The constant the current declaration declares, until the declaration ends. */
+    static final class Pending {
+        final String name;
+        boolean complete = true;
+
+        Pending(String name) {
+            this.name = name;
+        }
+    }
+
+    private Pending pending;
 
     int depth() {
         return frames.size();
@@ -62,6 +75,29 @@ final class ScopeFrames {
     void bind(String name) {
         if (frames.isEmpty()) file.add(name);
         else frames.peek().names.add(name);
+    }
+
+    /** Start a declaration; returns the enclosing declaration's pending constant. */
+    Pending beginDeclaration() {
+        Pending enclosing = pending;
+        pending = null;
+        return enclosing;
+    }
+
+    /** The constant name just parsed; it binds only if {@link #endDeclaration} keeps it. */
+    void declareConstant(String name) {
+        pending = new Pending(name);
+    }
+
+    /** A part of the pending constant is missing. */
+    void incompleteConstant() {
+        if (pending != null) pending.complete = false;
+    }
+
+    /** End a declaration: a complete constant binds when the declaration is {@code kept}. */
+    void endDeclaration(Pending enclosing, boolean kept) {
+        if (kept && pending != null && pending.complete) bindConstant(pending.name);
+        pending = enclosing;
     }
 
     /** A constant binds for the innermost named test, or for the file outside one. */

@@ -47,6 +47,35 @@ class ScopeFramesTest : TestCase() {
         assertTrue(frames.isBound("limit"))
     }
 
+    /** Review 7799: a constant binds only when it is complete and its declaration is kept. */
+    fun testPendingConstantsBindOnlyWhenCompleteAndKept() {
+        fun declare(name: String, complete: Boolean, kept: Boolean): ScopeFrames {
+            val frames = ScopeFrames()
+            val enclosing = frames.beginDeclaration()
+            frames.declareConstant(name)
+            if (!complete) frames.incompleteConstant()
+            frames.endDeclaration(enclosing, kept)
+            return frames
+        }
+        assertTrue(declare("f", complete = true, kept = true).isBound("f"))
+        assertFalse(declare("f", complete = false, kept = true).isBound("f"))
+        assertFalse(declare("f", complete = true, kept = false).isBound("f"))
+
+        // A nested declaration (a named test's constant) commits into the test's frame and leaves
+        // the enclosing declaration nothing to commit.
+        val frames = ScopeFrames()
+        val file = frames.beginDeclaration()
+        frames.open(ScopeFrames.SCOPE)
+        frames.open(ScopeFrames.TEST)
+        val test = frames.beginDeclaration()
+        frames.declareConstant("g")
+        frames.endDeclaration(test, true)
+        assertTrue(frames.isBound("g"))
+        frames.truncate(0)
+        frames.endDeclaration(file, true)
+        assertFalse(frames.isBound("g"))
+    }
+
     /** #125: a named test's constant ends with the test, even from a declaration scope inside it. */
     fun testNamedTestConstantsEndWithTheTest() {
         val frames = ScopeFrames()

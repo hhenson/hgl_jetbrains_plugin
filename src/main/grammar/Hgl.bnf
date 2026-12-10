@@ -177,7 +177,8 @@ private module_line ::= (module_decl | application_decl) &(NEWLINE | <<eof>>) {p
 private top_item ::= !<<eof>> (NEWLINE | declaration_item)
 private declaration_item ::= !NEWLINE declaration_body {pin=1 recoverWhile=line_recover}
 // Each declaration is a binding scope for its parameters (GEN-14 shadowing, HglParserUtil.knownGeneric).
-private declaration_body ::= <<scope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
+// A complete constant binds once its declaration is kept (HglParserUtil.declarationScope).
+private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
 // Recovery stops at the line end or at a word that can only start a
 // declaration, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
@@ -217,7 +218,9 @@ private declaration ::= use_decl
 error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of error_code>> nls RBRACE {pin=1}
 error_code ::= STRING_LITERAL
 
-constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<boundConstant>> COLON nls type initializer {pin=3}
+// A part that fails marks the constant incomplete, so it binds nothing; the tree is unchanged.
+constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<declareConstant>> (COLON | <<incompleteConstant>>) nls (type | <<incompleteConstant>>) (constant_initializer | <<incompleteConstant>>) {pin=3}
+private constant_initializer ::= EQ nls (expr | <<incompleteConstant>>) {pin=1}
 run_statement ::= (EVAL_KW | RUN_KW) harness_target
 store_call ::= simple_name call_suffix
 
@@ -285,10 +288,12 @@ private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recover
 // the frame closes whether or not a declaration matched.
 private test_member_body ::= <<openMemberScope>> ((function_decl | struct_decl | enum_decl | test_decl) <<closeMemberScope>> | <<abandonMemberScope>>) &(NEWLINE | RBRACE) {pin=2}
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
-// A named test is one binding scope (TST-1): its constants, complete or not, end with it.
+// A named test is one binding scope (TST-1): its constants end with it.
 test_block ::= LBRACE <<testScope test_block_items>> RBRACE {pin=1 elementType=block}
-private test_block_items ::= nls (test_declaration &(NEWLINE | RBRACE) nls)* block_item*
-private test_declaration ::= !EXPORT_KW <<scope test_declaration_body>>
+private test_block_items ::= nls (test_declaration nls)* block_item*
+// The boundary is inside the declaration's scope: a declaration it rolls back binds nothing.
+private test_declaration ::= !EXPORT_KW <<declarationScope test_declaration_item>>
+private test_declaration_item ::= test_declaration_body &(NEWLINE | RBRACE)
 private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl
 private integration_test_head ::= timeout_annotation? <<kw "INTEGRATION_TEST_KW">>
 timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_LITERAL nls RPAREN NEWLINE+ {pin=2}

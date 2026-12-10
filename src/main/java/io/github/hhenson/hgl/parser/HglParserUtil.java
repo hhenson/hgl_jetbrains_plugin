@@ -552,9 +552,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     /**
      * Value bindings in scope while parsing ({@link ScopeFrames}): one frame per declaration,
      * unnamed test-context member, named test body, anonymous function, block and look-ahead
-     * probe; the grammar's {@code ident <<bound>>} adds to the innermost and a constant to its
-     * named test or the file. Frames follow the real parse, so a call's labels, a default's
-     * contents and a neighbouring declaration never bind here.
+     * probe; the grammar's {@code ident <<bound>>} adds to the innermost and a complete, kept
+     * constant to its named test or the file. Frames follow the real parse, so a call's labels,
+     * a default's contents and a neighbouring declaration never bind here.
      */
     private static final Key<ScopeFrames> SCOPES = Key.create("hgl.scope.frames");
 
@@ -588,6 +588,23 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     public static boolean closeScope(PsiBuilder b, int level) {
         frames(b).close(ScopeFrames.FUNCTION);
         return true;
+    }
+
+    /**
+     * A declaration's scope. A constant it declares binds only when every part of the constant
+     * parsed and the declaration is kept: {@code parser} includes the boundary a named test's
+     * declaration loop checks, so a declaration that loop rolls back binds nothing.
+     */
+    public static boolean declarationScope(PsiBuilder b, int level, Parser parser) {
+        ScopeFrames frames = frames(b);
+        ScopeFrames.Pending enclosing = frames.beginDeclaration();
+        boolean kept = false;
+        try {
+            kept = scope(b, level, parser);
+            return kept;
+        } finally {
+            frames.endDeclaration(enclosing, kept); // after scope closed its frame
+        }
     }
 
     /** A named test's body is one frame (TST-1); it closes on every outcome of the body. */
@@ -627,11 +644,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return true;
     }
 
-    /** The constant name just parsed binds for the enclosing named test, or for the whole file. */
-    public static boolean boundConstant(PsiBuilder b, int level) {
+    /** The constant name just parsed; it binds when its declaration ends ({@link #declarationScope}). */
+    public static boolean declareConstant(PsiBuilder b, int level) {
         String text = previousName(b);
-        if (text != null) frames(b).bindConstant(text);
+        if (text != null) frames(b).declareConstant(text);
         return true;
+    }
+
+    /** The alternative after a required part of a constant: the part failed, so it binds nothing. */
+    public static boolean incompleteConstant(PsiBuilder b, int level) {
+        frames(b).incompleteConstant();
+        return false;
     }
 
     /** The identifier just consumed, skipping the whitespace and comments after it. */

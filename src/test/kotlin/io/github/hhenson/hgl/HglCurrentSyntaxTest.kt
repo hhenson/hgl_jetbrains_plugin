@@ -8,6 +8,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
+import io.github.hhenson.hgl.psi.HglAssertStmt
 import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglComparisonExpr
@@ -1119,8 +1120,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     /**
      * #125 (TST-1): a named test's constant binds only within that test. A complete or incomplete
      * `const f` in an earlier test leaves `f` the generic in a later test's helper, so `f<1` is one
-     * unclosed GEN-14 application and `return true` the next statement. A file constant still
-     * shadows the generic everywhere after it.
+     * unclosed GEN-14 application and `return true` the next statement. A complete file constant
+     * still shadows the generic everywhere after it.
      */
     fun testNamedTestConstantsEndWithTheirTest() {
         fun program(earlier: String) = """
@@ -1158,6 +1159,53 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             .map { StringUtil.offsetToLineNumber(incomplete.text, it.textOffset) }.toSet()
         assertEquals(setOf(2), errorLines)
         assertOpen(incomplete)
+
+        // Review 7799: a constant binds only when it is complete and its declaration is kept. Trailing
+        // junk makes the named test's declaration loop roll the constant back, and a top-level
+        // `const f` lacks its type and initializer; neither leaves `f` bound, so the later `f<1` is
+        // the unclosed application and the following statement is intact.
+        fun errorLines(file: PsiElement) = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            .map { StringUtil.offsetToLineNumber(file.text, it.textOffset) }.toSet()
+        fun assertOpenBefore(scope: PsiElement, next: PsiElement) {
+            val open = PsiTreeUtil.findChildrenOfType(scope, HglUnclosedApplicationExpr::class.java).single()
+            assertEquals("f<1", open.text)
+            assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+            assertTrue(PsiTreeUtil.findChildrenOfType(scope, HglComparisonExpr::class.java).isEmpty())
+            assertEquals("let a = f<1", previousStatement(next).text)
+        }
+        val rolledBack = createPsiFile("rollback.hgl", """
+            |module examples.rollback
+            |const fn f<const on: bool>() -> bool => on
+            |test recovery {
+            |    const f: i64 = 1 junk
+            |    let a = f<1
+            |    assert true
+            |}
+        """.trimMargin())
+        assertEquals(setOf(3), errorLines(rolledBack))
+        assertTrue(PsiTreeUtil.findChildrenOfType(rolledBack, HglConstantDecl::class.java).isEmpty())
+        val asserted = PsiTreeUtil.findChildrenOfType(rolledBack, HglAssertStmt::class.java).single()
+        assertEquals("assert true", asserted.text)
+        assertOpenBefore(rolledBack, asserted)
+
+        val topLevel = createPsiFile("incomplete_top.hgl", """
+            |module examples.incomplete_top_constant
+            |const fn f<const on: bool>() -> bool => on
+            |const f
+            |fn probe() -> bool {
+            |    let a = f<1
+            |    return true
+            |}
+        """.trimMargin())
+        // The missing `:` and the missing type (reported at `fn`, as on main); `probe` still parses.
+        assertEquals(setOf(2, 3), errorLines(topLevel))
+        val declared = PsiTreeUtil.findChildOfType(topLevel, HglConstantDecl::class.java)!!
+        assertEquals("f", declared.name)
+        assertNull(declared.type)
+        val probe = PsiTreeUtil.findChildrenOfType(topLevel, HglFunctionDecl::class.java).single { it.name == "probe" }
+        val returned = PsiTreeUtil.findChildOfType(probe, HglReturnStmt::class.java)!!
+        assertEquals("return true", returned.text)
+        assertOpenBefore(probe, returned)
 
         // Within its own test the constant shadows the generic: `f<1` there is a comparison.
         val within = accepted("""
