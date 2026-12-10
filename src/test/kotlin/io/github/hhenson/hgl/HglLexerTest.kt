@@ -117,6 +117,37 @@ class HglLexerTest : LexerTestCase() {
         }
     }
 
+    /**
+     * LEX-18: a malformed `@[` attempt seeks its `]` only on its own physical line, and a zone
+     * annotation never spans a break, for a line feed, a carriage return and a CRLF pair.
+     */
+    fun testZoneAttemptStopsAtEveryLineBreakForm() {
+        val bad = com.intellij.psi.TokenType.BAD_CHARACTER
+        for (lineBreak in listOf("\n", "\r", "\r\n")) {
+            val end = lineBreak.length
+            // standalone attempt: `@[UTC` is 0..5 and the `]` after the break is punctuation
+            assertTokenRanges(
+                "@[UTC${lineBreak}]",
+                listOf(
+                    Triple(bad, 0, 5),
+                    Triple(HglTypes.NEWLINE, 5, 5 + end),
+                    Triple(HglTypes.RBRACKET, 5 + end, 6 + end),
+                ),
+            )
+            // time then bracket: `@09:30` is 0..6 and `[` indexes
+            assertTokenRanges(
+                "@09:30[UTC${lineBreak}]",
+                listOf(
+                    Triple(HglTypes.TEMPORAL_LITERAL, 0, 6),
+                    Triple(HglTypes.LBRACKET, 6, 7),
+                    Triple(HglTypes.IDENTIFIER, 7, 10),
+                    Triple(HglTypes.NEWLINE, 10, 10 + end),
+                    Triple(HglTypes.RBRACKET, 10 + end, 11 + end),
+                ),
+            )
+        }
+    }
+
     private fun assertTokenRanges(text: String, expected: List<Triple<IElementType, Int, Int>>) {
         val lexer = createLexer()
         lexer.start(text)
