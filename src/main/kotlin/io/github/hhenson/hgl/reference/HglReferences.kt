@@ -105,6 +105,18 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
     }
 }
 
+/** The file-visible import alias in `alias::name`. */
+internal class HglQualifierReference(element: HglQualifiedName) :
+    PsiReferenceBase<HglQualifiedName>(element, element.identList.first().textRangeInParent) {
+
+    override fun resolve() = HglScope.findAlias(element, element.identList.first().text)
+
+    override fun handleElementRename(newElementName: String): PsiElement {
+        element.identList.first().replace(HglElementFactory.createIdent(element.project, newElementName))
+        return element
+    }
+}
+
 /** The declaration an imported name refers to in its module. */
 class HglImportItemReference(element: HglImportItem) :
     PsiPolyVariantReferenceBase<HglImportItem>(element, element.nameIdentifier?.textRangeInParent ?: TextRange.EMPTY_RANGE) {

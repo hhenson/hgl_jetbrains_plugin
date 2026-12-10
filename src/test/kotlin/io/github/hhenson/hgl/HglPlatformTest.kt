@@ -7,6 +7,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
+import com.intellij.refactoring.BaseRefactoringProcessor.ConflictsInTestsException
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.highlighting.HglColors
@@ -334,27 +335,74 @@ class HglPlatformTest : HglEditorFixture() {
         assertTrue(target is HglFunctionDecl)
     }
 
-    fun testAliasResolvesAcrossModules() {
-        myFixture.addFileToProject("market_data.hgl", marketData)
-        myFixture.configureByText(
-            "book.hgl",
-            """
-            module examples.instrument_book
-
+    fun testRenameImportAliasInTypeAndValueReferences() {
+        val library = myFixture.addFileToProject("market_data.hgl", marketData)
+        myFixture.addFileToProject("core.hgl", "module core\nconst prices: i64 = 0")
+        val otherSource = """
+            module book part other
             use examples.market_data as market
+            fn other(q: market::Quote) => market::spread(q)
+        """.trimIndent()
+        val other = myFixture.addFileToProject("other.hgl", otherSource)
+        fun source(alias: String) = """
+            module book
+            use examples.market_data as $alias
+            fn read(q: $alias::Quote) => $alias::spread(q)
+            fn unrelated(prices: i64) => prices
+        """.trimIndent()
+        myFixture.configureByText("book.hgl", source("market").replace("as market", "as mar<caret>ket"))
+        val alias = myFixture.elementAtCaret
+        assertInstanceOf(alias, HglUseAlias::class.java)
+        assertEquals(2, myFixture.findUsages(alias).size)
 
-            export struct Future: market::Instr<caret>ument {
-                expiry: i64
+        myFixture.renameElementAtCaret("prices")
+        myFixture.checkResult(source("prices"))
+        assertEquals(otherSource, other.text)
+
+        val file = myFixture.file as HglFile
+        val renamedAlias = file.useDecls.single().useAlias!!
+        val highlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        for ((export, colour) in mapOf("Quote" to HglColors.STRUCT_REFERENCE, "spread" to HglColors.FUNCTION_CALL)) {
+            val qualifierOffset = file.text.indexOf("prices::$export")
+            val exportOffset = qualifierOffset + "prices::".length
+            assertEquals(renamedAlias, file.findReferenceAt(qualifierOffset)?.resolve())
+            val reference = file.findReferenceAt(exportOffset) as PsiPolyVariantReference
+            val target = reference.multiResolve(false).single().element as HglNamedElement
+            assertEquals(export, target.name)
+            assertEquals(library, target.containingFile)
+            assertTrue(highlights.any { it.startOffset == qualifierOffset && it.forcedTextAttributesKey == HglColors.MODULE_PATH })
+            assertTrue(highlights.any { it.startOffset == exportOffset && it.forcedTextAttributesKey == colour })
+        }
+    }
+
+    fun testRenameImportAliasRejectsPreludeNameEvenWithoutUsages() {
+        myFixture.addFileToProject("core_prices.hgl", "module core part pricing\nexport const prices: i64 = 0")
+        myFixture.addFileToProject("library.hgl", "module library\nexport const tick: i64 = 1")
+        for (body in listOf("", "\nconst fn read() -> i64 => market::tick")) {
+            val source = "module book\nuse library as mar<caret>ket$body"
+            myFixture.configureByText("book.hgl", source)
+            val conflict = org.junit.Assert.assertThrows(ConflictsInTestsException::class.java) {
+                myFixture.renameElementAtCaret("prices")
             }
-            """.trimIndent(),
-        )
-        val target = resolveAtCaret().single()
-        assertTrue(target is HglStructDecl)
-        assertEquals("Instrument", (target as HglNamedElement).name)
+            assertEquals("'prices' is already bound at the declaration of import alias 'market'.", conflict.message)
+            myFixture.checkResult(source.replace("<caret>", ""))
+        }
+    }
 
-        myFixture.configureByText("c.hgl", "module c\n\nuse examples.market_data as mar<caret>ket\n\nfn f() -> f64 => market::spread\n")
-        val alias = myFixture.file.findElementAt(myFixture.caretOffset)?.parent?.parent
-        assertTrue("expected the alias, got $alias", alias is HglUseAlias)
+    fun testRenameImportAliasReportsShadowingBeforeEditingAnyUse() {
+        myFixture.addFileToProject("library.hgl", "module library\nexport const tick: i64 = 1")
+        val source = """
+            module book
+            use library as mar<caret>ket
+            const fn first() -> i64 => market::tick
+            const fn read(prices: i64) -> i64 => market::tick + prices
+        """.trimIndent()
+        myFixture.configureByText("book.hgl", source)
+        val conflict = org.junit.Assert.assertThrows(ConflictsInTestsException::class.java) {
+            myFixture.renameElementAtCaret("prices")
+        }
+        assertEquals("Renaming 'market' to 'prices' conflicts with the parameter 'prices' at this use.", conflict.message)
+        myFixture.checkResult(source.replace("<caret>", ""))
     }
 
     fun testModulePathResolvesToTheFile() {
