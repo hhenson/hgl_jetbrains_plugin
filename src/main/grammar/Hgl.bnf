@@ -185,6 +185,7 @@ private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_
                           | <<isKw "NATIVE_KW">> | <<afterCommentBreakOnLine>>)
 
 private nls ::= NEWLINE*
+private block_line_recover ::= !<<afterCommentBreakOnLine>> statement_recover
 // LEX-5: a body may start one logical line after its header.
 private body_gap ::= continuation_gap &LBRACE
 private continuation_gap ::= nls <<continuesLine>>
@@ -399,7 +400,6 @@ private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>)
 private statement_recover ::= !(NEWLINE | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
                                | START_KW | STOP_KW | WHEN_KW | FOR_KW | WHILE_KW | YIELD_KW
                                | RETURN_KW | ASSERT_KW | SWITCH_KW)
-private block_line_recover ::= !<<afterCommentBreakOnLine>> statement_recover
 
 private statement ::= local_decl
             | state_decl
