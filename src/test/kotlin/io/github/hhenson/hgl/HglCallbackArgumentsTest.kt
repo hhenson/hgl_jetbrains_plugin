@@ -112,6 +112,46 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
         }
     }
 
+    fun testOmittedNullableOptionKeepsItsCandidate() {
+        val header = """
+            operator thin(x: i64) -> i64
+            /**
+            Keep every sample-th value, at most limit of them.
+
+            Options:
+                - `limit`: Most values kept. Omitted, it is null and nothing caps them.
+                - `sample`: Keeps one value in every that many from the nullable candidate.
+            */
+            impl const fn thin{limit: i64?, sample: i64 = 1}(x: i64) -> i64 => x
+            /**
+            Keep values the gate admits.
+
+            Options:
+                - `gate`: Whether any value is kept.
+                - `sample`: Keeps one value in every that many from the gated candidate.
+            */
+            impl const fn thin{gate: bool, sample: i64 = 1}(x: i64) -> i64 => x
+            const fn example(x: i64) -> i64 =>
+        """.trimIndent() + " "
+        for ((options, owner, text) in listOf(
+            Triple("""sam<caret>ple: 2""", "limit: i64?", "from the nullable candidate"),
+            Triple("""limit: 3, sam<caret>ple: 2""", "limit: i64?", "from the nullable candidate"),
+            Triple("""gate: true, sam<caret>ple: 2""", "gate: bool", "from the gated candidate"),
+        )) {
+            configure(header + "thin{$options}(x)")
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as com.intellij.psi.PsiPolyVariantReference
+            val option = reference.multiResolve(false).map { it.element }.single() as HglConfigurationParameter
+            assertEquals("sample", option.name)
+            assertTrue(options, owner in option.parentOfType<io.github.hhenson.hgl.psi.HglFunctionDecl>()!!.text)
+            assertSame(option, myFixture.elementAtCaret)
+            val target = HglDocumentationTargetProvider()
+                .documentationTargets(myFixture.file, myFixture.caretOffset).single()
+            assertNotNull(target.computeDocumentation())
+            val html = HglDocumentation.html(option)!!
+            assertTrue(html, text in html)
+        }
+    }
+
     fun testBorrowedEndpointPacksResolveTheirPayloadsAndKeepOnlyFixedLabels() {
         val declaration = "native const fn count_ready<...As, ...Ks>(const label: str, args: ...endpoint<As>, kwargs: ...{endpoint<Ks>}) -> i64"
         for (name in listOf("As", "Ks")) {

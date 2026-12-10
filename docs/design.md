@@ -295,7 +295,9 @@ filled by positional or named arguments.
 An operator candidate may add options (GEN-6). Completion shows each label once,
 including a required option that would select its candidate. Go to Declaration
 offers candidates compatible with the supplied arguments and omits one whose
-required option is absent. Shared labels navigate to the public signature.
+required option is absent. An option is required when it has no default and
+its type is not written `T?`, which defaults to null (UNIT-8). Shared labels
+navigate to the public signature.
 Candidate lookup uses the gutter’s implementation index and the caller’s test
 scope. The compiler selects candidates by type.
 Fixed parameters precede packs (FN-8). Named calls offer declared configuration
