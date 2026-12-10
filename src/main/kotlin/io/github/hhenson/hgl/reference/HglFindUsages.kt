@@ -8,6 +8,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.refactoring.rename.RenamePsiElementProcessor
 import com.intellij.refactoring.rename.UnresolvableCollisionUsageInfo
 import com.intellij.usageView.UsageInfo
+import com.intellij.util.containers.MultiMap
 import io.github.hhenson.hgl.lexer.HglLexerAdapter
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglQualifiedName
@@ -43,6 +44,13 @@ class HglRefactoringSupportProvider : RefactoringSupportProvider() {
 
 class HglAliasRenameProcessor : RenamePsiElementProcessor() {
     override fun canProcessElement(element: PsiElement): Boolean = element is HglUseAlias
+
+    override fun findExistingNameConflicts(element: PsiElement, newName: String, conflicts: MultiMap<PsiElement, String>) {
+        val alias = element as HglUseAlias
+        val existing = HglScope.resolve(alias, newName, includeImplementations = false)
+            .firstOrNull { it != alias } ?: return
+        conflicts.putValue(existing, "'$newName' is already bound at the declaration of import alias '${alias.name}'.")
+    }
 
     override fun findCollisions(
         element: PsiElement, newName: String, allRenames: Map<out PsiElement, String>, result: MutableList<UsageInfo>,

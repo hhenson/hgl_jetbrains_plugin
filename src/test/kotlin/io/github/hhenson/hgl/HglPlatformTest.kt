@@ -331,7 +331,7 @@ class HglPlatformTest : HglEditorFixture() {
 
     fun testRenameImportAliasInTypeAndValueReferences() {
         val library = myFixture.addFileToProject("market_data.hgl", marketData)
-        myFixture.addFileToProject("core.hgl", "module core\nexport const prices: i64 = 0")
+        myFixture.addFileToProject("core.hgl", "module core\nconst prices: i64 = 0")
         val otherSource = """
             module book part other
             use examples.market_data as market
@@ -366,6 +366,20 @@ class HglPlatformTest : HglEditorFixture() {
             assertEquals(library, target.containingFile)
             assertTrue(highlights.any { it.startOffset == qualifierOffset && it.forcedTextAttributesKey == HglColors.MODULE_PATH })
             assertTrue(highlights.any { it.startOffset == exportOffset && it.forcedTextAttributesKey == colour })
+        }
+    }
+
+    fun testRenameImportAliasRejectsPreludeNameEvenWithoutUsages() {
+        myFixture.addFileToProject("core_prices.hgl", "module core part pricing\nexport const prices: i64 = 0")
+        myFixture.addFileToProject("library.hgl", "module library\nexport const tick: i64 = 1")
+        for (body in listOf("", "\nconst fn read() -> i64 => market::tick")) {
+            val source = "module book\nuse library as mar<caret>ket$body"
+            myFixture.configureByText("book.hgl", source)
+            val conflict = org.junit.Assert.assertThrows(ConflictsInTestsException::class.java) {
+                myFixture.renameElementAtCaret("prices")
+            }
+            assertEquals("'prices' is already bound at the declaration of import alias 'market'.", conflict.message)
+            myFixture.checkResult(source.replace("<caret>", ""))
         }
     }
 
