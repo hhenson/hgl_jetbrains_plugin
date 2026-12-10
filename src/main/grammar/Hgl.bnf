@@ -173,11 +173,12 @@
 
 hglFile ::= nls module_line? top_item*
 
-private module_line ::= (module_decl | application_decl) &(NEWLINE | <<eof>>) {pin=1}
+private module_line ::= (module_decl | application_decl) &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
 private top_item ::= !<<eof>> (NEWLINE | declaration_item)
 private declaration_item ::= !NEWLINE declaration_body {pin=1 recoverWhile=line_recover}
 // Each declaration is a binding scope for its parameters (GEN-14 shadowing, HglParserUtil.knownGeneric).
-private declaration_body ::= <<scope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
+// A constant binds once its declaration is kept free of syntax errors (HglParserUtil.declarationScope).
+private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
 // Recovery stops at the line end or at a word that can only start a
 // declaration, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
@@ -217,7 +218,8 @@ private declaration ::= use_decl
 error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of error_code>> nls RBRACE {pin=1}
 error_code ::= STRING_LITERAL
 
-constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<boundInFile>> COLON nls type initializer {pin=3}
+// The name binds when its declaration ends without a syntax error (HglParserUtil.declarationScope).
+constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<declareConstant>> COLON nls type initializer {pin=3}
 run_statement ::= (EVAL_KW | RUN_KW) harness_target
 store_call ::= simple_name call_suffix
 
@@ -279,14 +281,18 @@ private native_member_body ::= inject_decl SEMICOLON? | native_hook
 native_hook ::= (START_KW | WHEN_KW | STOP_KW) SEMICOLON {pin=1}
 
 test_context ::= TEST_KW body_gap LBRACE test_context_item* RBRACE {pin=2}
-private test_context_item ::= !RBRACE (NEWLINE | test_member_item)
-private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recoverWhile=statement_recover}
+private test_context_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (test_member_item <<closeBlockItem>> | <<abandonBlockItem>>))
+private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recoverWhile=block_line_recover}
 // Each context member is its own binding scope; the hooks keep the declaration's accessors, and
 // the frame closes whether or not a declaration matched.
-private test_member_body ::= <<openMemberScope>> ((function_decl | struct_decl | enum_decl | test_decl) <<closeMemberScope>> | <<abandonMemberScope>>) &(NEWLINE | RBRACE) {pin=2}
+private test_member_body ::= <<openMemberScope>> ((function_decl | struct_decl | enum_decl | test_decl) <<closeMemberScope>> | <<abandonMemberScope>>) &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>) {pin=2}
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
-test_block ::= LBRACE nls (test_declaration &(NEWLINE | RBRACE) nls)* block_item* RBRACE {pin=1 elementType=block}
-private test_declaration ::= !EXPORT_KW <<scope test_declaration_body>>
+// A named test is one binding scope (TST-1): its constants end with it.
+test_block ::= LBRACE <<testScope test_block_items>> RBRACE {pin=1 elementType=block}
+private test_block_items ::= nls (test_declaration nls)* block_item*
+// The boundary is inside the declaration's scope: a declaration it rolls back binds nothing.
+private test_declaration ::= !EXPORT_KW <<declarationScope test_declaration_item>>
+private test_declaration_item ::= test_declaration_body &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>)
 private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl
 private integration_test_head ::= timeout_annotation? <<kw "INTEGRATION_TEST_KW">>
 timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_LITERAL nls RPAREN NEWLINE+ {pin=2}
@@ -296,7 +302,8 @@ timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_L
 // ---------------------------------------------------------------------------
 
 generic_parameters ::= <<adjacent>> LT nls <<list_of generic_parameter>> nls GT {pin=2}
-generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <<inGroup size_expression>>)? | ELLIPSIS ident <<bound>> pack_cardinality? | ident <<bound>>
+generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <<inGroup size_expression>>)?
+                    | ELLIPSIS ident <<boundType>> pack_cardinality? | ident <<boundType>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
 configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<bound>> COLON nls type (EQ nls grouped_expr)? {pin=4}
@@ -316,10 +323,13 @@ pack_cardinality ::= <<adjacent>> LBRACE nls INT_LITERAL nls (COLON nls (INT_LIT
 private arrow_op ::= nls ARROW nls
 private fat_arrow_op ::= nls FAT_ARROW nls
 
-private opt_requires ::= (nls requires_clause)?
-private expect_clauses ::= (nls expect_clause)*
-requires_clause ::= REQUIRES_KW nls constraint {pin=1}
-expect_clause ::= <<kw "EXPECT_KW">> expr (continuation_gap &RAISES_KW)? RAISES_KW (continuation_gap &STRING_LITERAL)? STRING_LITERAL {pin=1}
+private opt_requires ::= (continuation_gap requires_clause)?
+// LEX-5: a guard attaches, and its condition follows `expect`, across one logical break.
+private expect_clauses ::= (continuation_gap expect_clause)*
+requires_clause ::= REQUIRES_KW continuation_gap constraint {pin=1}
+// A missing condition leaves the next guard or declaration whole.
+private expect_condition ::= continuation_gap !<<nextClauseAfterBreak>> expr
+expect_clause ::= <<kw "EXPECT_KW">> expect_condition (continuation_gap &RAISES_KW)? RAISES_KW (continuation_gap &STRING_LITERAL)? STRING_LITERAL {pin=1}
 
 constraint ::= constraint_and (or_op constraint_and)*
 constraint_and ::= constraint_term (and_op constraint_term)*
@@ -388,14 +398,16 @@ private size_expression ::= <<sizeExpr>>
 // Blocks and statements
 // ---------------------------------------------------------------------------
 
+private block_line_recover ::= !<<afterBlockItemCommentBreak>> statement_recover
 private block_items ::= block_item*
 block ::= LBRACE <<inBlock block_items>> RBRACE {pin=1}
-private block_item ::= !RBRACE (NEWLINE | statement_item)
-private statement_item ::= !(NEWLINE | RBRACE) statement_body {pin=1 recoverWhile=statement_recover}
+private block_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (statement_item <<closeBlockItem>> | <<abandonBlockItem>>))
+private statement_item ::= !(NEWLINE | RBRACE) statement_body {pin=1 recoverWhile=block_line_recover}
 private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
+// An ungrouped `in` after a comment break can start the next statement as a name.
 private statement_recover ::= !(NEWLINE | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
                                | START_KW | STOP_KW | WHEN_KW | FOR_KW | WHILE_KW | YIELD_KW
-                               | RETURN_KW | ASSERT_KW | SWITCH_KW)
+                               | RETURN_KW | ASSERT_KW | SWITCH_KW | (<<isKw "IN_KW">> <<afterCommentBreak>>))
 
 private statement ::= local_decl
             | state_decl
@@ -482,8 +494,8 @@ private equality_op ::= nls (EQEQ | NEQ) (<<operatorOptions>>)? nls {pin=2}
 private comparison_op ::= ordering_op | membership_op
 // GEN-14c: inside generic arguments a `>` at their own level closes the list.
 private ordering_op ::= nls (LT | LE | <<gtCompares>> GT | GE | SPACESHIP) (<<operatorOptions>>)? nls {pin=2}
-// EXPR-21, LEX-5: `in` continues onto a new line only inside a group.
-private membership_op ::= (<<grouped>> nls)? <<kw "IN_KW">> (<<operatorOptions>>)? nls {pin=2}
+// EXPR-21, LEX-5/21: `in` continues across a logical break only inside a group.
+private membership_op ::= (<<grouped>> nls)? <<membershipIn>> (<<operatorOptions>>)? nls {pin=2}
 private add_op ::= nls (PLUS | MINUS) (<<operatorOptions>>)? nls {pin=2}
 private mul_op ::= nls (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? nls {pin=2}
 
@@ -531,7 +543,7 @@ else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
 run_expr ::= <<inIntegrationBody>> RUN_KW harness_target {pin=2}
 harness_target ::= call_options? qualified_name generic_arguments? call_suffix
-key_membership_expr ::= simple_name <<kw "IN_KW">> &<<textIs "arg_keys">> qualified_name <<adjacent>> LPAREN nls simple_name nls RPAREN
+key_membership_expr ::= simple_name <<membershipIn>> &<<textIs "arg_keys">> qualified_name <<adjacent>> LPAREN nls simple_name nls RPAREN
 block_expr ::= &LBRACE <<braceInsideExpression>> block
 reference_expr ::= &IDENTIFIER qualified_name
 
@@ -555,7 +567,7 @@ named_argument ::= member_name COLON nls argument_value {pin=1}
 enum_decl ::= EXPORT_KW? ENUM_KW ident body_gap LBRACE nls <<list_of enum_member>>? nls RBRACE {pin=2}
 enum_member ::= member_name (EQ nls size_expression)?
 native_type_decl ::= EXPORT_KW? <<kw "NATIVE_KW">> <<kw "TYPE_KW">> ident native_type_body? {pin=3}
-native_type_body ::= body_gap LBRACE nls (native_property (NEWLINE+ native_property)* nls)? RBRACE {pin=2}
+native_type_body ::= body_gap LBRACE nls (native_property ((NEWLINE+ | <<afterCommentBreakOnLine>>) native_property)* nls)? RBRACE {pin=2}
 native_property ::= member_name COLON nls type {pin=2}
 // After a symbol, {name,} is a set operand. A named configuration starts with a colon entry.
 private symbol_options ::= &(LBRACE nls member_name COLON) operator_configuration
