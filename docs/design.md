@@ -327,10 +327,11 @@ Fixed parameters precede packs (FN-8). Named calls offer declared configuration
 parameters in braces, including Core’s `join{separator: "/"}("a", "b")`.
 Brace labels navigate to the public declaration. Configured compound assignments
 (`+={ }`, `-={ }`, `*={ }`, `/={ }`, `//={ }`, `%={ }`) complete and navigate option
-labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
-`ifloordiv_`, `imod_`) and its candidates (EXPR-18). In a temporal `fn` outside its
+labels against the corresponding Core compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
+`ifloordiv_`, `imod_`) and the candidates bound to it, even when lexical scope has a same-spelled
+operator (EXPR-18/19). Explicitly named calls keep lexical lookup. In a temporal `fn` outside its
 hooks and `yield` statements, the place may be a connection rebound through the
-symbol's identity (`add_` for `+=`). The editor has no types, so it offers both
+symbol's Core identity (`add_` for `+=`). The editor has no types, so it offers both
 identities' options there, as in the call an `eval` or `run` takes. An anonymous
 function's body follows the function type that accepts it (FN-17). Accepted only as
 `const fn(...)`, by the declaration or by every candidate, it is value code.

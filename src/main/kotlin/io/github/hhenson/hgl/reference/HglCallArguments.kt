@@ -182,7 +182,10 @@ internal fun HglAssignmentTail.compoundOperatorNames(): List<String> {
 
 /** The shared lookup of a compound assignment's identity declarations. */
 internal fun HglAssignmentTail.compoundOperators(): List<HglOperatorDecl> = compoundOperatorNames().mapNotNull { name ->
-    HglScope.resolve(this, name, includeImplementations = false).singleOrNull() as? HglOperatorDecl
+    HglModuleIndex.findFiles(project, "core")
+        .flatMap { HglScope.exportedDeclarations(it, name) }
+        .filterIsInstance<HglOperatorDecl>()
+        .singleOrNull()
 }
 
 /**
