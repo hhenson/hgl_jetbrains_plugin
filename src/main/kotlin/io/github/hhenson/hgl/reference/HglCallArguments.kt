@@ -1,8 +1,10 @@
 package io.github.hhenson.hgl.reference
 
+import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementResolveResult
 import com.intellij.psi.PsiPolyVariantReferenceBase
+import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
@@ -182,7 +184,7 @@ private fun HglNamedElement.requiredCompoundOptions(operator: HglOperatorDecl): 
         !option.hasDefault && PsiTreeUtil.getChildOfType(option, HglType::class.java)?.question == null &&
             (option !is HglGenericParameter || option.name !in typeNames)
     }
-    val inherited = operator.compoundOptions().filter { it.hasDefault && it.lastChild.text != "null" }
+    val inherited = operator.compoundOptions().filter { it.hasDefault && !it.hasNullDefault }
         .mapNotNull { it.name }.toSet()
     return places.mapNotNull { it.name }.toSet() + (required.mapNotNull { it.name }.toSet() - inherited)
 }
@@ -199,6 +201,14 @@ private fun HglNamedElement.compoundOptions(): List<HglNamedElement> =
 
 private val HglNamedElement.hasDefault: Boolean
     get() = node.findChildByType(HglTypes.EQ) != null
+
+/** The default is `null`, however it is grouped. */
+private val HglNamedElement.hasNullDefault: Boolean
+    get() = generateSequence(node.findChildByType(HglTypes.EQ)?.treeNext) { it.treeNext }
+        .flatMap { PsiTreeUtil.collectElements(it.psi) { leaf -> leaf.firstChild == null }.asSequence() }
+        .filter { it !is PsiWhiteSpace && it !is PsiComment }
+        .joinToString("") { it.text }
+        .trim('(', ')') == "null"
 
 internal class HglCompoundOptionReference(element: HglNamedArgument, private val assignment: HglAssignmentTail) :
     PsiPolyVariantReferenceBase<HglNamedArgument>(element, element.memberName.textRangeInParent) {

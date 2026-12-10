@@ -358,26 +358,29 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
     }
 
     fun testCompoundAssignmentIdentityNullDefaultReachesOnlyANullableOption() {
-        val meter = """
-            struct Meter { value: i64 }
-            operator iadd_<L, R>{limit: i64? = null}(var lhs: L, rhs: R)
-            /** Needs a limit.
-            Args:
-                mode: Mode with a limit.
-            */
-            impl const fn iadd_{limit: i64}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
-            /** May omit the limit.
-            Args:
-                mode: Mode with a nullable limit.
-            */
-            impl const fn iadd_{limit: i64?}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
-        """.trimIndent() + "\n"
-        val required = "iadd_{limit: i64}" to "Mode with a limit."
-        val nullable = "iadd_{limit: i64?}" to "Mode with a nullable limit."
-        fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
+        // GEN-6g: `null`, grouped or not, is no default for an `i64`.
+        for (default in listOf("null", "( (null) )")) {
+            val meter = """
+                struct Meter { value: i64 }
+                operator iadd_<L, R>{limit: i64? = $default}(var lhs: L, rhs: R)
+                /** Needs a limit.
+                Args:
+                    mode: Mode with a limit.
+                */
+                impl const fn iadd_{limit: i64}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+                /** May omit the limit.
+                Args:
+                    mode: Mode with a nullable limit.
+                */
+                impl const fn iadd_{limit: i64?}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+            """.trimIndent() + "\n"
+            val required = "iadd_{limit: i64}" to "Mode with a limit."
+            val nullable = "iadd_{limit: i64?}" to "Mode with a nullable limit."
+            fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
 
-        assertCompoundOptionTargets(meter + body("mo<caret>de: true"), listOf(nullable))
-        assertCompoundOptionTargets(meter + body("limit: 1, mo<caret>de: true"), listOf(required, nullable))
+            assertCompoundOptionTargets(meter + body("mo<caret>de: true"), listOf(nullable))
+            assertCompoundOptionTargets(meter + body("limit: 1, mo<caret>de: true"), listOf(required, nullable))
+        }
     }
 
     fun testCompoundAssignmentRespectsImportsPublicOptionsAndTestScope() {
