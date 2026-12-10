@@ -180,7 +180,8 @@ private declaration_body ::= declaration &(NEWLINE | <<eof>> | <<afterCommentBre
 // Recovery stops at the line end or at a word that can only start a
 // declaration, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
-                          | TEST_KW | EXPORT_KW | IMPL_KW | ABSTRACT_KW | CONST_KW | MODULE_KW | <<isKw "NATIVE_KW">>)
+                          | TEST_KW | EXPORT_KW | IMPL_KW | ABSTRACT_KW | CONST_KW | MODULE_KW
+                          | <<isKw "NATIVE_KW">> | <<afterCommentBreak>>)
 
 private nls ::= NEWLINE*
 // LEX-5: a body may start one logical line after its header.
@@ -250,8 +251,9 @@ struct_decl ::= EXPORT_KW? ABSTRACT_KW? STRUCT_KW ident generic_parameters? stru
 struct_parents ::= COLON nls <<list_of type>> {pin=1}
 struct_body ::= body_gap LBRACE struct_body_item* RBRACE {pin=2}
 private struct_body_item ::= !RBRACE (NEWLINE | struct_member_item)
-private struct_member_item ::= !(NEWLINE | RBRACE) struct_member_body {pin=1 recoverWhile=statement_recover}
+private struct_member_item ::= !(NEWLINE | RBRACE) struct_member_body {pin=1 recoverWhile=struct_member_recover}
 private struct_member_body ::= struct_member &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
+private struct_member_recover ::= !<<afterCommentBreak>> statement_recover
 struct_member ::= member_name (COLON nls type (EQ nls expr)? | EQ nls expr) {pin=1}
 
 operator_decl ::= EXPORT_KW? OPERATOR_KW ident generic_parameters? configuration_parameters? function_signature opt_requires operator_properties* {pin=2}

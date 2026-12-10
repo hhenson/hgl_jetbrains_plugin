@@ -196,8 +196,8 @@ struct. The compiler owns contextual typing and GEN-5’s
 `operator.sequence_reading` warning.
 
 Newlines are explicit tokens. Whitespace and comments stay in the PSI.
-The parser counts a line break inside a block or documentation comment at
-top-level declaration and struct-field boundaries (LEX-21).
+Top-level declaration and struct-field parsing and recovery honor line breaks
+inside block and documentation comments (LEX-21).
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
