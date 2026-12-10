@@ -96,11 +96,14 @@ the section’s `recognized` field.
 Saving a local HGL file in a trusted project starts `hgl check --json` on
 the configured source roots or the saved file. Saves for the same roots
 supersede each other and cancel the previous process. Checks run in the
-background. The annotator applies errors and warnings to saved documents
-whose file and document stamps still match the check. A file closed during
-the check keeps its findings: opening it unmodified shows them, and an
-unsaved edit hides them. A clean report clears previous findings for those
-roots.
+background. Before launching the compiler, the check records the VFS identity
+and modification stamp of sources under its roots, including unindexed directories.
+It accepts a reported file only if it resolves to an observed version. VFS events
+track edits, replacements and moves through publication and retire findings already
+published for the affected files. Opening an unchanged
+closed file shows its findings. The annotator checks saved document and file
+stamps for files open at launch and hides findings on unsaved edits. A clean
+report clears previous findings for those roots.
 
 Version 1 uses zero-based UTF-16 positions and half-open ranges. Tooltips
 include the code, rule, notes and related locations. Bundled-core locations
@@ -196,8 +199,10 @@ struct. The compiler owns contextual typing and GEN-5’s
 `operator.sequence_reading` warning.
 
 Newlines are explicit tokens. Whitespace and comments stay in the PSI.
-Top-level declaration and struct-field parsing and recovery honor line breaks
-inside block and documentation comments (LEX-21).
+Line breaks inside block and documentation comments also separate file headers,
+declarations, test-context members, test-local declarations, struct fields,
+native properties, and statements where a newline would (LEX-21). Recovery at
+declaration, struct-field, test-context, and statement boundaries honors those breaks.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
@@ -241,8 +246,9 @@ statements, as `x<y` + `in[z]>(y)` does.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,
-whose name resolves to the pack (GEN-10). `x in c` is a comparison; outside a
-group `in` first on a line continues nothing (EXPR-21, LEX-5). A `requires`
+whose name resolves to the pack (GEN-10). `x in c` is a comparison. Outside a
+group, a logical break before `in`, including one inside a comment, ends
+the expression (EXPR-21, LEX-5/21). A `requires`
 operand may be an additive expression of constants (GEN-2).
 The corpus test expects a parse error exactly on each line a
 `# expect-error(parse, ...)` annotation applies to (TST-12), and nowhere else.
@@ -264,9 +270,12 @@ across one logical break, a multiline comment counting as one (LEX-5); two
 separate. After a bare `expect` and its break, a line that begins a declaration
 or the next guard (`expect x`, `expect (x)`) is no condition, so recovery keeps
 it whole; `expect > 0`, an adjacent call `expect(x)` and a qualified
-`expect::f(x)` are still conditions (LEX-27). Its condition resolves the declaration's parameters,
-configuration and generic value parameters, and hover keeps `expect` lines with
-the signature (SDOC-4).
+`expect::f(x)` are still conditions (LEX-27). After that break, `expect -x`
+continues a subtraction when `expect` binds a value. Type parameters and
+type packs leave it as a new guard. If the scope lookup finds no binding,
+the parser uses an isolated grammar pass and caches the module constants
+and selective imports it finds (UNIT-2, UNIT-6). The compiler resolves what
+an import names. Hover keeps `expect` lines with the signature (SDOC-4).
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
@@ -311,15 +320,26 @@ parameters in braces, including Core’s `join{separator: "/"}("a", "b")`.
 Brace labels navigate to the public declaration. Configured compound assignments
 (`+={ }`, `-={ }`, `*={ }`, `/={ }`, `//={ }`, `%={ }`) complete and navigate option
 labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
-`ifloordiv_`, `imod_`) and its candidates (EXPR-18). Go to Declaration and
-Quick Documentation omit a candidate whose mandatory option the braces leave
-out (GEN-6f): an input past the two operands, a configuration parameter or a
-generic value parameter that no input type names, with no default of its own or
-the identity’s and not written `T?`. The identity’s `null` default is not one for a
-parameter written without `?` (GEN-6g). A `var` input is mandatory whatever it
-declares (FN-15). Completion still offers it. TYPE-18’s `type(e)` is an
-expression and accepts one operand. The descriptor spelling `Type` is contextual
-in annotations. A bare angle argument follows the declared parameter kind.
+`ifloordiv_`, `imod_`) and its candidates (EXPR-18). In a temporal `fn` outside its
+hooks and `yield` statements, the place may be a connection rebound through the
+symbol's identity (`add_` for `+=`). The editor has no types, so it offers both
+identities' options there, as in the call an `eval` or `run` takes. An anonymous
+function's body follows the function type that accepts it (FN-17). Accepted only as
+`const fn(...)`, by the declaration or by every candidate, it is value code.
+Accepted as `fn(...)`, by candidates that disagree, by a candidate whose type is
+generic or absent, or by no known type, it may be composed even in value code, and it keeps
+both identities. A written option keeps only the identities that take it.
+Value code, hooks, sources and tests use the compound identity.
+Go to Declaration and Quick Documentation omit candidates missing a mandatory
+option (GEN-6f). The check covers inputs past the two operands, configuration
+parameters and generic value parameters that no input type names. A candidate
+uses its own default, an admissible default from its identity or the implicit
+null of `T?` (GEN-6g, UNIT-8). An inherited `null`, grouped or not, reaches only
+`T?` and `signal`. A `var` input is always mandatory (FN-15). Completion offers
+missing options.
+TYPE-18’s `type(e)` is an expression and accepts one operand. The descriptor
+spelling `Type` is contextual in annotations. A bare angle argument follows the
+declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
