@@ -405,7 +405,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
-                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return incomplete(b, name, argumentReference);
+                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return false;
                 if (kind == HglTypes.LPAREN) parens++;
                 if (kind == HglTypes.RPAREN) parens--;
                 continue;
@@ -427,9 +427,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 return false;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
-                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) {
-                return incomplete(b, name, argumentReference);
-            }
+                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return false;
             if (kind == HglTypes.LBRACKET) {
                 brackets++;
             } else if (kind == HglTypes.RBRACKET) {
@@ -440,7 +438,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (kind == HglTypes.LPAREN) {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
-                return incomplete(b, name, argumentReference);
+                return false;
             } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious())) {
                 depth++;
             } else if (kind == HglTypes.GT) {
@@ -458,15 +456,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             previous = kind;
             previousAt = cursor.offset();
         }
-        return incomplete(b, name, argumentReference);
-    }
-
-    /**
-     * GEN-14: after a known generic {@code <} opens its list even where no application shape
-     * follows, so an incomplete application keeps its generic-argument PSI and reports its error.
-     */
-    private static boolean incomplete(PsiBuilder b, String name, boolean argumentReference) {
-        return !argumentReference && name != null && knownGeneric(b, name);
+        // An unclosed list after a known generic is GEN-14's generic.invalid_application, a
+        // type-phase rejection (core and spec corpus): no parse error here.
+        return false;
     }
 
     /**

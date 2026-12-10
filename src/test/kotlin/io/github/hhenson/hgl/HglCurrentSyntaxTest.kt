@@ -842,9 +842,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(listOf("f<1", "in[2]>(y)"),
             PsiTreeUtil.findChildrenOfType(localFn, HglComparisonExpr::class.java).map { it.text })
 
-        // GEN-14: after a known generic `<` opens its list, so an incomplete application keeps its
-        // generic-argument PSI and reports an error; the next statement still parses.
-        val incomplete = createPsiFile("incomplete.hgl", """
+        // GEN-14: an unclosed list after a known generic is generic.invalid_application, which the
+        // pinned corpus marks as a type-phase rejection (expect-error(type, ...)): the known binding
+        // must not turn it into a parse error, and the next statement still parses.
+        val incomplete = accepted("""
             |module examples.incomplete_generic
             |const fn f<const on: bool>() -> bool => on
             |fn incomplete() -> bool {
@@ -852,9 +853,6 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             |    return true
             |}
         """.trimMargin())
-        assertFalse(PsiTreeUtil.collectElementsOfType(incomplete, PsiErrorElement::class.java).isEmpty())
-        val partial = PsiTreeUtil.findChildrenOfType(incomplete, HglAppliedConstructorExpr::class.java).single()
-        assertEquals("1", partial.genericArguments?.genericArgumentList?.single()?.text)
         assertEquals("return true", PsiTreeUtil.findChildOfType(incomplete, HglReturnStmt::class.java)?.text)
     }
 
