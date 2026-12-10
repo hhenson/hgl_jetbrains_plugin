@@ -471,8 +471,8 @@ private equality_op ::= nls (EQEQ | NEQ) (<<operatorOptions>>)? nls {pin=2}
 private comparison_op ::= ordering_op | membership_op
 // GEN-14c: inside generic arguments a `>` at their own level closes the list.
 private ordering_op ::= nls (LT | LE | <<gtCompares>> GT | GE | SPACESHIP) (<<operatorOptions>>)? nls {pin=2}
-// EXPR-21, LEX-5: `in` continues onto a new line only inside a group.
-private membership_op ::= (<<grouped>> nls)? <<kw "IN_KW">> (<<operatorOptions>>)? nls {pin=2}
+// EXPR-21, LEX-5/21: `in` continues across a logical break only inside a group.
+private membership_op ::= (<<grouped>> nls)? <<membershipIn>> (<<operatorOptions>>)? nls {pin=2}
 private add_op ::= nls (PLUS | MINUS) (<<operatorOptions>>)? nls {pin=2}
 private mul_op ::= nls (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? nls {pin=2}
 
@@ -519,7 +519,7 @@ else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
 run_expr ::= <<inIntegrationBody>> RUN_KW harness_target {pin=2}
 harness_target ::= call_options? qualified_name generic_arguments? call_suffix
-key_membership_expr ::= simple_name <<kw "IN_KW">> &<<textIs "arg_keys">> qualified_name <<adjacent>> LPAREN nls simple_name nls RPAREN
+key_membership_expr ::= simple_name <<membershipIn>> &<<textIs "arg_keys">> qualified_name <<adjacent>> LPAREN nls simple_name nls RPAREN
 block_expr ::= &LBRACE <<braceInsideExpression>> block
 reference_expr ::= &IDENTIFIER qualified_name
 
