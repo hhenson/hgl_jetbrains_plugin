@@ -235,6 +235,13 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return Boolean.TRUE.equals(b.getUserData(GROUPED));
     }
 
+    /** Consume expression membership only where a logical break allows it to continue. */
+    public static boolean membershipIn(PsiBuilder b, int level) {
+        if (!isIdentifierWithText(b, HglTypes.IN_KW) ||
+                (!grouped(b, level) && afterCommentBreak(b, level))) return false;
+        return remapAndAdvance(b, HglTypes.IN_KW);
+    }
+
     public static boolean continuesLine(PsiBuilder b, int level) {
         b.getTokenType(); // Advance past whitespace and comments before counting breaks.
         return Boolean.TRUE.equals(b.getUserData(GROUPED)) || precedingBreaks(b, true) < 2;

@@ -246,8 +246,9 @@ statements, as `x<y` + `in[z]>(y)` does.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,
-whose name resolves to the pack (GEN-10). `x in c` is a comparison; outside a
-group `in` first on a line continues nothing (EXPR-21, LEX-5). A `requires`
+whose name resolves to the pack (GEN-10). `x in c` is a comparison. Outside a
+group, a logical break before `in`, including one inside a comment, ends
+the expression (EXPR-21, LEX-5/21). A `requires`
 operand may be an additive expression of constants (GEN-2).
 The corpus test expects a parse error exactly on each line a
 `# expect-error(parse, ...)` annotation applies to (TST-12), and nowhere else.

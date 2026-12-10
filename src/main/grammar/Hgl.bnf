@@ -397,9 +397,10 @@ block ::= LBRACE <<inBlock block_items>> RBRACE {pin=1}
 private block_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (statement_item <<closeBlockItem>> | <<abandonBlockItem>>))
 private statement_item ::= !(NEWLINE | RBRACE) statement_body {pin=1 recoverWhile=block_line_recover}
 private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
+// An ungrouped `in` after a comment break can start the next statement as a name.
 private statement_recover ::= !(NEWLINE | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
                                | START_KW | STOP_KW | WHEN_KW | FOR_KW | WHILE_KW | YIELD_KW
-                               | RETURN_KW | ASSERT_KW | SWITCH_KW)
+                               | RETURN_KW | ASSERT_KW | SWITCH_KW | (<<isKw "IN_KW">> <<afterCommentBreak>>))
 
 private statement ::= local_decl
             | state_decl
@@ -486,8 +487,8 @@ private equality_op ::= nls (EQEQ | NEQ) (<<operatorOptions>>)? nls {pin=2}
 private comparison_op ::= ordering_op | membership_op
 // GEN-14c: inside generic arguments a `>` at their own level closes the list.
 private ordering_op ::= nls (LT | LE | <<gtCompares>> GT | GE | SPACESHIP) (<<operatorOptions>>)? nls {pin=2}
-// EXPR-21, LEX-5: `in` continues onto a new line only inside a group.
-private membership_op ::= (<<grouped>> nls)? <<kw "IN_KW">> (<<operatorOptions>>)? nls {pin=2}
+// EXPR-21, LEX-5/21: `in` continues across a logical break only inside a group.
+private membership_op ::= (<<grouped>> nls)? <<membershipIn>> (<<operatorOptions>>)? nls {pin=2}
 private add_op ::= nls (PLUS | MINUS) (<<operatorOptions>>)? nls {pin=2}
 private mul_op ::= nls (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? nls {pin=2}
 
@@ -535,7 +536,7 @@ else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
 run_expr ::= <<inIntegrationBody>> RUN_KW harness_target {pin=2}
 harness_target ::= call_options? qualified_name generic_arguments? call_suffix
-key_membership_expr ::= simple_name <<kw "IN_KW">> &<<textIs "arg_keys">> qualified_name <<adjacent>> LPAREN nls simple_name nls RPAREN
+key_membership_expr ::= simple_name <<membershipIn>> &<<textIs "arg_keys">> qualified_name <<adjacent>> LPAREN nls simple_name nls RPAREN
 block_expr ::= &LBRACE <<braceInsideExpression>> block
 reference_expr ::= &IDENTIFIER qualified_name
 

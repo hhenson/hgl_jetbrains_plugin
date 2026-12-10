@@ -11,15 +11,17 @@ import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglAssertStmt
 import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
+import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglComparisonExpr
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglEqualityExpr
+import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglExpressionStmt
-import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
@@ -681,6 +683,27 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("const fn found(x: i64, xs: list<i64>) -> bool {\n    let found = x\n        in xs\n    return found\n}")
         rejected("const fn found(x: i64, xs: list<i64>) -> bool => x\n    in xs")
         rejected("const fn found(x: i64, xs: list<i64>) -> bool => x in")
+    }
+
+    fun testContextualMembershipRespectsLogicalBreaks() {
+        for (gap in listOf("\n", " /* line\nbreak */ ", " /** line\nbreak */ ")) {
+            val file = accepted("module demo\nfn f() { let a = x${gap}in(xs) }")
+            val local = PsiTreeUtil.findChildrenOfType(file, HglLocalDecl::class.java).single()
+            val statement = PsiTreeUtil.findChildrenOfType(file, HglExpressionStmt::class.java).single()
+            assertEquals("x", PsiTreeUtil.getChildOfType(local, HglExpr::class.java)?.text)
+            assertEquals("in(xs)", PsiTreeUtil.getChildOfType(statement, HglCallExpr::class.java)?.text)
+        }
+
+        val file = accepted("""
+            module demo
+            fn f() {
+                let inline = x /* same line */ in xs
+                let grouped = (x /* line
+                break */ in xs)
+            }
+        """)
+        val memberships = PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java)
+        assertEquals(listOf("x /* same line */ in xs", "x /* line\n    break */ in xs"), memberships.map { it.text })
     }
 
     /** GEN-14a/c: a value argument is a constant expression and a `>` at its own level closes the list. */
