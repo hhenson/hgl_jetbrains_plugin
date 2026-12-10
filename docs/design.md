@@ -320,7 +320,16 @@ parameters in braces, including Core’s `join{separator: "/"}("a", "b")`.
 Brace labels navigate to the public declaration. Configured compound assignments
 (`+={ }`, `-={ }`, `*={ }`, `/={ }`, `//={ }`, `%={ }`) complete and navigate option
 labels against the corresponding compound identity (`iadd_`, `isub_`, `imul_`, `idiv_`,
-`ifloordiv_`, `imod_`) and its candidates (EXPR-18). TYPE-18’s `type(e)` is an
+`ifloordiv_`, `imod_`) and its candidates (EXPR-18). In a temporal `fn` outside its
+hooks and `yield` statements, the place may be a connection rebound through the
+symbol's identity (`add_` for `+=`). The editor has no types, so it offers both
+identities' options there, as in the call an `eval` or `run` takes. An anonymous
+function's body follows the function type that accepts it (FN-17). Accepted only as
+`const fn(...)`, by the declaration or by every candidate, it is value code.
+Accepted as `fn(...)`, by candidates that disagree, by a candidate whose type is
+generic or absent, or by no known type, it may be composed even in value code, and it keeps
+both identities. A written option keeps only the
+identities that take it. Value code, hooks, sources and tests use the compound identity. TYPE-18’s `type(e)` is an
 expression and accepts one operand. The descriptor spelling `Type` is contextual
 in annotations. A bare angle argument follows the declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).
