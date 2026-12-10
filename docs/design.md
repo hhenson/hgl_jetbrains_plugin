@@ -32,8 +32,11 @@ and the public `core` prelude. Applications have their own file scope.
 
 Navigation, name completion and documentation use the nearest binding (UNIT-10/12).
 A local hides an outer name after its initializer. Switch cases share the enclosing
-block. A hidden import alias cannot qualify a name. Signature types and ordinary
-defaults see the declaration's generics and enclosing scope. A reflected pack and a
+block. In `alias::name`, the qualifier references the visible file-local import alias
+and the final identifier references its exported declarations. Find Usages and Rename
+follow each segment independently. A hidden import alias cannot qualify a name.
+Signature types and ordinary defaults see the declaration's generics and enclosing
+scope. A reflected pack and a
 generic law default can name their callback (FN-8, GEN-18).
 
 Operator gutters link a declaration to its HGL and native candidates in both

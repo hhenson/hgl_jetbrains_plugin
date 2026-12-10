@@ -17,11 +17,18 @@ import io.github.hhenson.hgl.reference.HglCompoundOptionReference
 import io.github.hhenson.hgl.reference.HglImportItemReference
 import io.github.hhenson.hgl.reference.HglModulePathReference
 import io.github.hhenson.hgl.reference.HglQualifiedNameReference
+import io.github.hhenson.hgl.reference.HglQualifierReference
 import io.github.hhenson.hgl.reference.callArguments
 import io.github.hhenson.hgl.reference.fieldMemberReference
 
 abstract class HglQualifiedNameMixin(node: ASTNode) : ASTWrapperPsiElement(node) {
     override fun getReference(): PsiReference = HglQualifiedNameReference(this as HglQualifiedName)
+
+    override fun getReferences(): Array<PsiReference> {
+        val name = this as HglQualifiedName
+        return if (name.identList.size == 2) arrayOf(HglQualifierReference(name), getReference())
+        else arrayOf(getReference())
+    }
 }
 
 abstract class HglModulePathMixin(node: ASTNode) : ASTWrapperPsiElement(node) {
