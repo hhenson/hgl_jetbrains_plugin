@@ -222,9 +222,16 @@ reports on save. Bindings come from the parse itself: each declaration (also
 each member of an unnamed test context), anonymous function (FN-14), block and
 look-ahead probe opens a scope, and the grammar records each parameter
 (generic, configuration and ordinary), local, loop variable and injected name as
-it parses it, and each constant for the file. A scope closes on every outcome of
-the rule that opened it, so a rejected member or a failed anonymous function
-leaves no frame behind. A binding of that name in scope
+it parses it. A constant binds for its named test's body (TST-1), else for the
+file, so a test's constant never reaches a later test. It binds only when its
+declaration is kept and reports no syntax error from the name on (Grammar-Kit
+passes a kept rule's errors up to its parent; the parser's own errors, such as a
+missing unary operand, go through `HglParserUtil.reportError`, which records them
+the same way): an incomplete `const f`, a type recovered from an error
+(`list<i64 = [1]`), an initializer `[!]`, or a constant a named test's
+declaration loop rolls back at trailing junk binds nothing. A scope
+closes on every outcome of the rule that opened it, so a rejected member or a
+failed anonymous function leaves no frame behind. A binding of that name in scope
 shadows the generic there; a call's labels and a default's contents bind
 nothing, and a declaration's parameters end with it. A qualified or imported
 name is unknown.

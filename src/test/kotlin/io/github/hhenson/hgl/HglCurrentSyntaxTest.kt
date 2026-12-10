@@ -822,6 +822,34 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(shapes[0], shapes[1])
     }
 
+    /** #125: a dot-selected comparison inside a nested application closes neither list early. */
+    fun testDotSelectedComparisonInNestedGenericArguments() {
+        val file = accepted("""
+            |module examples.nested_generic_argument_fields
+            |struct Row { value: i64 }
+            |const row: Row = Row(value: 2)
+            |const fn inner<const on: bool>() -> bool => on
+            |const fn outer<const on: bool>() -> bool => on
+            |test nested_generic_argument_fields {
+            |    assert outer<inner<row.value<3>()>()
+            |}
+        """.trimMargin())
+        val applications = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).toList()
+        assertEquals(listOf("outer<inner<row.value<3>()>()", "inner<row.value<3>()"), applications.map { it.text })
+        val (outer, inner) = applications
+        val outerArgument = requireNotNull(outer.genericArguments).genericArgumentList.single()
+        assertSame(inner, PsiTreeUtil.getChildOfType(outerArgument, HglAppliedConstructorExpr::class.java))
+        val innerArgument = requireNotNull(inner.genericArguments).genericArgumentList.single()
+        assertEquals("row.value<3", PsiTreeUtil.getChildOfType(innerArgument, HglComparisonExpr::class.java)?.text)
+        assertEquals(listOf("row.value<3"), PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java).map { it.text })
+        for (application in applications) {
+            // Each list closes at its own `>` and the application ends with its own call.
+            assertEquals(">", application.genericArguments!!.lastChild.text)
+            assertEquals("()", application.lastChild.text)
+        }
+        assertTrue(PsiTreeUtil.findChildrenOfType(file, HglUnclosedApplicationExpr::class.java).isEmpty())
+    }
+
     /** LEX-5: a line break inside an angle list continues it, so application look-ahead keeps the call. */
     fun testGroupedLineBreaksInGenericApplication() {
         // Names this file declares generic: GEN-14 opens the list at `<`, so every break continues it.
@@ -1208,6 +1236,199 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         """.trimMargin())
         assertTrue(PsiTreeUtil.findChildrenOfType(unknownOpen, HglUnclosedApplicationExpr::class.java).isEmpty())
         assertEquals(listOf("g<1"), PsiTreeUtil.findChildrenOfType(unknownOpen, HglComparisonExpr::class.java).map { it.text })
+    }
+
+    /**
+     * #125 (TST-1): a named test's constant binds only within that test. A complete or incomplete
+     * `const f` in an earlier test leaves `f` the generic in a later test's helper, so `f<1` is one
+     * unclosed GEN-14 application and `return true` the next statement. A complete file constant
+     * still shadows the generic everywhere after it.
+     */
+    fun testNamedTestConstantsEndWithTheirTest() {
+        fun program(earlier: String) = """
+            |module examples.test_constants
+            |test earlier {
+            |    $earlier
+            |    assert true
+            |}
+            |test later {
+            |    const fn f<const on: bool>() -> bool => on
+            |    const fn probe() -> bool {
+            |        # expect-error(type, "generic.invalid_application")
+            |        let a = f<1
+            |        return true
+            |    }
+            |}
+        """.trimMargin()
+        fun assertOpen(file: PsiElement) {
+            val probe = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single { it.name == "probe" }
+            val open = PsiTreeUtil.findChildrenOfType(probe, HglUnclosedApplicationExpr::class.java).single()
+            assertEquals("f<1", open.text)
+            assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+            assertTrue(PsiTreeUtil.findChildrenOfType(probe, HglComparisonExpr::class.java).isEmpty())
+            val returned = PsiTreeUtil.findChildOfType(probe, HglReturnStmt::class.java)!!
+            assertEquals("return true", returned.text)
+            assertEquals("let a = f<1", previousStatement(returned).text)
+        }
+        val complete = accepted(program("const f: i64 = 1"))
+        assertEquals("f", PsiTreeUtil.findChildOfType(complete, HglConstantDecl::class.java)?.name)
+        assertOpen(complete)
+
+        // An incomplete constant reports its own error and still binds nothing past its test.
+        val incomplete = createPsiFile("incomplete.hgl", program("const f"))
+        val errorLines = PsiTreeUtil.collectElementsOfType(incomplete, PsiErrorElement::class.java)
+            .map { StringUtil.offsetToLineNumber(incomplete.text, it.textOffset) }.toSet()
+        assertEquals(setOf(2), errorLines)
+        assertOpen(incomplete)
+
+        // Review 7799: a constant binds only when it is complete and its declaration is kept. Trailing
+        // junk makes the named test's declaration loop roll the constant back, and a top-level
+        // `const f` lacks its type and initializer; neither leaves `f` bound, so the later `f<1` is
+        // the unclosed application and the following statement is intact.
+        fun errorLines(file: PsiElement) = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            .map { StringUtil.offsetToLineNumber(file.text, it.textOffset) }.toSet()
+        fun assertOpenBefore(scope: PsiElement, next: PsiElement) {
+            val open = PsiTreeUtil.findChildrenOfType(scope, HglUnclosedApplicationExpr::class.java).single()
+            assertEquals("f<1", open.text)
+            assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+            assertTrue(PsiTreeUtil.findChildrenOfType(scope, HglComparisonExpr::class.java).isEmpty())
+            assertEquals("let a = f<1", previousStatement(next).text)
+        }
+        val rolledBack = createPsiFile("rollback.hgl", """
+            |module examples.rollback
+            |const fn f<const on: bool>() -> bool => on
+            |test recovery {
+            |    const f: i64 = 1 junk
+            |    let a = f<1
+            |    assert true
+            |}
+        """.trimMargin())
+        assertEquals(setOf(3), errorLines(rolledBack))
+        assertTrue(PsiTreeUtil.findChildrenOfType(rolledBack, HglConstantDecl::class.java).isEmpty())
+        val asserted = PsiTreeUtil.findChildrenOfType(rolledBack, HglAssertStmt::class.java).single()
+        assertEquals("assert true", asserted.text)
+        assertOpenBefore(rolledBack, asserted)
+
+        val topLevel = createPsiFile("incomplete_top.hgl", """
+            |module examples.incomplete_top_constant
+            |const fn f<const on: bool>() -> bool => on
+            |const f
+            |fn probe() -> bool {
+            |    let a = f<1
+            |    return true
+            |}
+        """.trimMargin())
+        // The missing `:` and the missing type (reported at `fn`, as on main); `probe` still parses.
+        assertEquals(setOf(2, 3), errorLines(topLevel))
+        val declared = PsiTreeUtil.findChildOfType(topLevel, HglConstantDecl::class.java)!!
+        assertEquals("f", declared.name)
+        assertNull(declared.type)
+        val probe = PsiTreeUtil.findChildrenOfType(topLevel, HglFunctionDecl::class.java).single { it.name == "probe" }
+        val returned = PsiTreeUtil.findChildOfType(probe, HglReturnStmt::class.java)!!
+        assertEquals("return true", returned.text)
+        assertOpenBefore(probe, returned)
+
+        // Review 7827: a constant whose pinned type recovers from a syntax error (the missing `>`
+        // of `list<i64`) binds nothing, at top level or at the start of a named test.
+        fun malformedType(file: PsiElement, scope: PsiElement, next: PsiElement) {
+            val declared = PsiTreeUtil.findChildOfType(file, HglConstantDecl::class.java)!!
+            assertEquals("f", declared.name)
+            assertEquals("list<i64", declared.type?.text)
+            val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            assertTrue(errors.isNotEmpty())
+            assertTrue(errors.all { PsiTreeUtil.isAncestor(declared, it, false) })
+            assertOpenBefore(scope, next)
+        }
+        val typeTop = createPsiFile("incomplete_type.hgl", """
+            |module examples.incomplete_type
+            |const fn f<const on: bool>() -> bool => on
+            |const f: list<i64 = [1]
+            |fn probe() -> bool {
+            |    let a = f<1
+            |    return true
+            |}
+        """.trimMargin())
+        val typeProbe = PsiTreeUtil.findChildrenOfType(typeTop, HglFunctionDecl::class.java).single { it.name == "probe" }
+        malformedType(typeTop, typeProbe, PsiTreeUtil.findChildOfType(typeProbe, HglReturnStmt::class.java)!!)
+        val typeTest = createPsiFile("incomplete_type_test.hgl", """
+            |module examples.incomplete_type_test
+            |const fn f<const on: bool>() -> bool => on
+            |test recovery {
+            |    const f: list<i64 = [1]
+            |    let a = f<1
+            |    assert true
+            |}
+        """.trimMargin())
+        malformedType(typeTest, typeTest, PsiTreeUtil.findChildrenOfType(typeTest, HglAssertStmt::class.java).single())
+
+        // Review 7832: the same for an initializer the parser reports itself (`!` without its
+        // operand, a direct builder error); `[true]` is the valid control and binds.
+        fun operandProgram(scope: String, value: String) = createPsiFile("operand_$scope.hgl", if (scope == "file") """
+            |module examples.operand_error
+            |const fn f<const on: bool>() -> bool => on
+            |const f: list<bool> = $value
+            |fn probe() -> bool {
+            |    let a = f<1
+            |    return true
+            |}
+        """.trimMargin() else """
+            |module examples.operand_error_test
+            |const fn f<const on: bool>() -> bool => on
+            |test recovery {
+            |    const f: list<bool> = $value
+            |    let a = f<1
+            |    assert true
+            |}
+        """.trimMargin())
+        for (scope in listOf("file", "test")) {
+            val broken = operandProgram(scope, "[!]")
+            val declared = PsiTreeUtil.findChildOfType(broken, HglConstantDecl::class.java)!!
+            assertEquals(scope, "f", declared.name)
+            val errors = PsiTreeUtil.collectElementsOfType(broken, PsiErrorElement::class.java)
+            assertEquals(scope, listOf("operand expected"), errors.map { it.errorDescription })
+            assertTrue(scope, PsiTreeUtil.isAncestor(declared, errors.single(), false))
+            val next = if (scope == "file") PsiTreeUtil.findChildOfType(broken, HglReturnStmt::class.java)!!
+                else PsiTreeUtil.findChildrenOfType(broken, HglAssertStmt::class.java).single()
+            assertOpenBefore(broken, next)
+
+            val valid = operandProgram(scope, "[true]")
+            assertTrue(scope, PsiTreeUtil.collectElementsOfType(valid, PsiErrorElement::class.java).isEmpty())
+            assertTrue(scope, PsiTreeUtil.findChildrenOfType(valid, HglUnclosedApplicationExpr::class.java).isEmpty())
+            assertEquals(scope, listOf("f<1"), PsiTreeUtil.findChildrenOfType(valid, HglComparisonExpr::class.java).map { it.text })
+        }
+
+        // Within its own test the constant shadows the generic: `f<1` there is a comparison.
+        val within = accepted("""
+            |module examples.test_constant_within
+            |const fn f<const on: bool>() -> bool => on
+            |test within {
+            |    const f: i64 = 1
+            |    let a = f<1
+            |    assert a
+            |}
+        """.trimMargin())
+        assertTrue(PsiTreeUtil.findChildrenOfType(within, HglUnclosedApplicationExpr::class.java).isEmpty())
+        assertEquals(listOf("f<1"), PsiTreeUtil.findChildrenOfType(within, HglComparisonExpr::class.java).map { it.text })
+
+        // A file constant shadows the generic in later declarations and named tests alike.
+        val fileLevel = accepted("""
+            |module examples.file_constant
+            |const f: i64 = 1
+            |fn compare() -> bool {
+            |    let a = f<1
+            |    return true
+            |}
+            |test helper {
+            |    const fn f<const on: bool>() -> bool => on
+            |}
+            |test after {
+            |    let b = f<1
+            |    assert b
+            |}
+        """.trimMargin())
+        assertTrue(PsiTreeUtil.findChildrenOfType(fileLevel, HglUnclosedApplicationExpr::class.java).isEmpty())
+        assertEquals(listOf("f<1", "f<1"),
+            PsiTreeUtil.findChildrenOfType(fileLevel, HglComparisonExpr::class.java).map { it.text })
     }
 
     /** The PSI shape of [element] without whitespace or line-break tokens. */
