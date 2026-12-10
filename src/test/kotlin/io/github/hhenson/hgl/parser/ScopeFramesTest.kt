@@ -47,19 +47,20 @@ class ScopeFramesTest : TestCase() {
         assertTrue(frames.isBound("limit"))
     }
 
-    /** Review 7799: a constant binds only when it is complete and its declaration is kept. */
-    fun testPendingConstantsBindOnlyWhenCompleteAndKept() {
-        fun declare(name: String, complete: Boolean, kept: Boolean): ScopeFrames {
+    /** Reviews 7799 and 7827: a constant binds only when its declaration is kept without errors. */
+    fun testPendingConstantsBindOnlyWhenKeptWithoutErrors() {
+        fun declare(lastErrorAt: Int, kept: Boolean): ScopeFrames {
             val frames = ScopeFrames()
             val enclosing = frames.beginDeclaration()
-            frames.declareConstant(name)
-            if (!complete) frames.incompleteConstant()
-            frames.endDeclaration(enclosing, kept)
+            frames.declareConstant("f", 4)
+            frames.endDeclaration(enclosing, kept, lastErrorAt)
             return frames
         }
-        assertTrue(declare("f", complete = true, kept = true).isBound("f"))
-        assertFalse(declare("f", complete = false, kept = true).isBound("f"))
-        assertFalse(declare("f", complete = true, kept = false).isBound("f"))
+        assertTrue(declare(lastErrorAt = -1, kept = true).isBound("f"))
+        assertTrue(declare(lastErrorAt = 3, kept = true).isBound("f")) // an error before the constant
+        assertFalse(declare(lastErrorAt = 4, kept = true).isBound("f")) // e.g. the missing `:`
+        assertFalse(declare(lastErrorAt = 9, kept = true).isBound("f")) // e.g. a recovered type
+        assertFalse(declare(lastErrorAt = -1, kept = false).isBound("f"))
 
         // A nested declaration (a named test's constant) commits into the test's frame and leaves
         // the enclosing declaration nothing to commit.
@@ -68,11 +69,11 @@ class ScopeFramesTest : TestCase() {
         frames.open(ScopeFrames.SCOPE)
         frames.open(ScopeFrames.TEST)
         val test = frames.beginDeclaration()
-        frames.declareConstant("g")
-        frames.endDeclaration(test, true)
+        frames.declareConstant("g", 10)
+        frames.endDeclaration(test, true, -1)
         assertTrue(frames.isBound("g"))
         frames.truncate(0)
-        frames.endDeclaration(file, true)
+        frames.endDeclaration(file, true, -1)
         assertFalse(frames.isBound("g"))
     }
 

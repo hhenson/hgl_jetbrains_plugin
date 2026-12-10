@@ -1207,6 +1207,39 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals("return true", returned.text)
         assertOpenBefore(probe, returned)
 
+        // Review 7827: a constant whose pinned type recovers from a syntax error (the missing `>`
+        // of `list<i64`) binds nothing, at top level or at the start of a named test.
+        fun malformedType(file: PsiElement, scope: PsiElement, next: PsiElement) {
+            val declared = PsiTreeUtil.findChildOfType(file, HglConstantDecl::class.java)!!
+            assertEquals("f", declared.name)
+            assertEquals("list<i64", declared.type?.text)
+            val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            assertTrue(errors.isNotEmpty())
+            assertTrue(errors.all { PsiTreeUtil.isAncestor(declared, it, false) })
+            assertOpenBefore(scope, next)
+        }
+        val typeTop = createPsiFile("incomplete_type.hgl", """
+            |module examples.incomplete_type
+            |const fn f<const on: bool>() -> bool => on
+            |const f: list<i64 = [1]
+            |fn probe() -> bool {
+            |    let a = f<1
+            |    return true
+            |}
+        """.trimMargin())
+        val typeProbe = PsiTreeUtil.findChildrenOfType(typeTop, HglFunctionDecl::class.java).single { it.name == "probe" }
+        malformedType(typeTop, typeProbe, PsiTreeUtil.findChildOfType(typeProbe, HglReturnStmt::class.java)!!)
+        val typeTest = createPsiFile("incomplete_type_test.hgl", """
+            |module examples.incomplete_type_test
+            |const fn f<const on: bool>() -> bool => on
+            |test recovery {
+            |    const f: list<i64 = [1]
+            |    let a = f<1
+            |    assert true
+            |}
+        """.trimMargin())
+        malformedType(typeTest, typeTest, PsiTreeUtil.findChildrenOfType(typeTest, HglAssertStmt::class.java).single())
+
         // Within its own test the constant shadows the generic: `f<1` there is a comparison.
         val within = accepted("""
             |module examples.test_constant_within

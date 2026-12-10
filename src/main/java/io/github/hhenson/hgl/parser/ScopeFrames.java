@@ -9,7 +9,7 @@ import java.util.Set;
  * The value bindings in scope while parsing (GEN-14 shadowing): a stack of frames, each of a
  * kind, plus the file's constants. A frame closes through its own kind, so whatever a failed
  * inner rule left open above it closes with it. A constant is pending until its declaration
- * is kept; then it binds in its named test's frame, or for the file.
+ * ends kept and without a syntax error; then it binds in its named test's frame, or for the file.
  */
 final class ScopeFrames {
     /** A declaration, block or look-ahead probe: opened and closed around a parse. */
@@ -36,10 +36,12 @@ final class ScopeFrames {
     /** The constant the current declaration declares, until the declaration ends. */
     static final class Pending {
         final String name;
-        boolean complete = true;
+        /** The raw token index after the name; a syntax error at or after it voids the binding. */
+        final int start;
 
-        Pending(String name) {
+        Pending(String name, int start) {
             this.name = name;
+            this.start = start;
         }
     }
 
@@ -84,19 +86,18 @@ final class ScopeFrames {
         return enclosing;
     }
 
-    /** The constant name just parsed; it binds only if {@link #endDeclaration} keeps it. */
-    void declareConstant(String name) {
-        pending = new Pending(name);
+    /** The constant name just parsed at raw token {@code start}; {@link #endDeclaration} decides. */
+    void declareConstant(String name, int start) {
+        pending = new Pending(name, start);
     }
 
-    /** A part of the pending constant is missing. */
-    void incompleteConstant() {
-        if (pending != null) pending.complete = false;
-    }
-
-    /** End a declaration: a complete constant binds when the declaration is {@code kept}. */
-    void endDeclaration(Pending enclosing, boolean kept) {
-        if (kept && pending != null && pending.complete) bindConstant(pending.name);
+    /**
+     * End a declaration: its constant binds when the declaration is {@code kept} and the last
+     * syntax error reported in it ({@code lastErrorAt}, a raw token index or -1) precedes the
+     * constant, so an incomplete or recovered constant binds nothing.
+     */
+    void endDeclaration(Pending enclosing, boolean kept, int lastErrorAt) {
+        if (kept && pending != null && lastErrorAt < pending.start) bindConstant(pending.name);
         pending = enclosing;
     }
 

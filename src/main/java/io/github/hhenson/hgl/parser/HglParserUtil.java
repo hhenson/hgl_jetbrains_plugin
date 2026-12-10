@@ -621,8 +621,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     /**
-     * A declaration's scope. A constant it declares binds only when every part of the constant
-     * parsed and the declaration is kept: {@code parser} includes the boundary a named test's
+     * A declaration's scope. A constant it declares binds only when the declaration is kept and
+     * no syntax error was reported from the constant's name on, including one a pinned type or
+     * initializer recovered from. {@code parser} includes the boundary a named test's
      * declaration loop checks, so a declaration that loop rolls back binds nothing.
      */
     public static boolean declarationScope(PsiBuilder b, int level, Parser parser) {
@@ -633,8 +634,18 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             kept = scope(b, level, parser);
             return kept;
         } finally {
-            frames.endDeclaration(enclosing, kept); // after scope closed its frame
+            frames.endDeclaration(enclosing, kept, lastErrorAt(b)); // after scope closed its frame
         }
+    }
+
+    /**
+     * The raw token index of the last syntax error reported in the enclosing rule, or -1. A
+     * finished rule passes its errors up to its parent's frame and a rolled-back rule's errors
+     * are discarded (GeneratedParserUtilBase), so this covers every kept rule inside it.
+     */
+    private static int lastErrorAt(PsiBuilder b) {
+        Frame frame = ErrorState.get(b).currentFrame;
+        return frame == null ? -1 : frame.errorReportedAt;
     }
 
     /** A named test's body is one frame (TST-1); it closes on every outcome of the body. */
@@ -677,14 +688,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     /** The constant name just parsed; it binds when its declaration ends ({@link #declarationScope}). */
     public static boolean declareConstant(PsiBuilder b, int level) {
         String text = previousName(b);
-        if (text != null) frames(b).declareConstant(text);
+        if (text != null) frames(b).declareConstant(text, b.rawTokenIndex());
         return true;
-    }
-
-    /** The alternative after a required part of a constant: the part failed, so it binds nothing. */
-    public static boolean incompleteConstant(PsiBuilder b, int level) {
-        frames(b).incompleteConstant();
-        return false;
     }
 
     /** The identifier just consumed, skipping the whitespace and comments after it. */

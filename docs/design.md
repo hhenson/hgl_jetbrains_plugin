@@ -219,9 +219,10 @@ look-ahead probe opens a scope, and the grammar records each parameter
 (generic, configuration and ordinary), local, loop variable and injected name as
 it parses it. A constant binds for its named test's body (TST-1), else for the
 file, so a test's constant never reaches a later test. It binds only when its
-`:`, type, `=` and value all parse and its declaration is kept: an incomplete
-`const f`, or one a named test's declaration loop rolls back at trailing junk,
-binds nothing. A scope
+declaration is kept and reports no syntax error from the name on (Grammar-Kit
+passes a kept rule's errors up to its parent): an incomplete `const f`, a type
+recovered from an error (`list<i64 = [1]`), or a constant a named test's
+declaration loop rolls back at trailing junk binds nothing. A scope
 closes on every outcome of the rule that opened it, so a rejected member or a
 failed anonymous function leaves no frame behind. A binding of that name in scope
 shadows the generic there; a call's labels and a default's contents bind

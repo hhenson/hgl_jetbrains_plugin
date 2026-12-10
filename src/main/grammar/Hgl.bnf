@@ -177,7 +177,7 @@ private module_line ::= (module_decl | application_decl) &(NEWLINE | <<eof>>) {p
 private top_item ::= !<<eof>> (NEWLINE | declaration_item)
 private declaration_item ::= !NEWLINE declaration_body {pin=1 recoverWhile=line_recover}
 // Each declaration is a binding scope for its parameters (GEN-14 shadowing, HglParserUtil.knownGeneric).
-// A complete constant binds once its declaration is kept (HglParserUtil.declarationScope).
+// A constant binds once its declaration is kept free of syntax errors (HglParserUtil.declarationScope).
 private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
 // Recovery stops at the line end or at a word that can only start a
 // declaration, so a broken declaration never swallows the next one.
@@ -218,9 +218,8 @@ private declaration ::= use_decl
 error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of error_code>> nls RBRACE {pin=1}
 error_code ::= STRING_LITERAL
 
-// A part that fails marks the constant incomplete, so it binds nothing; the tree is unchanged.
-constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<declareConstant>> (COLON | <<incompleteConstant>>) nls (type | <<incompleteConstant>>) (constant_initializer | <<incompleteConstant>>) {pin=3}
-private constant_initializer ::= EQ nls (expr | <<incompleteConstant>>) {pin=1}
+// The name binds when its declaration ends without a syntax error (HglParserUtil.declarationScope).
+constant_decl ::= EXPORT_KW? <<kw "CONST_KW">> ident <<declareConstant>> COLON nls type initializer {pin=3}
 run_statement ::= (EVAL_KW | RUN_KW) harness_target
 store_call ::= simple_name call_suffix
 
