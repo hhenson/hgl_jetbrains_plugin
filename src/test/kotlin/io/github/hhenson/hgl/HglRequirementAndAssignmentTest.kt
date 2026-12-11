@@ -2,6 +2,7 @@ package io.github.hhenson.hgl
 
 import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.platform.backend.documentation.DocumentationData
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
@@ -315,10 +316,10 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         for ((header, text) in expected) {
             val target = targets.single { it.parentOfType<HglFunctionDecl>()!!.text.contains(header) }
             assertEquals(reference.canonicalText, target.name)
-            val html = HglDocumentation.html(target)!!
-            assertTrue(html, text in html)
             val matching = documentation.single { it.computeDocumentationHint() == HglDocumentation.html(target, brief = true) }
-            assertNotNull(matching.computeDocumentation())
+            val page = (matching.computeDocumentation() as DocumentationData).html
+            assertTrue(page, text in page)
+            assertEquals(source, HglDocumentation.html(target), page)
         }
         if (expected.size == 1) assertSame(targets.single(), myFixture.elementAtCaret)
         if (expected.isEmpty()) assertNull(reference.resolve())
@@ -347,7 +348,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         val gated = "impl const fn iadd_{gate: bool}" to "Gated rounding."
         fun body(statement: String) = "fn f(var total: Meter, step: Meter) {\n    $statement\n}"
 
-        // GEN-6f: without `gate` only the open candidate is admitted; with it both declare `mode`, one `gate`.
+        // GEN-6f: omitting `gate` admits the open candidate; supplying it selects the gated candidate.
         assertCompoundOptionTargets(body("total +={mo<caret>de: .fast} step"), listOf(open))
         assertCompoundOptionTargets(body("total +={gate: true, mo<caret>de: .fast} step"), listOf(gated))
         assertCompoundOptionTargets(body("total +={ga<caret>te: true} step"),
