@@ -5,7 +5,7 @@
 
     <description><![CDATA[
     Language support for HGL, the temporal programming language:
-    syntax highlighting, brace matching, comments, code folding, formatting, structure
+    syntax highlighting, brace and quote matching, comments, code folding, formatting, structure
     view, completion and navigation across <code>.hgl</code> modules, parts and applications,
     including Go to Symbol for module-level declarations.
     The language is specified in
@@ -42,6 +42,7 @@
         <fileDocumentManagerListener implementation="io.github.hhenson.hgl.diagnostics.HglSaveListener"/>
         <notificationGroup id="HGL compiler" displayType="BALLOON"/>
         <lang.braceMatcher language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglBraceMatcher"/>
+        <lang.quoteHandler language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglQuoteHandler"/>
         <lang.commenter language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglCommenter"/>
         <codeInsight.parameterInfo language="HGL"
                                    implementationClass="io.github.hhenson.hgl.editor.HglParameterInfoHandler"/>

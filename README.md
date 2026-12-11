@@ -17,6 +17,8 @@ identity's candidates and use Go to Declaration on a label to jump to its declar
 Choose **Code → Reformat Code** to indent a file or selection, and press Enter to indent the
 new line. Formatting changes only leading indentation, trailing spaces and blank lines, so text
 blocks, documentation comments and line breaks keep their meaning.
+Typing `"` inserts its closing quote, and typing `"""` closes a text block. The IDE's
+quote insertion setting turns both off.
 
 ## Language sources
 

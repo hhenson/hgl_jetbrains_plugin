@@ -419,6 +419,14 @@ it highlights that position in each candidate. A popup stays on its own call
 while the caret is in a nested one. Selecting an overload and inferring types
 need a compiler query. `{...}` options have no popup.
 
+## Quotes
+
+The platform's quote handler pairs `"` over the lexer's string tokens, and
+applies the IDE's quote insertion setting. A quote gets a partner only when it
+begins a string and what follows can follow one. The third quote of `"""` adds a
+content line and a closing line, one step in (LEX-25), unless another unpaired
+`"""` in the file is its partner.
+
 ## Formatting
 
 Reformat Code and Enter share one layout over the PSI (SDOC-5). A
