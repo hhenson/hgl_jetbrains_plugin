@@ -1,11 +1,14 @@
 package io.github.hhenson.hgl.run
 
 import com.intellij.execution.Executor
+import com.intellij.execution.Location
+import com.intellij.execution.PsiLocation
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.process.ProcessOutputType
 import com.intellij.execution.testframework.TestConsoleProperties
 import com.intellij.execution.testframework.sm.SMCustomMessagesParsing
 import com.intellij.execution.testframework.sm.runner.OutputToGeneralTestEventsConverter
+import com.intellij.execution.testframework.sm.runner.SMTestLocator
 import com.intellij.execution.testframework.sm.runner.SMTRunnerConsoleProperties
 import com.intellij.execution.testframework.sm.runner.events.TestFailedEvent
 import com.intellij.execution.testframework.sm.runner.events.TestFinishedEvent
@@ -13,9 +16,29 @@ import com.intellij.execution.testframework.sm.runner.events.TestIgnoredEvent
 import com.intellij.execution.testframework.sm.runner.events.TestStartedEvent
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.DumbAwareAction
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.pom.Navigatable
+import com.intellij.psi.PsiFile
+import com.intellij.psi.PsiManager
+import com.intellij.psi.search.GlobalSearchScope
+import java.io.File
 import javax.swing.JComponent
+
+private val sourceLocation = Regex("""^(.*):(\d+):(\d+)(?:: )?""")
+
+private fun failureLocation(project: Project, details: List<String>): String? {
+    for (detail in details) {
+        val match = sourceLocation.find(detail) ?: continue
+        val reported = File(match.groupValues[1])
+        val path = if (reported.isAbsolute) reported else File(project.basePath ?: return null, reported.path)
+        return "hgl://${path.path}:${match.groupValues[2]}:${match.groupValues[3]}"
+    }
+    return null
+}
 
 internal class HglTestConsole(configuration: RunConfiguration, executor: Executor) :
     SMTRunnerConsoleProperties(configuration, "HGL", executor), SMCustomMessagesParsing {
@@ -28,11 +51,31 @@ internal class HglTestConsole(configuration: RunConfiguration, executor: Executo
 
     override fun createTestEventsConverter(framework: String, properties: TestConsoleProperties) =
         HglTestEvents(framework, properties)
+
+    private val locator = object : SMTestLocator {
+        override fun getLocation(
+            protocol: String, path: String, project: Project, scope: GlobalSearchScope,
+        ): List<Location<*>> {
+            if (protocol != "hgl") return emptyList()
+            val match = sourceLocation.find(path) ?: return emptyList()
+            val line = match.groupValues[2].toIntOrNull()?.dec()?.takeIf { it >= 0 } ?: return emptyList()
+            val column = match.groupValues[3].toIntOrNull()?.dec()?.takeIf { it >= 0 } ?: return emptyList()
+            val file = LocalFileSystem.getInstance().refreshAndFindFileByPath(match.groupValues[1]) ?: return emptyList()
+            val psi = PsiManager.getInstance(project).findFile(file) ?: return emptyList()
+            val descriptor = OpenFileDescriptor(project, file, line, column)
+            return listOf(object : PsiLocation<PsiFile>(project, psi) {
+                override fun getNavigatable(): Navigatable = descriptor
+            })
+        }
+    }
+
+    override fun getTestLocator(): SMTestLocator = locator
 }
 
 /** hgl test prints one fixed-column outcome per case followed by indented diagnostic lines. */
 internal class HglTestEvents(framework: String, properties: TestConsoleProperties) :
     OutputToGeneralTestEventsConverter(framework, properties) {
+    private val hglProject = properties.project
     private val line = StringBuilder()
     private val stderr = StringBuilder()
     private var current: MatchResult? = null
@@ -71,7 +114,7 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
         current = header.matchEntire(text)
         current?.let {
             sawCase = true
-            processor.onTestStarted(TestStartedEvent(it.groupValues[2], null))
+            if (it.groupValues[1] != "FAILED") processor.onTestStarted(TestStartedEvent(it.groupValues[2], null))
         }
     }
 
@@ -82,6 +125,7 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
         when (case.groupValues[1]) {
             "FAILED" -> {
                 reportedFailure = true
+                processor.onTestStarted(TestStartedEvent(name, failureLocation(hglProject, details)))
                 processor.onTestFailure(TestFailedEvent(name, reason.ifBlank { "HGL test failed." }, null, false, null, null))
             }
             "not run" -> {

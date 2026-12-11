@@ -18,8 +18,8 @@ import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildAction
 import io.github.hhenson.hgl.project.HglBuildFile
 import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -149,7 +149,7 @@ class HglCompilerRunTest : HglEditorFixture() {
         }
     }
 
-    fun testLinkedSourceRootRunsItsTestsAndReportsTheWrittenPath() {
+    fun testLinkedSourceRootNavigatesItsFailureThroughTheWrittenPath() {
         val base = File(project.basePath!!)
         val real = base.resolve("real sources").apply { mkdirs() }
         real.resolve("checks.hgl").writeText("""
@@ -185,9 +185,19 @@ class HglCompilerRunTest : HglEditorFixture() {
                 val file = LocalFileSystem.getInstance().refreshAndFindFileByPath(written.path)!!
                 assertEquals(written.path, file.path)
                 assertEquals(real.resolve("checks.hgl").canonicalPath, file.canonicalPath)
-                OpenFileDescriptor(project, file, location.groupValues[2].toInt() - 1,
-                    location.groupValues[3].toInt() - 1).navigate(true)
+                val line = location.groupValues[2].toInt() - 1
+                val column = location.groupValues[3].toInt() - 1
+                failed.navigate(true)
+                PlatformTestUtil.waitWithEventsDispatching("failed test did not navigate to its diagnostic", {
+                    val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return@waitWithEventsDispatching false
+                    FileDocumentManager.getInstance().getFile(editor.document) == file &&
+                        editor.caretModel.logicalPosition.line == line && editor.caretModel.logicalPosition.column == column
+                }, 10)
+                val editor = FileEditorManager.getInstance(project).selectedTextEditor!!
                 assertEquals(listOf(file), FileEditorManager.getInstance(project).selectedFiles.toList())
+                assertEquals(line, editor.caretModel.logicalPosition.line)
+                assertEquals(column, editor.caretModel.logicalPosition.column)
+                assertEquals(editor.document.getLineStartOffset(line) + column, editor.caretModel.offset)
             }
             assertEquals(output.stdout + output.stderr, 1, output.exitCode)
             assertTrue(output.stdout, "executable cases: 1 passed, 1 failed, 0 not run" in output.stdout)
