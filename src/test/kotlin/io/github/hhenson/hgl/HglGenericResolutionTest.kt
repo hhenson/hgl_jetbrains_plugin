@@ -48,10 +48,17 @@ class HglGenericResolutionTest : HglEditorFixture() {
 
     fun testModulePartsShareDeclarationsAndKeepTheirImportsPrivate() {
         myFixture.addFileToProject("part.hgl", "module caller part funcs\n$generic")
-        myFixture.addFileToProject("unrelated.hgl", "module elsewhere\nuse caller::{f}")
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        myFixture.addFileToProject("unrelated.hgl", "module elsewhere part imports\nuse lib::{f}")
         assertCall(body(source("module caller")))
         assertComparisons(body(source("module elsewhere")))
         assertComparisons(body(source("application caller")))
+    }
+
+    fun testModuleValueShadowsSelectiveImport() {
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        myFixture.addFileToProject("part.hgl", "module caller part numbers\nconst f: i64 = 1")
+        assertComparisons(body(source("module caller\nuse lib::{f}")))
     }
 
     fun testQualifiedGenericAndMalformedApplication() {

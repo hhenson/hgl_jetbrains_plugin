@@ -322,8 +322,17 @@ class HglCheckOnSaveTest : HglEditorFixture() {
         "/*😀*/ struct Type { tag: i64 }", "name.reserved", "Type {", "Type", "TYPE-18"
     )
 
-    private fun checkDiagnosticRange(source: String, code: String, anchor: String, underlined: String, rule: String) {
+    fun testUnclosedImportedGenericKeepsItsCompilerDiagnostic() = checkDiagnosticRange(
+        "use lib as api\nconst fn read(x: i64) -> bool => api::f<x",
+        "generic.invalid_application", "f<x", "f", "GEN-14",
+        library = "module lib\nexport const fn f<const on: bool>(v: i64) -> bool => on",
+    )
+
+    private fun checkDiagnosticRange(
+        source: String, code: String, anchor: String, underlined: String, rule: String, library: String? = null,
+    ) {
         val dir = Files.createDirectory(Path.of(project.basePath!!, "diagnostic"))
+        if (library != null) Files.writeString(dir.resolve("lib.hgl"), library)
         Files.writeString(dir.resolve("demo.hgl"), "module demo\n")
         val root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)!!
         PsiTestUtil.addContentRoot(module, root)

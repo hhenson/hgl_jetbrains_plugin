@@ -237,11 +237,13 @@ declaration loop rolls back at trailing junk binds nothing. A scope
 closes on every outcome of the rule that opened it, so a rejected member or a
 failed anonymous function leaves no frame behind. A binding of that name in scope
 shadows the generic there; a call's labels and a default's contents bind
-nothing, and a declaration's parameters end with it. GEN-14 lookup uses declaration headers from a detached grammar pass over the
+nothing, and a declaration's parameters end with it.
+
+GEN-14 lookup uses declaration headers from a detached grammar pass over the
 current buffer. The module index locates other parts and imports. Each part
 caches its headers against its own PSI revision. Header collection never resolves
 imports, so circular imports need no recursive PSI construction. Private
-declarations are shared across parts; selective imports, aliases and the Core
+declarations are shared across parts. Selective imports, aliases and the Core
 prelude expose exports. Test helpers retain their test scope. On a parse with
 no project index or a missing or ambiguous target, the editor uses its
 unknown-name recovery.

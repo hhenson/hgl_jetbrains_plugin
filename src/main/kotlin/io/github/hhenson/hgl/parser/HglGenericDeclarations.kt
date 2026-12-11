@@ -22,14 +22,14 @@ import io.github.hhenson.hgl.reference.HglModuleIndex
 /** GEN-14 declaration headers. Detached grammar passes never resolve another file. */
 internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
     private data class Binding(val name: String, val generic: Boolean, val exported: Boolean)
-    private data class Test(val range: TextRange, val bindings: List<Binding>)
+    private data class Test(val range: TextRange, val bindings: Map<String, List<Binding>>)
     private class Headers(root: ASTNode) {
         val module = root.findChildByType(MODULE_DECL)?.path()
-        val bindings = declarations(root)
-        val helpers = root.getChildren(contexts).flatMap(::declarations)
+        val bindings = declarations(root).groupBy { it.name }
+        val helpers = root.getChildren(contexts).flatMap(::declarations).groupBy { it.name }
         val tests = (root.getChildren(namedTests).asList() +
             root.getChildren(contexts).flatMap { it.getChildren(namedTests).asList() }).mapNotNull { test ->
-            test.findChildByType(BLOCK)?.let { Test(it.textRange, declarations(it)) }
+            test.findChildByType(BLOCK)?.let { Test(it.textRange, declarations(it).groupBy { binding -> binding.name }) }
         }
         val testRanges = tests.map { it.range } + root.getChildren(contexts).map { it.textRange }
         val imports = buildMap<String, MutableList<String>> {
@@ -48,13 +48,14 @@ internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
 
     private val local = read(builder.originalText)
     private val file = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY)?.originalFile as? HglFile
+    // One module lookup per grammar pass. Detached passes have no source file.
     private val modules = mutableMapOf<String, List<Headers>>()
 
     private fun parts(path: String): List<Headers> = modules.getOrPut(path) {
         val source = file ?: return@getOrPut emptyList()
         val project = source.project
         if (source.virtualFile == null) return@getOrPut emptyList()
-        val index = FileBasedIndex.getInstance() ?: return@getOrPut emptyList()
+        val index = FileBasedIndex.getInstance() ?: return@getOrPut emptyList() // Lightweight parser fixtures
         if (index.fileBeingCurrentlyIndexed != null || DumbService.isDumb(project)) return@getOrPut emptyList()
         try {
             HglModuleIndex.findFiles(project, path).filter { it.virtualFile != source.virtualFile }.map { part ->
@@ -72,13 +73,12 @@ internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
         val siblings = local.module?.let(::parts).orEmpty()
         val scopes = sequence {
             if (local.testRanges.any { it.containsOffset(offset) }) {
-                yield(local.tests.firstOrNull { it.range.containsOffset(offset) }?.bindings.orEmpty())
-                yield(local.helpers + siblings.flatMap { it.helpers })
+                yield(local.tests.firstOrNull { it.range.containsOffset(offset) }?.bindings?.get(head).orEmpty())
+                yield(local.helpers[head].orEmpty() + siblings.flatMap { it.helpers[head].orEmpty() })
             }
-            yield(local.bindings + siblings.flatMap { it.bindings })
+            yield(local.bindings[head].orEmpty() + siblings.flatMap { it.bindings[head].orEmpty() })
         }
-        for (scope in scopes) {
-            val visible = scope.filter { it.name == head }
+        for (visible in scopes) {
             if (visible.isNotEmpty()) return qualifier == null && visible.all { it.generic }
         }
         val imports = local.imports[head].orEmpty()
@@ -90,7 +90,8 @@ internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
             local.module != "core" -> "core"
             else -> null
         } ?: return false
-        val visible = parts(path).flatMap { it.bindings }.filter { it.exported && it.name == name }
+        val targets = if (path == local.module) listOf(local) + siblings else parts(path)
+        val visible = targets.flatMap { it.bindings[name].orEmpty() }.filter { it.exported }
         return visible.isNotEmpty() && visible.all { it.generic }
     }
 
