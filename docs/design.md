@@ -393,6 +393,16 @@ The compiler diagnoses reserved type declarations and candidate result guarantee
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
 
+## Parameter Info
+
+The popup lists the declared signature of each candidate the callee name
+reaches: same-scope functions, an operator with its visible implementations
+(GEN-4), a callback’s function type, or a concrete struct’s fields, parents’
+included (TYPE-3/5). A named argument uses the operator’s parameter name, so
+it highlights that position in each candidate. A popup stays on its own call
+while the caret is in a nested one. Selecting an overload and inferring types
+need a compiler query. `{...}` options have no popup.
+
 ## Formatting
 
 Reformat Code and Enter share one layout over the PSI (SDOC-5). A
