@@ -545,6 +545,63 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertCompoundOptionTargets(body("n: 1, data: two, mo<caret>de: true", "-="), listOf(defaulted))
     }
 
+    fun testCompoundAssignmentRechecksNestedListExtentsAfterBindingsResolve() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            export operator isub_<L, R>(var lhs: L, rhs: R)
+            export operator imul_<L, R>(var lhs: L, rhs: R)
+            /** Equality-resolved nested extent.
+            Args:
+                equality: Mode for the equality-resolved extent.
+            */
+            impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, data: list<list<i64, N + 1>>?, equality: bool = false)
+                requires N == 2 {}
+            /** Default-resolved nested extent.
+            Args:
+                defaulted: Mode for the default-resolved extent.
+            */
+            impl const fn isub_<const N: i64 = 2>(var lhs: Meter, rhs: Meter, data: list<list<i64, N + 1>>?, defaulted: bool = false) {}
+            /** Later-bound nested extent.
+            Args:
+                later: Mode for the later-bound extent.
+            */
+            impl const fn imul_<const N: i64>(var lhs: Meter, rhs: Meter, data: list<list<i64, N + 1>>?, size: list<i64, N>?, later: bool = false) {}
+        """.trimIndent())
+        fun body(operator: String, braces: String) = """
+            const UNKNOWN: i64 = make()
+            const fn f(var total: Meter, step: Meter, three: list<list<i64, 3>>, four: list<list<i64, 4>>, opaque: list<list<i64, UNKNOWN>>, two: list<i64, 2>) {
+                total $operator{$braces} step
+            }
+        """.trimIndent()
+
+        for ((operator, option, header) in listOf(
+            Triple("+=", "equality", "requires N == 2"),
+            Triple("-=", "defaulted", "const N: i64 = 2"),
+            Triple("*=", "later", "size: list<i64, N>?"),
+        )) {
+            val description = when (option) {
+                "defaulted" -> "default-resolved"
+                "later" -> "later-bound"
+                else -> "equality-resolved"
+            }
+            val expected = listOf(header to "Mode for the $description extent.")
+            val later = if (operator == "*=") "size: two, " else ""
+            for ((argument, explicit) in listOf("three" to false, "three" to true, "four" to false, "four" to true)) {
+                val prefix = "data: $argument, $later" + if (explicit) "N: 2, " else ""
+                val matches = argument == "three"
+                assertCompoundOptionTargets(body(operator, "$prefix<caret>$option: true"), if (matches) expected else emptyList())
+                val options = completions(body(operator, "$prefix<caret>"))
+                if (matches) assertContainsElements(options, option) else assertDoesntContain(options, option)
+            }
+        }
+
+        val unknown = listOf("requires N == 2" to "Mode for the equality-resolved extent.")
+        assertCompoundOptionTargets(body("+=", "data: opaque, N: 2, <caret>equality: true"), unknown)
+        assertContainsElements(completions(body("+=", "data: opaque, N: 2, <caret>")), "equality")
+    }
+
     fun testCompoundConstantLookupReusesSharedDependencies() {
         myFixture.configureByText("sample.hgl", """
             module sample
