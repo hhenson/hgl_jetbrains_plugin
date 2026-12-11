@@ -159,6 +159,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return remapAndAdvance(b, HglTypes.CONST_KW);
     }
 
+    /** A declaration that cannot be a block statement. Consumes nothing. */
+    public static boolean namedDeclarationAhead(PsiBuilder b, int level) {
+        IElementType token = b.getTokenType();
+        IElementType next = b.lookAhead(1);
+        if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;
+        if (DECLARATION_KEYWORDS.contains(token)) return true;
+        if (!isIdentifierWithText(b, HglTypes.CONST_KW)) return false;
+        if (next == HglTypes.FN_KW) return b.lookAhead(2) == HglTypes.IDENTIFIER;
+        return next == HglTypes.IDENTIFIER && b.lookAhead(2) == HglTypes.COLON;
+    }
+
     /** {@link #kw} restricted to an identifier directly followed by {@code <}. */
     public static boolean typeKw(PsiBuilder b, int level, String keywordToken) {
         IElementType keyword = keywordType(keywordToken);

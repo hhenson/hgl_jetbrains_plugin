@@ -402,7 +402,7 @@ private block_line_recover ::= !<<afterBlockItemCommentBreak>> statement_recover
 private block_items ::= block_item*
 block ::= LBRACE <<inBlock block_items>> RBRACE {pin=1}
 private block_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (statement_item <<closeBlockItem>> | <<abandonBlockItem>>))
-private statement_item ::= !(NEWLINE | RBRACE) statement_body {pin=1 recoverWhile=block_line_recover}
+private statement_item ::= !(NEWLINE | RBRACE | <<namedDeclarationAhead>>) statement_body {pin=1 recoverWhile=block_line_recover}
 private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
 // An ungrouped `in` after a comment break can start the next statement as a name.
 private statement_recover ::= !(NEWLINE | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
