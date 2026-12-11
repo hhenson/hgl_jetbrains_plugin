@@ -170,11 +170,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         IElementType token = b.getTokenType();
         if (precedingBreaks(b, true) == 0) return false;
         if (token == HglTypes.AT) return annotatedDeclarationAhead(b);
-        return namedDeclarationAt(b, new RawCursor(b));
+        return namedDeclarationAt(b, new RawCursor(b, CommentBreaks.SKIP));
     }
 
     private static boolean annotatedDeclarationAhead(PsiBuilder b) {
-        RawCursor cursor = new RawCursor(b);
+        RawCursor cursor = new RawCursor(b, CommentBreaks.SKIP);
         do {
             cursor.next();
             if (cursor.type() != HglTypes.IDENTIFIER ||
@@ -363,7 +363,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (NAME_CONTINUATIONS.contains(next)) return false;
         if (ADJACENT_SUFFIXES.contains(next)) return b.rawLookup(1) != next; // `expect (x > 0)` is a guard.
         if (next != HglTypes.IDENTIFIER) return true;
-        RawCursor cursor = new RawCursor(b);
+        RawCursor cursor = new RawCursor(b, CommentBreaks.SKIP);
         cursor.next();
         return !cursor.isMembership(cursor.offset()); // EXPR-21: `expect in limits` continues.
     }
@@ -515,7 +515,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /** Reject ordinary blocks before speculatively parsing their contents as a collection. */
     public static boolean hasBraceSeparator(PsiBuilder b, int level) {
-        RawCursor cursor = new RawCursor(b);
+        RawCursor cursor = new RawCursor(b, CommentBreaks.SKIP);
         int depth = 0;
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType token = cursor.type();
@@ -623,7 +623,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
         String qualifier = null;
         String name = String.valueOf(b.getTokenText());
-        RawCursor cursor = new RawCursor(b);
+        RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
         boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
         cursor.nextNameToken(grouped(b, level));
         if (cursor.type() == HglTypes.COLONCOLON) {
@@ -897,13 +897,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return b.getOriginalText().subSequence(b.rawTokenTypeStart(at), b.rawTokenTypeStart(at + 1)).toString();
     }
 
-    /** Raw look-ahead skips trivia but retains the logical break of a multiline comment (LEX-21). */
+    private enum CommentBreaks { SKIP, AS_NEWLINE }
+
+    /** Grammar lookahead skips comments. Generic disambiguation needs their LEX-21 line breaks. */
     private static final class RawCursor {
         private final PsiBuilder builder;
+        private final CommentBreaks commentBreaks;
         private int offset = 0;
 
-        RawCursor(PsiBuilder builder) {
+        RawCursor(PsiBuilder builder, CommentBreaks commentBreaks) {
             this.builder = builder;
+            this.commentBreaks = commentBreaks;
         }
 
         boolean followedBy(IElementType token) {
@@ -912,7 +916,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
         IElementType type() {
             IElementType kind = builder.rawLookup(offset);
-            return commentBreak(builder, offset, kind) ? HglTypes.NEWLINE : kind;
+            if (commentBreaks == CommentBreaks.AS_NEWLINE && commentBreak(builder, offset, kind)) return HglTypes.NEWLINE;
+            return kind;
         }
 
         IElementType rawPrevious() {

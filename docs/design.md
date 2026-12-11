@@ -212,7 +212,8 @@ declarations, test-context members, test-local declarations, struct fields,
 native properties, and statements where a newline would (LEX-21). Recovery at
 declaration, struct-field, test-context, and statement boundaries honors those breaks.
 An unclosed function body stops before a following declaration instead of consuming
-it as a statement, preserving test-local and file ownership.
+it as a statement, preserving test-local and file ownership. When recognizing the
+next declaration’s prefix, recovery skips comments between tokens as the declaration grammar does.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
