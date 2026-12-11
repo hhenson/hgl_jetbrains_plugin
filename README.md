@@ -10,6 +10,9 @@ When calling a callback, complete a named argument or use Go to Declaration
 on its label to jump to the parameter in the callback type. Inside a configured
 compound assignment such as `x +={ }`, complete options from the compound
 identity's candidates and use Go to Declaration on a label to jump to its declaration.
+Choose **Code → Reformat Code** to indent a file or selection, and press Enter to indent the
+new line. Formatting changes only leading indentation, trailing spaces and blank lines, so text
+blocks, documentation comments and line breaks keep their meaning.
 
 ## Language sources
 
