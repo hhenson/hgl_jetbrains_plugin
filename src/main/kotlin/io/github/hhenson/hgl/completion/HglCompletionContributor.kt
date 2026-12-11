@@ -79,6 +79,22 @@ class HglCompletionContributor : CompletionContributor() {
         )
     }
 
+    /**
+     * The platform's dummy identifier ends in a space, which splits `eval name<caret>(` from its adjacent
+     * `(` or `<`, and the harness target needs them adjacent. Use the trimmed identifier there.
+     */
+    override fun beforeCompletion(context: CompletionInitializationContext) {
+        if (context.file !is HglFile) return
+        val text = context.editor.document.charsSequence
+        val caret = context.caret.offset
+        if (caret >= text.length || (text[caret] != '(' && text[caret] != '<')) return
+        var lineStart = caret
+        while (lineStart > 0 && text[lineStart - 1] != '\n' && text[lineStart - 1] != '\r') lineStart--
+        if (HARNESS_CALLEE.containsMatchIn(text.subSequence(lineStart, caret))) {
+            context.dummyIdentifier = CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED
+        }
+    }
+
     private object Provider : CompletionProvider<CompletionParameters>() {
         override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
             val position = parameters.position
@@ -404,6 +420,9 @@ class HglCompletionContributor : CompletionContributor() {
     }
 
     companion object {
+        /** `eval` or `run`, optional `{options}`, then the unfinished callee. */
+        private val HARNESS_CALLEE = Regex("""(?:^|[^\w.])(?:eval|run)\s+(?:\{[^{}]*}\s*)?(?:\w+\s*::\s*)?\w*$""")
+
         val DECLARATION_KEYWORDS = listOf(
             "application", "integration_test", "module", "part", "use", "as", "export", "abstract", "impl", "instantiate", "operator", "fn",
             "const", "struct", "enum", "errors", "requires", "expect", "test", "native", "type", "properties", "each", "in", "is", "without",
