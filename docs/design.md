@@ -48,6 +48,12 @@ header. Any module can contribute overloads by selectively importing the operato
 in the file that declares them. Candidates also bind to operators in their own
 module or the core prelude. The chooser shows typed signatures and file paths.
 
+Go to Symbol lists the module-level functions, operators, types and constants of
+every `.hgl` module part and application. Tests, test helpers, members, locals,
+parameters and imports are not listed. A name index selects the files to read.
+Each declaration is its own entry showing its module and written signature,
+with parameter types so that overloads can be told apart.
+
 ## Code documentation
 
 Editor offsets and PSI elements share one documentation target. Hover reads

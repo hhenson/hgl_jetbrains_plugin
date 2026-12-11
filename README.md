@@ -6,6 +6,8 @@ navigation for `.hgl` files. Run a named test or application from its gutter ico
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
+Choose **Navigate → Symbol** to find a module-level function, operator, type or
+constant by name in any `.hgl` file of the project.
 When calling a callback, complete a named argument or use Go to Declaration
 on its label to jump to the parameter in the callback type. Inside a configured
 compound assignment such as `x +={ }`, complete options from the compound

@@ -1,23 +1,29 @@
 package io.github.hhenson.hgl.structure
 
 import com.intellij.icons.AllIcons
+import com.intellij.navigation.ItemPresentation
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.HglIcons
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
+import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglAnonymousParameter
 import io.github.hhenson.hgl.psi.HglCacheDecl
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglErrorCode
 import io.github.hhenson.hgl.psi.HglErrorCodesDecl
+import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglForBinding
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionTypeParameter
 import io.github.hhenson.hgl.psi.HglFunctionSignature
 import io.github.hhenson.hgl.psi.HglGenericParameter
+import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInjectItem
 import io.github.hhenson.hgl.psi.HglLocalDecl
+import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
 import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
@@ -30,6 +36,7 @@ import io.github.hhenson.hgl.psi.HglTestContext
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglUseAlias
 import io.github.hhenson.hgl.psi.HglUseDecl
+import io.github.hhenson.hgl.psi.dottedName
 import javax.swing.Icon
 
 /** Icons and short descriptions shared by the structure view, completion and navigation. */
@@ -108,9 +115,38 @@ object HglPresentation {
     fun signatureText(signature: HglFunctionSignature?): String {
         if (signature == null) return ""
         val parameters = signature.parameterList.joinToString(", ") { it.name ?: "" }
-        val result = signature.type?.let { (if (signature.refKw != null) " -> ref " else " -> ") + collapse(it.text) } ?: ""
-        return "($parameters)$result"
+        return "($parameters)" + resultText(signature)
     }
+
+    /** How a module-level declaration reads outside its file, e.g. in Go to Symbol. */
+    fun itemOf(element: HglNamedElement): ItemPresentation = object : ItemPresentation {
+        override fun getPresentableText(): String = element.name.orEmpty() + typedTailOf(element)
+
+        override fun getLocationString(): String? {
+            val file = element.containingFile as? HglFile ?: return null
+            return file.modulePath
+                ?: file.applicationDecl?.modulePath?.let { "application ${it.dottedName}" }
+                ?: file.name
+        }
+
+        override fun getIcon(unused: Boolean): Icon = iconOf(element)
+    }
+
+    /** Overloads differ by parameter types, so unlike [tailOf] this keeps every written parameter. */
+    private fun typedTailOf(element: PsiElement): String {
+        fun written(open: String, parts: List<PsiElement>?, close: String): String =
+            parts?.joinToString(", ", open, close) { collapse(it.text) }.orEmpty()
+        val generics = written("<", PsiTreeUtil.getChildOfType(element, HglGenericParameters::class.java)
+            ?.genericParameterList, ">")
+        val signature = PsiTreeUtil.getChildOfType(element, HglFunctionSignature::class.java)
+            ?: return generics + tailOf(element)
+        val configuration = written("{", PsiTreeUtil.getChildOfType(element, HglConfigurationParameters::class.java)
+            ?.configurationParameterList, "}")
+        return generics + configuration + written("(", signature.parameterList, ")") + resultText(signature)
+    }
+
+    private fun resultText(signature: HglFunctionSignature): String =
+        signature.type?.let { (if (signature.refKw != null) " -> ref " else " -> ") + collapse(it.text) }.orEmpty()
 
     private fun collapse(text: String): String = text.replace(Regex("\\s+"), " ")
 }
