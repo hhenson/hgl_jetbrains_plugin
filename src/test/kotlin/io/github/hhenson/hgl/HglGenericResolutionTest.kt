@@ -23,15 +23,18 @@ class HglGenericResolutionTest : HglEditorFixture() {
         return PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single { it.name == "probe" }.block!!
     }
 
-    private fun assertCall(block: HglBlock, name: String = "f") {
-        val statements = block.children.filterIsInstance<HglLocalDecl>()
-        val local = statements.single()
-        val call = PsiTreeUtil.findChildOfType(local, HglAppliedConstructorExpr::class.java)!!
-        assertEquals("$name<1\nin[2]>(y)", call.text)
+    private fun assertCall(block: HglBlock, name: String = "f", gap: String = "\n") {
+        val local = block.children.filterIsInstance<HglLocalDecl>().single()
+        assertMembershipCall(local, name, gap)
+        assertEmpty(block.children.filterIsInstance<HglExpressionStmt>())
+    }
+
+    private fun assertMembershipCall(local: HglLocalDecl, name: String, gap: String) {
+        val call = local.expr as HglAppliedConstructorExpr
+        assertEquals("$name<1${gap}in[2]>(y)", call.text)
         val arg = call.genericArguments!!.genericArgumentList.single()
         val membership = PsiTreeUtil.findChildOfType(arg, HglComparisonExpr::class.java)!!
-        assertEquals("1\nin[2]", membership.text)
-        assertEmpty(block.children.filterIsInstance<HglExpressionStmt>())
+        assertEquals("1${gap}in[2]", membership.text)
     }
 
     private fun assertComparisons(block: HglBlock, name: String = "f") {
@@ -49,6 +52,53 @@ class HglGenericResolutionTest : HglEditorFixture() {
         assertCall(body(source(imported)))
         assertComparisons(body(source("module caller\nuse lib.numbers::{f}")))
         assertComparisons(body(source(imported, parameters = "f: i64, y: i64, in: list<i64>")))
+    }
+
+    fun testCommentBreakFollowsTheImportedBinding() {
+        myFixture.addFileToProject("functions.hgl", "module functions\nexport $generic")
+        myFixture.addFileToProject("numbers.hgl", "module numbers\nexport const f: i64 = 3")
+        for (gap in listOf(" /*\n*/ ", " /**\n*/ ")) {
+            val statements = pair.replace("\n", gap)
+            assertComparisons(body(source("module caller\nuse numbers::{f}", statements)))
+            assertCall(body(source("module caller\nuse functions::{f}", statements)), gap = gap)
+        }
+    }
+
+    fun testLocalShadowsAnImportAfterItsOwnInitializer() {
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        for ((binding, callee, importSuffix) in listOf(Triple("f", "f", "::{f}"), Triple("api", "api::f", " as api"))) {
+            val later = pair.replace("f<", "$callee<")
+            val initializer = later.replace("let a", "let $binding")
+            val block = body(source("module caller\nuse lib$importSuffix", "$initializer\n$later"))
+            val (declared, after) = block.children.filterIsInstance<HglLocalDecl>()
+            assertEquals(binding, declared.name)
+            assertMembershipCall(declared, callee, "\n")
+            assertEquals("$callee<1", (after.expr as HglComparisonExpr).text)
+            val next = block.children.filterIsInstance<HglExpressionStmt>().single().expr as HglComparisonExpr
+            assertEquals("in[2]>(y)", next.text)
+        }
+    }
+
+    fun testDefaultsSeeTheImportAndTheBodySeesItsParameters() {
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        for ((binding, callee, importSuffix) in listOf(Triple("f", "f", "::{f}"), Triple("api", "api::f", " as api"))) {
+            val target = "$callee<1"
+            for (params in listOf(
+                "(y: i64, in: list<i64>, $binding: bool = $target)",
+                "($binding: i64, y: i64, in: list<i64>, last: bool = $target)",
+                "{$binding: bool = $target}(y: i64, in: list<i64>)",
+                "{$binding: i64}(y: i64, in: list<i64>, last: bool = $target)",
+            )) {
+                val statements = pair.replace("f<", "$callee<")
+                val block = body("module caller\nuse lib$importSuffix\nconst fn probe$params -> bool {\n$statements\nreturn true\n}")
+                val function = block.parent as HglFunctionDecl
+                val open = PsiTreeUtil.findChildrenOfType(function, HglUnclosedApplicationExpr::class.java).single()
+                assertTrue(params, PsiTreeUtil.getParentOfType(open, HglParameter::class.java) != null ||
+                    PsiTreeUtil.getParentOfType(open, HglConfigurationParameter::class.java) != null)
+                assertEquals(params, target, open.text)
+                assertComparisons(block, callee)
+            }
+        }
     }
 
     fun testModulePartsShareDeclarationsAndKeepTheirImportsPrivate() {

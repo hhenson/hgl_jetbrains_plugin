@@ -306,13 +306,13 @@ generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <
                     | ELLIPSIS ident <<boundType>> pack_cardinality? | ident <<boundType>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
-configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<bound>> COLON nls type (EQ nls grouped_expr)? {pin=4}
+configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<parameterName>> COLON nls type (EQ nls grouped_expr)? {pin=4}
 
-function_signature ::= <<adjacent>> LPAREN nls <<list_of parameter>>? nls RPAREN (arrow_op REF_KW? type)? {pin=2}
-parameter ::= VAR_KW ident <<bound>> COLON nls type
-            | REF_KW ident <<bound>> COLON nls type (EQ nls grouped_expr)?
-            | <<kw "CONST_KW">> ident <<bound>> COLON nls value_parameter
-            | ident <<bound>> COLON nls (function_type | value_parameter)
+function_signature ::= <<adjacent>> LPAREN nls <<list_of parameter>>? nls RPAREN (arrow_op REF_KW? type)? <<bindParameters>> {pin=2}
+parameter ::= VAR_KW ident <<parameterName>> COLON nls type
+            | REF_KW ident <<parameterName>> COLON nls type (EQ nls grouped_expr)?
+            | <<kw "CONST_KW">> ident <<parameterName>> COLON nls value_parameter
+            | ident <<parameterName>> COLON nls (function_type | value_parameter)
 private value_parameter ::= (pack | type) (EQ nls grouped_expr)?
 function_type ::= (<<kw "CONST_KW">>)? FN_KW <<adjacent>> LPAREN nls <<list_of function_type_parameter>>? nls RPAREN (arrow_op REF_KW? type)? {pin=2}
 function_type_parameter ::= pack | (ident COLON nls)? type
@@ -424,13 +424,13 @@ private statement ::= local_decl
             | assert_stmt
             | expression_stmt
 
-local_decl ::= (LET_KW | VAR_KW) ident <<bound>> (COLON nls type)? initializer? {pin=1}
-state_decl ::= STATE_KW ident <<bound>> (COLON nls type)? initializer {pin=1}
-cache_decl ::= CACHE_KW ident <<bound>> (COLON nls type)? initializer {pin=1}
+local_decl ::= (LET_KW | VAR_KW) ident <<localName>> (COLON nls type)? initializer? <<bindLocal>> {pin=1}
+state_decl ::= STATE_KW ident <<localName>> (COLON nls type)? initializer <<bindLocal>> {pin=1}
+cache_decl ::= CACHE_KW ident <<localName>> (COLON nls type)? initializer <<bindLocal>> {pin=1}
 // Pinned after `=` so `let x =` reads "expression expected" at the line end.
 private initializer ::= EQ nls expr {pin=1}
 inject_decl ::= INJECT_KW nls inject_item (&(nls COMMA nls IDENTIFIER) nls COMMA nls inject_item)* (nls COMMA)? {pin=1}
-inject_item ::= ident <<bound>> operator_configuration?
+inject_item ::= ident <<localName>> operator_configuration? <<bindLocal>>
 lifecycle_stmt ::= (START_KW | STOP_KW) body_gap block {pin=1}
 when_stmt ::= WHEN_KW (!LBRACE <<header expr>>)? body_gap block {pin=1}
 for_stmt ::= FOR_KW for_binding (COMMA for_binding)? <<kw "IN_KW">> <<header iterable>> body_gap block {pin=1}
@@ -537,8 +537,8 @@ sequence_pair ::= expr COLON nls expr {pin=2}
 loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5}
 pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup loop_entries>> nls RBRACE
 // FN-14: the parameters bind only within the anonymous function.
-fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
-anonymous_parameter ::= ident <<bound>> (COLON nls type)?
+fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
+anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?
 if_expr ::= IF_KW <<header expr>> body_gap block (nls else_arm)? {pin=1}
 else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}

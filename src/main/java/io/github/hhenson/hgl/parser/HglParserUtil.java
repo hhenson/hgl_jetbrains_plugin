@@ -399,20 +399,23 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (token == HglTypes.NEWLINE) {
                 if (!countNewlines) break;
                 breaks++;
-            } else if (token == HglTypes.BLOCK_COMMENT || token == HglTypes.DOC_COMMENT) {
-                CharSequence source = b.getOriginalText();
-                int end = b.rawTokenTypeStart(i + 1);
-                for (int j = b.rawTokenTypeStart(i); j < end; j++) {
-                    if (source.charAt(j) == '\n' || source.charAt(j) == '\r') {
-                        breaks++;
-                        break;
-                    }
-                }
+            } else if (commentBreak(b, i, token)) {
+                breaks++;
             } else if (token == null || !TRIVIA.contains(token)) {
                 break;
             }
         }
         return breaks;
+    }
+
+    private static boolean commentBreak(PsiBuilder b, int at, IElementType token) {
+        if (token != HglTypes.BLOCK_COMMENT && token != HglTypes.DOC_COMMENT) return false;
+        CharSequence source = b.getOriginalText();
+        int end = b.rawTokenTypeStart(at + 1);
+        for (int i = b.rawTokenTypeStart(at); i < end; i++) {
+            if (source.charAt(i) == '\n' || source.charAt(i) == '\r') return true;
+        }
+        return false;
     }
 
     private static final Key<Integer> HEADER_START = Key.create("hgl.header.start");
@@ -773,6 +776,27 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return true;
     }
 
+    public static boolean localName(PsiBuilder b, int level) {
+        frames(b).declareLocal(previousName(b));
+        return true;
+    }
+
+    public static boolean bindLocal(PsiBuilder b, int level) {
+        frames(b).bindLocal();
+        return true;
+    }
+
+    public static boolean parameterName(PsiBuilder b, int level) {
+        String name = previousName(b);
+        if (name != null) frames(b).declareParameter(name);
+        return true;
+    }
+
+    public static boolean bindParameters(PsiBuilder b, int level) {
+        frames(b).bindParameters();
+        return true;
+    }
+
     /** The constant name just parsed; it binds when its declaration ends ({@link #declarationScope}). */
     public static boolean declareConstant(PsiBuilder b, int level) {
         String text = previousName(b);
@@ -803,7 +827,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return b.getOriginalText().subSequence(b.rawTokenTypeStart(at), b.rawTokenTypeStart(at + 1)).toString();
     }
 
-    /** A forward-only cursor over the raw token stream that skips whitespace and comments. */
+    /** Raw look-ahead skips trivia but retains the logical break of a multiline comment (LEX-21). */
     private static final class RawCursor {
         private final PsiBuilder builder;
         private int offset = 0;
@@ -817,7 +841,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         }
 
         IElementType type() {
-            return builder.rawLookup(offset);
+            IElementType kind = builder.rawLookup(offset);
+            return commentBreak(builder, offset, kind) ? HglTypes.NEWLINE : kind;
         }
 
         IElementType rawPrevious() {
@@ -828,7 +853,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             do {
                 offset++;
                 if ((offset & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
-            } while (TRIVIA.contains(builder.rawLookup(offset)));
+            } while (TRIVIA.contains(type()));
         }
 
         /** The first token type after the current run of newlines, without moving. */

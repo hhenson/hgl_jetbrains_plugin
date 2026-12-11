@@ -25,6 +25,8 @@ final class ScopeFrames {
         final int kind;
         final Set<String> names = new HashSet<>();
         final Set<String> types = new HashSet<>();
+        Set<String> parameters;
+        String local;
 
         Frame(int kind) {
             this.kind = kind;
@@ -78,6 +80,30 @@ final class ScopeFrames {
     void bind(String name) {
         if (frames.isEmpty()) file.add(name);
         else frames.peek().names.add(name);
+    }
+
+    /** Initializers that contain statements open their own block frame. */
+    void declareLocal(String name) {
+        frames.peek().local = name;
+    }
+
+    void bindLocal() {
+        Frame frame = frames.peek();
+        if (frame.local != null) frame.names.add(frame.local);
+        frame.local = null;
+    }
+
+    /** Signature types and defaults see the generics and enclosing scope (UNIT-7/10). */
+    void declareParameter(String name) {
+        Frame frame = frames.peek();
+        if (frame.parameters == null) frame.parameters = new HashSet<>();
+        frame.parameters.add(name);
+    }
+
+    void bindParameters() {
+        Frame frame = frames.peek();
+        if (frame.parameters != null) frame.names.addAll(frame.parameters);
+        frame.parameters = null;
     }
 
     /** Start a declaration; returns the enclosing declaration's pending constant. */
