@@ -1721,33 +1721,36 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
 
             val annotation = "@suppress_warning(\"name.hides_declaration\")"
-            val local = "$annotation\n    const fn local() -> i64 => 1"
+            val localFunctions = listOf(
+                "$annotation\n    const fn local() -> i64 => 1" to "$annotation\n",
+                "fn /* one\n    line */ local() -> i64 => 1" to null,
+            )
             val localConstant = "const local: i64 = 1"
             val annotatedConstant = "$annotation\n    $localConstant"
             val after = "const after: i64 = 2"
             for (bodyBreak in listOf("\n", " /* one\nline */ ")) {
-                val namedTest = module + "test sample {\n" +
-                    function("(x: i64)", gap, completeBody = false, bodyBreak = bodyBreak).prependIndent("    ") +
-                    "    $local\n}\n$after\n"
-                val testFile = assertRecovered(namedTest, errorCount = null)
-                val test = PsiTreeUtil.findChildOfType(testFile, HglTestDecl::class.java)!!
-                val testBlock = test.block!!
-                val testFunctions = testBlock.children.filterIsInstance<HglFunctionDecl>()
-                assertEquals(namedTest, listOf("editing", "local"), testFunctions.map { it.name })
-                val localFunction = testFunctions[1]
-                assertEquals(annotation + "\n",
-                    PsiTreeUtil.findChildOfType(localFunction, HglWarningAnnotation::class.java)?.text)
-                assertEquals(local, localFunction.text)
-                assertSame(testBlock, localFunction.parent)
-                val fileConstants = testFile.children.filterIsInstance<HglConstantDecl>()
-                assertEquals(namedTest, listOf("after"), fileConstants.map { it.name })
-                val afterConstant = fileConstants.single()
-                assertEquals(after, afterConstant.text)
-                assertSame(testFile, afterConstant.parent)
+                val prefix = module + "test sample {\n" +
+                    function("(x: i64)", gap, completeBody = false, bodyBreak = bodyBreak).prependIndent("    ")
+                for ((local, expectedAnnotation) in localFunctions) {
+                    val namedTest = "$prefix    $local\n}\n$after\n"
+                    val testFile = assertRecovered(namedTest, errorCount = null)
+                    val test = PsiTreeUtil.findChildOfType(testFile, HglTestDecl::class.java)!!
+                    val testBlock = test.block!!
+                    val testFunctions = testBlock.children.filterIsInstance<HglFunctionDecl>()
+                    assertEquals(namedTest, listOf("editing", "local"), testFunctions.map { it.name })
+                    val localFunction = testFunctions[1]
+                    assertEquals(expectedAnnotation,
+                        PsiTreeUtil.findChildOfType(localFunction, HglWarningAnnotation::class.java)?.text)
+                    assertEquals(local, localFunction.text)
+                    assertSame(testBlock, localFunction.parent)
+                    val fileConstants = testFile.children.filterIsInstance<HglConstantDecl>()
+                    assertEquals(namedTest, listOf("after"), fileConstants.map { it.name })
+                    val afterConstant = fileConstants.single()
+                    assertEquals(after, afterConstant.text)
+                    assertSame(testFile, afterConstant.parent)
+                }
 
-                val control = module + "test sample {\n" +
-                    function("(x: i64)", gap, completeBody = false, bodyBreak = bodyBreak).prependIndent("    ") +
-                    "    $annotatedConstant\n}\n$after\n"
+                val control = "$prefix    $annotatedConstant\n}\n$after\n"
                 val controlFile = assertRecovered(control, errorCount = null)
                 val controlBlock = PsiTreeUtil.findChildOfType(controlFile, HglTestDecl::class.java)?.block!!
                 val controlConstants = controlBlock.children.filterIsInstance<HglConstantDecl>()

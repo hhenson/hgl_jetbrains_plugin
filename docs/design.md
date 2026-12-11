@@ -212,7 +212,8 @@ declarations, test-context members, test-local declarations, struct fields,
 native properties, and statements where a newline would (LEX-21). Recovery at
 declaration, struct-field, test-context, and statement boundaries honors those breaks.
 An unclosed function body stops before a following declaration instead of consuming
-it as a statement, preserving test-local and file ownership.
+it as a statement, preserving test-local and file ownership. When recognizing the
+next declaration’s prefix, recovery skips comments between tokens as the declaration grammar does.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
@@ -221,7 +222,7 @@ arguments (LEX-27): a bare or `::`-qualified name, never a dot-selected member,
 so `row.value<3` compares however it is spaced. A type alternative must reach a comma or `>` before the
 parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5). After a name
-the file declares generic (`fn`, `struct` or `operator` with generic
+resolved to a generic declaration (`fn`, `struct` or `operator` with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
 `<` and every break in it continues it; a malformed list keeps its
 generic-argument PSI and reports its errors. A list that never closes, such as
@@ -232,7 +233,9 @@ reports on save. Bindings come from the parse itself: each declaration (also
 each member of an unnamed test context), anonymous function (FN-14), block and
 look-ahead probe opens a scope, and the grammar records each parameter
 (generic, configuration and ordinary), local, loop variable and injected name as
-it parses it. A constant binds for its named test's body (TST-1), else for the
+it parses it. A local becomes visible after its initializer. Ordinary and
+configuration parameters become visible after the signature, so defaults
+see the enclosing scope and the declaration’s generics (UNIT-7/10/12). A constant binds for its named test's body (TST-1), else for the
 file, so a test's constant never reaches a later test. It binds only when its
 declaration is kept and reports no syntax error from the name on (Grammar-Kit
 passes a kept rule's errors up to its parent; the parser's own errors, such as a
@@ -243,10 +246,21 @@ declaration loop rolls back at trailing junk binds nothing. A scope
 closes on every outcome of the rule that opened it, so a rejected member or a
 failed anonymous function leaves no frame behind. A binding of that name in scope
 shadows the generic there; a call's labels and a default's contents bind
-nothing, and a declaration's parameters end with it. A qualified or imported
-name is unknown.
-Project-wide resolution is a follow-up (#110).
-For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
+nothing, and a declaration's parameters end with it.
+
+GEN-14 lookup uses declaration headers from a detached grammar pass over the
+current buffer. The module index locates other parts and imports. Each part
+caches its headers against its own PSI revision. Header collection never resolves
+imports, so circular imports need no recursive PSI construction. Private
+declarations are shared across parts. Selective imports, aliases and the Core
+prelude expose exports. Test helpers retain their test scope. On a parse with
+no project index or a missing or ambiguous target, the editor uses its
+unknown-name recovery. After HGL edits or indexing, the IDE rechecks the decisions that
+affected retained PSI and reparses a caller if a declaration changed the answer.
+A multiline block or documentation comment supplies the same logical break as
+a newline in this look-ahead (LEX-21). One logical break on either side of
+`::` continues a qualified name outside a group. Inside an angle list, qualified
+types continue across any number of logical breaks (LEX-5). For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between
 two operands. A name spelled `in` admits a break on either side only between an
 operand (a keyword after `.` is a member name) and a collection's start
