@@ -12,7 +12,7 @@ import io.github.hhenson.hgl.psi.HglTokenSets
 import io.github.hhenson.hgl.psi.HglTokenType
 import io.github.hhenson.hgl.psi.HglTypes
 
-/** A block or documentation comment that has no closing delimiter yet, as in `/* TODO` at the end of a file. */
+/** A block or documentation comment that has no closing delimiter yet, as when one is being typed at the end of a file. */
 private val UNFINISHED_COMMENT = HglTokenType("UNFINISHED_COMMENT")
 
 private val INDEXED_COMMENTS = TokenSet.orSet(HglTokenSets.COMMENTS, TokenSet.create(UNFINISHED_COMMENT))
