@@ -1481,6 +1481,13 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             " /** one\ntwo\nthree */ /** four\nfive\nsix */ ")
         fun constrained(beforeRequires: String, afterRequires: String) =
             "module demo\nconst fn constrained<T>(value: T) -> T${beforeRequires}requires${afterRequires}T == i64\n{\n    return value\n}\n"
+        val following = "fn following() -> i64 => 1"
+        fun assertFollowing(text: String, file: PsiElement) {
+            val functions = PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java)
+            assertEquals(text, listOf("constrained", "following"), functions.map { it.name })
+            assertEquals(text, following, functions[1].text)
+            assertSame(file, functions[1].parent)
+        }
 
         for (gap in oneBreak) {
             for (text in listOf(constrained(gap, " "), constrained("\n    ", gap))) {
@@ -1493,7 +1500,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
         }
         for (gap in twoBreaks) {
-            val detached = constrained(gap, " ")
+            val twoComments = gap.indexOf("/*") != gap.lastIndexOf("/*")
+            val detached = constrained(gap, " ") + if (twoComments) "$following\n" else ""
             val detachedFile = createPsiFile("detached_requires.hgl", detached)
             val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
             val detachedFunction = PsiTreeUtil.findChildOfType(detachedFile, HglFunctionDecl::class.java)!!
@@ -1503,7 +1511,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val detachedRequires = detached.indexOf("requires")
             val detachedBody = detached.indexOf("\n{") + 1
             val detachedReturn = detached.indexOf("return")
-            val detachedEnd = detached.lastIndexOf("}")
+            val detachedEnd = detached.indexOf("\n}\n") + 1
             val detachedExpected = buildList {
                 add(TextRange(detachedBreak, detachedBreak))
                 if (gap.indexOf("/*") == gap.lastIndexOf("/*")) {
@@ -1514,8 +1522,9 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 add(TextRange(detachedEnd, detachedEnd + 1))
             }
             assertEquals(detached, detachedExpected, detachedErrors.map { it.textRange })
+            if (twoComments) assertFollowing(detached, detachedFile)
 
-            val missing = constrained("\n    ", gap)
+            val missing = constrained("\n    ", gap) + if (twoComments) "$following\n" else ""
             val missingFile = createPsiFile("missing_constraint.hgl", missing)
             val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
             val missingFunction = PsiTreeUtil.findChildOfType(missingFile, HglFunctionDecl::class.java)!!
@@ -1527,7 +1536,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val relation = missing.indexOf("==")
             val missingBody = missing.indexOf("\n{") + 1
             val missingReturn = missing.indexOf("return")
-            val missingEnd = missing.lastIndexOf("}")
+            val missingEnd = missing.indexOf("\n}\n") + 1
             val missingExpected = buildList {
                 add(TextRange(requiresEnd, requiresEnd))
                 if (gap.indexOf("/*") == gap.lastIndexOf("/*")) {
@@ -1538,13 +1547,13 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 add(TextRange(missingEnd, missingEnd + 1))
             }
             assertEquals(missing, missingExpected, missingErrors.map { it.textRange })
+            if (twoComments) assertFollowing(missing, missingFile)
         }
 
         // A malformed boundary keeps the declaration that follows: both directions leave it
         // whole, owned directly by the file and in source order.
         fun brokenBoundary(beforeRequires: String, afterRequires: String) =
-            "module demo\nconst fn constrained<T>(value: T) -> T${beforeRequires}requires${afterRequires}T == i64\nfn following() -> i64 => 1\n"
-        val following = "fn following() -> i64 => 1"
+            "module demo\nconst fn constrained<T>(value: T) -> T${beforeRequires}requires${afterRequires}T == i64\n$following\n"
 
         val detached = brokenBoundary("\n\n", " ")
         val detachedFile = createPsiFile("detached_recovery.hgl", detached)
