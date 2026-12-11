@@ -12,12 +12,14 @@ import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionSignature
+import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglPack
 import io.github.hhenson.hgl.psi.HglParameter
+import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglStoreCall
 import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglType
@@ -36,7 +38,7 @@ internal data class SignatureEntry(val text: String, val label: String?, val slo
 
 /** A candidate's signature as text, so the popup holds no PSI. */
 internal class HglCallSignature(
-    val generics: List<SignatureEntry>, val parameters: List<SignatureEntry>, private val result: String,
+    val generics: List<SignatureEntry>, val parameters: List<SignatureEntry>, private val suffix: String,
     private val positionalPack: SignatureEntry? = null, private val namedPack: SignatureEntry? = null,
 ) {
     @Volatile
@@ -65,7 +67,7 @@ internal class HglCallSignature(
         }
         if (generics.isNotEmpty()) list(generics, "<", ">")
         list(parameters, "(", ")")
-        text.append(result)
+        text.append(suffix)
         return text.toString() to range
     }
 }
@@ -100,14 +102,21 @@ private fun HglNamedElement.inputs(): List<HglParameter> =
  * operator's (EXPR-2, GEN-4).
  */
 private fun callableSignature(target: HglNamedElement, public: List<String?> = emptyList()): HglCallSignature {
-    // GEN-8: a call may give a generic value parameter by name.
-    val generics = PsiTreeUtil.getChildOfType(target, HglGenericParameters::class.java)?.genericParameterList.orEmpty()
-        .filter { it.type != null }.map { SignatureEntry(declaredText(it), it.name) }
+    // GEN-8: of the generic parameters, a call may give only a value by name.
+    val generics = genericEntries(target) { if (it.type != null) it.name else null }
+    val result = resultText(PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java))
     return signature(generics, target.inputs().mapIndexed { index, parameter ->
         val label = if (index < public.size) public[index] else parameter.name
         Declared(declaredText(parameter), label, parameter.pack)
-    }, resultText(PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)))
+    }, result + requiresText(target))
 }
+
+private fun genericEntries(target: PsiElement, label: (HglGenericParameter) -> String?): List<SignatureEntry> =
+    PsiTreeUtil.getChildOfType(target, HglGenericParameters::class.java)?.genericParameterList.orEmpty()
+        .map { SignatureEntry(declaredText(it), label(it)) }
+
+private fun requiresText(target: PsiElement): String =
+    PsiTreeUtil.getChildOfType(target, HglRequiresClause::class.java)?.let { " " + declaredText(it) }.orEmpty()
 
 /** FN-17: a call of a callback sees the names its function type writes. */
 private fun callbackSignature(parameter: HglParameter): HglCallSignature? {
@@ -120,14 +129,14 @@ private fun callbackSignature(parameter: HglParameter): HglCallSignature? {
 private data class Declared(val text: String, val label: String?, val pack: HglPack?)
 
 /** FN-8: positional arguments left over go to `...T`, and unknown names to `...{Fields}`. */
-private fun signature(generics: List<SignatureEntry>, declared: List<Declared>, result: String): HglCallSignature {
+private fun signature(generics: List<SignatureEntry>, declared: List<Declared>, suffix: String): HglCallSignature {
     val entries = declared.mapIndexed { index, each ->
         if (each.pack == null) SignatureEntry(each.text, each.label, index) else SignatureEntry(each.text, null)
     }
     fun pack(accepts: (HglPack) -> Boolean) =
         declared.indices.firstOrNull { declared[it].pack?.let(accepts) == true }?.let(entries::get)
     return HglCallSignature(
-        generics, entries, result,
+        generics, entries, suffix,
         positionalPack = pack { it.lbrace == null || it.forKw != null },
         namedPack = pack { it.lbrace != null },
     )
@@ -160,11 +169,12 @@ private fun constructorSignature(struct: HglStructDecl): HglCallSignature {
         }
     }
     collect(struct)
-    return HglCallSignature(emptyList(), fields.map { (name, field) ->
+    // TYPE-5: a constructor's names are fields, never generic parameters.
+    return HglCallSignature(genericEntries(struct) { null }, fields.map { (name, field) ->
         val type = field.type?.let { ": " + declaredText(it) }.orEmpty()
         val default = field.default?.let { " = " + declaredText(it) }.orEmpty()
         SignatureEntry(name + type + default, name)
-    }, "")
+    }, requiresText(struct))
 }
 
 private fun declaredText(element: PsiElement): String = declaredText(listOf(element))

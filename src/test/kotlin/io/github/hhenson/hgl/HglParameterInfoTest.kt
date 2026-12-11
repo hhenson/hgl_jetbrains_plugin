@@ -171,16 +171,39 @@ class HglParameterInfoTest : HglEditorFixture() {
         assertEquals(rest, popup(spread + "fn caller(xs: i64) => spread(...xs, <caret>)"))
         val keyed = "fn keyed<...Fields>(a: i64, fields: ...{Fields}) -> i64 => a\n"
         assertEquals(
-            listOf("(a: i64, «fields: ...{Fields}») -> i64"),
+            listOf("<...Fields>(a: i64, «fields: ...{Fields}») -> i64"),
             popup(keyed + "fn caller() => keyed(1, label: <caret>)"),
         )
-        assertEquals(listOf("(a: i64, fields: ...{Fields}) -> i64"), popup(keyed + "fn caller() => keyed(1, <caret>)"))
+        assertEquals(
+            listOf("<...Fields>(a: i64, fields: ...{Fields}) -> i64"),
+            popup(keyed + "fn caller() => keyed(1, <caret>)"),
+        )
     }
 
-    fun testGenericValueParametersCanBeNamed() {
+    fun testAllGenericParametersShowAndOnlyValuesCanBeNamed() {
         val ratio = "fn ratio<T, const zero: i64 = 0>(a: T) -> T => a\n"
-        assertEquals(listOf("<«const zero: i64 = 0»>(a: T) -> T"), popup(ratio + "fn caller() => ratio(1, zero: <caret>)"))
-        assertEquals(listOf("<const zero: i64 = 0>(«a: T») -> T"), popup(ratio + "fn caller() => ratio<i64>(<caret>)"))
+        assertEquals(
+            listOf("<T, «const zero: i64 = 0»>(a: T) -> T"),
+            popup(ratio + "fn caller() => ratio(1, zero: <caret>)"),
+        )
+        assertEquals(listOf("<T, const zero: i64 = 0>(«a: T») -> T"), popup(ratio + "fn caller() => ratio<i64>(<caret>)"))
+        // GEN-8: a type parameter is not given by name.
+        assertEquals(listOf("<T, const zero: i64 = 0>(a: T) -> T"), popup(ratio + "fn caller() => ratio(T: <caret>)"))
+    }
+
+    fun testPackCardinalityAndRequiresClausesAreShown() {
+        val declarations = """
+            operator bounded<T, ...Rest>(first: T, rest: ...Rest) -> T
+            impl fn bounded<T, ...Rest{1:*}>(first: T, rest: ...Rest) -> T
+                requires T in struct => first
+        """.trimIndent() + "\n"
+        assertEquals(
+            listOf(
+                "<T, ...Rest>(«first: T», rest: ...Rest) -> T",
+                "<T, ...Rest{1:*}>(«first: T», rest: ...Rest) -> T requires T in struct",
+            ),
+            popup(declarations + "fn caller() => bounded(<caret>)"),
+        )
     }
 
     fun testCallbackCallsShowTheFunctionType() {
@@ -215,8 +238,13 @@ class HglParameterInfoTest : HglEditorFixture() {
 
     fun testImportedGenericConstructorsAndCyclicParents() {
         myFixture.addFileToProject("shapes.hgl", "module shapes\nexport struct Box<T> {\n    value: T\n}\n")
-        assertEquals(listOf("(«value: T»)"), popup("use shapes as s\nfn caller() => s::Box<i64>(value: <caret>)"))
-        assertEquals(listOf("(«value: T»)"), popup("use shapes::{Box}\nfn caller() => Box(value: <caret>)"))
+        assertEquals(listOf("<T>(«value: T»)"), popup("use shapes as s\nfn caller() => s::Box<i64>(value: <caret>)"))
+        assertEquals(listOf("<T>(«value: T»)"), popup("use shapes::{Box}\nfn caller() => Box(value: <caret>)"))
+        // TYPE-5: a constructor's names are fields, even where a generic value has the same spelling.
+        assertEquals(
+            listOf("<const size: i64 = 2>(«size: i64»)"),
+            popup("struct Sized<const size: i64 = 2> {\n    size: i64\n}\nfn caller() => Sized(size: <caret>)"),
+        )
         assertEquals(
             listOf("(b: i64, «a: i64»)"),
             popup("abstract struct B : A {\n    b: i64\n}\nstruct A : B {\n    a: i64\n}\nfn caller() => A(a: <caret>)"),

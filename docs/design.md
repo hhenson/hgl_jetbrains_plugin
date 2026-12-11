@@ -397,7 +397,8 @@ The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
 
 ## Parameter Info
 
-The popup lists the declared signature of each candidate the callee name
+The popup lists the declared signature, generic parameters and `requires`
+included, of each candidate the callee name
 reaches: same-scope functions, an operator with its visible implementations
 (GEN-4), a callback’s function type, or a concrete struct’s fields, parents’
 included (TYPE-3/5). A named argument uses the operator’s parameter name, so
