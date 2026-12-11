@@ -39,19 +39,40 @@ internal fun HglExpr.compoundArgument(): CompoundArgument {
 internal fun PsiElement.valueExpression(): HglExpr? = PsiTreeUtil.getChildOfType(this, HglExpr::class.java)
 
 /** A binding can be determined even when the editor cannot evaluate it as an integer. */
-private data class Value(val integer: Long? = null)
+internal data class CompoundValue(val integer: Long? = null)
+
+/** Constant results shared by all candidates in one compound option lookup. */
+internal class CompoundConstants(
+    private val initializer: (HglConstantDecl) -> HglExpr? = { it.valueExpression() },
+) {
+    private val completed = mutableMapOf<HglConstantDecl, CompoundValue?>()
+    private val evaluating = mutableSetOf<HglConstantDecl>()
+
+    fun value(reference: HglQualifiedName): CompoundValue? {
+        val declaration = reference.reference?.resolve() as? HglConstantDecl ?: return null
+        if (declaration in completed) return completed[declaration]
+        if (!evaluating.add(declaration)) return null
+        val result = try {
+            initializer(declaration)?.knownValue(::value)
+        } finally {
+            evaluating.remove(declaration)
+        }
+        completed[declaration] = result
+        return result
+    }
+}
 
 /** Editor facts from written values, declared list shapes and plain GEN-3c equalities. */
-internal class CompoundBindings(private val parameters: Set<String>) {
-    private val values = mutableMapOf<String, Value>()
+internal class CompoundBindings(private val parameters: Set<String>, private val constants: CompoundConstants) {
+    private val values = mutableMapOf<String, CompoundValue>()
     val unresolved: Set<String> get() = parameters - values.keys
 
     fun bindExplicit(name: String, expr: HglExpr) {
-        values[name] = expr.knownValue() ?: Value()
+        values[name] = expr.knownValue(constants::value) ?: CompoundValue()
     }
 
     fun bindDefault(name: String, declaration: PsiElement?) {
-        values[name] = declaration?.valueExpression()?.knownValue(::candidateValue) ?: Value()
+        values[name] = declaration?.valueExpression()?.knownValue(::candidateValue) ?: CompoundValue()
     }
 
     fun match(expected: HglType?, argument: CompoundArgument): Boolean {
@@ -60,7 +81,7 @@ internal class CompoundBindings(private val parameters: Set<String>) {
         if (argument.isScalar && expected.listType != null) return false
         if (argument.type != null && !matchListExtents(expected, argument.type)) return false
         if (parameters.isNotEmpty()) {
-            for (name in expected.bindingNames().intersect(parameters)) values.putIfAbsent(name, Value())
+            for (name in expected.bindingNames().intersect(parameters)) values.putIfAbsent(name, CompoundValue())
         }
         return true
     }
@@ -74,11 +95,11 @@ internal class CompoundBindings(private val parameters: Set<String>) {
         val extent = (expected as? HglListType)?.listSize?.takeIf { it.isFixed() }
         if (extent != null && actual is HglListType) {
             val actualExtent = actual.listSize?.takeIf { it.isFixed() } ?: return false
-            val actualSize = actualExtent.valueExpression()?.knownValue()?.integer
+            val actualSize = actualExtent.valueExpression()?.knownValue(constants::value)?.integer
             val expectedSize = extent.valueExpression()?.knownValue(::candidateValue)?.integer
             if (expectedSize != null && actualSize != null && expectedSize != actualSize) return false
             val name = (extent.valueExpression()?.ungrouped() as? HglReferenceExpr)?.bareName()
-            if (name != null && name in parameters && !bind(name, Value(actualSize))) return false
+            if (name != null && name in parameters && !bind(name, CompoundValue(actualSize))) return false
         }
         if (expected is HglNamedType && actual is HglNamedType &&
             !expected.qualifiedName.textMatches(actual.qualifiedName.text)
@@ -88,7 +109,7 @@ internal class CompoundBindings(private val parameters: Set<String>) {
         }
     }
 
-    private fun bind(name: String, value: Value): Boolean {
+    private fun bind(name: String, value: CompoundValue): Boolean {
         val previous = values[name]?.integer
         if (previous != null && value.integer != null && previous != value.integer) return false
         if (previous == null) values[name] = value
@@ -115,12 +136,12 @@ internal class CompoundBindings(private val parameters: Set<String>) {
     private fun HglConstraintOperand.parameterName(): String? =
         constraintName?.qualifiedName?.identList?.singleOrNull()?.text?.takeIf { it in parameters }
 
-    private fun HglConstraintOperand.value(): Value? =
+    private fun HglConstraintOperand.value(): CompoundValue? =
         constraintName?.qualifiedName?.let(::candidateValue) ?: valueExpression()?.knownValue(::candidateValue)
 
-    private fun candidateValue(reference: HglQualifiedName): Value? {
+    private fun candidateValue(reference: HglQualifiedName): CompoundValue? {
         val name = reference.identList.singleOrNull()?.text
-        return if (name in parameters) values[name] else reference.constantValue()
+        return if (name in parameters) values[name] else constants.value(reference)
     }
 }
 
@@ -184,32 +205,26 @@ private tailrec fun HglExpr.ungrouped(): HglExpr {
 
 private val HglExpr.isNullLiteral: Boolean get() = this is HglLiteralExpr && node.findChildByType(HglTypes.NULL_KW) != null
 
-private fun HglQualifiedName.constantValue(visited: Set<HglConstantDecl> = emptySet()): Value? {
-    val declaration = reference?.resolve() as? HglConstantDecl ?: return null
-    if (declaration in visited) return null
-    return declaration.valueExpression()?.knownValue { it.constantValue(visited + declaration) }
-}
-
-private fun HglExpr.knownValue(resolveName: (HglQualifiedName) -> Value? = { it.constantValue() }): Value? =
+private fun HglExpr.knownValue(resolveName: (HglQualifiedName) -> CompoundValue?): CompoundValue? =
     when (val expr = ungrouped()) {
-        is HglLiteralExpr -> Value(expr.integerLiteral())
-        is HglImpliedMemberExpr -> Value()
+        is HglLiteralExpr -> CompoundValue(expr.integerLiteral())
+        is HglImpliedMemberExpr -> CompoundValue()
         is HglReferenceExpr -> resolveName(expr.qualifiedName)
         is HglAddExpr, is HglMulExpr, is HglUnaryExpr -> expr.arithmeticValue(resolveName)
         else -> null
     }
 
-private fun HglExpr.arithmeticValue(resolveName: (HglQualifiedName) -> Value?): Value? {
+private fun HglExpr.arithmeticValue(resolveName: (HglQualifiedName) -> CompoundValue?): CompoundValue? {
     if (PsiTreeUtil.getChildOfType(this, HglOperatorConfiguration::class.java) != null) return null
     val operands = PsiTreeUtil.getChildrenOfTypeAsList(this, HglExpr::class.java)
     val operator = node.findChildByType(arithmeticOperators)?.elementType ?: return null
     val operandCount = if (this is HglUnaryExpr) 1 else 2
     if (operands.size != operandCount) return null
     val integers = operands.map { (it.knownValue(resolveName) ?: return null).integer }
-    val left = integers.first() ?: return Value()
-    val right = if (operandCount == 2) integers.last() ?: return Value() else 0L
+    val left = integers.first() ?: return CompoundValue()
+    val right = if (operandCount == 2) integers.last() ?: return CompoundValue() else 0L
     return try {
-        Value(when (operator) {
+        CompoundValue(when (operator) {
             HglTypes.PLUS -> Math.addExact(left, right)
             HglTypes.MINUS -> if (operandCount == 1) Math.negateExact(left) else Math.subtractExact(left, right)
             HglTypes.STAR -> Math.multiplyExact(left, right)

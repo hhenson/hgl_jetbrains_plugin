@@ -349,8 +349,9 @@ parameters and generic values, including bare generics used as list sizes
 (GEN-13a). A written value, a supplied input's type, a plain `requires`
 equality or a default can bind a generic value (GEN-1c/2, GEN-3c). The editor
 evaluates integer arithmetic in equalities from known operands and checks the
-result against other bindings. Omission and `null` leave the size of `list<T, N>?`
-unresolved. The editor checks known list extents at matching positions, including
+result against other bindings. Candidates share completed constant evaluations
+within one lookup. Omission and `null` leave the size of `list<T, N>?` unresolved.
+The editor checks known list extents at matching positions, including
 inside generic type arguments, against the candidate's pattern and known
 bindings (TYPE-10). Unknown expression types remain possible sources.
 Completion offers labels that can supply a missing binding and adds the candidate's
@@ -358,8 +359,8 @@ other labels once the binding is available. A candidate
 uses its own default, an admissible default from its identity or the implicit
 null of `T?` (GEN-6g, UNIT-8). An inherited `null`, grouped or not, reaches only
 `T?` and `signal`. A `var` input is always mandatory (FN-15).
-With a right operand on the same logical line, empty braces offer
-only options and use the operand from the original source. An empty option list
+After a compound token with a right operand on the same logical line, empty braces
+offer only options and use the operand from the original source. An empty option list
 keeps completion in that context. Without a following operand, adjacent and
 spaced braces also offer names in scope. A line break inside a comment ends the line (LEX-21), and an
 explicit continuation keeps it open (LEX-26). Empty braces before `-x` are

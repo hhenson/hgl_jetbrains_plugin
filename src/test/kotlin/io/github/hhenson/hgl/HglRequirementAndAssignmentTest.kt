@@ -3,17 +3,22 @@ package io.github.hhenson.hgl
 import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiPolyVariantReference
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
 import io.github.hhenson.hgl.documentation.HglDocumentation
 import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.highlighting.HglSyntaxHighlighter
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
+import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglParameter
+import io.github.hhenson.hgl.psi.HglReferenceExpr
+import io.github.hhenson.hgl.reference.CompoundConstants
+import io.github.hhenson.hgl.reference.valueExpression
 import java.io.File
 
 class HglRequirementAndAssignmentTest : HglEditorFixture() {
@@ -281,6 +286,16 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             assertContainsElements(found, if (line.startsWith("count")) "wrap" else "mode")
             assertDoesntContain(found, "step", "total", "count")
         }
+        fun countNames(operator: String) = completions("""
+            const fn f(var count: i64, step: i64) {
+                count $operator {<caret>} - step
+            }
+        """.trimIndent())
+        val compound = countNames("+=")
+        assertContainsElements(compound, "wrap")
+        assertDoesntContain(compound, "step", "if", "const")
+        assertContainsElements(countNames("="), "step", "if")
+
         // A written block on the left of subtraction keeps expression completion.
         assertContainsElements(names("total += {ste<caret>} - step"), "step", "steps")
         assertContainsElements(names("total +={ste<caret>} - step"), "step", "steps")
@@ -527,6 +542,41 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertCompoundOptionTargets(body("data: two, mo<caret>de: true", "-="), emptyList())
         assertCompoundOptionTargets(body("m: 2, mo<caret>de: true", "-="), emptyList())
         assertCompoundOptionTargets(body("n: 1, data: two, mo<caret>de: true", "-="), listOf(defaulted))
+    }
+
+    fun testCompoundConstantLookupReusesSharedDependencies() {
+        myFixture.configureByText("sample.hgl", """
+            module sample
+            const seed: i64 = 2
+            const shared: i64 = seed + 1
+            const left: i64 = shared + shared
+            const right: i64 = shared * 2
+            const total: i64 = left + right
+            const read_total: i64 = total
+            const read_shared: i64 = shared
+            const cycle_left: i64 = cycle_right
+            const cycle_right: i64 = cycle_left + 1
+            const read_cycle: i64 = cycle_left
+        """.trimIndent())
+        val declarations = PsiTreeUtil.getChildrenOfTypeAsList(myFixture.file, HglConstantDecl::class.java)
+            .associateBy { it.name }
+        val evaluations = mutableMapOf<String, Int>()
+        val constants = CompoundConstants { declaration ->
+            val name = checkNotNull(declaration.name)
+            evaluations[name] = evaluations.getOrDefault(name, 0) + 1
+            declaration.valueExpression()
+        }
+        fun value(reader: String) =
+            constants.value((declarations.getValue(reader).valueExpression() as HglReferenceExpr).qualifiedName)
+
+        assertEquals(12L, value("read_total")?.integer)
+        assertEquals(3L, value("read_shared")?.integer)
+        assertNull(value("read_cycle"))
+        assertNull(value("read_cycle"))
+        assertEquals(
+            mapOf("seed" to 1, "shared" to 1, "left" to 1, "right" to 1, "total" to 1, "cycle_left" to 1, "cycle_right" to 1),
+            evaluations,
+        )
     }
 
     fun testCompoundAssignmentEmptyBraceCompletionUsesTheOriginalRightOperand() {

@@ -173,6 +173,8 @@ private val HglAssignmentTail.compoundSymbol: CompoundSymbol?
         else -> null
     }
 
+internal val HglAssignmentTail.isCompoundAssignment: Boolean get() = compoundSymbol != null
+
 /**
  * EXPR-18. The identities whose options a compound assignment can carry. Value code binds the
  * compound identity. In composition the place may be a connection, rebound through the symbol's
@@ -244,7 +246,10 @@ internal fun HglAssignmentTail.compoundOptionLabels(
     val usedOptions = written.filter { it != editing }.map { it.memberName.text }.toSet()
     val supplied = written.filter { selectedCandidates || it != editing }.associateBy { it.memberName.text }
     val operands = listOf((parent as? HglExpressionStmt)?.expr?.compoundArgument(), rightOperand)
-    val perIdentity = compoundOperators().map { compoundOptionLabels(it, usedOptions, supplied, operands, selectedCandidates) }
+    val constants = CompoundConstants()
+    val perIdentity = compoundOperators().map { target ->
+        compoundOptionLabels(target, usedOptions, supplied, operands, selectedCandidates, constants)
+    }
     // Options already written keep the identities that can take them, unless none can.
     val viable = perIdentity.filter { it.acceptsWrittenOptions }
     return viable.ifEmpty { perIdentity }.flatMap { it.labels }
@@ -257,7 +262,7 @@ private data class CompoundCandidate(
 
 private fun HglAssignmentTail.compoundOptionLabels(
     target: HglOperatorDecl, written: Set<String>, supplied: Map<String, HglNamedArgument>,
-    operands: List<CompoundArgument?>, selectedCandidates: Boolean,
+    operands: List<CompoundArgument?>, selectedCandidates: Boolean, constants: CompoundConstants,
 ): CompoundLabels {
     val publicGenerics = target.valueGenerics(inferKind = true)
     val public = CallSignature(target, valueGenerics = publicGenerics)
@@ -277,7 +282,7 @@ private fun HglAssignmentTail.compoundOptionLabels(
     val inheritedDefaults = (target.compoundInputs() + publicGenerics).filter { it.hasDefault }
         .mapNotNull { option -> option.name?.let { it to option } }.toMap()
     val labels = shared + candidates.flatMap { candidate ->
-        candidate.boundLabels(inheritedDefaults, supplied, operands, selectedCandidates)
+        candidate.boundLabels(inheritedDefaults, supplied, operands, selectedCandidates, constants)
     }.filter {
         it.name !in publicNames && (it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT)
     }
@@ -290,11 +295,11 @@ private fun HglAssignmentTail.compoundOptionLabels(
  */
 private fun CompoundCandidate.boundLabels(
     inheritedDefaults: Map<String, HglNamedElement>, supplied: Map<String, HglNamedArgument>,
-    operands: List<CompoundArgument?>, selectedCandidates: Boolean,
+    operands: List<CompoundArgument?>, selectedCandidates: Boolean, constants: CompoundConstants,
 ): List<CallLabel> {
     val options = declaration.compoundInputs()
     if (selectedCandidates && options.any { it.name !in supplied && it.requiresCompoundArgument(inheritedDefaults) }) return emptyList()
-    val bindings = CompoundBindings(generics.mapNotNull { it.name }.toSet())
+    val bindings = CompoundBindings(generics.mapNotNull { it.name }.toSet(), constants)
     for (generic in generics) {
         val name = generic.name ?: continue
         val expr = supplied[name]?.valueExpression()

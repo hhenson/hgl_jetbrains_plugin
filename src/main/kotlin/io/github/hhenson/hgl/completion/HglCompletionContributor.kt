@@ -63,6 +63,7 @@ import io.github.hhenson.hgl.reference.compoundArgument
 import io.github.hhenson.hgl.reference.compoundOptionLabels
 import io.github.hhenson.hgl.reference.configuration
 import io.github.hhenson.hgl.reference.declaredType
+import io.github.hhenson.hgl.reference.isCompoundAssignment
 import io.github.hhenson.hgl.structure.HglPresentation
 
 /**
@@ -135,8 +136,9 @@ class HglCompletionContributor : CompletionContributor() {
             val blockExpr = block.parent as? HglBlockExpr ?: return false
             val follower = sameLineFollower(blockExpr)
             val subtracted = blockExpr.parent !is HglAssignmentTail
-            val assignment = if (subtracted) leftmostOperandOf(blockExpr, follower) else blockExpr.parent as HglAssignmentTail
-            if (assignment == null || assignment.operatorConfiguration != null) return false
+            val assignment = (if (subtracted) leftmostOperandOf(blockExpr, follower) else blockExpr.parent as HglAssignmentTail)
+                ?: return false
+            if (!assignment.isCompoundAssignment || assignment.operatorConfiguration != null) return false
             // EXPR-10: adjacency alone does not make a configuration; `x +={y}` may be a braced right operand (EXPR-9).
             // An operand after the braces on their line does, except that `x += {y} - z` subtracts from a written block.
             val configuration = if (subtracted) ident.text == CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED else follower != null
