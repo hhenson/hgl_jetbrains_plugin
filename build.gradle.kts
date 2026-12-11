@@ -63,6 +63,7 @@ sourceSets {
 
 tasks {
     generateLexer {
+        providers.gradleProperty("hglLexerMaxHeap").orNull?.let { maxHeapSize = it }
         sourceFile = file("src/main/grammar/Hgl.flex")
         targetRootOutputDir = file("src/main/gen")
         pathToClass = "io/github/hhenson/hgl/lexer/_HglLexer.java"
