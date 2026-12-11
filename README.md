@@ -22,6 +22,16 @@ blocks, documentation comments and line breaks keep their meaning.
 Typing `"` inserts its closing quote, and typing `"""` closes a text block. The IDE's
 quote insertion setting turns both off.
 
+Type an abbreviation on a line of its own where a declaration may start, then press Tab:
+
+| Abbreviation | Declaration |
+| --- | --- |
+| `fn` | `fn` |
+| `cfn` | `const fn` |
+| `struct` | `struct` |
+| `operator` | `operator` and an `impl const fn` |
+| `test` | named `test` |
+
 ## Language sources
 
 [hgl_spec](https://github.com/hhenson/hgl_spec) owns the language rules.

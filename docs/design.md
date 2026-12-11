@@ -438,6 +438,14 @@ begins a string and what follows can follow one. The third quote of `"""` adds a
 content line and a closing line, one step in (LEX-25), unless another unpaired
 `"""` in the file is its partner.
 
+## Live templates
+
+`liveTemplates/HGL.xml` holds the declaration templates. Three contexts follow the grammar:
+the top level after imports and before application statements (UNIT-2, UNIT-14), an unnamed
+test context, and the declarations that begin a named test (TST-1). Each template names the
+contexts that admit its declaration. A context needs a line of its own and rejects a line
+inside an unfinished declaration. The HGL formatter lays out the inserted text.
+
 ## Formatting
 
 Reformat Code and Enter share one layout over the PSI (SDOC-5). A
