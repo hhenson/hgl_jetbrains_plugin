@@ -321,7 +321,7 @@ private fun CompoundCandidate.boundLabels(
             bindings.bindDefault(name, if (generic.hasDefault) generic else inheritedDefaults[name])
         }
     }
-    if (!bindings.solve(requires)) return emptyList()
+    if (!bindings.solve(requires) || !bindings.recheckExtents()) return emptyList()
     val missingGenerics = bindings.unresolved
     if (missingGenerics.isEmpty()) return signature.configuration
     if (selectedCandidates) return emptyList()
