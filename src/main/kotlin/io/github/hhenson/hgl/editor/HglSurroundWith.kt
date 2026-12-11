@@ -114,12 +114,15 @@ abstract class HglStatementSurrounder(
         if (breakBefore) while (chars[from - 1] == ' ' || chars[from - 1] == '\t') from--
         val breakAfter = trailingCode(file, document.getLineEndOffset(document.getLineNumber(end)), end)
 
+        var to = end
+        if (breakAfter) while (chars[to] == ' ' || chars[to] == '\t') to++
+
         val before = if (breakBefore) "\n" else ""
         val text = before + header + "\n" + body + "\n" + footer + (if (breakAfter) "\n" else "")
         val marker = from + before.length + header.indexOf(placeholder)
-        document.replaceString(from, end, text)
+        document.replaceString(from, to, text)
         val range = document.createRangeMarker(marker, marker + placeholder.length)
-        val formatted = document.createRangeMarker(from, from + text.length)
+        val formatted = document.createRangeMarker(from, minOf(from + text.length + (if (breakAfter) 1 else 0), document.textLength))
         manager.commitDocument(document)
         val edits = HglFormatter.edits(manager.getPsiFile(document) ?: file, listOf(TextRange(formatted.startOffset, formatted.endOffset)))
         for (edit in edits.sortedByDescending { it.start }) document.replaceString(edit.start, edit.end, edit.text)
