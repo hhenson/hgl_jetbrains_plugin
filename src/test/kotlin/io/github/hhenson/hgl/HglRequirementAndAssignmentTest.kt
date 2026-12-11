@@ -21,6 +21,7 @@ import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.reference.CompoundConstants
 import io.github.hhenson.hgl.reference.valueExpression
 import java.io.File
+import org.junit.Assert.assertThrows
 
 class HglRequirementAndAssignmentTest : HglEditorFixture() {
     private fun completions(body: String): List<String> {
@@ -306,23 +307,37 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
      * Asserts exact Go to Declaration and Quick Documentation targets for the option under the caret.
      * Each expected entry is the candidate's header and the documentation only that candidate has.
      */
-    private fun assertCompoundOptionTargets(source: String, expected: List<Pair<String, String>>) {
+    private fun assertCompoundOptionTargets(
+        source: String,
+        expected: List<Pair<String, String>>,
+    ): List<Pair<String?, String>> {
         myFixture.configureByText("sample.hgl", "module sample\n" + source)
         val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
         val targets = reference.multiResolve(false).map { it.element as HglNamedElement }
         val documentation = HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
         assertEquals(source, expected.size, targets.size)
-        assertEquals(source, expected.size, documentation.size)
-        for ((header, text) in expected) {
+        val expectedPages = expected.map { (header, text) ->
             val target = targets.single { it.parentOfType<HglFunctionDecl>()!!.text.contains(header) }
             assertEquals(reference.canonicalText, target.name)
-            val matching = documentation.single { it.computeDocumentationHint() == HglDocumentation.html(target, brief = true) }
-            val page = (matching.computeDocumentation() as DocumentationData).html
+            val page = checkNotNull(HglDocumentation.html(target))
             assertTrue(page, text in page)
-            assertEquals(source, HglDocumentation.html(target), page)
+            HglDocumentation.html(target, brief = true) to page
         }
+        val actualPages = documentation.map { target ->
+            target.computeDocumentationHint() to (target.computeDocumentation() as DocumentationData).html
+        }
+        assertDocumentationPages(source, expectedPages, actualPages)
         if (expected.size == 1) assertSame(targets.single(), myFixture.elementAtCaret)
         if (expected.isEmpty()) assertNull(reference.resolve())
+        return actualPages
+    }
+
+    private fun assertDocumentationPages(
+        source: String,
+        expected: List<Pair<String?, String>>,
+        actual: List<Pair<String?, String>>,
+    ) {
+        assertEquals(source, expected.groupingBy { it }.eachCount(), actual.groupingBy { it }.eachCount())
     }
 
     fun testCompoundAssignmentOmitsCandidatesMissingAMandatoryOption() {
@@ -748,6 +763,43 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             assertCompoundOptionTargets(body("mo<caret>de: true"), listOf(nullable))
             assertCompoundOptionTargets(body("limit: 1, mo<caret>de: true"), listOf(required, nullable))
         }
+    }
+
+    fun testCompoundOptionDocumentationKeepsBothPagesForIdenticalHints() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>{limit: i64? = null}(var lhs: L, rhs: R)
+            /** Needs a limit.
+            Args:
+                mode: Selects the rounding mode.
+
+                    Rounds with the required limit.
+            */
+            impl const fn iadd_{limit: i64}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+            /** May omit the limit.
+            Args:
+                mode: Selects the rounding mode.
+
+                    Rounds without a limit when omitted.
+            */
+            impl const fn iadd_{limit: i64?}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+        """.trimIndent())
+        val source = """
+            fn f(var total: Meter, step: Meter) {
+                total +={limit: 1, mo<caret>de: true} step
+            }
+        """.trimIndent()
+        val pages = assertCompoundOptionTargets(source, listOf(
+            "iadd_{limit: i64}" to "Rounds with the required limit.",
+            "iadd_{limit: i64?}" to "Rounds without a limit when omitted.",
+        ))
+        val (first, second) = pages
+        assertEquals(first.first, second.first)
+        assertTrue(first.first.orEmpty().contains("Selects the rounding mode."))
+        assertTrue("The two full pages should differ", first.second != second.second)
+        assertThrows(AssertionError::class.java) { assertDocumentationPages(source, pages, listOf(first)) }
+        assertThrows(AssertionError::class.java) { assertDocumentationPages(source, pages, pages + first) }
     }
 
     fun testCompoundAssignmentUsesCoreIdentityAndNamedCallsStayLexical() {
