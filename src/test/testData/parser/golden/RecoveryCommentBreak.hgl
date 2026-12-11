@@ -14,3 +14,13 @@ const fn malformed_const<T>(value: T) -> T
     /* four
 five */ requires const + 1
 fn after_malformed_const() -> i64 => 3
+
+requires + 1 /* six
+seven */ inject global_state
+requires + 1
+inject newline_control
+
+requires + 1 /* eight
+nine */ const()
+requires + 1
+const()

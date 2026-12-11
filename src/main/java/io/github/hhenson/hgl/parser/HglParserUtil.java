@@ -342,6 +342,24 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return precedingBreaks(b, false) > 0;
     }
 
+    private static final Key<Integer> FILE_RECOVERY_START = Key.create("hgl.layout.fileRecoveryStart");
+
+    public static boolean startFileItem(PsiBuilder b, int level) {
+        b.putUserData(FILE_RECOVERY_START, null);
+        return true;
+    }
+
+    /** Preserve a comment break after recovery advances, but consume its first invalid token. */
+    public static boolean afterFileRecoveryCommentBreak(PsiBuilder b, int level) {
+        b.getTokenType();
+        Integer start = b.getUserData(FILE_RECOVERY_START);
+        if (start == null) {
+            b.putUserData(FILE_RECOVERY_START, b.rawTokenIndex());
+            return false;
+        }
+        return b.rawTokenIndex() > start && afterCommentBreakOnLine(b, level);
+    }
+
     private static final Key<ArrayDeque<Integer>> BLOCK_ITEM_STARTS = Key.create("hgl.layout.blockItemStarts");
 
     public static boolean openBlockItem(PsiBuilder b, int level) {
