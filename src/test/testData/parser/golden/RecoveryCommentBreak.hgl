@@ -1,0 +1,11 @@
+module demo
+const fn constrained<T>(value: T) -> T
+    /* one
+two
+three */ requires T == i64
+fn following() -> i64 => 1
+
+const fn newline_control<T>(value: T) -> T
+
+    requires T == i64
+fn after_newline() -> i64 => 2

@@ -182,8 +182,8 @@ private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>
 // Recovery stops at the line end or at a word that can only start a
 // declaration, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
-                          | TEST_KW | EXPORT_KW | IMPL_KW | ABSTRACT_KW | CONST_KW | MODULE_KW
-                          | <<isKw "NATIVE_KW">> | <<afterCommentBreakOnLine>>)
+                          | TEST_KW | EXPORT_KW | IMPL_KW | ABSTRACT_KW | MODULE_KW
+                          | <<isKw "CONST_KW">> | <<isKw "NATIVE_KW">>)
 
 private nls ::= NEWLINE*
 // LEX-5: a body may start one logical line after its header.
