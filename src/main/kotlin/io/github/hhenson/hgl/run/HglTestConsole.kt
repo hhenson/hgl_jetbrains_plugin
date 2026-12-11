@@ -28,16 +28,37 @@ import com.intellij.psi.search.GlobalSearchScope
 import java.io.File
 import javax.swing.JComponent
 
-private val sourceLocation = Regex("""^(.*):(\d+):(\d+)(?:: )?""")
+private data class SourceLocation(val path: String, val line: String, val column: String?)
+
+private val positionedLocation = Regex("""^(.*):(\d+):(\d+): """)
+private val reportedLocation = Regex("""^reported \S+ at (.*):(\d+):(\d+), not expected""")
+private val expectedLocation = Regex("""^expected \S+ on line (\d+) of (.*): not reported$""")
+private val encodedLocation = Regex("""^(.*):(\d+):(\d+)$""")
+
+private fun diagnosticLocation(detail: String): SourceLocation? {
+    reportedLocation.find(detail)?.let {
+        return SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3])
+    }
+    positionedLocation.find(detail)?.let {
+        return SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3])
+    }
+    return expectedLocation.find(detail)?.let { SourceLocation(it.groupValues[2], it.groupValues[1], null) }
+}
+
+private fun failureUrl(project: Project, location: SourceLocation): String? {
+    val reported = File(location.path)
+    val path = if (reported.isAbsolute) reported else File(project.basePath ?: return null, reported.path)
+    return "hgl://${path.path}:${location.line}:${location.column ?: "1"}"
+}
 
 private fun failureLocation(project: Project, details: List<String>): String? {
+    var expected: SourceLocation? = null
     for (detail in details) {
-        val match = sourceLocation.find(detail) ?: continue
-        val reported = File(match.groupValues[1])
-        val path = if (reported.isAbsolute) reported else File(project.basePath ?: return null, reported.path)
-        return "hgl://${path.path}:${match.groupValues[2]}:${match.groupValues[3]}"
+        val location = diagnosticLocation(detail) ?: continue
+        if (location.column != null) return failureUrl(project, location)
+        if (expected == null) expected = location
     }
-    return null
+    return expected?.let { failureUrl(project, it) }
 }
 
 internal class HglTestConsole(configuration: RunConfiguration, executor: Executor) :
@@ -57,7 +78,7 @@ internal class HglTestConsole(configuration: RunConfiguration, executor: Executo
             protocol: String, path: String, project: Project, scope: GlobalSearchScope,
         ): List<Location<*>> {
             if (protocol != "hgl") return emptyList()
-            val match = sourceLocation.find(path) ?: return emptyList()
+            val match = encodedLocation.matchEntire(path) ?: return emptyList()
             val line = match.groupValues[2].toIntOrNull()?.dec()?.takeIf { it >= 0 } ?: return emptyList()
             val column = match.groupValues[3].toIntOrNull()?.dec()?.takeIf { it >= 0 } ?: return emptyList()
             val file = LocalFileSystem.getInstance().refreshAndFindFileByPath(match.groupValues[1]) ?: return emptyList()
