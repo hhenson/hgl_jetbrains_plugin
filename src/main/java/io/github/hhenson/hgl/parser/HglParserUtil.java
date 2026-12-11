@@ -147,9 +147,15 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     public static boolean kw(PsiBuilder b, int level, String keywordToken) {
         IElementType keyword = keywordType(keywordToken);
         if (!isIdentifierWithText(b, keyword)) return false;
-        if (keyword == HglTypes.CONST_KW && b.lookAhead(1) != HglTypes.FN_KW &&
-                b.lookAhead(1) != HglTypes.IDENTIFIER) return false;
+        if (keyword == HglTypes.CONST_KW && !isConstDecl(b, level)) return false;
         return remapAndAdvance(b, keyword);
+    }
+
+    /** Predicate: contextual `const` starts a function or named constant declaration. Consumes nothing. */
+    public static boolean isConstDecl(PsiBuilder b, int level) {
+        if (!isIdentifierWithText(b, HglTypes.CONST_KW)) return false;
+        IElementType next = b.lookAhead(1);
+        return next == HglTypes.FN_KW || next == HglTypes.IDENTIFIER;
     }
 
     /** Consume `const` as a constraint modifier only when a type follows. */

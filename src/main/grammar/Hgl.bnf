@@ -179,11 +179,11 @@ private declaration_item ::= !NEWLINE declaration_body {pin=1 recoverWhile=line_
 // Each declaration is a binding scope for its parameters (GEN-14 shadowing, HglParserUtil.knownGeneric).
 // A constant binds once its declaration is kept free of syntax errors (HglParserUtil.declarationScope).
 private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
-// Recovery stops at the line end or at a word that can only start a
-// declaration, so a broken declaration never swallows the next one.
+// Recovery stops at the line end or at a declaration start, so a broken
+// declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
                           | TEST_KW | EXPORT_KW | IMPL_KW | ABSTRACT_KW | MODULE_KW
-                          | <<isKw "CONST_KW">> | <<isKw "NATIVE_KW">>)
+                          | <<isConstDecl>> | <<isKw "NATIVE_KW">>)
 
 private nls ::= NEWLINE*
 // LEX-5: a body may start one logical line after its header.

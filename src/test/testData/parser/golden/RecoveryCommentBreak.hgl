@@ -9,3 +9,8 @@ const fn newline_control<T>(value: T) -> T
 
     requires T == i64
 fn after_newline() -> i64 => 2
+
+const fn malformed_const<T>(value: T) -> T
+    /* four
+five */ requires const + 1
+fn after_malformed_const() -> i64 => 3
