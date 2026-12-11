@@ -66,6 +66,8 @@ private fun HglGenericArgument.parameterKind(visiting: Set<HglGenericParameter>)
     }.distinct().singleOrNull()
 }
 
+internal fun HglGenericParameter.kind(declaration: PsiElement): HglGenericKind? = kind(declaration, emptySet())
+
 private fun HglGenericParameter.kind(declaration: PsiElement, visiting: Set<HglGenericParameter>): HglGenericKind? {
     if (type != null) return HglGenericKind.VALUE
     if (ellipsis != null) return HglGenericKind.TYPE
