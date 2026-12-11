@@ -434,6 +434,11 @@ group. The temporary build lives until the group finishes.
 
 ## Validation
 
+CI reruns `generateLexer` with `-PhglLexerMaxHeap=128m` and the build cache
+disabled. This caps the forked JFlex JVM. Malformed clock recovery relies on
+rule priority because complementing the complete clock prefixes exhausted a
+4 GiB heap during NFA construction.
+
 Run the lexer, parser and platform tests against each supported IDE. Build the
 distribution once, then pass that ZIP to Plugin Verifier for both products.
 Each checkout gives the verifier a build-local home so concurrent runs cannot

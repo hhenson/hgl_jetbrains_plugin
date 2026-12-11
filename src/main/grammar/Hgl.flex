@@ -72,9 +72,9 @@ ZONE_AT = "@" {ZONE}
 // on its physical line, or else through its zone characters.
 MALFORMED_ZONE_AT = "@[" ( [^\]\r\n]* "]" | {ZONE_CHARACTER}* )
 TEMPORAL_RUN = ( {IDENTIFIER_CONTINUE} | ":" )*
-// Recover incomplete clocks through colons.
-MALFORMED_TEMPORAL = ! ( ! ( [0-9] {TEMPORAL_RUN} | {DATE} [tT] {TEMPORAL_RUN} )
-                        | ( {CLOCK_MINUTES} | {DATE} "T" {CLOCK_MINUTES} ) {TEMPORAL_RUN} )
+// Recover incomplete clocks through colons. For a complete clock, the literal,
+// colon lookahead and suffix rules precede this fallback and win equal-length matches.
+MALFORMED_TEMPORAL = ( [0-9] | {DATE} [tT] ) {TEMPORAL_RUN}
 OVERLONG_OFFSET = [+-] ( [0-9]{3} | [0-9]{2} ":" [0-9]{3} ) {TEMPORAL_RUN}
 
 // Only a clock without seconds or a short offset can take another colon field.
