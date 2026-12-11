@@ -65,11 +65,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * operator, prefix {@code !} (unaryExpression) or a comma. Contextual {@code in} is checked apart.
      */
     private static final TokenSet GROUPED_BREAK_AFTER = TokenSet.orSet(BINARY_OPERATORS,
-            TokenSet.create(HglTypes.BANG, HglTypes.COMMA));
+            TokenSet.create(HglTypes.BANG, HglTypes.COMMA, HglTypes.COLONCOLON));
 
     /** LEX-5: inside an angle list these continue the argument or list after a line break. */
     private static final TokenSet GROUPED_BREAK_BEFORE = TokenSet.orSet(BINARY_OPERATORS,
-            TokenSet.create(HglTypes.GT, HglTypes.COMMA, HglTypes.DOT));
+            TokenSet.create(HglTypes.GT, HglTypes.COMMA, HglTypes.DOT, HglTypes.COLONCOLON));
 
     /**
      * Tokens that end an operand, so a following {@code in} can be the membership operator. A
@@ -555,10 +555,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         String name = String.valueOf(b.getTokenText());
         RawCursor cursor = new RawCursor(b);
         boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
-        cursor.next(); // past the identifier
+        cursor.nextNameToken(grouped(b, level));
         if (cursor.type() == HglTypes.COLONCOLON) {
             qualifier = name;
-            cursor.next();
+            cursor.nextNameToken(grouped(b, level));
             if (cursor.type() != HglTypes.IDENTIFIER) return false;
             name = rawText(b, cursor.offset());
             touchesGeneric = cursor.followedBy(HglTypes.LT);
@@ -854,6 +854,16 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 offset++;
                 if ((offset & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
             } while (TRIVIA.contains(type()));
+        }
+
+        /** Match the grammar's continuation_gap on either side of a qualified name's ::. */
+        void nextNameToken(boolean grouped) {
+            next();
+            if (type() == HglTypes.NEWLINE) {
+                do {
+                    next();
+                } while (grouped && type() == HglTypes.NEWLINE);
+            }
         }
 
         /** The first token type after the current run of newlines, without moving. */

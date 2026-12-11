@@ -64,6 +64,30 @@ class HglGenericResolutionTest : HglEditorFixture() {
         }
     }
 
+    fun testQualifiedGenericCallContinuesAcrossItsNameSeparator() {
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        val header = "module caller\nuse lib as api"
+        for (gap in listOf(" /*\n*/ ", " /**\n*/ ", "\n")) {
+            for (name in listOf("api::${gap}f", "api${gap}::f")) {
+                val text = "$name<true>(3)"
+                val local = body(source(header, "let a = $text")).children.filterIsInstance<HglLocalDecl>().single()
+                val call = local.expr as HglAppliedConstructorExpr
+                assertEquals(text, call.text)
+                assertEquals(listOf("api", "f"), call.qualifiedName!!.identList.map { it.text })
+                assertEquals("true", call.genericArguments!!.genericArgumentList.single().text)
+
+                // The same continued name must still resolve when the following angle list is ambiguous.
+                assertCall(body(source(header, pair.replace("f<", "$name<"))), name)
+            }
+        }
+        for (name in listOf("api:: /*\n*/ /*\n*/ f", "api\n\n::f")) {
+            val file = myFixture.configureByText("caller.hgl", source(header, "let a = $name<true>(3)"))
+            assertNotEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
+            assertFalse(PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java)
+                .any { it.qualifiedName?.identList?.size == 2 })
+        }
+    }
+
     fun testLocalShadowsAnImportAfterItsOwnInitializer() {
         myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
         for ((binding, callee, importSuffix) in listOf(Triple("f", "f", "::{f}"), Triple("api", "api::f", " as api"))) {

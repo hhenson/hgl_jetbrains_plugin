@@ -243,8 +243,9 @@ private scalar_type_keyword ::= TENOR_KW | BYTES_KW | ANY_KW | BOOL_KW | I64_KW 
                               | DURATION_KW | CIVIL_DATETIME_KW | ZONED_DATETIME_KW | ZONED_TIME_KW
                               | TIMEZONE_KW
 
-qualified_name ::= ident (COLONCOLON ident)?
-private simple_name ::= !(IDENTIFIER COLONCOLON) qualified_name
+qualified_name ::= ident (name_separator ident)?
+private name_separator ::= continuation_gap COLONCOLON continuation_gap
+private simple_name ::= !(IDENTIFIER name_separator) qualified_name
 
 // ---------------------------------------------------------------------------
 // Declarations
@@ -344,12 +345,12 @@ constraint_relation ::= (EQEQ | NEQ | IS_KW) constraint_operand
                       | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | constraint_operand)
 constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> constraint_operand LBRACE nls constraint nls RBRACE {pin=1}
 constraint_set ::= LBRACE nls <<list_of constraint_operand>> nls RBRACE {pin=1}
-constraint_call ::= &(ident (COLONCOLON ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_argument>>? nls RPAREN {pin=2}
+constraint_call ::= &(ident (name_separator ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_argument>>? nls RPAREN {pin=2}
 private constraint_argument ::= (VAR_KW | <<constraintConst>>)? constraint_operand {pin=1}
 constraint_operand ::= implied_member_expr | constraint_set
                      | (strip_null_type | pack_member | container_type | scalar_type) QUESTION?
                      | constraint_call
-                     | &(ident (LT | COLONCOLON | QUESTION)) named_type QUESTION?
+                     | &(ident (LT | name_separator | QUESTION)) named_type QUESTION?
                      | &constraint_value_start size_expression
                      | &(IDENTIFIER (PLUS | MINUS | STAR | SLASH | FLOOR_SLASH | PERCENT)) size_expression
                      | constraint_name
@@ -387,7 +388,7 @@ named_type ::= qualified_name generic_arguments?
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
 generic_argument ::= type_expansion | generic_argument_type | <<genericValue>>
 // A type prefix can also start a value expression. Keep the type only at an argument boundary.
-private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | COLONCOLON | QUESTION)) type
+private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | name_separator | QUESTION)) type
                                   | strip_null_type QUESTION? | container_type QUESTION? | scalar_type QUESTION?)
                                   &(nls (COMMA | GT))
 
