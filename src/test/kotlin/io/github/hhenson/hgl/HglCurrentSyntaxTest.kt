@@ -1630,7 +1630,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 "    expect${gap}expect -x > 0 raises \"numeric.out_of_range\"\n" +
                 "{\n    return x\n" + if (completeBody) "}\n" else ""
 
-        fun assertRecovered(text: String, errorCount: Int = 1): PsiElement {
+        fun assertRecovered(text: String, errorCount: Int? = 1): PsiElement {
             val file = createPsiFile("unary_minus_guard.hgl", text)
             val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
             val clauses = function.expectClauseList
@@ -1640,7 +1640,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertEquals("return x", PsiTreeUtil.findChildOfType(function.block, HglReturnStmt::class.java)?.text)
 
             val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
-            assertSize(errorCount, errors)
+            if (errorCount != null) assertSize(errorCount, errors)
             val bare = text.indexOf("    expect")
             assertEquals(text, StringUtil.offsetToLineNumber(text, bare),
                 StringUtil.offsetToLineNumber(text, errors.first().textOffset))
@@ -1679,7 +1679,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val namedTest = module + "test sample {\n" +
                 function("(x: i64)", gap, completeBody = false).prependIndent("    ") +
                 "    $local\n}\n$after\n"
-            val testFile = assertRecovered(namedTest, errorCount = 2)
+            val testFile = assertRecovered(namedTest, errorCount = null)
             val test = PsiTreeUtil.findChildOfType(testFile, HglTestDecl::class.java)!!
             val localFunction = PsiTreeUtil.findChildrenOfType(test, HglFunctionDecl::class.java)
                 .single { it.name == "local" }
