@@ -47,6 +47,7 @@
         <codeInsight.parameterInfo language="HGL"
                                    implementationClass="io.github.hhenson.hgl.editor.HglParameterInfoHandler"/>
         <lang.foldingBuilder language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglFoldingBuilder"/>
+        <statementUpDownMover implementation="io.github.hhenson.hgl.editor.HglStatementMover" id="hgl" order="first"/>
         <formattingService implementation="io.github.hhenson.hgl.formatting.HglFormattingService"/>
         <lineIndentProvider implementation="io.github.hhenson.hgl.formatting.HglLineIndentProvider"/>
         <enterBetweenBracesDelegate language="HGL"
