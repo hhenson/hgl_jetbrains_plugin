@@ -1684,6 +1684,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
             val annotation = "@suppress_warning(\"name.hides_declaration\")"
             val local = "$annotation\n    const fn local() -> i64 => 1"
+            val localConstant = "const local: i64 = 1"
+            val annotatedConstant = "$annotation\n    $localConstant"
             val after = "const after: i64 = 2"
             for (bodyBreak in listOf("\n", " /* one\nline */ ")) {
                 val namedTest = module + "test sample {\n" +
@@ -1704,6 +1706,18 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 val afterConstant = fileConstants.single()
                 assertEquals(after, afterConstant.text)
                 assertSame(testFile, afterConstant.parent)
+
+                val control = module + "test sample {\n" +
+                    function("(x: i64)", gap, completeBody = false, bodyBreak = bodyBreak).prependIndent("    ") +
+                    "    $annotatedConstant\n}\n$after\n"
+                val controlFile = assertRecovered(control, errorCount = null)
+                val controlBlock = PsiTreeUtil.findChildOfType(controlFile, HglTestDecl::class.java)?.block!!
+                val controlConstants = controlBlock.children.filterIsInstance<HglConstantDecl>()
+                assertEquals(control, listOf("local"), controlConstants.map { it.name })
+                val recoveredConstant = controlConstants.single()
+                assertEquals(localConstant, recoveredConstant.text)
+                assertNull(PsiTreeUtil.findChildOfType(recoveredConstant, HglWarningAnnotation::class.java))
+                assertSame(controlBlock, recoveredConstant.parent)
             }
 
             assertContinued(module + function("(x: i64, expect: i64)", gap))

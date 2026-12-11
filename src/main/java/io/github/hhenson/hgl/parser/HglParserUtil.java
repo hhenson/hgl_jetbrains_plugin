@@ -191,7 +191,24 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (cursor.type() != HglTypes.NEWLINE) return false;
             while (cursor.type() == HglTypes.NEWLINE) cursor.next();
         } while (cursor.type() == HglTypes.AT);
-        return namedDeclarationAt(b, cursor);
+        return namedFunctionAt(b, cursor);
+    }
+
+    /** Only function_decl owns warning_annotation. */
+    private static boolean namedFunctionAt(PsiBuilder b, RawCursor cursor) {
+        IElementType token = cursor.type();
+        if (token == HglTypes.EXPORT_KW || token == HglTypes.IMPL_KW) {
+            cursor.next();
+            token = cursor.type();
+        }
+        if (token == HglTypes.CONST_KW || (token == HglTypes.IDENTIFIER &&
+                rawText(b, cursor.offset()).equals(HglTypes.CONST_KW.toString()))) {
+            cursor.next();
+            token = cursor.type();
+        }
+        if (token != HglTypes.FN_KW) return false;
+        cursor.next();
+        return cursor.type() == HglTypes.IDENTIFIER;
     }
 
     private static boolean namedDeclarationAt(PsiBuilder b, RawCursor cursor) {
