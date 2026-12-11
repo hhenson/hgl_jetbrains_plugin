@@ -420,13 +420,42 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
         checkSelection(source, " */", moved)
     }
 
+    /** A selection's end is exclusive: whole lines ending where a text block's line starts leave the block alone. */
+    fun testSelectionEndingAtALineStartLeavesThatLine() {
+        val quotes = "\"\"\""
+        val source = "module m\n\nfn usage() -> str {\nlet n = 1\nlet text = $quotes\n    Usage\n    $quotes\nreturn text\n}\n"
+        val from = source.indexOf("let n")
+        checkRange(source, TextRange(from, source.indexOf("let text")), source.replace("let n", "    let n"))
+        // The caret on a line formats that line.
+        val caret = source.indexOf("return")
+        checkRange(source, TextRange(caret, caret), source.replace("return", "    return"))
+    }
+
+    /** A tab after a token moves what follows it by other than the line's shift; alignment is not kept across it. */
+    fun testTabAfterATokenDoesNotKeepAlignment() = check(
+        "module m\n\nfn f() -> i64 {\n return g(1,\t2,\n                3,\n)\n}\n",
+        "module m\n\nfn f() -> i64 {\n    return g(1,\t2,\n        3,\n    )\n}\n",
+    )
+
+    /** LEX-15: CR, a space, LF are two line breaks; joining them into one CRLF would drop the blank line. */
+    fun testSpacesBetweenALoneCrAndAnLfStay() =
+        check("module m\nfn a() -> i64 => 1\r \nfn b() -> i64 => 2\n", "module m\nfn a() -> i64 => 1\r \nfn b() -> i64 => 2\n")
+
+    /** An added LF goes before a lone CR, not after it, where it would make one CRLF. */
+    fun testAddedLineBreakAfterALoneCr() =
+        check("module m\nfn a() -> i64 => 1\rfn b() -> i64 => 2\n", "module m\nfn a() -> i64 => 1\n\rfn b() -> i64 => 2\n")
+
     private fun checkSelection(source: String, marker: String, expected: String) {
         val at = source.indexOf(marker)
         assertTrue("no $marker", at >= 0)
+        checkRange(source, TextRange(at, at + marker.trimEnd('\n').length), expected)
+    }
+
+    private fun checkRange(source: String, range: TextRange, expected: String) {
         val file = createPsiFile("selected", source)
-        val result = HglFormatter.apply(source, HglFormatter.edits(file, listOf(TextRange(at, at + marker.trimEnd('\n').length))))
-        assertEquals("selection at $marker", expected, result)
-        assertEquals("tree changed for selection at $marker", shape(source), shape(result))
+        val result = HglFormatter.apply(source, HglFormatter.edits(file, listOf(range)))
+        assertEquals("selection $range", expected, result)
+        assertEquals("tree changed for selection $range", shape(source), shape(result))
     }
 
     fun testLineIndentForEnter() {

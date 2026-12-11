@@ -62,6 +62,8 @@ private class Line(val index: Int, val start: Int, val end: Int, val next: Int) 
     var shift = 0
     var insertBlank = false
     var delete = false
+    /** A blank line left exactly as written. */
+    var keep = false
 }
 
 private class Open(val kind: IElementType, val cols: Int, val offset: Int)
@@ -92,7 +94,7 @@ private class Layout(root: ASTNode) {
         // same columns, so a selection touching any of them formats the token and its first line whole.
         val selected = HashSet<Int>()
         for (line in lines) {
-            if (ranges == null || ranges.any { it.startOffset <= line.end && line.start <= it.endOffset }) selected += root(line)
+            if (ranges == null || ranges.any { touches(it, line) }) selected += root(line)
         }
         for (line in lines) {
             if (root(line) !in selected) continue
@@ -101,9 +103,17 @@ private class Layout(root: ASTNode) {
                 continue
             }
             when (line.kind) {
-                LineKind.BLANK -> if (line.indentEnd > line.start) edits += Edit(line.start, line.indentEnd, "")
+                LineKind.BLANK -> if (line.indentEnd > line.start && !line.keep) {
+                    edits += Edit(line.start, line.indentEnd, "")
+                }
                 LineKind.CODE -> {
-                    val wanted = (if (line.insertBlank) lineBreak else "") + " ".repeat(line.newCols)
+                    var blank = if (line.insertBlank) lineBreak else ""
+                    if (blank.startsWith('\n') && afterLoneCr(line)) {
+                        // After a lone CR the added LF would join it into one CRLF (LEX-15): add it before the CR.
+                        edits += Edit(line.start - 1, line.start - 1, blank)
+                        blank = ""
+                    }
+                    val wanted = blank + " ".repeat(line.newCols)
                     if (!text.subSequence(line.start, line.indentEnd).contentEquals(wanted)) {
                         edits += Edit(line.start, line.indentEnd, wanted)
                     }
@@ -117,6 +127,19 @@ private class Layout(root: ASTNode) {
         }
         return edits
     }
+
+    /**
+     * A nonempty range meets the lines whose text it overlaps, its end exclusive: a selection of
+     * whole lines ending at the next line's start does not reach that line. An empty range (the
+     * caret) meets its own line.
+     */
+    private fun touches(range: TextRange, line: Line): Boolean {
+        if (range.isEmpty) return range.startOffset in line.start..line.end
+        return range.startOffset < maxOf(line.end, line.start + 1) && line.start < range.endOffset
+    }
+
+    private fun afterLoneCr(line: Line): Boolean =
+        line.start > 0 && text[line.start - 1] == '\r'
 
     private fun root(line: Line): Int {
         var at = line.index
@@ -291,10 +314,25 @@ private class Layout(root: ASTNode) {
 
     /** Two or more blank lines separate as one does (LEX-5); keep one. */
     private fun collapseBlankRuns() {
-        for (i in 1 until lines.size) {
-            if (lines[i].kind == LineKind.BLANK && lines[i - 1].kind == LineKind.BLANK) lines[i].delete = true
+        var i = 0
+        while (i < lines.size) {
+            if (lines[i].kind != LineKind.BLANK) {
+                i++
+                continue
+            }
+            var end = i
+            while (end + 1 < lines.size && lines[end + 1].kind == LineKind.BLANK) end++
+            // Removing spaces or lines after a lone CR could join it with a later LF into one
+            // CRLF (LEX-15) and drop a line break; such a run stays as written.
+            val loneCr = (maxOf(i - 1, 0)..end).any { lineBreakOf(lines[it]).contentEquals("\r") }
+            for (k in i..end) {
+                if (loneCr) lines[k].keep = true else if (k > i) lines[k].delete = true
+            }
+            i = end + 1
         }
     }
+
+    private fun lineBreakOf(line: Line): CharSequence = text.subSequence(line.end, line.next)
 
     // ---- indentation -------------------------------------------------------
 
@@ -449,6 +487,10 @@ private class Layout(root: ASTNode) {
 
     /** The line's first token, or the one after a leading operator, starts in a column where a token of [previous] starts. */
     private fun alignedWith(line: Line, previous: Line): Boolean {
+        // A tab after the indent moves the tokens after it by other than the line's shift: the
+        // column would not hold on a second pass (SDOC-5).
+        val previousText = text.subSequence(if (previous.kind == LineKind.CODE) previous.indentEnd else previous.start, previous.end)
+        if ('\t' in previousText || '\t' in text.subSequence(line.indentEnd, line.end)) return false
         val above = HashSet<Int>()
         var i = leafAt(previous.start).coerceAtLeast(0)
         while (i < leaves.size && starts[i] < previous.end) {

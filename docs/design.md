@@ -410,18 +410,20 @@ or at top level, a line inside a node that began on an earlier line continues it
 (LEX-5) and takes one more step: `requires`, `expect`, `=>`, `->` and continued
 operators. `else` and a body's brace on their own line keep the header's indent.
 A continuation aligned under a token of the line above, such as a table of
-expected values or a trailing comment, moves with that line instead.
+expected values or a trailing comment, moves with that line instead, unless a
+tab after either line's indent makes the columns move unevenly.
 An empty line from Enter takes one more step after a token that cannot end the line.
 
 A multi-line comment or text block moves with its first line only when every
 other line can move by the same columns; its text is otherwise left as written.
 A text block's value is therefore unchanged (LEX-25), as is a documentation
 comment's once its common indent is removed (SDOC-2). A selection that touches
-any line of such a token formats the token and its first line whole. Runs of blank lines
-collapse to one. Top-level definitions are separated by one blank line, placed
+any line of such a token formats the token and its first line whole; a selection's
+end is exclusive. Runs of blank lines collapse to one. Top-level definitions are separated by one blank line, placed
 before any comments above the next one; consecutive imports and the file
 header are left as written. An added line break copies the source's first
-line break (LEX-15). Tests check that the corpus parses to the same tree after
+line break (LEX-15). Two breaks never join into one CRLF: blank lines next to a
+lone CR stay as written, and an added LF goes before a lone CR. Tests check that the corpus parses to the same tree after
 formatting and that a second pass changes nothing.
 
 ## Toolbar targets
