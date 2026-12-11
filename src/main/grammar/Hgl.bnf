@@ -244,7 +244,9 @@ private scalar_type_keyword ::= TENOR_KW | BYTES_KW | ANY_KW | BOOL_KW | I64_KW 
                               | TIMEZONE_KW
 
 qualified_name ::= ident (name_separator ident)?
-private name_separator ::= continuation_gap COLONCOLON continuation_gap
+// Try the separator on this line before looking past newlines. This also keeps
+// '::' in the expected tokens at the end of an incomplete qualified name.
+private name_separator ::= (<<continuesLine>> COLONCOLON | NEWLINE continuation_gap COLONCOLON) continuation_gap
 private simple_name ::= !(IDENTIFIER name_separator) qualified_name
 
 // ---------------------------------------------------------------------------
