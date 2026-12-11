@@ -1,5 +1,6 @@
 package io.github.hhenson.hgl
 
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiErrorElement
@@ -28,6 +29,7 @@ import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
+import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglReturnStmt
 import io.github.hhenson.hgl.psi.HglOrExpr
 import io.github.hhenson.hgl.psi.HglStructMember
@@ -1465,8 +1467,15 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     }
 
     fun testRequiresClauseHonorsLogicalBreaks() {
-        val oneBreak = listOf(" ", "\n    ", " /* one\nline */ ", " /** one\nline */ ")
-        val twoBreaks = listOf("\n\n", "\n    /* one\nline */ ", " /* one\nline */\n    ", " /* one\nline */ /* two\nlines */ ")
+        // LEX-21: a multiline comment contributes one logical break however many physical lines it spans.
+        val oneBreak = listOf(" ", "\n    ", " /* one\nline */ ", " /** one\nline */ ",
+            " /* one\ntwo\nthree */ ", " /** one\ntwo\nthree */ ")
+        // Two logical breaks, including a two-newline comment combined with an external newline or a second comment.
+        val twoBreaks = listOf("\n\n", "\n    /* one\nline */ ", " /* one\nline */\n    ", " /* one\nline */ /* two\nlines */ ",
+            "\n    /* one\ntwo\nthree */ ", " /* one\ntwo\nthree */\n    ",
+            " /* one\ntwo\nthree */ /* four\nfive\nsix */ ",
+            "\n    /** one\ntwo\nthree */ ", " /** one\ntwo\nthree */\n    ",
+            " /** one\ntwo\nthree */ /** four\nfive\nsix */ ")
         fun constrained(beforeRequires: String, afterRequires: String) =
             "module demo\nconst fn constrained<T>(value: T) -> T${beforeRequires}requires${afterRequires}T == i64\n{\n    return value\n}\n"
 
@@ -1476,6 +1485,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
                 assertTrue(text + errors.joinToString { it.errorDescription }, errors.isEmpty())
                 val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+                assertNotNull(text, function.requiresClause)
                 assertEquals(text, "T == i64", function.requiresClause?.constraint?.text)
             }
         }
@@ -1497,6 +1507,44 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val requiresLine = missing.lines().indexOfFirst { it.trimStart().startsWith("requires") }
             assertEquals(missing, requiresLine, StringUtil.offsetToLineNumber(missing, missingErrors.first().textOffset))
         }
+
+        // A malformed boundary keeps the declaration that follows: both directions leave it
+        // whole, owned directly by the file and in source order.
+        fun brokenBoundary(beforeRequires: String, afterRequires: String) =
+            "module demo\nconst fn constrained<T>(value: T) -> T${beforeRequires}requires${afterRequires}T == i64\nfn following() -> i64 => 1\n"
+        val following = "fn following() -> i64 => 1"
+
+        val detached = brokenBoundary("\n\n", " ")
+        val detachedFile = createPsiFile("detached_recovery.hgl", detached)
+        val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
+        assertEquals(detached, 2, detachedErrors.size)
+        val detachedBreak = detached.indexOf("\n\n")
+        assertEquals(detached, TextRange(detachedBreak, detachedBreak), detachedErrors[0].textRange)
+        val detachedRequires = detached.indexOf("requires")
+        assertEquals(detached, TextRange(detachedRequires, detachedRequires + "requires".length), detachedErrors[1].textRange)
+        val detachedFunctions = PsiTreeUtil.getChildrenOfTypeAsList(detachedFile, HglFunctionDecl::class.java)
+        assertEquals(detached, listOf("constrained", "following"), detachedFunctions.map { it.name })
+        assertNull(detached, detachedFunctions[0].requiresClause)
+        assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, HglRequiresClause::class.java).isEmpty())
+        assertEquals(detached, following, detachedFunctions[1].text)
+        assertSame(detachedFile, detachedFunctions[1].parent)
+
+        val pinned = brokenBoundary("\n    ", "\n\n")
+        val pinnedFile = createPsiFile("pinned_recovery.hgl", pinned)
+        val pinnedErrors = PsiTreeUtil.collectElementsOfType(pinnedFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
+        assertEquals(pinned, 2, pinnedErrors.size)
+        val pinnedRequiresEnd = pinned.indexOf("requires") + "requires".length
+        assertEquals(pinned, TextRange(pinnedRequiresEnd, pinnedRequiresEnd), pinnedErrors[0].textRange)
+        val pinnedRelation = pinned.indexOf("==")
+        assertEquals(pinned, TextRange(pinnedRelation, pinnedRelation + 2), pinnedErrors[1].textRange)
+        val pinnedFunctions = PsiTreeUtil.getChildrenOfTypeAsList(pinnedFile, HglFunctionDecl::class.java)
+        assertEquals(pinned, listOf("constrained", "following"), pinnedFunctions.map { it.name })
+        val pinnedClause = pinnedFunctions[0].requiresClause
+        assertNotNull(pinned, pinnedClause)
+        assertEquals(pinned, "requires", pinnedClause?.text)
+        assertNull(pinned, pinnedClause?.constraint)
+        assertEquals(pinned, following, pinnedFunctions[1].text)
+        assertSame(pinnedFile, pinnedFunctions[1].parent)
     }
 
     private fun rejected(declaration: String) {
