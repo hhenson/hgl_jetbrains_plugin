@@ -61,7 +61,10 @@ class HglEnterBetweenBracesDelegate : EnterBetweenBracesDelegate() {
 
 private fun committedFile(project: Project, document: Document): HglFile? {
     val manager = PsiDocumentManager.getInstance(project)
-    manager.commitDocument(document)
+    if (!manager.isCommitted(document)) {
+        if (manager.isDocumentBlockedByPsi(document)) return null
+        manager.commitDocument(document)
+    }
     val file = manager.getPsiFile(document) as? HglFile ?: return null
     return file.takeIf { it.textLength == document.textLength }
 }
