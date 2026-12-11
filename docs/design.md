@@ -62,8 +62,10 @@ Documentation on a configuration parameter also shows its defining declaration�
 entry has no parameter documentation of its own (FN-8).
 
 Completion and Go to Declaration on `Side.buy` use the enum named by the
-receiver, including `alias::Side.buy` (TYPE-7). Quick Documentation shows the
-member’s source comment or its compiler export when source is unavailable.
+receiver, including `alias::Side.buy` (TYPE-7). An explicitly declared struct
+receiver offers its own and inherited fields once and navigates to the nearest
+field declaration. Quick Documentation shows the member’s source comment or
+its compiler export when source is unavailable.
 For native properties, the receiver’s declared type supplies the owner.
 An injected capability denotes its Core type even if a local type has the same
 name. Property completion and navigation use indexed source. Quick Documentation

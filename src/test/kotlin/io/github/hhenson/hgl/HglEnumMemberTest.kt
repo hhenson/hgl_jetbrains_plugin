@@ -38,8 +38,7 @@ class HglEnumMemberTest : HglEditorFixture() {
         val source = """
             module prices
             enum Side { buy }
-            struct Row { buy: i64, side: Side }
-            const fn local(Side: Row) -> i64 => Side.b<caret>uy
+            const fn local(Side: i64) -> i64 => Side.b<caret>uy
         """.trimIndent()
         for (text in listOf(source, source.replace("Side.b<caret>uy", "Side.side.b<caret>uy"))) {
             myFixture.configureByText("prices.hgl", text)
