@@ -10,12 +10,24 @@ When calling a callback, complete a named argument or use Go to Declaration
 on its label to jump to the parameter in the callback type. Inside a configured
 compound assignment such as `x +={ }`, complete options from the compound
 identity's candidates and use Go to Declaration on a label to jump to its declaration.
+Choose **Code → Reformat Code** to indent a file or selection, and press Enter to indent the
+new line. Formatting changes only leading indentation, trailing spaces and blank lines, so text
+blocks, documentation comments and line breaks keep their meaning.
 
 ## Language sources
 
 [hgl_spec](https://github.com/hhenson/hgl_spec) owns the language rules.
 [hgl_core](https://github.com/hhenson/hgl_core) owns core declarations and
 conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins the compiler separately for diagnostics and execution tests.
+
+| Pin | Revision |
+| --- | --- |
+| hgl_spec | `caae6ee50de0ed20219275dc097293005fd44eb0` |
+| hgl_core | `2f1df0a633608abb50b955323090d9834938ba95` |
+| hgl-compiler (`tools/test-compiler.pin`) | `a0987809cd65c3d2d7d7d4e3d5953cc40636bceb`, release 2026.12.2 |
+| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.35 |
+
+Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
 
 Run `tools/refresh_test_data.sh` after changing the pins. The parser corpus
 includes complete modules and applications from both specifications, language
@@ -32,7 +44,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-0.10.0.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.1.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 
@@ -197,7 +209,8 @@ Add `PUBLISH_TOKEN` as a repository Actions secret using a token from
 [Marketplace → My Tokens](https://plugins.jetbrains.com/author/me/tokens).
 The initial Marketplace listing must already exist.
 
-1. Update `pluginVersion` in `gradle.properties` and merge to `main`.
+1. Update `pluginVersion` in `gradle.properties` and merge to `main`. Each
+   release's notes are in `docs/release-notes/VERSION.md`; paste them into the release description.
 2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example `2026.12.1`.
 3. The workflow tests both IDEs, verifies the ZIP, uploads it to Marketplace,
    and attaches the installable ZIP directly to the GitHub release.
