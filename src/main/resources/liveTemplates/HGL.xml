@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templateSet group="HGL">
+    <template name="fn" description="Function" toReformat="true" toShortenFQNames="false"
+              value="fn $NAME$($PARAM$: $TYPE$) -&gt; $RESULT$ {&#10;    return $VALUE$$END$&#10;}">
+        <variable name="NAME" expression="" defaultValue="&quot;name&quot;" alwaysStopAt="true"/>
+        <variable name="PARAM" expression="" defaultValue="&quot;value&quot;" alwaysStopAt="true"/>
+        <variable name="TYPE" expression="" defaultValue="&quot;i64&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="TYPE" alwaysStopAt="true"/>
+        <variable name="VALUE" expression="" defaultValue="PARAM" alwaysStopAt="true"/>
+        <context>
+            <option name="HGL_TOP_LEVEL" value="true"/>
+            <option name="HGL_TEST_CONTEXT" value="true"/>
+            <option name="HGL_NAMED_TEST" value="true"/>
+        </context>
+    </template>
+    <template name="cfn" description="Value function (const fn)" toReformat="true" toShortenFQNames="false"
+              value="const fn $NAME$($PARAM$: $TYPE$) -&gt; $RESULT$ {&#10;    return $VALUE$$END$&#10;}">
+        <variable name="NAME" expression="" defaultValue="&quot;name&quot;" alwaysStopAt="true"/>
+        <variable name="PARAM" expression="" defaultValue="&quot;value&quot;" alwaysStopAt="true"/>
+        <variable name="TYPE" expression="" defaultValue="&quot;i64&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="TYPE" alwaysStopAt="true"/>
+        <variable name="VALUE" expression="" defaultValue="PARAM" alwaysStopAt="true"/>
+        <context>
+            <option name="HGL_TOP_LEVEL" value="true"/>
+            <option name="HGL_TEST_CONTEXT" value="true"/>
+            <option name="HGL_NAMED_TEST" value="true"/>
+        </context>
+    </template>
+    <template name="struct" description="Struct" toReformat="true" toShortenFQNames="false"
+              value="struct $NAME$ {&#10;    $FIELD$: $TYPE$$END$&#10;}">
+        <variable name="NAME" expression="" defaultValue="&quot;Name&quot;" alwaysStopAt="true"/>
+        <variable name="FIELD" expression="" defaultValue="&quot;value&quot;" alwaysStopAt="true"/>
+        <variable name="TYPE" expression="" defaultValue="&quot;i64&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="HGL_TOP_LEVEL" value="true"/>
+            <option name="HGL_TEST_CONTEXT" value="true"/>
+            <option name="HGL_NAMED_TEST" value="true"/>
+        </context>
+    </template>
+    <template name="operator" description="Operator and an implementation" toReformat="true" toShortenFQNames="false"
+              value="operator $NAME$&lt;T&gt;($PARAM$: T) -&gt; $RESULT$&#10;&#10;impl const fn $NAME$($PARAM$: $TYPE$) -&gt; $IMPL_RESULT$ =&gt; $VALUE$$END$">
+        <variable name="NAME" expression="" defaultValue="&quot;name&quot;" alwaysStopAt="true"/>
+        <variable name="PARAM" expression="" defaultValue="&quot;value&quot;" alwaysStopAt="true"/>
+        <variable name="RESULT" expression="" defaultValue="&quot;T&quot;" alwaysStopAt="true"/>
+        <variable name="TYPE" expression="" defaultValue="&quot;i64&quot;" alwaysStopAt="true"/>
+        <variable name="IMPL_RESULT" expression="" defaultValue="TYPE" alwaysStopAt="true"/>
+        <variable name="VALUE" expression="" defaultValue="PARAM" alwaysStopAt="true"/>
+        <context>
+            <option name="HGL_TOP_LEVEL" value="true"/>
+            <option name="HGL_NAMED_TEST" value="true"/>
+        </context>
+    </template>
+    <template name="test" description="Named test" toReformat="true" toShortenFQNames="false"
+              value="test $NAME$ {&#10;    assert $CONDITION$$END$&#10;}">
+        <variable name="NAME" expression="" defaultValue="&quot;name&quot;" alwaysStopAt="true"/>
+        <variable name="CONDITION" expression="" defaultValue="&quot;true&quot;" alwaysStopAt="true"/>
+        <context>
+            <option name="HGL_TOP_LEVEL" value="true"/>
+            <option name="HGL_TEST_CONTEXT" value="true"/>
+        </context>
+    </template>
+</templateSet>
