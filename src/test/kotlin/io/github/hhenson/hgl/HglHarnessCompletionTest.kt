@@ -1,5 +1,8 @@
 package io.github.hhenson.hgl
 
+import com.intellij.codeInsight.lookup.Lookup
+import com.intellij.codeInsight.lookup.LookupElementPresentation
+
 /** Completion of the callee of an `eval` or `run` harness target (#197). */
 class HglHarnessCompletionTest : HglEditorFixture() {
     override fun setUp() {
@@ -49,6 +52,26 @@ class HglHarnessCompletionTest : HglEditorFixture() {
     fun testOffersExportsAfterMultilineOptions() {
         val source = "application demo.app\nuse a.b as m\neval {\n    x: {1: 2}\n} m::ch<caret>()\n"
         assertEquals(listOf("chime_of", "chorus"), names(source))
+    }
+
+    /** #198's exported names at an unqualified callee: offered with their module, and choosing one adds the `use`. */
+    fun testOffersAndImportsExportsAtTheUnqualifiedCallee() {
+        val expected = mapOf(
+            "application demo.app\neval ch<caret>()\n" to "application demo.app\n\nuse a.b::{chime_of}\n\neval chime_of()\n",
+            "application demo.app\neval {\n    x: {1: 2}\n} ch<caret>()\n" to
+                "application demo.app\n\nuse a.b::{chime_of}\n\neval {\n    x: {1: 2}\n} chime_of()\n",
+            "module demo\ntest t {\n    eval ch<caret>()\n}\n" to "module demo\n\nuse a.b::{chime_of}\n\ntest t {\n    eval chime_of()\n}\n",
+        )
+        for ((source, result) in expected) {
+            myFixture.configureByText("app.hgl", source)
+            val items = checkNotNull(myFixture.completeBasic()) { myFixture.editor.document.text }
+            assertEquals(source, listOf("chime_of (a.b)", "chorus (a.b)"), items.map {
+                it.lookupString + LookupElementPresentation.renderElement(it).tailText.orEmpty()
+            }.sorted())
+            myFixture.lookup.currentItem = items.single { it.lookupString == "chime_of" }
+            myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
+            assertEquals(source, result, myFixture.editor.document.text)
+        }
     }
 
     fun testStillOffersNamesInsideTheArguments() {
