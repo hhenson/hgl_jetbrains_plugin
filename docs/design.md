@@ -436,8 +436,10 @@ group. The temporary build lives until the group finishes.
 
 Run the lexer, parser and platform tests against each supported IDE. Build the
 distribution once, then pass that ZIP to Plugin Verifier for both products.
-Each checkout gives the verifier a build-local home so concurrent runs cannot
-delete one another's extracted plugin; IDE artifacts still use the Gradle cache.
+Each checkout gives the verifier a home under `build/pluginVerifier/home`, independent
+of the configured Gradle build directory, so concurrent checkouts cannot delete one
+another's extracted plugin. Simultaneous invocations in one checkout share that home
+and must not run together. IDE artifacts still use the Gradle cache.
 These checks validate editor integration. Execution conformance runs through
 the compiler and runtime.
 
