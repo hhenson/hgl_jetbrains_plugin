@@ -34,6 +34,7 @@ import io.github.hhenson.hgl.psi.HglReturnStmt
 import io.github.hhenson.hgl.psi.HglOrExpr
 import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglSwitchStmt
+import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglTypeExpansion
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUnaryExpr
@@ -76,9 +77,9 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val statement = "assert true"
             val gap = " $comment line\nbreak */ "
             val file = accepted("module demo\ntest sample { $first$gap$second$gap$statement }")
-            val helpers = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java)
-            assertEquals(listOf("first", "second"), helpers.map { it.name })
-            assertEquals(statement, PsiTreeUtil.findChildOfType(file, HglAssertStmt::class.java)?.text)
+            val block = PsiTreeUtil.findChildOfType(file, HglTestDecl::class.java)?.block!!
+            val members = block.children.filter { it is HglFunctionDecl || it is HglAssertStmt }
+            assertEquals(listOf(first, second, statement), members.map { it.text })
             rejected("test sample { $first $comment same line */ $second\n$statement }")
             rejected("test sample { $first\n$second $comment same line */ $statement }")
         }
@@ -101,12 +102,14 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertEquals(listOf("first()", "second()"), statements.map { it.text })
             rejected("fn f() { first() $comment same line */ second() }")
 
-            for (body in listOf("first();${gap}second()", "first()$gap;\nsecond()")) {
+            for ((body, diagnosticLength) in listOf("first();${gap}second()" to 0, "first()$gap;\nsecond()" to 1)) {
                 val source = "module demo\nfn f() { $body }"
                 val malformed = createPsiFile("malformed.hgl", source)
                 val errors = PsiTreeUtil.collectElementsOfType(malformed, PsiErrorElement::class.java)
-                assertEquals(source, setOf(source.indexOf(';')), errors.map { it.textOffset }.toSet())
-                val recovered = PsiTreeUtil.findChildrenOfType(malformed, HglExpressionStmt::class.java)
+                val semicolon = source.indexOf(';')
+                assertEquals(source, listOf(TextRange(semicolon, semicolon + diagnosticLength)), errors.map { it.textRange })
+                val function = PsiTreeUtil.findChildOfType(malformed, HglFunctionDecl::class.java)!!
+                val recovered = function.block!!.children.filterIsInstance<HglExpressionStmt>()
                 assertEquals(source, listOf("first()", "second()"), recovered.map { it.text })
             }
         }
