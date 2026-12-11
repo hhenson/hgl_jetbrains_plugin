@@ -161,6 +161,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /** A declaration that cannot be a block statement. Consumes nothing. */
     public static boolean namedDeclarationAhead(PsiBuilder b, int level) {
+        if (!Boolean.FALSE.equals(b.getUserData(GROUPED))) return false;
         IElementType token = b.getTokenType();
         IElementType next = b.lookAhead(1);
         if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;

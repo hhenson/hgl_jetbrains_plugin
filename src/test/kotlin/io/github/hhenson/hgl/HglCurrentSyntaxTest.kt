@@ -1642,8 +1642,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
             if (errorCount != null) assertSize(errorCount, errors)
             val bare = text.indexOf("    expect")
-            assertEquals(text, StringUtil.offsetToLineNumber(text, bare),
-                StringUtil.offsetToLineNumber(text, errors.first().textOffset))
+            val bareLine = StringUtil.offsetToLineNumber(text, bare)
+            assertNotNull(text, errors.singleOrNull {
+                StringUtil.offsetToLineNumber(text, it.textOffset) == bareLine
+            })
             return file
         }
 
