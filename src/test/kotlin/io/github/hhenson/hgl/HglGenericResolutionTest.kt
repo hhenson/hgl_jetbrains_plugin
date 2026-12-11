@@ -1,0 +1,76 @@
+package io.github.hhenson.hgl
+
+import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.util.PsiTreeUtil
+import io.github.hhenson.hgl.psi.*
+
+class HglGenericResolutionTest : HglEditorFixture() {
+    private val pair = "let a = f<1\nin[2]>(y)"
+    private val generic = "const fn f<const on: bool>(v: i64) -> bool => on"
+
+    private fun source(header: String, body: String = pair, parameters: String = "y: i64, in: list<i64>") =
+        "$header\nfn probe($parameters) -> bool {\n$body\nreturn true\n}"
+
+    private fun body(text: String): HglBlock {
+        val file = myFixture.configureByText("caller.hgl", text)
+        val errors = PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java)
+        assertEmpty(errors.map { it.errorDescription })
+        return PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single { it.name == "probe" }.block!!
+    }
+
+    private fun assertCall(block: HglBlock, name: String = "f") {
+        val statements = block.children.filterIsInstance<HglLocalDecl>()
+        val local = statements.single()
+        val call = PsiTreeUtil.findChildOfType(local, HglAppliedConstructorExpr::class.java)!!
+        assertEquals("$name<1\nin[2]>(y)", call.text)
+        val arg = call.genericArguments!!.genericArgumentList.single()
+        val membership = PsiTreeUtil.findChildOfType(arg, HglComparisonExpr::class.java)!!
+        assertEquals("1\nin[2]", membership.text)
+        assertEmpty(block.children.filterIsInstance<HglExpressionStmt>())
+    }
+
+    private fun assertComparisons(block: HglBlock, name: String = "f") {
+        val local = block.children.filterIsInstance<HglLocalDecl>().single()
+        assertEquals("$name<1", PsiTreeUtil.findChildOfType(local, HglComparisonExpr::class.java)?.text)
+        val second = block.children.filterIsInstance<HglExpressionStmt>().single().expr as HglComparisonExpr
+        assertEquals("in[2]>(y)", second.text)
+        assertEquals("in[2]", PsiTreeUtil.findChildOfType(second, HglIndexExpr::class.java)?.text)
+    }
+
+    fun testIdenticalTextFollowsSelectiveImportAndValueShadow() {
+        myFixture.addFileToProject("functions.hgl", "module lib.functions\nexport $generic")
+        myFixture.addFileToProject("numbers.hgl", "module lib.numbers\nexport const f: i64 = 3")
+        val imported = "module caller\nuse lib.functions::{f}"
+        assertCall(body(source(imported)))
+        assertComparisons(body(source("module caller\nuse lib.numbers::{f}")))
+        assertComparisons(body(source(imported, parameters = "f: i64, y: i64, in: list<i64>")))
+    }
+
+    fun testModulePartsShareDeclarationsAndKeepTheirImportsPrivate() {
+        myFixture.addFileToProject("part.hgl", "module caller part funcs\n$generic")
+        myFixture.addFileToProject("unrelated.hgl", "module elsewhere\nuse caller::{f}")
+        assertCall(body(source("module caller")))
+        assertComparisons(body(source("module elsewhere")))
+        assertComparisons(body(source("application caller")))
+    }
+
+    fun testQualifiedGenericAndMalformedApplication() {
+        myFixture.addFileToProject("lib.hgl", "module lib part funcs\nexport $generic")
+        val header = "module caller\nuse lib as api"
+        val qualified = pair.replace("f<", "api::f<")
+        assertCall(body(source(header, qualified)), "api::f")
+        assertComparisons(body(source(header, qualified, "api: i64, y: i64, in: list<i64>")), "api::f")
+        val incomplete = body(source(header, "let a = api::f<1"))
+        val open = PsiTreeUtil.findChildOfType(incomplete, HglUnclosedApplicationExpr::class.java)!!
+        assertEquals("api::f<1", open.text)
+        assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
+        assertEquals("return true", incomplete.children.filterIsInstance<HglReturnStmt>().single().text)
+        assertEmpty(PsiTreeUtil.findChildrenOfType(incomplete, HglComparisonExpr::class.java))
+    }
+
+    fun testUnavailableDeclarationKeepsStatementBoundary() {
+        assertComparisons(body(source("module caller\nuse missing::{f}")))
+        myFixture.addFileToProject("hidden.hgl", "module hidden\n$generic")
+        assertComparisons(body(source("module caller\nuse hidden::{f}")))
+    }
+}

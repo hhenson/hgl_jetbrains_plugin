@@ -320,6 +320,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 new HglParserDefinition(), new HglLexerAdapter(), b.getOriginalText());
         // Continue the subtraction in this parse when the operand is unresolved, without another probe.
         probe.putUserData(GUARD_FILE_BINDINGS, Set.of(operand));
+        probe.putUserData(HglGenericDeclarations.detached, true);
         ASTNode file = new HglParser().parse(HglFileElementType.INSTANCE, probe);
         Set<String> names = new HashSet<>();
         for (ASTNode constant : file.getChildren(CONSTANT_DECLARATIONS)) addBindingName(names, constant);
@@ -522,47 +523,45 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * stands between two operands (EXPR-21), never between two operands, nor
      * before an {@code in(} or {@code in[} that can start a statement calling or
      * indexing a name {@code in} (LEX-5) unless a list is already certain. After
-     * a name this file declares generic (GEN-14, {@link #knownGeneric}) the
+     * a visible generic name (GEN-14, {@link #knownGeneric}) the
      * {@code <} opens a list and every break in it continues it. And
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
     public static boolean appliedConstructorAhead(PsiBuilder b, int level) {
-        return genericAhead(b, level, false) == APPLICATION;
+        return genericAhead(b, level, Application.CALL);
     }
 
     public static boolean functionReferenceAhead(PsiBuilder b, int level) {
-        return genericAhead(b, level, true) == APPLICATION;
+        return genericAhead(b, level, Application.REFERENCE);
     }
 
     /**
-     * GEN-14: a name this file declares generic, touching a {@code <} whose list never closes.
+     * GEN-14: a visible generic name, touching a {@code <} whose list never closes.
      * The tree records the open list; the compiler reports generic.invalid_application.
      */
     public static boolean unclosedApplicationAhead(PsiBuilder b, int level) {
-        if (b.getTokenType() != HglTypes.IDENTIFIER || b.rawLookup(1) != HglTypes.LT) return false;
-        return genericAhead(b, level, false) == UNCLOSED && knownGeneric(b, String.valueOf(b.getTokenText()));
+        return genericAhead(b, level, Application.UNCLOSED);
     }
 
-    /** {@link #genericAhead} outcomes: no application, an application, or a list that never closes. */
-    private static final int NONE = 0;
-    private static final int APPLICATION = 1;
-    private static final int UNCLOSED = 2;
+    private enum Application { CALL, REFERENCE, UNCLOSED }
 
-    private static int genericAhead(PsiBuilder b, int level, boolean argumentReference) {
-        if (b.getTokenType() != HglTypes.IDENTIFIER) return NONE;
+    private static boolean genericAhead(PsiBuilder b, int level, Application application) {
+        if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
+        String qualifier = null;
         String name = String.valueOf(b.getTokenText());
         RawCursor cursor = new RawCursor(b);
         boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
         cursor.next(); // past the identifier
         if (cursor.type() == HglTypes.COLONCOLON) {
-            name = null; // A module-qualified name is not resolved here.
+            qualifier = name;
             cursor.next();
-            if (cursor.type() != HglTypes.IDENTIFIER) return NONE;
+            if (cursor.type() != HglTypes.IDENTIFIER) return false;
+            name = rawText(b, cursor.offset());
             touchesGeneric = cursor.followedBy(HglTypes.LT);
             cursor.next();
         }
-        if (!touchesGeneric) return NONE;
+        if (!touchesGeneric) return false;
 
         int depth = 1;
         int parens = 0;
@@ -578,18 +577,18 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
             if (parens > 0) {
-                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return UNCLOSED;
+                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) break;
                 if (kind == HglTypes.LPAREN) parens++;
                 if (kind == HglTypes.RPAREN) parens--;
                 continue;
             }
             if (kind == HglTypes.NEWLINE) {
-                if (known == null) known = name != null && knownGeneric(b, name);
+                if (known == null) known = knownGeneric(b, qualifier, name);
                 if (known) continue;
                 if (GROUPED_BREAK_AFTER.contains(previous) || cursor.isMembership(previousAt)) continue;
                 int nextAt = cursor.pastNewlines();
                 if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt))) continue;
-                if (!cursor.isMembership(nextAt)) return NONE;
+                if (!cursor.isMembership(nextAt)) return false;
                 // `in(` or `in[` starting a line can also begin a statement that calls or indexes a
                 // name `in` (LEX-5, LEX-27); prefer it unless a list is certain: an enclosing group, a
                 // comma already in this list, or an `in[...]` that no single index expression fills.
@@ -597,10 +596,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (touching != HglTypes.LPAREN && touching != HglTypes.LBRACKET) continue;
                 if (grouped(b, level) || listComma) continue;
                 if (touching == HglTypes.LBRACKET && !indexFills(b, level, nextAt + 1)) continue;
-                return NONE;
+                return false;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
-                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return UNCLOSED;
+                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) break;
             if (kind == HglTypes.LBRACKET) {
                 brackets++;
             } else if (kind == HglTypes.RBRACKET) {
@@ -611,7 +610,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (kind == HglTypes.LPAREN) {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
-                return UNCLOSED;
+                break;
             } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious()) &&
                     selector != HglTypes.DOT) {
                 // Only a bare or `::`-qualified name takes generic arguments (qualified_name); after a
@@ -622,18 +621,18 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (depth == 0) {
                     cursor.next();
                     IElementType next = cursor.type();
-                    if (argumentReference) {
+                    if (application == Application.REFERENCE) {
                         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
-                        return next == HglTypes.COMMA || next == HglTypes.RPAREN ? APPLICATION : NONE;
+                        return next == HglTypes.COMMA || next == HglTypes.RPAREN;
                     }
-                    return next == HglTypes.LPAREN || next == HglTypes.LBRACE ? APPLICATION : NONE;
+                    return application == Application.CALL && (next == HglTypes.LPAREN || next == HglTypes.LBRACE);
                 }
             }
             selector = previous;
             previous = kind;
             previousAt = cursor.offset();
         }
-        return UNCLOSED;
+        return application == Application.UNCLOSED && knownGeneric(b, qualifier, name);
     }
 
     /**
@@ -664,40 +663,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return result;
     }
 
-    private static final Key<Set<String>> GENERIC_DECLARATIONS = Key.create("hgl.generic.declarations");
-
-    private static final TokenSet GENERIC_DECLARATION_KEYWORDS = TokenSet.create(
-            HglTypes.FN_KW, HglTypes.STRUCT_KW, HglTypes.OPERATOR_KW);
-
-    /**
-     * GEN-14: {@code name} is a generic this file declares ({@code fn}, {@code struct} or
-     * {@code operator} with generic parameters) and no binding in scope at the current token
-     * shadows. A narrow same-file fact: an imported or qualified name is unknown.
-     */
-    private static boolean knownGeneric(PsiBuilder b, String name) {
-        Set<String> names = b.getUserData(GENERIC_DECLARATIONS);
-        if (names == null) {
-            names = genericDeclarations(b);
-            b.putUserData(GENERIC_DECLARATIONS, names);
-        }
-        return names.contains(name) && !isBound(b, name);
-    }
-
-    private static Set<String> genericDeclarations(PsiBuilder b) {
-        Set<String> generic = new HashSet<>();
-        IElementType before = null;
-        for (int i = -b.rawTokenIndex(); ; i++) {
-            if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
-            IElementType kind = b.rawLookup(i);
-            if (kind == null) break;
-            if (kind == HglTypes.NEWLINE || TRIVIA.contains(kind)) continue;
-            if (kind == HglTypes.IDENTIFIER && GENERIC_DECLARATION_KEYWORDS.contains(before) &&
-                    b.rawLookup(i + 1) == HglTypes.LT) {
-                generic.add(rawText(b, i));
-            }
-            before = kind;
-        }
-        return generic;
+    private static boolean knownGeneric(PsiBuilder b, String qualifier, String name) {
+        return !isBound(b, qualifier != null ? qualifier : name) && HglGenericDeclarations.known(b, qualifier, name);
     }
 
     /**

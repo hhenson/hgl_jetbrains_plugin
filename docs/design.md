@@ -215,7 +215,7 @@ arguments (LEX-27): a bare or `::`-qualified name, never a dot-selected member,
 so `row.value<3` compares however it is spaced. A type alternative must reach a comma or `>` before the
 parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5). After a name
-the file declares generic (`fn`, `struct` or `operator` with generic
+resolved to a generic declaration (`fn`, `struct` or `operator` with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
 `<` and every break in it continues it; a malformed list keeps its
 generic-argument PSI and reports its errors. A list that never closes, such as
@@ -237,9 +237,14 @@ declaration loop rolls back at trailing junk binds nothing. A scope
 closes on every outcome of the rule that opened it, so a rejected member or a
 failed anonymous function leaves no frame behind. A binding of that name in scope
 shadows the generic there; a call's labels and a default's contents bind
-nothing, and a declaration's parameters end with it. A qualified or imported
-name is unknown.
-Project-wide resolution is a follow-up (#110).
+nothing, and a declaration's parameters end with it. GEN-14 lookup uses declaration headers from a detached grammar pass over the
+current buffer. The module index locates other parts and imports. Each part
+caches its headers against its own PSI revision. Header collection never resolves
+imports, so circular imports need no recursive PSI construction. Private
+declarations are shared across parts; selective imports, aliases and the Core
+prelude expose exports. Test helpers retain their test scope. On a parse with
+no project index or a missing or ambiguous target, the editor uses its
+unknown-name recovery.
 For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between
 two operands. A name spelled `in` admits a break on either side only between an

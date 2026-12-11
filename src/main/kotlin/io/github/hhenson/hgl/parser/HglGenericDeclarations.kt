@@ -1,0 +1,141 @@
+package io.github.hhenson.hgl.parser
+
+import com.intellij.lang.ASTNode
+import com.intellij.lang.PsiBuilder
+import com.intellij.lang.PsiBuilderFactory
+import com.intellij.openapi.project.DumbService
+import com.intellij.openapi.project.IndexNotReadyException
+import com.intellij.openapi.util.Key
+import com.intellij.openapi.util.TextRange
+import com.intellij.psi.TokenType
+import com.intellij.psi.impl.source.resolve.FileContextUtil
+import com.intellij.psi.tree.TokenSet
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
+import com.intellij.util.indexing.FileBasedIndex
+import io.github.hhenson.hgl.lexer.HglLexerAdapter
+import io.github.hhenson.hgl.psi.HglFile
+import io.github.hhenson.hgl.psi.HglFileElementType
+import io.github.hhenson.hgl.psi.HglTypes.*
+import io.github.hhenson.hgl.reference.HglModuleIndex
+
+/** GEN-14 declaration headers. Detached grammar passes never resolve another file. */
+internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
+    private data class Binding(val name: String, val generic: Boolean, val exported: Boolean)
+    private data class Test(val range: TextRange, val bindings: List<Binding>)
+    private class Headers(root: ASTNode) {
+        val module = root.findChildByType(MODULE_DECL)?.path()
+        val bindings = declarations(root)
+        val helpers = root.getChildren(contexts).flatMap(::declarations)
+        val tests = (root.getChildren(namedTests).asList() +
+            root.getChildren(contexts).flatMap { it.getChildren(namedTests).asList() }).mapNotNull { test ->
+            test.findChildByType(BLOCK)?.let { Test(it.textRange, declarations(it)) }
+        }
+        val testRanges = tests.map { it.range } + root.getChildren(contexts).map { it.textRange }
+        val imports = buildMap<String, MutableList<String>> {
+            for (use in root.getChildren(uses)) {
+                val path = use.path() ?: continue
+                for (item in use.findChildByType(IMPORT_SET)?.getChildren(importItems).orEmpty()) {
+                    item.name()?.let { getOrPut(it) { mutableListOf() }.add(path) }
+                }
+            }
+        }
+        val aliases = root.getChildren(uses).mapNotNull { use ->
+            val alias = use.findChildByType(USE_ALIAS)?.name() ?: return@mapNotNull null
+            use.path()?.let { alias to it }
+        }.groupBy({ it.first }, { it.second })
+    }
+
+    private val local = read(builder.originalText)
+    private val file = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY)?.originalFile as? HglFile
+    private val modules = mutableMapOf<String, List<Headers>>()
+
+    private fun parts(path: String): List<Headers> = modules.getOrPut(path) {
+        val source = file ?: return@getOrPut emptyList()
+        val project = source.project
+        if (source.virtualFile == null) return@getOrPut emptyList()
+        val index = FileBasedIndex.getInstance() ?: return@getOrPut emptyList()
+        if (index.fileBeingCurrentlyIndexed != null || DumbService.isDumb(project)) return@getOrPut emptyList()
+        try {
+            HglModuleIndex.findFiles(project, path).filter { it.virtualFile != source.virtualFile }.map { part ->
+                CachedValuesManager.getCachedValue(part) {
+                    CachedValueProvider.Result.create(read(part.viewProvider.contents), part)
+                }
+            }
+        } catch (_: IndexNotReadyException) {
+            emptyList()
+        }
+    }
+
+    private fun isGeneric(qualifier: String?, name: String, offset: Int): Boolean {
+        val head = qualifier ?: name
+        val siblings = local.module?.let(::parts).orEmpty()
+        val scopes = sequence {
+            if (local.testRanges.any { it.containsOffset(offset) }) {
+                yield(local.tests.firstOrNull { it.range.containsOffset(offset) }?.bindings.orEmpty())
+                yield(local.helpers + siblings.flatMap { it.helpers })
+            }
+            yield(local.bindings + siblings.flatMap { it.bindings })
+        }
+        for (scope in scopes) {
+            val visible = scope.filter { it.name == head }
+            if (visible.isNotEmpty()) return qualifier == null && visible.all { it.generic }
+        }
+        val imports = local.imports[head].orEmpty()
+        val aliases = local.aliases[head].orEmpty()
+        val path = when {
+            qualifier != null -> if (imports.isEmpty()) aliases.singleOrNull() else null
+            aliases.isNotEmpty() -> null
+            imports.isNotEmpty() -> imports.singleOrNull()
+            local.module != "core" -> "core"
+            else -> null
+        } ?: return false
+        val visible = parts(path).flatMap { it.bindings }.filter { it.exported && it.name == name }
+        return visible.isNotEmpty() && visible.all { it.generic }
+    }
+
+    companion object {
+        private val lookup = Key.create<HglGenericDeclarations>("hgl.generic.lookup")
+        @JvmField val detached = Key.create<Boolean>("hgl.generic.detached")
+        private val kinds = TokenSet.create(FUNCTION_DECL, NATIVE_FUNCTION_DECL, OPERATOR_DECL, STRUCT_DECL,
+            CONSTANT_DECL, NATIVE_TYPE_DECL, ENUM_DECL)
+        private val contexts = TokenSet.create(TEST_CONTEXT)
+        private val namedTests = TokenSet.create(TEST_DECL)
+        private val uses = TokenSet.create(USE_DECL)
+        private val importItems = TokenSet.create(IMPORT_ITEM)
+        private val segments = TokenSet.create(MEMBER_NAME)
+
+        @JvmStatic
+        fun known(builder: PsiBuilder, qualifier: String?, name: String): Boolean {
+            if (builder.getUserData(detached) == true) return false
+            val resolver = builder.getUserData(lookup) ?: HglGenericDeclarations(builder).also { builder.putUserData(lookup, it) }
+            return resolver.isGeneric(qualifier, name, builder.currentOffset)
+        }
+
+        private fun read(text: CharSequence): Headers {
+            val probe = PsiBuilderFactory.getInstance().createBuilder(HglParserDefinition(), HglLexerAdapter(), text)
+            probe.putUserData(detached, true)
+            return Headers(HglParser().parse(HglFileElementType, probe))
+        }
+
+        private fun ASTNode.name() = findChildByType(IDENT)?.text
+        private fun ASTNode.path() = findChildByType(MODULE_PATH)?.getChildren(segments)
+            ?.joinToString(".") { it.text }?.takeIf(String::isNotEmpty)
+
+        private fun declarations(scope: ASTNode) = scope.getChildren(kinds).mapNotNull {
+            val name = it.name() ?: return@mapNotNull null
+            if (it.findChildByType(IMPL_KW) != null || (it.elementType == CONSTANT_DECL && hasError(it))) return@mapNotNull null
+            Binding(name, it.findChildByType(GENERIC_PARAMETERS) != null, it.findChildByType(EXPORT_KW) != null)
+        }
+
+        private fun hasError(node: ASTNode): Boolean {
+            if (node.elementType == TokenType.ERROR_ELEMENT) return true
+            var child = node.firstChildNode
+            while (child != null) {
+                if (hasError(child)) return true
+                child = child.treeNext
+            }
+            return false
+        }
+    }
+}
