@@ -60,6 +60,10 @@ class HglSurroundDescriptor : SurroundDescriptor {
     /** The child of a body that holds the offset. */
     private fun bodyItemAt(file: PsiFile, offset: Int): PsiElement? {
         var element: PsiElement = file.findElementAt(offset) ?: return null
+        // A brace belongs to the construct that owns its block, not to the block's own items.
+        if (element.node.elementType == HglTypes.LBRACE || element.node.elementType == HglTypes.RBRACE) {
+            element = element.parent ?: return null
+        }
         while (element.parent !is HglBlock) {
             element = element.parent ?: return null
             if (element is PsiFile) return null
