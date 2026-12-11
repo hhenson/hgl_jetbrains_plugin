@@ -61,18 +61,29 @@ class HglOperatorGutter : RelatedItemLineMarkerProvider() {
     }
 }
 
-/** Reuse the implementation index across argument completions and label references. */
-internal fun HglOperatorDecl.callCandidates(from: PsiElement): List<HglNamedElement> {
+/** The gutter's candidates, cached for argument completions, label references and Go to Implementation. */
+internal fun HglOperatorDecl.implementations(): List<HglNamedElement> {
     if (DumbService.isDumb(project)) return emptyList()
-    val implementations = CachedValuesManager.getCachedValue(this) {
+    return CachedValuesManager.getCachedValue(this) {
         CachedValueProvider.Result.create(OperatorLinks().implementationsOf(this),
             this, PsiModificationTracker.MODIFICATION_COUNT, DumbService.getInstance(project))
     }
+}
+
+/** The candidates visible at a call in [from]. A test-local candidate is visible only from its module's test code. */
+internal fun HglOperatorDecl.callCandidates(from: PsiElement): List<HglNamedElement> =
+    implementations().filter(candidateVisibility(from))
+
+internal fun candidateVisibility(from: PsiElement): (HglNamedElement) -> Boolean {
     val testModule = (from.containingFile as? HglFile)?.modulePath?.takeIf { HglScope.isTestCode(from) }
-    return implementations.filter { candidate ->
+    return { candidate ->
         candidate.parent is HglFile || (testModule != null && (candidate.containingFile as? HglFile)?.modulePath == testModule)
     }
 }
+
+/** The operators the gutter links an implementation to. */
+internal fun HglNamedElement.boundOperators(): List<HglOperatorDecl> =
+    if (isOperatorImplementation) OperatorLinks().operatorsOf(this) else emptyList()
 
 /** Scope and candidate lookups are shared by overloads during one highlighting pass. */
 private class OperatorLinks {
