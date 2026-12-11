@@ -165,6 +165,76 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return remapAndAdvance(b, HglTypes.CONST_KW);
     }
 
+    /** A named declaration after a logical break, including warning annotations. Consumes nothing. */
+    public static boolean namedDeclarationAhead(PsiBuilder b, int level) {
+        IElementType token = b.getTokenType();
+        if (precedingBreaks(b, true) == 0) return false;
+        if (token == HglTypes.AT) return annotatedDeclarationAhead(b);
+        return namedDeclarationAt(b, new RawCursor(b));
+    }
+
+    private static boolean annotatedDeclarationAhead(PsiBuilder b) {
+        RawCursor cursor = new RawCursor(b);
+        do {
+            cursor.next();
+            if (cursor.type() != HglTypes.IDENTIFIER ||
+                    !rawText(b, cursor.offset()).equals(HglTypes.SUPPRESS_WARNING_KW.toString()) ||
+                    !cursor.followedBy(HglTypes.LPAREN)) return false;
+            cursor.next();
+            cursor.next();
+            while (cursor.type() == HglTypes.NEWLINE) cursor.next();
+            if (cursor.type() != HglTypes.STRING_LITERAL) return false;
+            cursor.next();
+            while (cursor.type() == HglTypes.NEWLINE) cursor.next();
+            if (cursor.type() != HglTypes.RPAREN) return false;
+            cursor.next();
+            if (cursor.type() != HglTypes.NEWLINE) return false;
+            while (cursor.type() == HglTypes.NEWLINE) cursor.next();
+        } while (cursor.type() == HglTypes.AT);
+        return namedFunctionAt(b, cursor);
+    }
+
+    /** Only function_decl owns warning_annotation. */
+    private static boolean namedFunctionAt(PsiBuilder b, RawCursor cursor) {
+        IElementType token = cursor.type();
+        if (token == HglTypes.EXPORT_KW || token == HglTypes.IMPL_KW) {
+            cursor.next();
+            token = cursor.type();
+        }
+        if (token == HglTypes.CONST_KW || (token == HglTypes.IDENTIFIER &&
+                rawText(b, cursor.offset()).equals(HglTypes.CONST_KW.toString()))) {
+            cursor.next();
+            token = cursor.type();
+        }
+        if (token != HglTypes.FN_KW) return false;
+        cursor.next();
+        return cursor.type() == HglTypes.IDENTIFIER;
+    }
+
+    private static boolean namedDeclarationAt(PsiBuilder b, RawCursor cursor) {
+        IElementType token = cursor.type();
+        if (token == HglTypes.FN_KW) {
+            cursor.next();
+            return cursor.type() == HglTypes.IDENTIFIER;
+        }
+        if (DECLARATION_KEYWORDS.contains(token)) return token != HglTypes.AT;
+        if (token != HglTypes.CONST_KW && (token != HglTypes.IDENTIFIER ||
+                !rawText(b, cursor.offset()).equals(HglTypes.CONST_KW.toString()))) return false;
+        cursor.next();
+        if (cursor.type() == HglTypes.FN_KW) {
+            cursor.next();
+            return cursor.type() == HglTypes.IDENTIFIER;
+        }
+        if (cursor.type() != HglTypes.IDENTIFIER) return false;
+        cursor.next();
+        return cursor.type() == HglTypes.COLON;
+    }
+
+    /** A named declaration that ends an unclosed statement block. Consumes nothing. */
+    public static boolean blockDeclarationAhead(PsiBuilder b, int level) {
+        return Boolean.FALSE.equals(b.getUserData(GROUPED)) && namedDeclarationAhead(b, level);
+    }
+
     /** {@link #kw} restricted to an identifier directly followed by {@code <}. */
     public static boolean typeKw(PsiBuilder b, int level, String keywordToken) {
         IElementType keyword = keywordType(keywordToken);
