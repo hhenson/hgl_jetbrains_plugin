@@ -63,6 +63,17 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
         assertEquals(emptyList<String>(), found)
     }
 
+    fun testTodoInUnfinishedBlockCommentAtEndOfFileIsFoundWhole() {
+        assertEquals(listOf("TODO"), todos("module todos\n/* TODO"))
+        assertEquals(listOf("TODO"), todos("module todos\n/** TODO"))
+        assertEquals(listOf("FIXME"), todos("module todos\n/* FIXME"))
+    }
+
+    fun testTodoAtEndOfFinishedBlockCommentIsFoundWhole() {
+        assertEquals(listOf("TODO"), todos("module todos\n/* TODO*/"))
+        assertEquals(listOf("TODO"), todos("module todos\n/** TODO*/"))
+    }
+
     fun testMisspellingInCommentDocumentationStringAndDeclarationNameIsReported() {
         val found = typos(
             """
