@@ -1,5 +1,6 @@
 package io.github.hhenson.hgl
 
+import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiErrorElement
@@ -91,7 +92,7 @@ class HglGenericResolutionTest : HglEditorFixture() {
         for (declaration in listOf("const f: i64 = 1", generic)) {
             WriteCommandAction.runWriteCommandAction(project) { doc.setText("module lib\nexport $declaration") }
             manager.commitDocument(doc)
-            myFixture.doHighlighting()
+            NonBlockingReadActionImpl.waitForAsyncTaskCompletion()
             PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
             if (declaration == generic) assertCall(block()) else assertComparisons(block())
             assertEquals(text, myFixture.editor.document.text)

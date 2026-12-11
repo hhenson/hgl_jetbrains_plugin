@@ -3,7 +3,7 @@ package io.github.hhenson.hgl.parser
 import com.intellij.lang.ASTNode
 import com.intellij.lang.PsiBuilder
 import com.intellij.lang.PsiBuilderFactory
-import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.IndexNotReadyException
@@ -137,27 +137,31 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
                     builder.originalText.contentEquals(it.immutableCharSequence)
                 } == true) {
                 resolver.observed = Observations(builder.originalText, headers).also { file.putUserData(observations, it) }
+                if (file.isPhysical && FileBasedIndex.getInstance() != null) {
+                    file.project.service<HglGenericRefresh>().watch(file)
+                }
             }
             return resolver
         }
 
         /** An unchanged caller may outlive an edit in a module part or a parse made during indexing. */
-        fun refresh(file: HglFile) {
-            val previous = file.getUserData(observations) ?: return
+        fun reparseIfChanged(file: HglFile): Runnable? {
+            if (!file.isValid) return null
+            val previous = file.getUserData(observations) ?: return null
             val project = file.project
-            val vf = file.virtualFile ?: return
-            if (DumbService.isDumb(project) || !previous.source.contentEquals(file.viewProvider.contents)) return
+            val vf = file.virtualFile ?: return null
+            if (!previous.source.contentEquals(file.viewProvider.contents)) return null
             val current = HglGenericDeclarations(previous.headers, file)
             if (previous.decisions.all { (use, wasGeneric) ->
                     current.isGeneric(use.qualifier, use.name, use.offset) == wasGeneric
-                }) return
-            ApplicationManager.getApplication().invokeLater({
-                if (!file.isValid || file.getUserData(observations) !== previous) return@invokeLater
-                val document = FileDocumentManager.getInstance().getCachedDocument(vf) ?: return@invokeLater
-                if (!PsiDocumentManager.getInstance(project).isCommitted(document)) return@invokeLater
+                }) return null
+            return Runnable {
+                if (!file.isValid || file.getUserData(observations) !== previous) return@Runnable
+                val document = FileDocumentManager.getInstance().getCachedDocument(vf) ?: return@Runnable
+                if (!PsiDocumentManager.getInstance(project).isCommitted(document)) return@Runnable
                 file.putUserData(observations, null)
                 FileContentUtilCore.reparseFiles(vf)
-            }, project.disposed)
+            }
         }
 
         private fun read(text: CharSequence): Headers {
