@@ -167,6 +167,11 @@ tasks.withType<Test>().configureEach {
 
 tasks.verifyPlugin {
     archiveFile = marketplaceArchive
+    // Each verifier process deletes its extraction directory before starting.
+    systemProperty(
+        "plugin.verifier.home.dir",
+        layout.buildDirectory.dir("pluginVerifier/home").get().asFile.absolutePath,
+    )
 }
 tasks.verifyPluginSignature {
     dependsOn(tasks.signPlugin)
