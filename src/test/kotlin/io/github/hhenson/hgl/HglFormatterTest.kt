@@ -384,6 +384,9 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
         checkSelection(source, "Usage: run", moved)
         checkSelection(source, "    ${"\"\"\""}\n", moved)
         checkSelection(source, "let text", moved)
+        // Only the line break after the content line.
+        val lineBreak = source.indexOf("Usage: run") + "Usage: run".length
+        checkRange(source, TextRange(lineBreak, lineBreak + 1), moved)
         // Outside the block, the block stays as written.
         checkSelection(source, "return text", source.replace("return text", "    return text"))
     }
@@ -440,6 +443,25 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
     /** LEX-15: CR, a space, LF are two line breaks; joining them into one CRLF would drop the blank line. */
     fun testSpacesBetweenALoneCrAndAnLfStay() =
         check("module m\nfn a() -> i64 => 1\r \nfn b() -> i64 => 2\n", "module m\nfn a() -> i64 => 1\r \nfn b() -> i64 => 2\n")
+
+    /** CR-only blank runs collapse as LF ones do. */
+    fun testCrOnlyBlankRunCollapses() = check(
+        "module m\rfn a() -> i64 => 1\r\r\r\rfn b() -> i64 => 2\r",
+        "module m\rfn a() -> i64 => 1\r\rfn b() -> i64 => 2\r",
+    )
+
+    /** After a lone CR the run keeps a blank line whose break starts with CR, so nothing joins into CRLF. */
+    fun testBlankRunAfterALoneCrKeepsACrLine() = check(
+        "module m\nfn a() -> i64 => 1\r \n\r\rfn b() -> i64 => 2\n",
+        "module m\nfn a() -> i64 => 1\r\rfn b() -> i64 => 2\n",
+    )
+
+    /** A selection touching one line of a blank run formats the run whole. */
+    fun testSelectionInABlankRunFormatsTheRun() {
+        val source = "module m\n\nfn a() -> i64 => 1\n\n  \n\nfn b() -> i64 => 2\n"
+        val spaces = source.indexOf("  ")
+        checkRange(source, TextRange(spaces, spaces + 2), "module m\n\nfn a() -> i64 => 1\n\nfn b() -> i64 => 2\n")
+    }
 
     /** An added LF goes before a lone CR, not after it, where it would make one CRLF. */
     fun testAddedLineBreakAfterALoneCr() =

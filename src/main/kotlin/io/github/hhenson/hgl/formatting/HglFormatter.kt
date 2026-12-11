@@ -129,13 +129,14 @@ private class Layout(root: ASTNode) {
     }
 
     /**
-     * A nonempty range meets the lines whose text it overlaps, its end exclusive: a selection of
-     * whole lines ending at the next line's start does not reach that line. An empty range (the
-     * caret) meets its own line.
+     * A nonempty range meets the lines it overlaps, each line spanning its text and its line
+     * break, the range's end exclusive: a selection of only a line break reaches that line, and
+     * a selection of whole lines ending at the next line's start does not reach that line. An
+     * empty range (the caret) meets its own line.
      */
     private fun touches(range: TextRange, line: Line): Boolean {
         if (range.isEmpty) return range.startOffset in line.start..line.end
-        return range.startOffset < maxOf(line.end, line.start + 1) && line.start < range.endOffset
+        return range.startOffset < maxOf(line.next, line.start + 1) && line.start < range.endOffset
     }
 
     private fun afterLoneCr(line: Line): Boolean =
@@ -322,11 +323,18 @@ private class Layout(root: ASTNode) {
             }
             var end = i
             while (end + 1 < lines.size && lines[end + 1].kind == LineKind.BLANK) end++
-            // Removing spaces or lines after a lone CR could join it with a later LF into one
-            // CRLF (LEX-15) and drop a line break; such a run stays as written.
-            val loneCr = (maxOf(i - 1, 0)..end).any { lineBreakOf(lines[it]).contentEquals("\r") }
+            // The run keeps one line, emptied. After a lone CR, a kept line whose break starts
+            // with LF would join that CR into one CRLF (LEX-15) and drop a line break: keep a
+            // line whose break starts with CR instead, or, with none, the first line's spaces.
+            var kept = i
+            if (i > 0 && lineBreakOf(lines[i - 1]).contentEquals("\r") && lineBreakOf(lines[i]).startsWith('\n')) {
+                val other = (i..end).firstOrNull { lineBreakOf(lines[it]).startsWith('\r') }
+                if (other != null) kept = other else lines[i].keep = true
+            }
+            // A run is formatted whole, so a selection never deletes part of it.
             for (k in i..end) {
-                if (loneCr) lines[k].keep = true else if (k > i) lines[k].delete = true
+                join(lines[k], lines[i])
+                if (k != kept) lines[k].delete = true
             }
             i = end + 1
         }
