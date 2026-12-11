@@ -90,7 +90,7 @@ internal class CompoundBindings(private val parameters: Set<String>) {
 
     fun solve(requires: HglRequiresClause?): Boolean {
         if (requires == null || parameters.isEmpty()) return true
-        val equalities = requires.constraint.plainEqualities().toList()
+        val equalities = requires.constraint?.plainEqualities()?.toList().orEmpty()
         do {
             val before = values.toMap()
             for ((left, right) in equalities) {
