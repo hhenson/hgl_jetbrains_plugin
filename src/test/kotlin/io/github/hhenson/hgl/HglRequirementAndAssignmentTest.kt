@@ -573,6 +573,11 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             */
             impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, data: list<list<i64, N + 1>>?, equality: bool = false)
                 requires N == 2 {}
+            /** Unresolved nested extent.
+            Args:
+                unresolved: Mode for the unresolved extent.
+            */
+            impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, data: list<list<i64, N + 1>>?, unresolved: bool = false) {}
             /** Default-resolved nested extent.
             Args:
                 defaulted: Mode for the default-resolved extent.
@@ -611,6 +616,10 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
                 if (matches) assertContainsElements(options, option) else assertDoesntContain(options, option)
             }
         }
+
+        val unresolved = listOf("unresolved: bool = false" to "Mode for the unresolved extent.")
+        assertCompoundOptionTargets(body("+=", "data: three, N: UNKNOWN, <caret>unresolved: true"), unresolved)
+        assertContainsElements(completions(body("+=", "data: three, N: UNKNOWN, <caret>")), "unresolved")
 
         val unknown = listOf("requires N == 2" to "Mode for the equality-resolved extent.")
         assertCompoundOptionTargets(body("+=", "data: opaque, N: 2, <caret>equality: true"), unknown)
