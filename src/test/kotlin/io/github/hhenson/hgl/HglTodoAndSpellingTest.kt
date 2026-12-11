@@ -1,7 +1,13 @@
 package io.github.hhenson.hgl
 
+import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiElement
 import com.intellij.psi.search.PsiTodoSearchHelper
-import com.intellij.spellchecker.inspections.SpellCheckingInspection
+import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.spellchecker.SpellCheckerManager
+import com.intellij.spellchecker.inspections.Splitter
+import com.intellij.spellchecker.tokenizer.SpellcheckingStrategy
+import com.intellij.spellchecker.tokenizer.TokenConsumer
 
 class HglTodoAndSpellingTest : HglEditorFixture() {
     private fun todos(source: String): List<String> {
@@ -10,13 +16,27 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
             .map { file.text.substring(it.textRange.startOffset, it.textRange.endOffset) }
     }
 
+    /**
+     * The misspelled words the registered spell-checking strategy offers for [source]: every
+     * element goes through the strategy the platform picks for HGL, and the words it hands to the
+     * splitter are looked up in the spell checker's dictionaries.
+     */
     private fun typos(source: String): List<String> {
-        myFixture.enableInspections(object : SpellCheckingInspection() {})
-        myFixture.configureByText("spell.hgl", source)
-        return myFixture.doHighlighting().mapNotNull { it.description }
-            .filter { it.startsWith("Typo") }
-            .map { Regex("'(.*)'").find(it)!!.groupValues[1] }
-            .sorted()
+        val file = myFixture.configureByText("spell.hgl", source)
+        val checker = SpellCheckerManager.getInstance(project)
+        val words = mutableListOf<String>()
+        val consumer = object : TokenConsumer() {
+            override fun consumeToken(
+                element: PsiElement, text: String, useRename: Boolean, offset: Int, rangeToCheck: TextRange, splitter: Splitter,
+            ) {
+                splitter.split(text, rangeToCheck) { range -> words += range.substring(text) }
+            }
+        }
+        for (element in PsiTreeUtil.collectElements(file) { true }) {
+            val strategy = SpellcheckingStrategy.getSpellcheckingStrategy(element) ?: continue
+            strategy.getTokenizer(element).tokenize(element, consumer)
+        }
+        return words.filter { checker.hasProblem(it) }.sorted()
     }
 
     fun testTodoInLineBlockAndDocumentationCommentsIsFound() {
