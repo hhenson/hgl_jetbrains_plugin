@@ -376,6 +376,50 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertContainsElements(completions(body("clamp: true, <caret>")), "mode", "policy", "limit")
     }
 
+    fun testCompoundAssignmentGenericValueNeedsAnActualBinding() {
+        val meter = """
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Ordinary update.
+            Args:
+                mode: Mode for an ordinary update.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+            /** Sized update.
+            Args:
+                mode: Mode for a sized update.
+            */
+            impl const fn iadd_<const N: size>(var lhs: Meter, rhs: Meter, data: list<i64, N>?, mode: bool = false, trace: bool = false) {}
+        """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + meter)
+        val ordinary = "impl const fn iadd_(" to "Mode for an ordinary update."
+        val sized = "data: list<i64, N>?" to "Mode for a sized update."
+        fun body(braces: String) = """
+            const fn f(var total: Meter, step: Meter, fixed: list<i64, 2>, unsized: list<i64>) {
+                total +={$braces} step
+            }
+        """.trimIndent()
+
+        // Omission supplies null, so only the ordinary candidate contributes `mode`.
+        assertCompoundOptionTargets(body("mo<caret>de: true"), listOf(ordinary))
+        val options = completions(body("<caret>"))
+        assertContainsElements(options, "mode", "data", "N")
+        assertDoesntContain(options, "trace")
+
+        // A sized argument or a written generic value establishes the binding.
+        for (argument in listOf("data: fixed", "N: 2")) {
+            assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), listOf(sized))
+            assertContainsElements(completions(body("$argument, <caret>")), "mode", "trace")
+        }
+
+        for (argument in listOf("data: ((null))", "data: unsized")) {
+            assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), emptyList())
+            val unresolved = completions(body("$argument, <caret>"))
+            assertContainsElements(unresolved, "N")
+            assertDoesntContain(unresolved, "mode", "trace")
+        }
+    }
+
     fun testCompoundAssignmentVarAndSignalInputs() {
         val meter = """
             export struct Meter { value: i64 }
