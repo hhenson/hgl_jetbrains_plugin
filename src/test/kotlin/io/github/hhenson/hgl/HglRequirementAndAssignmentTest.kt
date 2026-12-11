@@ -144,12 +144,19 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         """.trimIndent() + "\n"
         myFixture.addFileToProject("core.hgl", "module core\n" + meter)
 
-        // Empty and spaced braces offer options and omit operand parameters and locals.
-        for (site in listOf("total +={<caret>} step", "total +={ <caret> } step", "total +={<caret>}")) {
+        // A same-line right operand establishes the configuration: options only, no operand parameters or locals.
+        for (site in listOf("total +={<caret>} step", "total +={ <caret> } step", "total += {<caret>} step")) {
             val names = completions("fn f(var total: Meter, step: Meter) {\n    $site\n}")
             assertContainsElements(names, "mode", "clamp", "other")
             assertEquals(1, names.count { it == "mode" })
             assertDoesntContain(names, "lhs", "rhs", "total", "step")
+        }
+
+        // Without a following operand the braces may be a braced right operand (EXPR-9/10), adjacent or spaced.
+        for (site in listOf("total +={<caret>}", "total += {<caret>}", "total +={ <caret> }")) {
+            val names = completions("fn f(var total: Meter, step: Meter) {\n    $site\n}")
+            assertContainsElements(names, "step", "total", "mode", "clamp", "other")
+            assertDoesntContain(names, "lhs", "rhs")
         }
 
         // Selecting an option inserts `: ` and moves the caret to the value.
@@ -225,6 +232,58 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         }
         myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={lh<caret>s: step} step\n}")
         assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve())
+    }
+
+    fun testCompoundAssignmentConfigurationFollowsTheLogicalLine() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            enum Mode { fast, exact }
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+            impl const fn iadd_(var lhs: i64, rhs: i64, wrap: bool = false) { lhs = lhs + rhs }
+        """.trimIndent())
+        fun names(line: String) = completions(
+            "fn f(var total: Meter, step: Meter, steps: Meter, var count: i64) {\n    $line\n}",
+        )
+
+        // LEX-21: a block or documentation comment with a line break ends the line, so the braces are an operand.
+        for (line in listOf(
+            "total +={<caret>} /* break\n    */ return",
+            "total +={<caret>} /** break\n    */ return",
+            "total +={<caret>} /* break\r\n    */ return",
+        )) {
+            assertContainsElements(names(line), "mode", "step", "total")
+        }
+        // A comment without a break leaves the following operand on the line: options only.
+        // LEX-26: a continuation keeps the operand on the next physical line on the logical line.
+        for (line in listOf(
+            "total +={<caret>} /* no break */ step",
+            "total +={<caret>} /** no break */ step",
+            "total +={<caret>} \\\n        step",
+            "total +={<caret>} \\ \r\n        step",
+            "total +={<caret>} /* no break */ \\\n        step",
+        )) {
+            val found = names(line)
+            assertContainsElements(found, "mode")
+            assertDoesntContain(found, "step", "total")
+        }
+
+        // EXPR-10: `{}` before a unary-minus operand is configuration, though the completion copy reads `{…} - 1`.
+        for (line in listOf(
+            "count +={<caret>} -1",
+            "count += { <caret> } -1",
+            "total +={<caret>} -step",
+            "count +={<caret>} \\\n        -1",
+            "total +={<caret>} /* no break */ \\\n        -step",
+        )) {
+            val found = names(line)
+            assertContainsElements(found, if (line.startsWith("count")) "wrap" else "mode")
+            assertDoesntContain(found, "step", "total", "count")
+        }
+        // A written block on the left of subtraction keeps expression completion.
+        assertContainsElements(names("total += {ste<caret>} - step"), "step", "steps")
+        assertContainsElements(names("total +={ste<caret>} - step"), "step", "steps")
     }
 
     /**

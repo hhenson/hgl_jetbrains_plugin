@@ -349,7 +349,11 @@ parameters and generic value parameters that no input type names. A candidate
 uses its own default, an admissible default from its identity or the implicit
 null of `T?` (GEN-6g, UNIT-8). An inherited `null`, grouped or not, reaches only
 `T?` and `signal`. A `var` input is always mandatory (FN-15). Completion offers
-missing options.
+missing options. With a right operand on the same logical line, empty braces offer
+only options. Without a following operand, adjacent and spaced braces also offer
+names in scope. A line break inside a comment ends the line (LEX-21), and an
+explicit continuation keeps it open (LEX-26). Empty braces before `-x` are
+configuration. A written block before subtraction is an operand (EXPR-9/10).
 TYPE-18’s `type(e)` is an expression and accepts one operand. The descriptor
 spelling `Type` is contextual in annotations. A bare angle argument follows the
 declared parameter kind.
