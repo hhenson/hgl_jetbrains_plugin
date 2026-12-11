@@ -142,7 +142,6 @@ class HglCompletionContributor : CompletionContributor() {
             val configuration = if (subtracted) ident.text == CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED else follower != null
             val rightOperand = if (configuration) originalRightOperand(parameters, blockExpr) else null
             val labels = assignment.compoundOptionLabels(editing = null, rightOperand = rightOperand)
-            if (labels.isEmpty()) return false
             labels.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
             if (configuration) {
                 result.stopHere()

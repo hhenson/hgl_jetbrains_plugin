@@ -352,12 +352,12 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             Args:
                 clamp: Clamp with a mode.
             */
-            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode, clamp: bool = false) { lhs.value += rhs.value }
+            impl const fn iadd_(var lhs: list<Meter, 2>, rhs: list<Meter, 2>, mode: Mode, clamp: bool = false) {}
             /** Needs a policy.
             Args:
                 clamp: Clamp with a policy.
             */
-            impl const fn iadd_<const policy: Mode>(var lhs: Meter, rhs: Meter, clamp: bool = false) { lhs.value += rhs.value }
+            impl const fn iadd_<const policy: Mode>(var lhs: list<Meter, 2>, rhs: list<Meter, 2>, clamp: bool = false) {}
             /** Needs nothing: the operands bind N and `limit` is null when omitted.
             Args:
                 clamp: Plain clamp.
@@ -454,25 +454,60 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         }
     }
 
+    fun testCompoundAssignmentChecksListSizeInANamedTypeArgument() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export struct Meter { value: i64 }
+            export struct Box<T> { value: T }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Boxed update.
+            Args:
+                mode: Mode for boxed data.
+            */
+            impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, data: Box<list<i64, N>>?, mode: bool = false) {}
+        """.trimIndent())
+        fun body(braces: String) = """
+            const fn f(var total: Meter, step: Meter, fixed: Box<list<i64, 2>>, unsized: Box<list<i64>>) {
+                total +={$braces} step
+            }
+        """.trimIndent()
+        val boxed = "Box<list<i64, N>>?" to "Mode for boxed data."
+        for (argument in listOf("data: fixed", "data: fixed, N: 2")) {
+            assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), listOf(boxed))
+            assertContainsElements(completions(body("$argument, <caret>")), "mode")
+        }
+        for (argument in listOf("data: unsized", "data: unsized, N: 2", "data: fixed, N: 3")) {
+            assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), emptyList())
+            assertDoesntContain(completions(body("$argument, <caret>")), "mode")
+        }
+    }
+
     fun testCompoundAssignmentBindsGenericsFromPlainRequiresEqualities() {
         myFixture.addFileToProject("core.hgl", """
             module core
             export struct Meter { value: i64 }
             export operator iadd_<L, R>(var lhs: L, rhs: R)
+            export operator isub_<L, R>(var lhs: L, rhs: R)
             /** Update constrained to three elements.
             Args:
                 mode: Mode for three elements.
             */
             impl const fn iadd_<const N: i64, const M: i64>(var lhs: Meter, rhs: Meter, data: list<i64, N>?, mode: bool = false, trace: bool = false)
-                requires (N == M) && 3 == M {}
+                requires (N == M) && M == 1 + 2 {}
             impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, other: list<i64, N>?, mode: bool = false, report: bool = false)
                 requires N == 3 || N == 4 {}
             impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, different: list<i64, N>?, flag: bool = false)
                 requires !(N == 3) {}
+            /** Update with a defaulted size input.
+            Args:
+                mode: Mode for the defaulted size.
+            */
+            impl const fn isub_<const n: i64 = 2, const m: i64>(var lhs: Meter, rhs: Meter, data: list<i64, m>?, mode: bool = false, trace: bool = false)
+                requires m == n + 1 {}
         """.trimIndent())
-        fun body(braces: String) = """
+        fun body(braces: String, operator: String = "+=") = """
             const fn f(var total: Meter, step: Meter, two: list<i64, 2>, three: list<i64, 3>) {
-                total +={$braces} step
+                total $operator{$braces} step
             }
         """.trimIndent()
         val constrained = "N == M" to "Mode for three elements."
@@ -484,6 +519,14 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertCompoundOptionTargets(body("data: two, mo<caret>de: true"), emptyList())
         assertCompoundOptionTargets(body("N: 2, tra<caret>ce: true"), emptyList())
         assertCompoundOptionTargets(body("fl<caret>ag: true"), emptyList())
+
+        val defaulted = "m == n + 1" to "Mode for the defaulted size."
+        assertCompoundOptionTargets(body("mo<caret>de: true", "-="), listOf(defaulted))
+        assertContainsElements(completions(body("<caret>", "-=")), "mode", "trace")
+        assertCompoundOptionTargets(body("data: three, mo<caret>de: true", "-="), listOf(defaulted))
+        assertCompoundOptionTargets(body("data: two, mo<caret>de: true", "-="), emptyList())
+        assertCompoundOptionTargets(body("m: 2, mo<caret>de: true", "-="), emptyList())
+        assertCompoundOptionTargets(body("n: 1, data: two, mo<caret>de: true", "-="), listOf(defaulted))
     }
 
     fun testCompoundAssignmentEmptyBraceCompletionUsesTheOriginalRightOperand() {
@@ -491,13 +534,15 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             module core
             export struct Meter { value: i64 }
             export operator iadd_<L, R>(var lhs: L, rhs: R)
+            export operator isub_<L, R>(var lhs: L, rhs: R)
             impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: list<i64, N>, trace: bool = false) {}
             impl const fn iadd_(var lhs: Meter, rhs: list<i64>, wrap: bool = false) {}
+            impl const fn isub_<const N: i64>(var lhs: Meter, rhs: list<i64, N>, trace: bool = false) {}
         """.trimIndent())
-        fun names(rhs: String) = completions("""
+        fun names(rhs: String, operator: String = "+=") = completions("""
             const fn make() -> list<i64, 2> => [1, 2]
             const fn f(var total: Meter, fixed: list<i64, 2>, unsized: list<i64>) {
-                total +={<caret>} $rhs
+                total $operator{<caret>} $rhs
             }
         """.trimIndent())
 
@@ -506,6 +551,9 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertDoesntContain(unsized, "trace", "N")
         assertContainsElements(names("fixed"), "wrap", "trace")
         assertContainsElements(names("make()"), "wrap", "trace")
+        assertDoesntContain(names("unsized", "-="), "if", "const", "trace", "N")
+        assertContainsElements(names("fixed", "-="), "trace")
+        assertContainsElements(names("make()", "-="), "trace")
     }
 
     fun testCompoundAssignmentVarAndSignalInputs() {
