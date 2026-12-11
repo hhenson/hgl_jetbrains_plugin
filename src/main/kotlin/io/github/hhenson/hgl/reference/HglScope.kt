@@ -161,8 +161,7 @@ object HglScope {
 
     private fun declarations(file: HglFile): List<HglNamedElement> =
         CachedValuesManager.getCachedValue(file) {
-            val names = file.children.filterIsInstance<HglNamedElement>().filterNot { it is HglTestDecl }
-            CachedValueProvider.Result.create(names, file)
+            CachedValueProvider.Result.create(file.moduleDeclarations, file)
         }
 
     internal fun publicDeclarations(file: HglFile): List<HglNamedElement> =
@@ -237,6 +236,10 @@ object HglScope {
         collect(block)
     }
 }
+
+/** The names a file declares at module level. A test's name binds nothing. */
+internal val HglFile.moduleDeclarations: List<HglNamedElement>
+    get() = children.filterIsInstance<HglNamedElement>().filterNot { it is HglTestDecl }
 
 internal val HglTestDecl.helperDeclarations: List<HglNamedElement>
     get() = block?.children.orEmpty().filterIsInstance<HglNamedElement>().filter {
