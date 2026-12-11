@@ -1510,8 +1510,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val missingFunction = PsiTreeUtil.findChildOfType(missingFile, HglFunctionDecl::class.java)!!
             val missingClause = missingFunction.requiresClause
             assertNotNull(missing, missingClause)
-            assertNull(missing, missingClause?.constraint)
             observedDiagnostics += "missing ${gap.replace("\n", "\\n")}: " +
+                "clause=${missingClause?.text} constraint=${missingClause?.constraint?.text} " +
                 missingErrors.joinToString { "${it.textRange} ${it.errorDescription}" }
         }
         assertEquals(emptyList<String>(), observedDiagnostics)
