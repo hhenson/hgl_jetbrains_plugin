@@ -178,7 +178,7 @@ private top_item ::= !<<eof>> <<startFileItem>> (NEWLINE | declaration_item)
 private declaration_item ::= !NEWLINE declaration_body {pin=1 recoverWhile=line_recover}
 // Each declaration is a binding scope for its parameters (GEN-14 shadowing, HglParserUtil.knownGeneric).
 // A constant binds once its declaration is kept free of syntax errors (HglParserUtil.declarationScope).
-private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
+private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>> | <<namedDeclarationAhead>>) {pin=1}
 // Recovery stops at the line end, a declaration start, or a comment break reached
 // after recovery has advanced, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
@@ -243,8 +243,11 @@ private scalar_type_keyword ::= TENOR_KW | BYTES_KW | ANY_KW | BOOL_KW | I64_KW 
                               | DURATION_KW | CIVIL_DATETIME_KW | ZONED_DATETIME_KW | ZONED_TIME_KW
                               | TIMEZONE_KW
 
-qualified_name ::= ident (COLONCOLON ident)?
-private simple_name ::= !(IDENTIFIER COLONCOLON) qualified_name
+qualified_name ::= ident (name_separator ident)?
+// Try the separator on this line before looking past newlines. This also keeps
+// '::' in the expected tokens at the end of an incomplete qualified name.
+private name_separator ::= (<<continuesLine>> COLONCOLON | NEWLINE continuation_gap COLONCOLON) continuation_gap
+private simple_name ::= !(IDENTIFIER name_separator) qualified_name
 
 // ---------------------------------------------------------------------------
 // Declarations
@@ -260,7 +263,7 @@ private struct_member_recover ::= !<<afterCommentBreakOnLine>> statement_recover
 struct_member ::= member_name (COLON nls type (EQ nls expr)? | EQ nls expr) {pin=1}
 
 operator_decl ::= EXPORT_KW? OPERATOR_KW ident generic_parameters? configuration_parameters? function_signature opt_requires operator_properties* {pin=2}
-operator_properties ::= nls <<typeKw "PROPERTIES_KW">> LT nls <<list_of type>> nls GT nls
+operator_properties ::= nls <<typeKw "PROPERTIES_KW">> LT nls <<list_of grouped_type>> nls GT nls
                         LBRACE nls <<list_of operator_property>> nls RBRACE {pin=2}
 operator_property ::= ident (EQ grouped_expr)?
 
@@ -292,7 +295,7 @@ test_block ::= LBRACE <<testScope test_block_items>> RBRACE {pin=1 elementType=b
 private test_block_items ::= nls (test_declaration nls)* block_item*
 // The boundary is inside the declaration's scope: a declaration it rolls back binds nothing.
 private test_declaration ::= !EXPORT_KW <<declarationScope test_declaration_item>>
-private test_declaration_item ::= test_declaration_body &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>)
+private test_declaration_item ::= test_declaration_body &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>> | <<namedDeclarationAhead>>)
 private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl
 private integration_test_head ::= timeout_annotation? <<kw "INTEGRATION_TEST_KW">>
 timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_LITERAL nls RPAREN NEWLINE+ {pin=2}
@@ -302,17 +305,17 @@ timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_L
 // ---------------------------------------------------------------------------
 
 generic_parameters ::= <<adjacent>> LT nls <<list_of generic_parameter>> nls GT {pin=2}
-generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <<inGroup size_expression>>)?
+generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls grouped_type (EQ nls <<inGroup size_expression>>)?
                     | ELLIPSIS ident <<boundType>> pack_cardinality? | ident <<boundType>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
-configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<bound>> COLON nls type (EQ nls grouped_expr)? {pin=4}
+configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<parameterName>> COLON nls type (EQ nls grouped_expr)? {pin=4}
 
-function_signature ::= <<adjacent>> LPAREN nls <<list_of parameter>>? nls RPAREN (arrow_op REF_KW? type)? {pin=2}
-parameter ::= VAR_KW ident <<bound>> COLON nls type
-            | REF_KW ident <<bound>> COLON nls type (EQ nls grouped_expr)?
-            | <<kw "CONST_KW">> ident <<bound>> COLON nls value_parameter
-            | ident <<bound>> COLON nls (function_type | value_parameter)
+function_signature ::= <<adjacent>> LPAREN nls <<list_of parameter>>? nls RPAREN (arrow_op REF_KW? type)? <<bindParameters>> {pin=2}
+parameter ::= VAR_KW ident <<parameterName>> COLON nls type
+            | REF_KW ident <<parameterName>> COLON nls type (EQ nls grouped_expr)?
+            | <<kw "CONST_KW">> ident <<parameterName>> COLON nls value_parameter
+            | ident <<parameterName>> COLON nls (function_type | value_parameter)
 private value_parameter ::= (pack | type) (EQ nls grouped_expr)?
 function_type ::= (<<kw "CONST_KW">>)? FN_KW <<adjacent>> LPAREN nls <<list_of function_type_parameter>>? nls RPAREN (arrow_op REF_KW? type)? {pin=2}
 function_type_parameter ::= pack | (ident COLON nls)? type
@@ -344,12 +347,12 @@ constraint_relation ::= (EQEQ | NEQ | IS_KW) constraint_operand
                       | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | constraint_operand)
 constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> constraint_operand LBRACE nls constraint nls RBRACE {pin=1}
 constraint_set ::= LBRACE nls <<list_of constraint_operand>> nls RBRACE {pin=1}
-constraint_call ::= &(ident (COLONCOLON ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_argument>>? nls RPAREN {pin=2}
+constraint_call ::= &(ident (name_separator ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_argument>>? nls RPAREN {pin=2}
 private constraint_argument ::= (VAR_KW | <<constraintConst>>)? constraint_operand {pin=1}
 constraint_operand ::= implied_member_expr | constraint_set
                      | (strip_null_type | pack_member | container_type | scalar_type) QUESTION?
                      | constraint_call
-                     | &(ident (LT | COLONCOLON | QUESTION)) named_type QUESTION?
+                     | &(ident (LT | name_separator | QUESTION)) named_type QUESTION?
                      | &constraint_value_start size_expression
                      | &(IDENTIFIER (PLUS | MINUS | STAR | SLASH | FLOOR_SLASH | PERCENT)) size_expression
                      | constraint_name
@@ -361,33 +364,36 @@ private constraint_value_start ::= INT_LITERAL | FLOAT_LITERAL | STRING_LITERAL 
 // Types
 // ---------------------------------------------------------------------------
 
-type ::= (scalar_type | container_type | pack_member | strip_null_type | named_type) QUESTION?
-strip_null_type ::= <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls type nls RPAREN
+type ::= type_body
+// Use the same type PSI inside a delimiter while giving qualified names grouped layout.
+grouped_type ::= <<inGroup type_body>> {elementType=type name="type"}
+private type_body ::= (scalar_type | container_type | pack_member | strip_null_type | named_type) QUESTION?
+strip_null_type ::= <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls grouped_type nls RPAREN
 scalar_type ::= scalar_type_keyword
 private container_type ::= tuple_type | list_type | set_type | dict_type | rolling_type
                          | atomic_type | endpoint_type | signal_type | result_type | error_type | delta_type
 tuple_type ::= TUPLE_KW LT nls <<list_of tuple_member>>? nls GT {pin=1}
-private tuple_member ::= type_expansion | type
+private tuple_member ::= type_expansion | grouped_type
 // GEN-10: a type pack among type arguments is written as an expansion, `tuple<str, ...Ts>`.
-type_expansion ::= ELLIPSIS type {pin=1}
-list_type ::= LIST_KW LT nls type (comma_sep list_size nls)? GT {pin=1}
-list_size ::= <<kw "UNBOUNDED_KW">> | size_expression
-set_type ::= SET_KW LT nls type nls GT {pin=1}
-dict_type ::= DICT_KW LT nls type comma_sep type nls GT {pin=1}
-rolling_type ::= ROLLING_WINDOW_KW LT nls type comma_sep size_expression (comma_sep size_expression)? nls GT {pin=1}
-atomic_type ::= ATOMIC_KW LT nls type nls GT {pin=1}
-endpoint_type ::= ENDPOINT_KW LT nls type nls GT {pin=1}
+type_expansion ::= ELLIPSIS grouped_type {pin=1}
+list_type ::= LIST_KW LT nls grouped_type (comma_sep list_size nls)? GT {pin=1}
+list_size ::= <<kw "UNBOUNDED_KW">> | <<inGroup size_expression>>
+set_type ::= SET_KW LT nls grouped_type nls GT {pin=1}
+dict_type ::= DICT_KW LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
+rolling_type ::= ROLLING_WINDOW_KW LT nls grouped_type comma_sep <<inGroup size_expression>> (comma_sep <<inGroup size_expression>>)? nls GT {pin=1}
+atomic_type ::= ATOMIC_KW LT nls grouped_type nls GT {pin=1}
+endpoint_type ::= ENDPOINT_KW LT nls grouped_type nls GT {pin=1}
 pack_member ::= simple_name <<adjacent>> LBRACKET simple_name RBRACKET {pin=3}
 signal_type ::= SIGNAL_KW
-result_type ::= RESULT_KW LT nls type comma_sep type nls GT {pin=1}
+result_type ::= RESULT_KW LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
 error_type ::= ERROR_KW
-delta_type ::= DELTA_KW LT nls type nls GT {pin=1}
+delta_type ::= DELTA_KW LT nls grouped_type nls GT {pin=1}
 named_type ::= qualified_name generic_arguments?
 
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
 generic_argument ::= type_expansion | generic_argument_type | <<genericValue>>
 // A type prefix can also start a value expression. Keep the type only at an argument boundary.
-private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | COLONCOLON | QUESTION)) type
+private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | nls COLONCOLON | QUESTION)) grouped_type
                                   | strip_null_type QUESTION? | container_type QUESTION? | scalar_type QUESTION?)
                                   &(nls (COMMA | GT))
 
@@ -403,7 +409,7 @@ private block_line_recover ::= !<<afterBlockItemCommentBreak>> statement_recover
 private block_items ::= block_item*
 block ::= LBRACE <<inBlock block_items>> RBRACE {pin=1}
 private block_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (statement_item <<closeBlockItem>> | <<abandonBlockItem>>))
-private statement_item ::= !(NEWLINE | RBRACE) statement_body {pin=1 recoverWhile=block_line_recover}
+private statement_item ::= !(NEWLINE | RBRACE | <<blockDeclarationAhead>>) statement_body {pin=1 recoverWhile=block_line_recover}
 private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
 // An ungrouped `in` after a comment break can start the next statement as a name.
 private statement_recover ::= !(NEWLINE | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
@@ -424,13 +430,13 @@ private statement ::= local_decl
             | assert_stmt
             | expression_stmt
 
-local_decl ::= (LET_KW | VAR_KW) ident <<bound>> (COLON nls type)? initializer? {pin=1}
-state_decl ::= STATE_KW ident <<bound>> (COLON nls type)? initializer {pin=1}
-cache_decl ::= CACHE_KW ident <<bound>> (COLON nls type)? initializer {pin=1}
+local_decl ::= (LET_KW | VAR_KW) ident <<localName>> (COLON nls type)? initializer? <<bindLocal>> {pin=1}
+state_decl ::= STATE_KW ident <<localName>> (COLON nls type)? initializer <<bindLocal>> {pin=1}
+cache_decl ::= CACHE_KW ident <<localName>> (COLON nls type)? initializer <<bindLocal>> {pin=1}
 // Pinned after `=` so `let x =` reads "expression expected" at the line end.
 private initializer ::= EQ nls expr {pin=1}
 inject_decl ::= INJECT_KW nls inject_item (&(nls COMMA nls IDENTIFIER) nls COMMA nls inject_item)* (nls COMMA)? {pin=1}
-inject_item ::= ident <<bound>> operator_configuration?
+inject_item ::= ident <<localName>> operator_configuration? <<bindLocal>>
 lifecycle_stmt ::= (START_KW | STOP_KW) body_gap block {pin=1}
 when_stmt ::= WHEN_KW (!LBRACE <<header expr>>)? body_gap block {pin=1}
 for_stmt ::= FOR_KW for_binding (COMMA for_binding)? <<kw "IN_KW">> <<header iterable>> body_gap block {pin=1}
@@ -537,8 +543,8 @@ sequence_pair ::= expr COLON nls expr {pin=2}
 loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5}
 pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup loop_entries>> nls RBRACE
 // FN-14: the parameters bind only within the anonymous function.
-fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
-anonymous_parameter ::= ident <<bound>> (COLON nls type)?
+fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
+anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?
 if_expr ::= IF_KW <<header expr>> body_gap block (nls else_arm)? {pin=1}
 else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
@@ -556,7 +562,7 @@ applied_constructor_expr ::= <<appliedConstructorAhead>> qualified_name generic_
 // so the tree records the open list without a parse error.
 unclosed_application_expr ::= <<unclosedApplicationAhead>> qualified_name unclosed_generic_arguments {pin=1}
 unclosed_generic_arguments ::= LT (nls <<list_of generic_argument>>)? {elementType=generic_arguments}
-delta_expr ::= DELTA_KW LT nls type nls GT arguments {pin=1}
+delta_expr ::= DELTA_KW LT nls grouped_type nls GT arguments {pin=1}
 
 arguments ::= <<adjacent>> LPAREN nls <<list_of argument>>? nls RPAREN {pin=2}
 argument ::= &(member_name COLON) named_argument | ELLIPSIS grouped_expr | argument_value

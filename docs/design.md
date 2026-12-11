@@ -191,8 +191,12 @@ owns selection and outcomes.
 HGL tests use the platform test results tree. The converter reads the
 compiler's stdout case headers and indented details. Executable and rejection
 cases retain their compiler identities. A “not run” outcome appears as
-skipped. Compiler invocation failures appear as runner errors. Applications
-keep their ordinary Run console.
+skipped. Compiler invocation failures appear as runner errors. A failed case's
+positioned assertion or unexpected-rejection diagnostic supplies the IDE source
+action; an unmet expectation supplies its line when no positioned diagnostic
+exists. Navigation preserves the written path through linked source roots and
+translates the compiler's Unicode-scalar column to a UTF-16 document offset.
+Applications keep their ordinary Run console.
 
 ## Grammar and PSI
 
@@ -207,6 +211,9 @@ Line breaks inside block and documentation comments also separate file headers,
 declarations, test-context members, test-local declarations, struct fields,
 native properties, and statements where a newline would (LEX-21). Recovery at
 declaration, struct-field, test-context, and statement boundaries honors those breaks.
+An unclosed function body stops before a following declaration instead of consuming
+it as a statement, preserving test-local and file ownership. When recognizing the
+next declaration’s prefix, recovery skips comments between tokens as the declaration grammar does.
 Contextual names are remapped only where the grammar consumes their spelling.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
@@ -215,7 +222,7 @@ arguments (LEX-27): a bare or `::`-qualified name, never a dot-selected member,
 so `row.value<3` compares however it is spaced. A type alternative must reach a comma or `>` before the
 parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5). After a name
-the file declares generic (`fn`, `struct` or `operator` with generic
+resolved to a generic declaration (`fn`, `struct` or `operator` with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
 `<` and every break in it continues it; a malformed list keeps its
 generic-argument PSI and reports its errors. A list that never closes, such as
@@ -226,7 +233,9 @@ reports on save. Bindings come from the parse itself: each declaration (also
 each member of an unnamed test context), anonymous function (FN-14), block and
 look-ahead probe opens a scope, and the grammar records each parameter
 (generic, configuration and ordinary), local, loop variable and injected name as
-it parses it. A constant binds for its named test's body (TST-1), else for the
+it parses it. A local becomes visible after its initializer. Ordinary and
+configuration parameters become visible after the signature, so defaults
+see the enclosing scope and the declaration’s generics (UNIT-7/10/12). A constant binds for its named test's body (TST-1), else for the
 file, so a test's constant never reaches a later test. It binds only when its
 declaration is kept and reports no syntax error from the name on (Grammar-Kit
 passes a kept rule's errors up to its parent; the parser's own errors, such as a
@@ -237,10 +246,21 @@ declaration loop rolls back at trailing junk binds nothing. A scope
 closes on every outcome of the rule that opened it, so a rejected member or a
 failed anonymous function leaves no frame behind. A binding of that name in scope
 shadows the generic there; a call's labels and a default's contents bind
-nothing, and a declaration's parameters end with it. A qualified or imported
-name is unknown.
-Project-wide resolution is a follow-up (#110).
-For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
+nothing, and a declaration's parameters end with it.
+
+GEN-14 lookup uses declaration headers from a detached grammar pass over the
+current buffer. The module index locates other parts and imports. Each part
+caches its headers against its own PSI revision. Header collection never resolves
+imports, so circular imports need no recursive PSI construction. Private
+declarations are shared across parts. Selective imports, aliases and the Core
+prelude expose exports. Test helpers retain their test scope. On a parse with
+no project index or a missing or ambiguous target, the editor uses its
+unknown-name recovery. After HGL edits or indexing, the IDE rechecks the decisions that
+affected retained PSI and reparses a caller if a declaration changed the answer.
+A multiline block or documentation comment supplies the same logical break as
+a newline in this look-ahead (LEX-21). One logical break on either side of
+`::` continues a qualified name outside a group. Inside an angle list, qualified
+types continue across any number of logical breaks (LEX-5). For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between
 two operands. A name spelled `in` admits a break on either side only between an
 operand (a keyword after `.` is a member name) and a collection's start
@@ -372,6 +392,42 @@ When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
+
+## Formatting
+
+Reformat Code and Enter share one layout over the PSI (SDOC-5). A
+`FormattingService` formats files and selections; a `LineIndentProvider` and an
+Enter-between-braces delegate indent new lines. The platform formatter model is
+not used: NEWLINE is a parser token, not whitespace.
+
+The layout changes only leading indentation, trailing spaces and blank lines.
+Spaces between tokens stay as written because they carry meaning (LEX-27). Line
+breaks between tokens are never removed, and one is added only between top-level
+definitions, so each declaration, statement and generic application ends where it did.
+A line takes one step (four spaces) per enclosing brace, parenthesis, bracket or
+generic list opened on an earlier line, counted once per opening line. In a block
+or at top level, a line inside a node that began on an earlier line continues it
+(LEX-5) and takes one more step: `requires`, `expect`, `=>`, `->` and continued
+operators. `else` and a body's brace on their own line keep the header's indent.
+A continuation aligned under a token of the line above, such as a table of
+expected values or a trailing comment, moves with that line instead, unless a
+tab after either line's indent makes the columns move unevenly.
+An empty line from Enter takes one more step after a token that cannot end the line.
+
+A multi-line comment or text block moves with its first line only when every
+other line can move by the same columns; its text is otherwise left as written.
+A text block's value is therefore unchanged (LEX-25), as is a documentation
+comment's once its common indent is removed (SDOC-2). A selection that touches
+any line of such a token, its line break included, formats the token and its first
+line whole; a selection's end is exclusive. Runs of blank lines collapse to one,
+and a selection touching a run formats it whole. Top-level definitions are
+separated by one blank line, placed before any comments above the next one;
+consecutive imports and the file header are left as written. An added line
+break copies the source's first line break (LEX-15). Two breaks never join into
+one CRLF: after a lone CR a run keeps a blank line whose break starts with CR,
+or else its first line's spaces, and an added LF goes before a lone CR. Tests
+check that the corpus parses to the same tree after formatting and that a
+second pass changes nothing.
 
 ## Toolbar targets
 
