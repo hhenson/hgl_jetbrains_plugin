@@ -21,6 +21,7 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.pom.Navigatable
 import com.intellij.psi.PsiFile
@@ -86,9 +87,10 @@ internal class HglTestConsole(configuration: RunConfiguration, executor: Executo
             val psi = PsiManager.getInstance(project).findFile(file) ?: return emptyList()
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return emptyList()
             if (line >= document.lineCount) return emptyList()
-            val offset = document.getLineStartOffset(line) + column
-            if (offset > document.getLineEndOffset(line)) return emptyList()
-            val descriptor = OpenFileDescriptor(project, file, offset)
+            val lineStart = document.getLineStartOffset(line)
+            val text = document.getText(TextRange(lineStart, document.getLineEndOffset(line)))
+            if (column > text.codePointCount(0, text.length)) return emptyList()
+            val descriptor = OpenFileDescriptor(project, file, lineStart + text.offsetByCodePoints(0, column))
             return listOf(object : PsiLocation<PsiFile>(project, psi) {
                 override fun getNavigatable(): Navigatable = descriptor
             })

@@ -21,6 +21,7 @@ import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.LightProjectDescriptor
@@ -157,7 +158,7 @@ class HglCompilerRunTest : HglEditorFixture() {
             test passing { assert true }
             test failing { assert false }
             # expect-error(parse, "string.unclosed")
-            ${'\t'}const fn wrong_code() -> str => "a\q"
+            ${'\t'}const fn wrong_code() -> str => "🙂a\q"
             # expect-error(type, "type.mismatch")
             const fn missing() -> i64 => 1
         """.trimIndent())
@@ -196,7 +197,9 @@ class HglCompilerRunTest : HglEditorFixture() {
                     assertEquals(written.path, file.path)
                     assertEquals(real.resolve("checks.hgl").canonicalPath, file.canonicalPath)
                     failed.navigate(true)
-                    val offset = FileDocumentManager.getInstance().getDocument(file)!!.getLineStartOffset(line) + column
+                    val document = FileDocumentManager.getInstance().getDocument(file)!!
+                    val lineText = document.getText(TextRange(document.getLineStartOffset(line), document.getLineEndOffset(line)))
+                    val offset = document.getLineStartOffset(line) + lineText.offsetByCodePoints(0, column)
                     PlatformTestUtil.waitWithEventsDispatching("failed test did not navigate to its diagnostic", {
                         val editor = FileEditorManager.getInstance(project).selectedTextEditor
                             ?: return@waitWithEventsDispatching false

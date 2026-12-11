@@ -195,8 +195,8 @@ skipped. Compiler invocation failures appear as runner errors. A failed case's
 positioned assertion or unexpected-rejection diagnostic supplies the IDE source
 action; an unmet expectation supplies its line when no positioned diagnostic
 exists. Navigation preserves the written path through linked source roots and
-translates the compiler's character column to a document offset. Applications
-keep their ordinary Run console.
+translates the compiler's Unicode-scalar column to a UTF-16 document offset.
+Applications keep their ordinary Run console.
 
 ## Grammar and PSI
 
