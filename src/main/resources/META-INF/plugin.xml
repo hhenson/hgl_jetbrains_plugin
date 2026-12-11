@@ -18,9 +18,9 @@
     <depends>com.intellij.platform.testRunner</depends>
 
     <depends optional="true" config-file="hgl-compdb.xml">com.intellij.clion-compdb</depends>
-    <depends optional="true" config-file="hgl-spellchecker.xml">com.intellij.modules.spellchecker</depends>
     <content>
         <module name="io.github.hhenson.hgl.debug"/>
+        <module name="io.github.hhenson.hgl.spelling"/>
     </content>
 
     <extensions defaultExtensionNs="com.intellij">

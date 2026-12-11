@@ -441,8 +441,9 @@ highlight. A string token is not a comment, so a `TODO` in a string is not found
 
 A `SpellcheckingStrategy` checks comments, string literals (escapes skipped) and the
 names of declarations. Keywords, `use` paths, imported names and references are
-not tokenized. The strategy loads from `hgl-spellchecker.xml`, an optional
-dependency on the `com.intellij.modules.spellchecker` module.
+not tokenized. The strategy lives in the optional `io.github.hhenson.hgl.spelling`
+content module, which depends on the platform's `intellij.spellchecker` module, so
+an IDE without it still loads the plugin.
 
 ## Formatting
 

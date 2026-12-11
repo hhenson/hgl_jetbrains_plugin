@@ -1,4 +1,7 @@
-<idea-plugin>
+<idea-plugin package="io.github.hhenson.hgl.spelling">
+    <dependencies>
+        <module name="intellij.spellchecker"/>
+    </dependencies>
     <extensions defaultExtensionNs="com.intellij">
         <spellchecker.support language="HGL"
                               implementationClass="io.github.hhenson.hgl.spelling.HglSpellcheckingStrategy"/>
