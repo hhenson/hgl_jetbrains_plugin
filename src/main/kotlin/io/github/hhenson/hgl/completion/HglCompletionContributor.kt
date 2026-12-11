@@ -85,6 +85,9 @@ class HglCompletionContributor : CompletionContributor() {
             val previousLeaf = PsiTreeUtil.prevVisibleLeaf(position)
             val previous = previousLeaf?.node?.elementType
             if (previous == HglTypes.DOT || previous == HglTypes.COLONCOLON) return
+            // A comment can separate `alias::` from its name, which the reference completes alone.
+            val qualified = position.parentOfType<HglQualifiedName>()?.identList?.getOrNull(1)
+            if (qualified != null && PsiTreeUtil.isAncestor(qualified, position, false)) return
 
             if (addConfigurationLabels(position, result) ||
                 addCompoundAssignmentLabels(parameters, result) ||

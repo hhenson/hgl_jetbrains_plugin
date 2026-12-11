@@ -33,8 +33,10 @@ and the public `core` prelude. Applications have their own file scope.
 Navigation, name completion and documentation use the nearest binding (UNIT-10/12).
 A local hides an outer name after its initializer. Switch cases share the enclosing
 block. In `alias::name`, the qualifier references the visible file-local import alias
-and the final identifier references its exported declarations. Find Usages and Rename
-follow each segment independently. Rename checks the new alias at its declaration,
+and the final identifier references its exported declarations. Completion after `alias::`
+offers the exports of every part of that module, and nothing when the alias is unknown
+or hidden. Find Usages and Rename follow each segment independently.
+Rename checks the new alias at its declaration,
 including against exported `core` prelude names even for an unused alias. It also
 reports uses where another binding would hide the renamed alias or make it ambiguous.
 Signature types and ordinary defaults see the declaration's generics and enclosing

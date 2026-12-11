@@ -165,7 +165,7 @@ object HglScope {
             CachedValueProvider.Result.create(names, file)
         }
 
-    private fun publicDeclarations(file: HglFile): List<HglNamedElement> =
+    internal fun publicDeclarations(file: HglFile): List<HglNamedElement> =
         declarations(file).filter { it.node.findChildByType(HglTypes.EXPORT_KW) != null }
 
     fun exportedDeclarations(file: HglFile, name: String): List<HglNamedElement> =

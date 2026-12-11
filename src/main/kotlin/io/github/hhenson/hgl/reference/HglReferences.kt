@@ -20,6 +20,7 @@ import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglFieldExpr
+import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInjectItem
 import io.github.hhenson.hgl.psi.HglLifecycleStmt
@@ -63,14 +64,23 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
         }
     }
 
-    private fun resolveQualified(alias: String, name: String): List<PsiElement> {
-        val useAlias = HglScope.findAlias(element, alias) ?: return emptyList()
-        val useDecl = useAlias.parent as? HglUseDecl ?: return emptyList()
-        return HglScope.targetFiles(useDecl).flatMap { HglScope.exportedDeclarations(it, name) }
+    private fun resolveQualified(alias: String, name: String): List<PsiElement> =
+        aliasedFiles(alias).flatMap { HglScope.exportedDeclarations(it, name) }
+
+    private fun aliasedFiles(alias: String): List<HglFile> {
+        val useDecl = HglScope.findAlias(element, alias)?.parent as? HglUseDecl ?: return emptyList()
+        return HglScope.targetFiles(useDecl)
     }
 
     override fun getVariants(): Array<Any> {
-        if (element.identList.size > 1) return emptyArray()
+        val names = element.identList
+        if (names.size > 1) {
+            return aliasedFiles(names[0].text).flatMap(HglScope::publicDeclarations)
+                .filter { !it.name.isNullOrEmpty() }
+                .distinctBy { it.name }
+                .map { lookupFor(it) }
+                .toTypedArray()
+        }
         val variants = HglScope.visibleDeclarations(element)
             .filter { !it.name.isNullOrEmpty() && !(it.name == "Type" && element.expectsDescriptorType()) }
             .distinctBy { it.name }
