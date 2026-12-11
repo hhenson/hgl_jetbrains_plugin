@@ -136,20 +136,14 @@ object HglScope {
             CachedValueProvider.Result.create(candidates, file)
         }
 
-    private fun moduleParts(file: HglFile): List<HglFile> =
+    internal fun moduleParts(file: HglFile): List<HglFile> =
         listOf(file) + file.modulePath?.let { HglModuleIndex.findFiles(file.project, it) }.orEmpty()
             .filter { it.originalFile != file.originalFile }
 
     /** Parts share declarations and test helpers. Imports and application bindings belong to their file. */
     private fun fileScopes(file: HglFile, useOffset: Int, inTests: Boolean): Sequence<List<HglNamedElement>> = sequence {
         val parts = moduleParts(file)
-        if (inTests) {
-            yield(parts.flatMap { part ->
-                PsiTreeUtil.getChildrenOfTypeAsList(part, HglTestContext::class.java).flatMap { context ->
-                    context.functionDeclList + context.structDeclList + context.enumDeclList
-                }
-            })
-        }
+        if (inTests) yield(parts.flatMap(::testContextDeclarations))
         yield(parts.flatMap(::declarations))
         if (file.applicationDecl != null) {
             yield(PsiTreeUtil.getChildrenOfTypeAsList(file, HglInjectDecl::class.java)
@@ -159,7 +153,12 @@ object HglScope {
         if (file.modulePath != "core") yield(HglModuleIndex.findFiles(file.project, "core").flatMap(::publicDeclarations))
     }
 
-    private fun declarations(file: HglFile): List<HglNamedElement> =
+    internal fun testContextDeclarations(file: HglFile): List<HglNamedElement> =
+        PsiTreeUtil.getChildrenOfTypeAsList(file, HglTestContext::class.java).flatMap { context ->
+            context.functionDeclList + context.structDeclList + context.enumDeclList
+        }
+
+    internal fun declarations(file: HglFile): List<HglNamedElement> =
         CachedValuesManager.getCachedValue(file) {
             val names = file.children.filterIsInstance<HglNamedElement>().filterNot { it is HglTestDecl }
             CachedValueProvider.Result.create(names, file)

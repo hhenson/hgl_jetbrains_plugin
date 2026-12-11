@@ -35,7 +35,13 @@ A local hides an outer name after its initializer. Switch cases share the enclos
 block. In `alias::name`, the qualifier references the visible file-local import alias
 and the final identifier references its exported declarations. Completion after `alias::`
 offers the exports of every part of that module, and nothing when the alias is unknown
-or hidden. Find Usages and Rename follow each segment independently.
+or hidden. At an unqualified name, completion also offers other indexed modules' exports,
+one item per module and name, with the module in the tail. With an empty prefix they wait
+for the second invocation. It skips the prelude, the current module, and names already bound
+at the caret or by the module's test scope, whose import would be hidden or ambiguous.
+Choosing one adds the name to the file's selective `use` of that module, or adds
+`use module::{name}` after the file's last `use` or its header, in the same undoable command.
+Find Usages and Rename follow each segment independently.
 Rename checks the new alias at its declaration,
 including against exported `core` prelude names even for an unused alias. It also
 reports uses where another binding would hide the renamed alias or make it ambiguous.
@@ -569,7 +575,10 @@ chooser opens. Both use 3 warmups and 20 samples (nearest-rank p95).
 
 Both IDEs found 46 declarations across the two copies of core and visited
 14 indexed files before and after an unrelated edit. Renaming one overload
-removed it from navigation and exposed its new name in completion. Each run
+removed it from navigation and exposed its new name in completion.
+With 263 builds, listing every other module's exports at that empty prefix measured
+23 to 30 ms completion p95 in CLion and 29 to 35 ms in RustRover, against 22 to 27 ms
+without them. The first invocation at an empty prefix therefore lists none. Each run
 writes its measurements to the test report as `HGL_BASELINE`. Times are
 observations from one run per IDE.
 
