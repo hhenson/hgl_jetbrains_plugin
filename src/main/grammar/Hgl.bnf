@@ -263,7 +263,7 @@ private struct_member_recover ::= !<<afterCommentBreakOnLine>> statement_recover
 struct_member ::= member_name (COLON nls type (EQ nls expr)? | EQ nls expr) {pin=1}
 
 operator_decl ::= EXPORT_KW? OPERATOR_KW ident generic_parameters? configuration_parameters? function_signature opt_requires operator_properties* {pin=2}
-operator_properties ::= nls <<typeKw "PROPERTIES_KW">> LT nls <<list_of type>> nls GT nls
+operator_properties ::= nls <<typeKw "PROPERTIES_KW">> LT nls <<list_of grouped_type>> nls GT nls
                         LBRACE nls <<list_of operator_property>> nls RBRACE {pin=2}
 operator_property ::= ident (EQ grouped_expr)?
 
@@ -305,7 +305,7 @@ timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_L
 // ---------------------------------------------------------------------------
 
 generic_parameters ::= <<adjacent>> LT nls <<list_of generic_parameter>> nls GT {pin=2}
-generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls type (EQ nls <<inGroup size_expression>>)?
+generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls grouped_type (EQ nls <<inGroup size_expression>>)?
                     | ELLIPSIS ident <<boundType>> pack_cardinality? | ident <<boundType>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
@@ -364,33 +364,36 @@ private constraint_value_start ::= INT_LITERAL | FLOAT_LITERAL | STRING_LITERAL 
 // Types
 // ---------------------------------------------------------------------------
 
-type ::= (scalar_type | container_type | pack_member | strip_null_type | named_type) QUESTION?
-strip_null_type ::= <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls type nls RPAREN
+type ::= type_body
+// Use the same type PSI inside a delimiter while giving qualified names grouped layout.
+grouped_type ::= <<inGroup type_body>> {elementType=type name="type"}
+private type_body ::= (scalar_type | container_type | pack_member | strip_null_type | named_type) QUESTION?
+strip_null_type ::= <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls grouped_type nls RPAREN
 scalar_type ::= scalar_type_keyword
 private container_type ::= tuple_type | list_type | set_type | dict_type | rolling_type
                          | atomic_type | endpoint_type | signal_type | result_type | error_type | delta_type
 tuple_type ::= TUPLE_KW LT nls <<list_of tuple_member>>? nls GT {pin=1}
-private tuple_member ::= type_expansion | type
+private tuple_member ::= type_expansion | grouped_type
 // GEN-10: a type pack among type arguments is written as an expansion, `tuple<str, ...Ts>`.
-type_expansion ::= ELLIPSIS type {pin=1}
-list_type ::= LIST_KW LT nls type (comma_sep list_size nls)? GT {pin=1}
-list_size ::= <<kw "UNBOUNDED_KW">> | size_expression
-set_type ::= SET_KW LT nls type nls GT {pin=1}
-dict_type ::= DICT_KW LT nls type comma_sep type nls GT {pin=1}
-rolling_type ::= ROLLING_WINDOW_KW LT nls type comma_sep size_expression (comma_sep size_expression)? nls GT {pin=1}
-atomic_type ::= ATOMIC_KW LT nls type nls GT {pin=1}
-endpoint_type ::= ENDPOINT_KW LT nls type nls GT {pin=1}
+type_expansion ::= ELLIPSIS grouped_type {pin=1}
+list_type ::= LIST_KW LT nls grouped_type (comma_sep list_size nls)? GT {pin=1}
+list_size ::= <<kw "UNBOUNDED_KW">> | <<inGroup size_expression>>
+set_type ::= SET_KW LT nls grouped_type nls GT {pin=1}
+dict_type ::= DICT_KW LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
+rolling_type ::= ROLLING_WINDOW_KW LT nls grouped_type comma_sep <<inGroup size_expression>> (comma_sep <<inGroup size_expression>>)? nls GT {pin=1}
+atomic_type ::= ATOMIC_KW LT nls grouped_type nls GT {pin=1}
+endpoint_type ::= ENDPOINT_KW LT nls grouped_type nls GT {pin=1}
 pack_member ::= simple_name <<adjacent>> LBRACKET simple_name RBRACKET {pin=3}
 signal_type ::= SIGNAL_KW
-result_type ::= RESULT_KW LT nls type comma_sep type nls GT {pin=1}
+result_type ::= RESULT_KW LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
 error_type ::= ERROR_KW
-delta_type ::= DELTA_KW LT nls type nls GT {pin=1}
+delta_type ::= DELTA_KW LT nls grouped_type nls GT {pin=1}
 named_type ::= qualified_name generic_arguments?
 
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
 generic_argument ::= type_expansion | generic_argument_type | <<genericValue>>
 // A type prefix can also start a value expression. Keep the type only at an argument boundary.
-private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | name_separator | QUESTION)) type
+private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | nls COLONCOLON | QUESTION)) grouped_type
                                   | strip_null_type QUESTION? | container_type QUESTION? | scalar_type QUESTION?)
                                   &(nls (COMMA | GT))
 
@@ -559,7 +562,7 @@ applied_constructor_expr ::= <<appliedConstructorAhead>> qualified_name generic_
 // so the tree records the open list without a parse error.
 unclosed_application_expr ::= <<unclosedApplicationAhead>> qualified_name unclosed_generic_arguments {pin=1}
 unclosed_generic_arguments ::= LT (nls <<list_of generic_argument>>)? {elementType=generic_arguments}
-delta_expr ::= DELTA_KW LT nls type nls GT arguments {pin=1}
+delta_expr ::= DELTA_KW LT nls grouped_type nls GT arguments {pin=1}
 
 arguments ::= <<adjacent>> LPAREN nls <<list_of argument>>? nls RPAREN {pin=2}
 argument ::= &(member_name COLON) named_argument | ELLIPSIS grouped_expr | argument_value

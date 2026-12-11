@@ -256,7 +256,8 @@ unknown-name recovery. After HGL edits or indexing, the IDE rechecks the decisio
 affected retained PSI and reparses a caller if a declaration changed the answer.
 A multiline block or documentation comment supplies the same logical break as
 a newline in this look-ahead (LEX-21). One logical break on either side of
-`::` continues a qualified name (LEX-5). For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
+`::` continues a qualified name outside a group. Inside an angle list, qualified
+types continue across any number of logical breaks (LEX-5). For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between
 two operands. A name spelled `in` admits a break on either side only between an
 operand (a keyword after `.` is a member name) and a collection's start

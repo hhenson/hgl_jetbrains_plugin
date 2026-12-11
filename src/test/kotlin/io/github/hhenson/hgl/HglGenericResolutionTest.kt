@@ -88,6 +88,26 @@ class HglGenericResolutionTest : HglEditorFixture() {
         }
     }
 
+    fun testQualifiedTypeContinuesAcrossBlankLinesInsideAngleLists() {
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport struct Imported {}")
+        val header = "module caller\nuse lib as api\nconst fn probe() -> "
+        for (name in listOf("api:: /*\n*/ /*\n*/ Imported", "api\n\n::Imported")) {
+            for (result in listOf("list<$name>", "dict<i64, tuple<$name>>", "Box<$name>")) {
+                val file = myFixture.configureByText("caller.hgl", "$header$result => []")
+                assertEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java)
+                    .map { it.errorDescription })
+                val signature = PsiTreeUtil.findChildOfType(file, HglFunctionSignature::class.java)!!
+                assertEquals(result, signature.type!!.text)
+                val qualified = PsiTreeUtil.findChildrenOfType(signature.type, HglNamedType::class.java)
+                    .single { it.qualifiedName.text == name }
+                assertEquals(listOf("api", "Imported"), qualified.qualifiedName.identList.map { it.text })
+            }
+            val file = myFixture.configureByText("caller.hgl", "$header$name => []")
+            assertNotEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
+            assertFalse(PsiTreeUtil.findChildrenOfType(file, HglQualifiedName::class.java).any { it.text == name })
+        }
+    }
+
     fun testLocalShadowsAnImportAfterItsOwnInitializer() {
         myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
         for ((binding, callee, importSuffix) in listOf(Triple("f", "f", "::{f}"), Triple("api", "api::f", " as api"))) {
