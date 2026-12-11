@@ -317,6 +317,11 @@ Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
 `src/main/gen` and are rebuilt from the grammar.
 
+Breadcrumbs show the declarations, `test` and `integration_test` blocks and
+test contexts enclosing the caret, including local functions in tests, with
+the structure view's names and icons. A crumb navigates to its declaration's
+name. The platform's sticky lines use the same provider.
+
 Completion offers expression starters at operands and statement keywords at the
 start of a block statement. Text conversion uses the Core operator
 `convert<str>(value)`. Type slots offer `str`, `bytes` and `any`, including a bare generic

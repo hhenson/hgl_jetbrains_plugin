@@ -1,7 +1,9 @@
 package io.github.hhenson.hgl.structure
 
 import com.intellij.icons.AllIcons
+import com.intellij.navigation.NavigationItem
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
 import io.github.hhenson.hgl.HglIcons
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglAnonymousParameter
@@ -51,6 +53,23 @@ object HglPresentation {
         is HglInjectItem -> AllIcons.Nodes.Plugin
         is HglImportItem, is HglUseAlias, is HglUseDecl -> AllIcons.Nodes.Include
         else -> HglIcons.FILE
+    }
+
+    /** The name shown for a declaration by the structure view and breadcrumbs. */
+    fun nameOf(element: PsiElement): String = when (element) {
+        is PsiFile -> element.name
+        is HglTestContext -> "test context"
+        is HglErrorCodesDecl -> "errors"
+        is HglErrorCode -> unquoteErrorCode(element.text)
+        else -> (element as? NavigationItem)?.name ?: element.text.lineSequence().first()
+    }
+
+    private fun unquoteErrorCode(text: String): String = when {
+        text.length >= 6 && text.startsWith("\"\"\"") && text.endsWith("\"\"\"") ->
+            text.substring(3, text.length - 3).trim()
+        text.length >= 2 && text.startsWith("\"") && text.endsWith("\"") ->
+            text.substring(1, text.length - 1)
+        else -> text
     }
 
     fun kindOf(element: PsiElement): String = when (element) {

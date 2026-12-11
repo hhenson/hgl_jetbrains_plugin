@@ -49,6 +49,7 @@
                                     implementationClass="io.github.hhenson.hgl.formatting.HglEnterBetweenBracesDelegate"/>
         <lang.psiStructureViewFactory language="HGL"
                                       implementationClass="io.github.hhenson.hgl.structure.HglStructureViewFactory"/>
+        <breadcrumbsInfoProvider implementation="io.github.hhenson.hgl.structure.HglBreadcrumbsProvider"/>
         <lang.findUsagesProvider language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglFindUsagesProvider"/>
         <lang.refactoringSupport language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglRefactoringSupportProvider"/>
         <renamePsiElementProcessor implementation="io.github.hhenson.hgl.reference.HglAliasRenameProcessor"/>
