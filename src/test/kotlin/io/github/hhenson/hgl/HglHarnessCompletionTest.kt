@@ -24,7 +24,8 @@ class HglHarnessCompletionTest : HglEditorFixture() {
     fun testOffersNamesInScopeAtTheCalleeBeforeTheArguments() {
         for (statement in listOf("eval chi<caret>()", "run chi<caret>()", "eval chi<caret>(value: 1)", "eval chi<caret><i64>(1)")) {
             val source = "application demo.app\nconst fn chime(value: i64) -> i64 => value\nconst fn chimes(value: i64) -> i64 => value\n$statement\n"
-            assertEquals(source, listOf("chime", "chimes"), names(source).filter { it.startsWith("chime") })
+            // chime_of is an export of another module, offered at an unqualified name (#193).
+            assertEquals(source, listOf("chime", "chime_of", "chimes"), names(source).filter { it.startsWith("chime") })
         }
     }
 
@@ -66,7 +67,8 @@ class HglHarnessCompletionTest : HglEditorFixture() {
             myFixture.configureByText("app.hgl", source)
             val items = checkNotNull(myFixture.completeBasic()) { myFixture.editor.document.text }
             assertEquals(source, listOf("chime_of (a.b)", "chorus (a.b)"), items.map {
-                it.lookupString + LookupElementPresentation.renderElement(it).tailText.orEmpty()
+                val tail = LookupElementPresentation.renderElement(it).tailText.orEmpty()
+                it.lookupString + Regex(""" \(([\w.]+)\)$""").find(tail)?.let { module -> " (${module.groupValues[1]})" }.orEmpty()
             }.sorted())
             myFixture.lookup.currentItem = items.single { it.lookupString == "chime_of" }
             myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
