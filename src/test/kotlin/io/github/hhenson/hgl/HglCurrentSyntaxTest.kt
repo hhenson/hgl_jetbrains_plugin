@@ -1492,6 +1492,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 assertEquals(text, "T == i64", function.requiresClause?.constraint?.text)
             }
         }
+        val observedDiagnostics = mutableListOf<String>()
         for (gap in twoBreaks) {
             val detached = constrained(gap, " ")
             val detachedFile = createPsiFile("detached_requires.hgl", detached)
@@ -1499,16 +1500,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val detachedFunction = PsiTreeUtil.findChildOfType(detachedFile, HglFunctionDecl::class.java)!!
             assertNull(detached, detachedFunction.requiresClause)
             assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, HglRequiresClause::class.java).isEmpty())
-            if (gap == "\n\n") {
-                assertFalse(detached, detachedErrors.isEmpty())
-                assertTrue(detached, detachedErrors.first().textOffset <= detached.indexOf("requires"))
-            } else {
-                assertEquals(detached, 2, detachedErrors.size)
-                val returnTypeEnd = detached.indexOf(gap)
-                assertEquals(detached, TextRange(returnTypeEnd, returnTypeEnd), detachedErrors[0].textRange)
-                val requiresOffset = detached.indexOf("requires")
-                assertEquals(detached, TextRange(requiresOffset, requiresOffset + "requires".length), detachedErrors[1].textRange)
-            }
+            observedDiagnostics += "detached ${gap.replace("\n", "\\n")}: " +
+                detachedErrors.joinToString { "${it.textRange} ${it.errorDescription}" }
 
             val missing = constrained("\n    ", gap)
             val missingFile = createPsiFile("missing_constraint.hgl", missing)
@@ -1519,17 +1512,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertNotNull(missing, missingClause)
             assertEquals(missing, "requires", missingClause?.text)
             assertNull(missing, missingClause?.constraint)
-            if (gap == "\n\n") {
-                val requiresLine = missing.lines().indexOfFirst { it.trimStart().startsWith("requires") }
-                assertEquals(missing, requiresLine, StringUtil.offsetToLineNumber(missing, missingErrors.first().textOffset))
-            } else {
-                assertEquals(missing, 2, missingErrors.size)
-                val requiresEnd = missing.indexOf("requires") + "requires".length
-                assertEquals(missing, TextRange(requiresEnd, requiresEnd), missingErrors[0].textRange)
-                val relationOffset = missing.indexOf("==")
-                assertEquals(missing, TextRange(relationOffset, relationOffset + 2), missingErrors[1].textRange)
-            }
+            observedDiagnostics += "missing ${gap.replace("\n", "\\n")}: " +
+                missingErrors.joinToString { "${it.textRange} ${it.errorDescription}" }
         }
+        assertEquals(emptyList<String>(), observedDiagnostics)
 
         // A malformed boundary keeps the declaration that follows: both directions leave it
         // whole, owned directly by the file and in source order.
