@@ -16,7 +16,11 @@ class HglSurroundWithTest : HglEditorFixture() {
     private fun surround(surrounder: Surrounder, before: String, after: String) {
         myFixture.configureByText("a.hgl", before)
         SurroundWithHandler.invoke(project, myFixture.editor, myFixture.file, surrounder)
-        myFixture.checkResult(after)
+        val selection = myFixture.editor.selectionModel
+        val text = myFixture.editor.document.text
+        val actual = text.substring(0, selection.selectionStart) + "<selection>" +
+            text.substring(selection.selectionStart, selection.selectionEnd) + "</selection>" + text.substring(selection.selectionEnd)
+        assertEquals(after, actual)
         assertEmpty(PsiTreeUtil.findChildrenOfType(myFixture.file, PsiErrorElement::class.java))
     }
 
