@@ -1,0 +1,6 @@
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij">
+        <spellchecker.support language="HGL"
+                              implementationClass="io.github.hhenson.hgl.spelling.HglSpellcheckingStrategy"/>
+    </extensions>
+</idea-plugin>

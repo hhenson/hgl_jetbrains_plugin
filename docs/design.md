@@ -433,6 +433,17 @@ begins a string and what follows can follow one. The third quote of `"""` adds a
 content line and a closing line, one step in (LEX-25), unless another unpaired
 `"""` in the file is its partner.
 
+## TODO items and spell checking
+
+An `IndexPatternBuilder` runs the HGL lexer over the comment tokens (line, block and
+documentation), so `TODO` and `FIXME` feed the TODO tool window and the editor
+highlight. A string token is not a comment, so a `TODO` in a string is not found.
+
+A `SpellcheckingStrategy` checks comments, string literals (escapes skipped) and the
+names of declarations. Keywords, `use` paths, imported names and references are
+not tokenized. The strategy loads from `hgl-spellchecker.xml`, an optional
+dependency on the `com.intellij.modules.spellchecker` module.
+
 ## Formatting
 
 Reformat Code and Enter share one layout over the PSI (SDOC-5). A

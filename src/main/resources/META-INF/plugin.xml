@@ -18,6 +18,7 @@
     <depends>com.intellij.platform.testRunner</depends>
 
     <depends optional="true" config-file="hgl-compdb.xml">com.intellij.clion-compdb</depends>
+    <depends optional="true" config-file="hgl-spellchecker.xml">com.intellij.modules.spellchecker</depends>
     <content>
         <module name="io.github.hhenson.hgl.debug"/>
     </content>
@@ -79,6 +80,7 @@
         <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglImplementationIndex"/>
         <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglSymbolIndex"/>
         <gotoSymbolContributor implementation="io.github.hhenson.hgl.reference.HglGoToSymbolContributor"/>
+        <indexPatternBuilder implementation="io.github.hhenson.hgl.editor.HglIndexPatternBuilder"/>
     </extensions>
     <actions>
         <action id="HGL.RunTests" class="io.github.hhenson.hgl.run.HglRunTestsAction"
