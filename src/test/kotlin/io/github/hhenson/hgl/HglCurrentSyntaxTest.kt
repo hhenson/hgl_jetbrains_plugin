@@ -1503,10 +1503,11 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 assertFalse(detached, detachedErrors.isEmpty())
                 assertTrue(detached, detachedErrors.first().textOffset <= detached.indexOf("requires"))
             } else {
-                // #153: comment-break recovery currently leaves the invalid line in a dummy block.
-                assertEquals(detached, 1, detachedErrors.size)
+                assertEquals(detached, 2, detachedErrors.size)
                 val returnTypeEnd = detached.indexOf(gap)
-                assertEquals(detached, TextRange(returnTypeEnd, returnTypeEnd), detachedErrors.single().textRange)
+                assertEquals(detached, TextRange(returnTypeEnd, returnTypeEnd), detachedErrors[0].textRange)
+                val requiresOffset = detached.indexOf("requires")
+                assertEquals(detached, TextRange(requiresOffset, requiresOffset + "requires".length), detachedErrors[1].textRange)
             }
 
             val missing = constrained("\n    ", gap)
