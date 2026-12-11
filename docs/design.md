@@ -60,6 +60,10 @@ parameters and imports are not listed. A name index selects the files to read.
 Each declaration is its own entry showing its module and written signature,
 with parameter types so that overloads can be told apart.
 
+New > HGL File creates a module or test file. Its `module` line is the directory path under
+the nearest source or test root plus the file name, joined with dots, as in the project starter.
+Every segment must be an HGL identifier; otherwise the action refuses the name.
+
 ## Code documentation
 
 Editor offsets and PSI elements share one documentation target. Hover reads
