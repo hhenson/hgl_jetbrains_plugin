@@ -110,10 +110,14 @@ class HglStatementMover : StatementUpDownMover() {
                     continue
                 }
                 // As in HglDocumentation, a documentation comment belongs to the construct after it.
-                val attach = doc != null && type !in HglTokenSets.COMMENTS
-                if (!attach) doc?.let { spans += it.textRange }
-                spans += if (attach) TextRange(doc!!.textRange.startOffset, range.endOffset) else range
+                val pending = doc
                 doc = null
+                if (pending != null && type !in HglTokenSets.COMMENTS) {
+                    spans += TextRange(pending.textRange.startOffset, range.endOffset)
+                } else {
+                    pending?.let { spans += it.textRange }
+                    spans += range
+                }
             }
             doc?.let { spans += it.textRange }
             // Constructs and comments that share a line move together.
