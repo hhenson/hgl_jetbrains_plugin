@@ -326,7 +326,8 @@ private fat_arrow_op ::= nls FAT_ARROW nls
 private opt_requires ::= (continuation_gap requires_clause)?
 // LEX-5: a guard attaches, and its condition follows `expect`, across one logical break.
 private expect_clauses ::= (continuation_gap expect_clause)*
-requires_clause ::= REQUIRES_KW continuation_gap constraint {pin=1}
+requires_clause ::= REQUIRES_KW requires_constraint {pin=1}
+private requires_constraint ::= continuation_gap constraint
 // A missing condition leaves the next guard or declaration whole.
 private expect_condition ::= continuation_gap !<<nextClauseAfterBreak>> expr
 expect_clause ::= <<kw "EXPECT_KW">> expect_condition (continuation_gap &RAISES_KW)? RAISES_KW (continuation_gap &STRING_LITERAL)? STRING_LITERAL {pin=1}
