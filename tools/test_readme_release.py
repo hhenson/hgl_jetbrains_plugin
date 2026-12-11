@@ -146,8 +146,8 @@ def pinned_compiler_facts(pin):
     return None
 
 
-CURRENT = dict(version="2026.12.2", spec="a" * 40, core="b" * 40, pin="c" * 40)
-README = f"""Install `build/distributions/hgl-jetbrains-plugin-2026.12.2.zip`.
+CURRENT = dict(version="2026.12.1", spec="a" * 40, core="b" * 40, pin="c" * 40)
+README = f"""Install `build/distributions/hgl-jetbrains-plugin-2026.12.1.zip`.
 
 | Pin | Revision |
 | --- | --- |
@@ -185,7 +185,7 @@ class DriftGuardTest(unittest.TestCase):
             "README compiler sha": (README.replace("c" * 40, "e" * 40), NOTES),
             "README compiler release": (README.replace("release 2026.12.2", "release 2026.12.1"), NOTES),
             "README sdk": (README.replace("| 0.9.35 |", "| 0.9.34 |"), NOTES),
-            "README zip": (README.replace("2026.12.2.zip", "0.10.0.zip"), NOTES),
+            "README zip": (README.replace("2026.12.1.zip", "0.10.0.zip"), NOTES),
             "notes compiler sha": (README, NOTES.replace("c" * 8, "e" * 8)),
             "notes compiler release": (README, NOTES.replace("compiler 2026.12.2", "compiler 2026.12.1")),
             "notes sdk": (README, NOTES.replace("SDK 0.9.35", "SDK 0.9.34")),

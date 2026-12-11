@@ -44,7 +44,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-2026.12.2.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.1.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 
@@ -211,7 +211,7 @@ The initial Marketplace listing must already exist.
 
 1. Update `pluginVersion` in `gradle.properties` and merge to `main`. Each
    release's notes are in `docs/release-notes/VERSION.md`; paste them into the release description.
-2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example `2026.12.2`.
+2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example `2026.12.1`.
    Never reuse a released version: take the next COUNT after the latest tag of the month
    (`git fetch --tags`, then `git tag -l '2026.12.*'`). `tools/test_readme_release.py` fails
    when `pluginVersion` is already a tag on another commit, so bump it in the first change after a release.
