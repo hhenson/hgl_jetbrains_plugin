@@ -11,7 +11,7 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
     }
 
     private fun typos(source: String): List<String> {
-        myFixture.enableInspections(SpellCheckingInspection::class.java)
+        myFixture.enableInspections(SpellCheckingInspection())
         myFixture.configureByText("spell.hgl", source)
         return myFixture.doHighlighting().mapNotNull { it.description }
             .filter { it.startsWith("Typo") }
