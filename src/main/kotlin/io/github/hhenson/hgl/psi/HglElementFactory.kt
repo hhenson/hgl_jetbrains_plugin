@@ -5,6 +5,7 @@ import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.IncorrectOperationException
 import io.github.hhenson.hgl.HglFileType
+import io.github.hhenson.hgl.lexer.HglLexerAdapter
 
 /** Builds PSI fragments by parsing a throw-away module. Used by rename. */
 object HglElementFactory {
@@ -12,10 +13,15 @@ object HglElementFactory {
         PsiFileFactory.getInstance(project).createFileFromText("dummy.hgl", HglFileType, text) as HglFile
 
     fun createIdent(project: Project, name: String): HglIdent {
+        val lexer = HglLexerAdapter()
+        lexer.start(name)
+        if (lexer.tokenType != HglTypes.IDENTIFIER || lexer.tokenEnd != name.length) {
+            throw IncorrectOperationException("Invalid HGL identifier: $name")
+        }
         val file = createFile(project, "module $name\n")
-        val moduleDecl = file.moduleDecl ?: error("module declaration expected")
+        val moduleDecl = file.moduleDecl ?: throw IncorrectOperationException("Invalid HGL identifier: $name")
         return PsiTreeUtil.findChildOfType(moduleDecl.modulePath, HglIdent::class.java)
-            ?: error("name expected")
+            ?: throw IncorrectOperationException("Invalid HGL identifier: $name")
     }
 
     /** Member positions also accept keyword spellings (LEX-9). */
