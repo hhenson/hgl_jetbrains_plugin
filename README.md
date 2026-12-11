@@ -6,6 +6,8 @@ navigation for `.hgl` files. Run a named test or application from its gutter ico
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
+**Go to Implementation** on an operator or a call lists the same candidates visible there;
+**Go to Super** inside an implementation goes to its operator.
 Inside the parentheses of a call or struct constructor, choose **View → Parameter Info** to see
 each candidate's signature with the current parameter highlighted.
 When calling a callback, complete a named argument or use Go to Declaration

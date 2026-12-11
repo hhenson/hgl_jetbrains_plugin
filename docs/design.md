@@ -47,6 +47,11 @@ directions (GEN-4). A name index narrows the search to files with an `impl`
 header. Any module can contribute overloads by selectively importing the operator
 in the file that declares them. Candidates also bind to operators in their own
 module or the core prelude. The chooser shows typed signatures and file paths.
+Go to Implementation and Go to Super use the gutter's lookup. At a call, the
+action starts from the operator the call names and keeps the candidates visible
+there; a test-local candidate is visible only from its module's test code.
+Go to Declaration at the call still lists the operator and its candidates.
+Find Usages and Rename at such a call start from the operator.
 
 ## Code documentation
 
