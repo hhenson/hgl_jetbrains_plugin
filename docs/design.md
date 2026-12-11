@@ -393,6 +393,36 @@ The compiler diagnoses reserved type declarations and candidate result guarantee
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
 
+## Formatting
+
+Reformat Code and Enter share one layout over the PSI (SDOC-5). A
+`FormattingService` formats files and selections; a `LineIndentProvider` and an
+Enter-between-braces delegate indent new lines. The platform formatter model is
+not used: NEWLINE is a parser token, not whitespace.
+
+The layout changes only leading indentation, trailing spaces and blank lines.
+Spaces between tokens stay as written because they carry meaning (LEX-27). Line
+breaks between tokens are never removed, and one is added only between top-level
+definitions, so each declaration, statement and generic application ends where it did.
+A line takes one step (four spaces) per enclosing brace, parenthesis, bracket or
+generic list opened on an earlier line, counted once per opening line. In a block
+or at top level, a line inside a node that began on an earlier line continues it
+(LEX-5) and takes one more step: `requires`, `expect`, `=>`, `->` and continued
+operators. `else` and a body's brace on their own line keep the header's indent.
+A continuation aligned under a token of the line above, such as a table of
+expected values or a trailing comment, moves with that line instead.
+An empty line from Enter takes one more step after a token that cannot end the line.
+
+A multi-line comment or text block moves with its first line only when every
+other line can move by the same columns; its text is otherwise left as written.
+A text block's value is therefore unchanged (LEX-25), as is a documentation
+comment's once its common indent is removed (SDOC-2). Runs of blank lines
+collapse to one. Top-level definitions are separated by one blank line, placed
+before any comments above the next one; consecutive imports and the file
+header are left as written. An added line break copies the source's first
+line break (LEX-15). Tests check that the corpus parses to the same tree after
+formatting and that a second pass changes nothing.
+
 ## Toolbar targets
 
 The IDE discovers applications in the source roots and test modules in the

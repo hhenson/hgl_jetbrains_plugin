@@ -1,0 +1,435 @@
+package io.github.hhenson.hgl
+
+import com.intellij.lang.ASTNode
+import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.TokenType
+import com.intellij.testFramework.ParsingTestCase
+import io.github.hhenson.hgl.formatting.HglFormatter
+import io.github.hhenson.hgl.parser.HglParserDefinition
+import io.github.hhenson.hgl.psi.HglTokenSets
+import io.github.hhenson.hgl.psi.HglTypes
+import java.io.File
+
+/** SDOC-5 layout: Reformat Code changes whitespace only and keeps the parse. */
+class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition()) {
+
+    override fun getTestDataPath(): String = "src/test/testData"
+
+    /** Over the pinned corpus the tree is unchanged and a second pass changes nothing. */
+    fun testCorpusKeepsTreeAndIsIdempotent() {
+        val failures = ArrayList<String>()
+        var count = 0
+        var changed = 0
+        for (directory in listOf("spec", "core", "golden")) {
+            val root = File(testDataPath, "parser/$directory")
+            for (file in root.walkTopDown().filter { it.isFile && it.extension == "hgl" }.sortedBy { it.path }) {
+                count++
+                val text = file.readText()
+                val once = format(text)
+                if (once != text) changed++
+                val name = "$directory/${file.name}"
+                if (shape(text) != shape(once)) failures += "$name: the tree changed\n${firstDifference(shape(text), shape(once))}"
+                val twice = format(once)
+                if (twice != once) failures += "$name: a second pass changed the text\n${firstDifference(once, twice)}"
+            }
+        }
+        assertTrue("no corpus files; run tools/refresh_test_data.sh", count > 0)
+        assertTrue(
+            "${failures.size} of $count files ($changed reformatted):\n" + failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    fun testBlocksIndentByNesting() = check(
+        """
+        |module m
+        |
+        |fn f(x: i64) -> i64 {
+        |let y = x
+        |        if y > 0 {
+        |  return y
+        |}
+        |    else {
+        |return 0
+        |    }
+        |}
+        """,
+        """
+        |module m
+        |
+        |fn f(x: i64) -> i64 {
+        |    let y = x
+        |    if y > 0 {
+        |        return y
+        |    }
+        |    else {
+        |        return 0
+        |    }
+        |}
+        """,
+    )
+
+    fun testMultiLineArgumentLists() = check(
+        """
+        |module m
+        |
+        |fn f() -> i64 {
+        |let total = g(
+        |1,
+        |            2,
+        |)
+        |    return g(1,
+        |  2)
+        |}
+        """,
+        """
+        |module m
+        |
+        |fn f() -> i64 {
+        |    let total = g(
+        |        1,
+        |        2,
+        |    )
+        |    return g(1,
+        |        2)
+        |}
+        """,
+    )
+
+    /** A continuation aligned under the line above keeps its column relative to that line. */
+    fun testAlignedArgumentsMoveWithTheirLine() = check(
+        """
+        |module m
+        |
+        |test t {
+        |assert eval g(a: [1,  2],
+        |              b: [10, 20]) == [11, 22]
+        |}
+        """,
+        """
+        |module m
+        |
+        |test t {
+        |    assert eval g(a: [1,  2],
+        |                  b: [10, 20]) == [11, 22]
+        |}
+        """,
+    )
+
+    fun testGenericParameterList() = check(
+        """
+        |module m
+        |
+        |operator summarize<
+        |T,
+        |        const max_size: i64,
+        |    >(window: rolling_window<T, max_size>) -> T
+        """,
+        """
+        |module m
+        |
+        |operator summarize<
+        |    T,
+        |    const max_size: i64,
+        |>(window: rolling_window<T, max_size>) -> T
+        """,
+    )
+
+    /** Clauses and continued expressions take one step; a body brace and `else` do not. */
+    fun testContinuationLines() = check(
+        """
+        |module m
+        |
+        |fn f<T>(value: T) -> T
+        |requires T in {f64}
+        |=> value
+        |
+        |fn g(a: f64)
+        |-> f64
+        |{
+        |a
+        |}
+        |
+        |fn h(a: f64) -> f64 =>
+        |a
+        |+ 1.0
+        """,
+        """
+        |module m
+        |
+        |fn f<T>(value: T) -> T
+        |    requires T in {f64}
+        |    => value
+        |
+        |fn g(a: f64)
+        |    -> f64
+        |{
+        |    a
+        |}
+        |
+        |fn h(a: f64) -> f64 =>
+        |    a
+        |    + 1.0
+        """,
+    )
+
+    fun testSwitchCases() = check(
+        """
+        |module m
+        |
+        |fn f(x: i64) -> str {
+        |switch x {
+        |case 1:
+        |return "one"
+        |default:
+        |return "other"
+        |}
+        |}
+        """,
+        """
+        |module m
+        |
+        |fn f(x: i64) -> str {
+        |    switch x {
+        |        case 1:
+        |            return "one"
+        |        default:
+        |            return "other"
+        |    }
+        |}
+        """,
+    )
+
+    /** LEX-25: a text block moves with its line, so its value keeps the same text. */
+    fun testTextBlockMovesWithItsLine() = check(
+        """
+        |module m
+        |
+        |fn usage() -> str {
+        |let text = ${"\"\"\""}
+        |    Usage: run
+        |
+        |      -v  verbose
+        |    ${"\"\"\""}
+        |return text
+        |}
+        """,
+        """
+        |module m
+        |
+        |fn usage() -> str {
+        |    let text = ${"\"\"\""}
+        |        Usage: run
+        |
+        |          -v  verbose
+        |        ${"\"\"\""}
+        |    return text
+        |}
+        """,
+    )
+
+    /** Removing the shift would cut into the text: the block stays as written. */
+    fun testTextBlockThatCannotMoveStays() = check(
+        """
+        |module m
+        |
+        |fn usage() -> str {
+        |        let text = ${"\"\"\""}
+        |    Usage
+        |${"\"\"\""}
+        |    return text
+        |}
+        """,
+        """
+        |module m
+        |
+        |fn usage() -> str {
+        |    let text = ${"\"\"\""}
+        |    Usage
+        |${"\"\"\""}
+        |    return text
+        |}
+        """,
+    )
+
+    fun testTextBlockInAnArgumentList() = check(
+        """
+        |module m
+        |
+        |fn f() -> str {
+        |return join(
+        |${"\"\"\""}
+        |    a
+        |    ${"\"\"\""},
+        |"b",
+        |)
+        |}
+        """,
+        """
+        |module m
+        |
+        |fn f() -> str {
+        |    return join(
+        |        ${"\"\"\""}
+        |            a
+        |            ${"\"\"\""},
+        |        "b",
+        |    )
+        |}
+        """,
+    )
+
+    fun testDocumentationCommentMovesWhole() = check(
+        """
+        |module m
+        |
+        |struct S {
+        |/**
+        | Summary.
+        |
+        | Fields:
+        |     x: the value
+        | */
+        |x: i64
+        |}
+        """,
+        """
+        |module m
+        |
+        |struct S {
+        |    /**
+        |     Summary.
+        |
+        |     Fields:
+        |         x: the value
+        |     */
+        |    x: i64
+        |}
+        """,
+    )
+
+    /** SDOC-5: one blank line between definitions, imports together, comments stay with what follows. */
+    fun testBlankLinesBetweenDefinitions() = check(
+        """
+        |module m
+        |use a::{b}
+        |use a::{c}
+        |fn f() -> i64 => 1
+        |# About g.
+        |fn g() -> i64 => 2
+        |
+        |
+        |
+        |fn h() -> i64 => 3
+        """,
+        """
+        |module m
+        |use a::{b}
+        |use a::{c}
+        |
+        |fn f() -> i64 => 1
+        |
+        |# About g.
+        |fn g() -> i64 => 2
+        |
+        |fn h() -> i64 => 3
+        """,
+    )
+
+    fun testTrailingSpacesAndAlignedComments() = check(
+        "module m\n\nfn f() -> i64 {   \n    let x = 1        # one\n                     # two\n  return x\n}\n",
+        "module m\n\nfn f() -> i64 {\n    let x = 1        # one\n                     # two\n    return x\n}\n",
+    )
+
+    /** LEX-15: an added line break takes the source's first form. */
+    fun testAddedLineBreakTakesTheSourceForm() = check(
+        "module m\r\nfn f() -> i64 {\r\nreturn 1\r\n}\r\nfn g() -> i64 => 2\r\n",
+        "module m\r\nfn f() -> i64 {\r\n    return 1\r\n}\r\n\r\nfn g() -> i64 => 2\r\n",
+    )
+
+    /** Spaces between tokens carry meaning (LEX-27) and stay as written. */
+    fun testSpacesWithinALineStay() = check(
+        "module m\n\nfn f() -> bool {\nreturn  x <y\n}\n",
+        "module m\n\nfn f() -> bool {\n    return  x <y\n}\n",
+    )
+
+    fun testLineIndentForEnter() {
+        val text = "module m\n\nfn f() -> i64 {\n    let x = a +\n\n    return g(1,\n\n}\n"
+        val file = createPsiFile("enter", text)
+        assertEquals("        ", HglFormatter.lineIndent(file, text.indexOf("+\n") + 2))
+        assertEquals("        ", HglFormatter.lineIndent(file, text.indexOf("1,\n") + 3))
+        assertEquals("", HglFormatter.lineIndent(file, text.length))
+        val header = "module m\n\nfn f() -> i64 =>\n"
+        assertEquals("    ", HglFormatter.lineIndent(createPsiFile("eof", header), header.length))
+        // Inside a text block the indent is part of the value: Enter leaves it alone.
+        val block = "module m\n\nfn f() -> str {\n    let t = \"\"\"\n        a\n        \"\"\"\n    return t\n}\n"
+        assertNull(HglFormatter.lineIndent(createPsiFile("text", block), block.indexOf("a\n")))
+    }
+
+    private fun check(input: String, expected: String) {
+        val source = input.trimMargin().let { if (input.startsWith("\n")) it + "\n" else it }
+        val wanted = expected.trimMargin().let { if (expected.startsWith("\n")) it + "\n" else it }
+        val once = format(source)
+        assertEquals(wanted, once)
+        assertEquals("tree changed", shape(source), shape(once))
+        assertEquals("second pass changed the text", once, format(once))
+    }
+
+    private fun format(text: String): String = HglFormatter.format(createPsiFile("formatted", text))
+
+    /**
+     * The tree with whitespace dropped, each run of line breaks counted once, and a text
+     * block or comment by its content: a text block by its value (LEX-25), a comment
+     * with each line's leading spaces removed.
+     */
+    private fun shape(text: String): String {
+        val out = StringBuilder()
+        shape(createPsiFile("shape", text).node, out)
+        return out.toString()
+    }
+
+    private fun shape(node: ASTNode, out: StringBuilder) {
+        val type = node.elementType
+        val psi = node.psi
+        if (node.firstChildNode == null) {
+            when {
+                type == TokenType.WHITE_SPACE -> if (node.chars.contains('\\')) out.append("\\ ")
+                type == HglTypes.NEWLINE -> if (!out.endsWith("NL ")) out.append("NL ")
+                type in HglTokenSets.COMMENTS -> out.append(type).append('[')
+                    .append(node.text.lines().joinToString("\n") { it.trimStart(' ', '\t') }).append("] ")
+                type == HglTypes.STRING_LITERAL && node.text.startsWith("\"\"\"") ->
+                    out.append("TEXT[").append(textBlockValue(node.text)).append("] ")
+                psi is PsiErrorElement -> out.append("ERROR(").append(psi.errorDescription).append(") ")
+                else -> out.append(type).append('[').append(node.text).append("] ")
+            }
+            return
+        }
+        out.append(type).append(if (psi is PsiErrorElement) "(${psi.errorDescription})" else "").append("( ")
+        var child = node.firstChildNode
+        while (child != null) {
+            shape(child, out)
+            child = child.treeNext
+        }
+        out.append(") ")
+    }
+
+    private fun textBlockValue(text: String): String {
+        val lines = text.split(Regex("\r\n|\r|\n"))
+        if (lines.size < 2) return "MALFORMED $text"
+        val prefix = lines.last().removeSuffix("\"\"\"")
+        if (prefix.any { it != ' ' && it != '\t' }) return "MALFORMED $text"
+        return lines.subList(1, lines.size - 1).joinToString("\n") { line ->
+            when {
+                line.all { it == ' ' || it == '\t' } -> ""
+                line.startsWith(prefix) -> line.removePrefix(prefix)
+                else -> "MALFORMED $line"
+            }
+        }
+    }
+
+    private fun firstDifference(a: String, b: String): String {
+        val at = a.zip(b).indexOfFirst { (x, y) -> x != y }.let { if (it < 0) minOf(a.length, b.length) else it }
+        val from = maxOf(0, at - 120)
+        return "  before: ${a.substring(from, minOf(a.length, at + 120))}\n  after:  ${b.substring(from, minOf(b.length, at + 120))}"
+    }
+}
