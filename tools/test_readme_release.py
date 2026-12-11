@@ -4,7 +4,8 @@ pinned compiler in step with gradle.properties, spec/ and tools/test-compiler.pi
 The compiler release and hgraph SDK version come from the pinned compiler's
 Cargo.toml and HGRAPH_TAG, read with `git show` from a compiler clone that holds
 the pin: $HGL_TEST_COMPILER_DIR, else build/test-compiler (tools/build_test_compiler.sh).
-Without such a clone those two checks are skipped; the rest need no network.
+Without such a clone those two checks are skipped, unless HGL_REQUIRE_PINNED_COMPILER
+is set, as CI does after building the pinned compiler; the rest need no network.
 """
 import os
 from pathlib import Path
@@ -191,7 +192,10 @@ class ReadmeReleaseTest(unittest.TestCase):
 
     def test_compiler_release_and_sdk_were_checked_against_the_pinned_compiler(self):
         if pinned_compiler_facts(compiler_pin()) is None:
-            self.skipTest("no compiler clone holding the pin; set HGL_TEST_COMPILER_DIR")
+            message = "no compiler clone holding the pin; set HGL_TEST_COMPILER_DIR"
+            if os.environ.get("HGL_REQUIRE_PINNED_COMPILER"):
+                self.fail(message)
+            self.skipTest(message)
 
 
 if __name__ == "__main__":
