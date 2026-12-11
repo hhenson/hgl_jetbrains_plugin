@@ -472,8 +472,10 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
     }
 
     private fun check(input: String, expected: String) {
-        val source = input.trimMargin().let { if (input.startsWith("\n")) it + "\n" else it }
-        val wanted = expected.trimMargin().let { if (expected.startsWith("\n")) it + "\n" else it }
+        // Margin text is a raw string from a new line; anything else is exact, line breaks included.
+        val source = if (input.startsWith("\n")) input.trimMargin() + "\n" else input
+        val wanted = if (expected.startsWith("\n")) expected.trimMargin() + "\n" else expected
+        if (!input.startsWith("\n")) assertEquals("line breaks reach the formatter", input, createPsiFile("raw", input).text)
         val once = format(source)
         assertEquals(wanted, once)
         assertEquals("tree changed", shape(source), shape(once))
