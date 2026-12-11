@@ -10,6 +10,7 @@ import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.refactoring.BaseRefactoringProcessor.ConflictsInTestsException
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.ui.UIUtil
+import com.intellij.util.ui.tree.TreeUtil
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglFile
@@ -721,11 +722,20 @@ class HglPlatformTest : HglEditorFixture() {
                 test fixture_ticks {
                     assert eval fixture(v: [1.0]) == [1.0]
                 }
+                test context_ticks {
+                    const expected_context: f64 = 1.0
+                    assert eval fixture(v: [1.0]) == [expected_context]
+                }
             }
 
             test midpoint_ticks {
                 const expected_midpoint: f64 = 1.5
                 assert eval midpoint(quote: [Quote(bid: 1.0, ask: 2.0)]) == [expected_midpoint]
+            }
+
+            test range_ticks {
+                const expected_range: f64 = 1.0
+                assert eval midpoint(quote: [Quote(bid: 0.5, ask: 1.5)]) == [expected_range]
             }
             """.trimIndent(),
         )
@@ -755,8 +765,12 @@ class HglPlatformTest : HglEditorFixture() {
              -test context
               fixture
               fixture_ticks
+              -context_ticks
+               expected_context
              -midpoint_ticks
               expected_midpoint
+             -range_ticks
+              expected_range
 
             """.trimIndent(),
             render(model.root, 0),
@@ -770,7 +784,19 @@ class HglPlatformTest : HglEditorFixture() {
             val tree = requireNotNull(UIUtil.findComponentOfType(view.component, JTree::class.java))
             PlatformTestUtil.expandAll(tree)
             val expanded = PlatformTestUtil.print(tree, false)
-            assertTrue(expanded, expanded.lineSequence().any { it.trim() == "expected_midpoint" })
+            fun nodeText(node: Any?): String =
+                requireNotNull(PlatformTestUtil.toString(TreeUtil.getUserObject(node), null))
+            fun expandedPaths(text: String): List<List<String>> = (0 until tree.rowCount)
+                .map { tree.getPathForRow(it).path.toList() }
+                .filter { nodeText(it.last()) == text }
+                .map { path -> path.map { nodeText(it) } }
+
+            assertEquals(expanded, listOf(listOf("a.hgl", "test context", "context_ticks", "expected_context")),
+                expandedPaths("expected_context"))
+            assertEquals(expanded, listOf(listOf("a.hgl", "midpoint_ticks", "expected_midpoint")),
+                expandedPaths("expected_midpoint"))
+            assertEquals(expanded, listOf(listOf("a.hgl", "range_ticks", "expected_range")),
+                expandedPaths("expected_range"))
         } finally {
             Disposer.dispose(view)
         }
