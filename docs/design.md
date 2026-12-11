@@ -433,6 +433,15 @@ begins a string and what follows can follow one. The third quote of `"""` adds a
 content line and a closing line, one step in (LEX-25), unless another unpaired
 `"""` in the file is its partner.
 
+## Surround With
+
+Code > Surround With offers `if`, `if`/`else`, `for` and `while` for one or more
+complete statements of a single body, with the comments between and around them.
+A selection that cuts a statement, includes a declaration or spans two bodies
+offers nothing. The new header goes in as `if condition {`, `for item in items {`
+or `while condition {`; the formatter indents the result and the placeholder is
+selected. A statement sharing its line with other code is moved to its own line.
+
 ## Formatting
 
 Reformat Code and Enter share one layout over the PSI (SDOC-5). A
