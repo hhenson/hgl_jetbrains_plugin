@@ -109,7 +109,7 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
             return last.textRangeInParent
         }
 
-        fun lookupFor(declaration: HglNamedElement): LookupElement =
+        fun lookupFor(declaration: HglNamedElement): LookupElementBuilder =
             LookupElementBuilder.create(declaration, declaration.name ?: "")
                 .withIcon(HglPresentation.iconOf(declaration))
                 .withTypeText(HglPresentation.kindOf(declaration), true)
