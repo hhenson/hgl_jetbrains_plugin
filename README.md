@@ -212,6 +212,9 @@ The initial Marketplace listing must already exist.
 1. Update `pluginVersion` in `gradle.properties` and merge to `main`. Each
    release's notes are in `docs/release-notes/VERSION.md`; paste them into the release description.
 2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example `2026.12.1`.
+   Never reuse a released version: take the next COUNT after the latest tag of the month
+   (`git fetch --tags`, then `git tag -l '2026.12.*'`). `tools/test_readme_release.py` fails
+   when `pluginVersion` is already a tag on another commit, so bump it in the first change after a release.
 3. The workflow tests both IDEs, verifies the ZIP, uploads it to Marketplace,
    and attaches the installable ZIP directly to the GitHub release.
 
