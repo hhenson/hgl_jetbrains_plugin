@@ -1,12 +1,19 @@
 package io.github.hhenson.hgl.parser;
 
+import com.intellij.lang.ASTNode;
 import com.intellij.lang.PsiBuilder;
+import com.intellij.lang.PsiBuilderFactory;
 import com.intellij.openapi.util.Key;
 import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
+import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import io.github.hhenson.hgl.lexer.HglLexerAdapter;
+import io.github.hhenson.hgl.psi.HglFileElementType;
 import io.github.hhenson.hgl.psi.HglTokenSets;
 import io.github.hhenson.hgl.psi.HglTypes;
 
@@ -42,6 +49,45 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             // GEN-10 expansions and GEN-14 constant expressions other than a closing `>`.
             HglTypes.ELLIPSIS, HglTypes.LE, HglTypes.GE, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.SPACESHIP,
             HglTypes.ANDAND, HglTypes.OROR, HglTypes.BANG);
+
+    private static final TokenSet GENERIC_TYPE_NAMES = TokenSet.create(
+            HglTypes.IDENTIFIER, HglTypes.TUPLE_KW, HglTypes.LIST_KW, HglTypes.SET_KW, HglTypes.DICT_KW,
+            HglTypes.ROLLING_WINDOW_KW, HglTypes.ATOMIC_KW, HglTypes.ENDPOINT_KW, HglTypes.RESULT_KW, HglTypes.DELTA_KW);
+
+    /** The binary operators of the expression group; each takes a line break on either side (the *_op rules). */
+    private static final TokenSet BINARY_OPERATORS = TokenSet.create(
+            HglTypes.OROR, HglTypes.ANDAND, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.LT, HglTypes.LE, HglTypes.GE,
+            HglTypes.SPACESHIP, HglTypes.PLUS, HglTypes.MINUS, HglTypes.STAR, HglTypes.SLASH, HglTypes.FLOOR_SLASH,
+            HglTypes.PERCENT);
+
+    /**
+     * LEX-5: inside an angle list a line break after these leaves the argument incomplete: a binary
+     * operator, prefix {@code !} (unaryExpression) or a comma. Contextual {@code in} is checked apart.
+     */
+    private static final TokenSet GROUPED_BREAK_AFTER = TokenSet.orSet(BINARY_OPERATORS,
+            TokenSet.create(HglTypes.BANG, HglTypes.COMMA));
+
+    /** LEX-5: inside an angle list these continue the argument or list after a line break. */
+    private static final TokenSet GROUPED_BREAK_BEFORE = TokenSet.orSet(BINARY_OPERATORS,
+            TokenSet.create(HglTypes.GT, HglTypes.COMMA, HglTypes.DOT));
+
+    /**
+     * Tokens that end an operand, so a following {@code in} can be the membership operator. A
+     * keyword directly after {@code .} is a member name (member_name) and ends one too.
+     */
+    private static final TokenSet MEMBERSHIP_LEFT = TokenSet.create(
+            HglTypes.IDENTIFIER, HglTypes.INT_LITERAL, HglTypes.FLOAT_LITERAL, HglTypes.STRING_LITERAL,
+            HglTypes.TEMPORAL_LITERAL, HglTypes.PLACEHOLDER, HglTypes.TRUE_KW, HglTypes.FALSE_KW,
+            HglTypes.NULL_KW, HglTypes.RPAREN, HglTypes.RBRACKET, HglTypes.RBRACE);
+
+    /**
+     * Tokens that begin a membership collection after {@code in}. A prefix operator or {@code .}
+     * is left out: after a name {@code in} it also reads as a binary operator or a field.
+     */
+    private static final TokenSet MEMBERSHIP_RIGHT = TokenSet.create(
+            HglTypes.IDENTIFIER, HglTypes.INT_LITERAL, HglTypes.FLOAT_LITERAL, HglTypes.STRING_LITERAL,
+            HglTypes.TEMPORAL_LITERAL, HglTypes.PLACEHOLDER, HglTypes.TRUE_KW, HglTypes.FALSE_KW,
+            HglTypes.NULL_KW, HglTypes.LPAREN, HglTypes.LBRACKET, HglTypes.LBRACE);
 
     private static final TokenSet TRIVIA = TokenSet.create(
             TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
@@ -84,9 +130,15 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return text != null && text.contentEquals(keyword.toString());
     }
 
+    /** Set while look-ahead parses speculatively: every remap must roll back with the parse. */
+    private static final Key<Boolean> SPECULATIVE = Key.create("hgl.speculative");
+
     private static boolean remapAndAdvance(PsiBuilder b, IElementType keyword) {
-        if (keyword == HglTypes.STRIP_NULL_KW) b.remapCurrentTokenAndRestoreOnRollback(keyword);
-        else b.remapCurrentToken(keyword);
+        if (keyword == HglTypes.STRIP_NULL_KW || Boolean.TRUE.equals(b.getUserData(SPECULATIVE))) {
+            b.remapCurrentTokenAndRestoreOnRollback(keyword);
+        } else {
+            b.remapCurrentToken(keyword);
+        }
         b.advanceLexer();
         return true;
     }
@@ -95,9 +147,15 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     public static boolean kw(PsiBuilder b, int level, String keywordToken) {
         IElementType keyword = keywordType(keywordToken);
         if (!isIdentifierWithText(b, keyword)) return false;
-        if (keyword == HglTypes.CONST_KW && b.lookAhead(1) != HglTypes.FN_KW &&
-                b.lookAhead(1) != HglTypes.IDENTIFIER) return false;
+        if (keyword == HglTypes.CONST_KW && !isConstDecl(b, level)) return false;
         return remapAndAdvance(b, keyword);
+    }
+
+    /** Predicate: contextual `const` starts a function or named constant declaration. Consumes nothing. */
+    public static boolean isConstDecl(PsiBuilder b, int level) {
+        if (!isIdentifierWithText(b, HglTypes.CONST_KW)) return false;
+        IElementType next = b.lookAhead(1);
+        return next == HglTypes.FN_KW || next == HglTypes.IDENTIFIER;
     }
 
     /** Consume `const` as a constraint modifier only when a type follows. */
@@ -148,7 +206,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     public static boolean inBlock(PsiBuilder b, int level, Parser parser) {
-        return withLayout(b, level, parser, false);
+        return scope(b, level, (builder, l) -> withLayout(builder, l, parser, false));
     }
 
     private static boolean withLayout(PsiBuilder b, int level, Parser parser, boolean grouped) {
@@ -187,23 +245,158 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return Boolean.TRUE.equals(b.getUserData(GROUPED));
     }
 
+    /** Consume expression membership only where a logical break allows it to continue. */
+    public static boolean membershipIn(PsiBuilder b, int level) {
+        if (!isIdentifierWithText(b, HglTypes.IN_KW) ||
+                (!grouped(b, level) && afterCommentBreak(b, level))) return false;
+        return remapAndAdvance(b, HglTypes.IN_KW);
+    }
+
     public static boolean continuesLine(PsiBuilder b, int level) {
         b.getTokenType(); // Advance past whitespace and comments before counting breaks.
-        return Boolean.TRUE.equals(b.getUserData(GROUPED)) || precedingBreaks(b) < 2;
+        return Boolean.TRUE.equals(b.getUserData(GROUPED)) || precedingBreaks(b, true) < 2;
     }
 
     /** A multiline comment can separate statements even when the lexer has no NEWLINE token there. */
     public static boolean afterCommentBreak(PsiBuilder b, int level) {
         b.getTokenType(); // Skip leading whitespace and comments before examining them.
-        return precedingBreaks(b) > 0;
+        return precedingBreaks(b, true) > 0;
+    }
+
+    /** Keywords that begin a declaration and no expression. */
+    private static final TokenSet DECLARATION_KEYWORDS = TokenSet.create(
+            HglTypes.USE_KW, HglTypes.OPERATOR_KW, HglTypes.INSTANTIATE_KW, HglTypes.STRUCT_KW, HglTypes.ENUM_KW,
+            HglTypes.TEST_KW, HglTypes.EXPORT_KW, HglTypes.IMPL_KW, HglTypes.ABSTRACT_KW, HglTypes.MODULE_KW, HglTypes.AT);
+
+    /** Tokens that continue an expression after a name: an operator, a qualifier, options or a field. */
+    private static final TokenSet NAME_CONTINUATIONS = TokenSet.orSet(BINARY_OPERATORS, TokenSet.create(
+            HglTypes.GT, HglTypes.COLONCOLON, HglTypes.LBRACE, HglTypes.DOT, HglTypes.RAISES_KW, HglTypes.NEWLINE));
+
+    /** LEX-27: a call's or an index's opening delimiter continues a name only directly after it. */
+    private static final TokenSet ADJACENT_SUFFIXES = TokenSet.create(HglTypes.LPAREN, HglTypes.LBRACKET);
+
+    /**
+     * FN-20, LEX-5: a bare {@code expect} continues across one logical break, but a line that begins
+     * a declaration, or a name nothing continues (the next guard's {@code expect x}), is no condition.
+     */
+    public static boolean nextClauseAfterBreak(PsiBuilder b, int level) {
+        IElementType token = b.getTokenType();
+        if (precedingBreaks(b, true) == 0) return false;
+        IElementType next = b.lookAhead(1);
+        if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;
+        if (DECLARATION_KEYWORDS.contains(token)) return true;
+        if (token != HglTypes.IDENTIFIER || next == null) return false;
+        // `expect -x` starts a guard unless the parser knows `expect` as a value to subtract from.
+        if (next == HglTypes.MINUS && isIdentifierWithText(b, HglTypes.EXPECT_KW)) {
+            return !guardOperand(b, b.getTokenText());
+        }
+        if (NAME_CONTINUATIONS.contains(next)) return false;
+        if (ADJACENT_SUFFIXES.contains(next)) return b.rawLookup(1) != next; // `expect (x > 0)` is a guard.
+        if (next != HglTypes.IDENTIFIER) return true;
+        RawCursor cursor = new RawCursor(b);
+        cursor.next();
+        return !cursor.isMembership(cursor.offset()); // EXPR-21: `expect in limits` continues.
+    }
+
+    private static final Key<Set<String>> GUARD_FILE_BINDINGS = Key.create("hgl.guard.fileBindings");
+    private static final TokenSet CONSTANT_DECLARATIONS = TokenSet.create(HglTypes.CONSTANT_DECL);
+    private static final TokenSet IMPORT_DECLARATIONS = TokenSet.create(HglTypes.USE_DECL);
+    private static final TokenSet IMPORT_ITEMS = TokenSet.create(HglTypes.IMPORT_ITEM);
+
+    private static boolean guardOperand(PsiBuilder b, String name) {
+        Boolean value = frames(b).valueBinding(name);
+        if (value != null) return value;
+        Set<String> names = b.getUserData(GUARD_FILE_BINDINGS);
+        if (names == null) {
+            names = guardFileBindings(b, name);
+            b.putUserData(GUARD_FILE_BINDINGS, names);
+        }
+        return names.contains(name);
+    }
+
+    /** UNIT-2/6: use the grammar to find file constants in either order and selective imports. */
+    private static Set<String> guardFileBindings(PsiBuilder b, String operand) {
+        PsiBuilder probe = PsiBuilderFactory.getInstance().createBuilder(
+                new HglParserDefinition(), new HglLexerAdapter(), b.getOriginalText());
+        // Continue the subtraction in this parse when the operand is unresolved, without another probe.
+        probe.putUserData(GUARD_FILE_BINDINGS, Set.of(operand));
+        ASTNode file = new HglParser().parse(HglFileElementType.INSTANCE, probe);
+        Set<String> names = new HashSet<>();
+        for (ASTNode constant : file.getChildren(CONSTANT_DECLARATIONS)) addBindingName(names, constant);
+        for (ASTNode use : file.getChildren(IMPORT_DECLARATIONS)) {
+            ASTNode imports = use.findChildByType(HglTypes.IMPORT_SET);
+            if (imports == null) continue;
+            for (ASTNode item : imports.getChildren(IMPORT_ITEMS)) addBindingName(names, item);
+        }
+        return names;
+    }
+
+    private static void addBindingName(Set<String> names, ASTNode declaration) {
+        ASTNode ident = declaration.findChildByType(HglTypes.IDENT);
+        if (ident != null) names.add(ident.getText());
+    }
+
+    /** Detect a comment break without looking back across a consumed NEWLINE. */
+    public static boolean afterCommentBreakOnLine(PsiBuilder b, int level) {
+        b.getTokenType();
+        return precedingBreaks(b, false) > 0;
+    }
+
+    private static final Key<Integer> FILE_RECOVERY_START = Key.create("hgl.layout.fileRecoveryStart");
+
+    public static boolean startFileItem(PsiBuilder b, int level) {
+        b.putUserData(FILE_RECOVERY_START, null);
+        return true;
+    }
+
+    /** Preserve a comment break after recovery advances, but consume its first invalid token. */
+    public static boolean afterFileRecoveryCommentBreak(PsiBuilder b, int level) {
+        b.getTokenType();
+        Integer start = b.getUserData(FILE_RECOVERY_START);
+        if (start == null) {
+            b.putUserData(FILE_RECOVERY_START, b.rawTokenIndex());
+            return false;
+        }
+        return b.rawTokenIndex() > start && afterCommentBreakOnLine(b, level);
+    }
+
+    private static final Key<ArrayDeque<Integer>> BLOCK_ITEM_STARTS = Key.create("hgl.layout.blockItemStarts");
+
+    public static boolean openBlockItem(PsiBuilder b, int level) {
+        ArrayDeque<Integer> starts = b.getUserData(BLOCK_ITEM_STARTS);
+        if (starts == null) {
+            starts = new ArrayDeque<>();
+            b.putUserData(BLOCK_ITEM_STARTS, starts);
+        }
+        b.getTokenType();
+        starts.push(b.rawTokenIndex());
+        return true;
+    }
+
+    public static boolean closeBlockItem(PsiBuilder b, int level) {
+        b.getUserData(BLOCK_ITEM_STARTS).pop();
+        return true;
+    }
+
+    public static boolean abandonBlockItem(PsiBuilder b, int level) {
+        closeBlockItem(b, level);
+        return false;
+    }
+
+    /** A comment break ends recovery once the current block item has consumed input. */
+    public static boolean afterBlockItemCommentBreak(PsiBuilder b, int level) {
+        ArrayDeque<Integer> starts = b.getUserData(BLOCK_ITEM_STARTS);
+        Integer start = starts == null ? null : starts.peek();
+        return start != null && afterCommentBreakOnLine(b, level) && b.rawTokenIndex() > start;
     }
 
     /** LEX-5/21: count up to two logical breaks. One multiline comment contributes one. */
-    private static int precedingBreaks(PsiBuilder b) {
+    private static int precedingBreaks(PsiBuilder b, boolean countNewlines) {
         int breaks = 0;
         for (int i = -1; breaks < 2; i--) {
             IElementType token = b.rawLookup(i);
             if (token == HglTypes.NEWLINE) {
+                if (!countNewlines) break;
                 breaks++;
             } else if (token == HglTypes.BLOCK_COMMENT || token == HglTypes.DOC_COMMENT) {
                 CharSequence source = b.getOriginalText();
@@ -290,8 +483,20 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         b.advanceLexer();
         operatorOptions(b, level + 1);
         HglParser.nls(b, level + 1);
-        if (!HglParser.expr(b, level + 1, 5)) b.error("operand expected");
+        if (!HglParser.expr(b, level + 1, 5)) reportError(b, "operand expected");
         return true;
+    }
+
+    /**
+     * Report a syntax error at the current token the way Grammar-Kit's own reports do: the
+     * enclosing frame records its position, so it reaches the parent frames when its rule is
+     * kept and is discarded when the rule rolls back ({@link #lastErrorAt}). Every direct error
+     * in this parser goes through here (ScopeFramesTest checks it).
+     */
+    private static void reportError(PsiBuilder b, String message) {
+        b.error(message);
+        Frame frame = ErrorState.get(b).currentFrame;
+        if (frame != null) frame.errorReportedAt = Math.max(frame.errorReportedAt, b.rawTokenIndex());
     }
 
     /** Keep configured operands outside Grammar-Kit's expression-group expansion. */
@@ -308,57 +513,109 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * Decide whether {@code name<} (or {@code name::name<}) at the current
      * position opens an applied struct constructor: every token up to the
      * matching {@code >} must be one a generic-argument list can contain, a
+     * nested {@code <} must touch a name that can take generic arguments (bare or
+     * {@code ::}-qualified, not a dot-selected member), a
      * parenthesised group is skipped by balance alone, a newline is admitted
-     * only after {@code <} or {@code ,} or before {@code >} or {@code ,}, and
+     * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,},
+     * prefix {@code !} or a binary operator, or before {@code >}, {@code ,},
+     * {@code .} or a binary operator, or on either side of an {@code in} that
+     * stands between two operands (EXPR-21), never between two operands, nor
+     * before an {@code in(} or {@code in[} that can start a statement calling or
+     * indexing a name {@code in} (LEX-5) unless a list is already certain. After
+     * a name this file declares generic (GEN-14, {@link #knownGeneric}) the
+     * {@code <} opens a list and every break in it continues it. And
      * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
      * Consumes nothing.
      */
     public static boolean appliedConstructorAhead(PsiBuilder b, int level) {
-        return genericAhead(b, false);
+        return genericAhead(b, level, false) == APPLICATION;
     }
 
     public static boolean functionReferenceAhead(PsiBuilder b, int level) {
-        return genericAhead(b, true);
+        return genericAhead(b, level, true) == APPLICATION;
     }
 
-    private static boolean genericAhead(PsiBuilder b, boolean argumentReference) {
-        if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
+    /**
+     * GEN-14: a name this file declares generic, touching a {@code <} whose list never closes.
+     * The tree records the open list; the compiler reports generic.invalid_application.
+     */
+    public static boolean unclosedApplicationAhead(PsiBuilder b, int level) {
+        if (b.getTokenType() != HglTypes.IDENTIFIER || b.rawLookup(1) != HglTypes.LT) return false;
+        return genericAhead(b, level, false) == UNCLOSED && knownGeneric(b, String.valueOf(b.getTokenText()));
+    }
+
+    /** {@link #genericAhead} outcomes: no application, an application, or a list that never closes. */
+    private static final int NONE = 0;
+    private static final int APPLICATION = 1;
+    private static final int UNCLOSED = 2;
+
+    private static int genericAhead(PsiBuilder b, int level, boolean argumentReference) {
+        if (b.getTokenType() != HglTypes.IDENTIFIER) return NONE;
+        String name = String.valueOf(b.getTokenText());
         RawCursor cursor = new RawCursor(b);
         boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
         cursor.next(); // past the identifier
         if (cursor.type() == HglTypes.COLONCOLON) {
+            name = null; // A module-qualified name is not resolved here.
             cursor.next();
-            if (cursor.type() != HglTypes.IDENTIFIER) return false;
+            if (cursor.type() != HglTypes.IDENTIFIER) return NONE;
             touchesGeneric = cursor.followedBy(HglTypes.LT);
             cursor.next();
         }
-        if (!touchesGeneric) return false;
+        if (!touchesGeneric) return NONE;
 
-        int depth = 0;
+        int depth = 1;
         int parens = 0;
         IElementType previous = HglTypes.LT;
-        for (; cursor.type() != null; cursor.next()) {
+        // The significant token before `previous`: a DOT there makes `previous` a selected member.
+        IElementType selector = null;
+        int previousAt = cursor.offset();
+        // A comma of this list's own level (outside brackets, parentheses and nested generic
+        // arguments): no statement holds one, so the tokens are a list.
+        boolean listComma = false;
+        int brackets = 0;
+        Boolean known = null;
+        for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
-            if (kind == null) return false;
             if (parens > 0) {
-                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return false;
+                if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) return UNCLOSED;
                 if (kind == HglTypes.LPAREN) parens++;
                 if (kind == HglTypes.RPAREN) parens--;
                 continue;
             }
             if (kind == HglTypes.NEWLINE) {
-                if (previous == HglTypes.LT || previous == HglTypes.COMMA) continue;
-                IElementType next = cursor.peekPastNewlines();
-                if (next == HglTypes.GT || next == HglTypes.COMMA) continue;
-                return false;
+                if (known == null) known = name != null && knownGeneric(b, name);
+                if (known) continue;
+                if (GROUPED_BREAK_AFTER.contains(previous) || cursor.isMembership(previousAt)) continue;
+                int nextAt = cursor.pastNewlines();
+                if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt))) continue;
+                if (!cursor.isMembership(nextAt)) return NONE;
+                // `in(` or `in[` starting a line can also begin a statement that calls or indexes a
+                // name `in` (LEX-5, LEX-27); prefer it unless a list is certain: an enclosing group, a
+                // comma already in this list, or an `in[...]` that no single index expression fills.
+                IElementType touching = cursor.typeAt(nextAt + 1);
+                if (touching != HglTypes.LPAREN && touching != HglTypes.LBRACKET) continue;
+                if (grouped(b, level) || listComma) continue;
+                if (touching == HglTypes.LBRACKET && !indexFills(b, level, nextAt + 1)) continue;
+                return NONE;
             }
             if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
-                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return false;
+                    !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) return UNCLOSED;
+            if (kind == HglTypes.LBRACKET) {
+                brackets++;
+            } else if (kind == HglTypes.RBRACKET) {
+                if (brackets > 0) brackets--;
+            } else if (kind == HglTypes.COMMA && brackets == 0 && depth == 1) {
+                listComma = true;
+            }
             if (kind == HglTypes.LPAREN) {
                 parens++;
             } else if (kind == HglTypes.RPAREN) {
-                return false;
-            } else if (kind == HglTypes.LT) {
+                return UNCLOSED;
+            } else if (kind == HglTypes.LT && GENERIC_TYPE_NAMES.contains(cursor.rawPrevious()) &&
+                    selector != HglTypes.DOT) {
+                // Only a bare or `::`-qualified name takes generic arguments (qualified_name); after a
+                // dot-selected member, `<` is a comparison however it is spaced.
                 depth++;
             } else if (kind == HglTypes.GT) {
                 depth--;
@@ -367,14 +624,216 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                     IElementType next = cursor.type();
                     if (argumentReference) {
                         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
-                        return next == HglTypes.COMMA || next == HglTypes.RPAREN;
+                        return next == HglTypes.COMMA || next == HglTypes.RPAREN ? APPLICATION : NONE;
                     }
-                    return next == HglTypes.LPAREN || next == HglTypes.LBRACE;
+                    return next == HglTypes.LPAREN || next == HglTypes.LBRACE ? APPLICATION : NONE;
                 }
             }
+            selector = previous;
             previous = kind;
+            previousAt = cursor.offset();
         }
+        return UNCLOSED;
+    }
+
+    /**
+     * The bracket at raw offset {@code open} holds one clean expression reaching its {@code ]}:
+     * an index (index_suffix). A comma belongs to the production that owns it, so
+     * {@code [idx<1, 2>()]} is an index and {@code [1, 2]} and {@code [2,]} are not. Consumes nothing.
+     */
+    private static boolean indexFills(PsiBuilder b, int level, int open) {
+        int inside = b.rawTokenIndex() + open + 1;
+        Boolean speculative = b.getUserData(SPECULATIVE);
+        b.putUserData(SPECULATIVE, true);
+        PsiBuilder.Marker marker = enter_section_(b, level, _AND_);
+        boolean result = false;
+        try {
+            while (b.getTokenType() != null && b.rawTokenIndex() < inside) b.advanceLexer();
+            if (b.getTokenType() != null) {
+                HglParser.nls(b, level + 1);
+                // Its own scope frame keeps a probe's bindings (an anonymous function's parameters) out.
+                if (scope(b, level + 1, (builder, l) -> withLayout(builder, l, (bb, ll) -> HglParser.expr(bb, ll + 1, -1), true, null))) {
+                    HglParser.nls(b, level + 1);
+                    result = b.getTokenType() == HglTypes.RBRACKET;
+                }
+            }
+        } finally {
+            exit_section_(b, level, marker, result, false, null);
+            b.putUserData(SPECULATIVE, speculative);
+        }
+        return result;
+    }
+
+    private static final Key<Set<String>> GENERIC_DECLARATIONS = Key.create("hgl.generic.declarations");
+
+    private static final TokenSet GENERIC_DECLARATION_KEYWORDS = TokenSet.create(
+            HglTypes.FN_KW, HglTypes.STRUCT_KW, HglTypes.OPERATOR_KW);
+
+    /**
+     * GEN-14: {@code name} is a generic this file declares ({@code fn}, {@code struct} or
+     * {@code operator} with generic parameters) and no binding in scope at the current token
+     * shadows. A narrow same-file fact: an imported or qualified name is unknown.
+     */
+    private static boolean knownGeneric(PsiBuilder b, String name) {
+        Set<String> names = b.getUserData(GENERIC_DECLARATIONS);
+        if (names == null) {
+            names = genericDeclarations(b);
+            b.putUserData(GENERIC_DECLARATIONS, names);
+        }
+        return names.contains(name) && !isBound(b, name);
+    }
+
+    private static Set<String> genericDeclarations(PsiBuilder b) {
+        Set<String> generic = new HashSet<>();
+        IElementType before = null;
+        for (int i = -b.rawTokenIndex(); ; i++) {
+            if ((i & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
+            IElementType kind = b.rawLookup(i);
+            if (kind == null) break;
+            if (kind == HglTypes.NEWLINE || TRIVIA.contains(kind)) continue;
+            if (kind == HglTypes.IDENTIFIER && GENERIC_DECLARATION_KEYWORDS.contains(before) &&
+                    b.rawLookup(i + 1) == HglTypes.LT) {
+                generic.add(rawText(b, i));
+            }
+            before = kind;
+        }
+        return generic;
+    }
+
+    /**
+     * Value bindings in scope while parsing ({@link ScopeFrames}): one frame per declaration,
+     * unnamed test-context member, named test body, anonymous function, block and look-ahead
+     * probe; the grammar's {@code ident <<bound>>} adds to the innermost and a complete, kept
+     * constant to its named test or the file. Frames follow the real parse, so a call's labels,
+     * a default's contents and a neighbouring declaration never bind here.
+     */
+    private static final Key<ScopeFrames> SCOPES = Key.create("hgl.scope.frames");
+
+    private static ScopeFrames frames(PsiBuilder b) {
+        ScopeFrames frames = b.getUserData(SCOPES);
+        if (frames == null) {
+            frames = new ScopeFrames();
+            b.putUserData(SCOPES, frames);
+        }
+        return frames;
+    }
+
+    public static boolean scope(PsiBuilder b, int level, Parser parser) {
+        ScopeFrames frames = frames(b);
+        int depth = frames.depth();
+        frames.open(ScopeFrames.SCOPE);
+        try {
+            return parser.parse(b, level);
+        } finally {
+            frames.truncate(depth); // with anything an inner rule left open
+        }
+    }
+
+    /** FN-14: open an anonymous function's frame inside fn_expr, which keeps its accessors. */
+    public static boolean openScope(PsiBuilder b, int level) {
+        frames(b).open(ScopeFrames.FUNCTION);
+        return true;
+    }
+
+    /** Close the anonymous function's frame; fn_expr pins on {@code fn}, so this always runs. */
+    public static boolean closeScope(PsiBuilder b, int level) {
+        frames(b).close(ScopeFrames.FUNCTION);
+        return true;
+    }
+
+    /**
+     * A declaration's scope. A constant it declares binds only when the declaration is kept and
+     * no syntax error was reported from the constant's name on, including one a pinned type or
+     * initializer recovered from. {@code parser} includes the boundary a named test's
+     * declaration loop checks, so a declaration that loop rolls back binds nothing.
+     */
+    public static boolean declarationScope(PsiBuilder b, int level, Parser parser) {
+        ScopeFrames frames = frames(b);
+        ScopeFrames.Pending enclosing = frames.beginDeclaration();
+        boolean kept = false;
+        try {
+            kept = scope(b, level, parser);
+            return kept;
+        } finally {
+            frames.endDeclaration(enclosing, kept, lastErrorAt(b)); // after scope closed its frame
+        }
+    }
+
+    /**
+     * The raw token index of the last syntax error reported in the enclosing rule, or -1. A
+     * finished rule passes its errors up to its parent's frame and a rolled-back rule's errors
+     * are discarded (GeneratedParserUtilBase), so this covers every kept rule inside it.
+     */
+    private static int lastErrorAt(PsiBuilder b) {
+        Frame frame = ErrorState.get(b).currentFrame;
+        return frame == null ? -1 : frame.errorReportedAt;
+    }
+
+    /** A named test's body is one frame (TST-1); it closes on every outcome of the body. */
+    public static boolean testScope(PsiBuilder b, int level, Parser parser) {
+        ScopeFrames frames = frames(b);
+        int depth = frames.depth();
+        frames.open(ScopeFrames.TEST);
+        try {
+            return parser.parse(b, level);
+        } finally {
+            frames.truncate(depth);
+        }
+    }
+
+    /** Open an unnamed test-context member's frame before its declaration choice. */
+    public static boolean openMemberScope(PsiBuilder b, int level) {
+        frames(b).open(ScopeFrames.MEMBER);
+        return true;
+    }
+
+    /** Close the member's frame after a declaration. */
+    public static boolean closeMemberScope(PsiBuilder b, int level) {
+        frames(b).close(ScopeFrames.MEMBER);
+        return true;
+    }
+
+    /** Close the member's frame when no declaration matched, and fail so recovery takes over. */
+    public static boolean abandonMemberScope(PsiBuilder b, int level) {
+        frames(b).close(ScopeFrames.MEMBER);
         return false;
+    }
+
+    /** The name just parsed (the grammar's {@code ident <<bound>>}) binds in the innermost scope. */
+    public static boolean bound(PsiBuilder b, int level) {
+        String text = previousName(b);
+        if (text != null) frames(b).bind(text);
+        return true;
+    }
+
+    /** The constant name just parsed; it binds when its declaration ends ({@link #declarationScope}). */
+    public static boolean declareConstant(PsiBuilder b, int level) {
+        String text = previousName(b);
+        if (text != null) frames(b).declareConstant(text, b.rawTokenIndex());
+        return true;
+    }
+
+    /** The identifier just consumed, skipping the whitespace and comments after it. */
+    private static String previousName(PsiBuilder b) {
+        b.getTokenType(); // Position past trailing whitespace before looking back.
+        int at = -1;
+        while (TRIVIA.contains(b.rawLookup(at))) at--;
+        return b.rawLookup(at) == HglTypes.IDENTIFIER ? rawText(b, at) : null;
+    }
+
+    private static boolean isBound(PsiBuilder b, String name) {
+        return frames(b).isBound(name);
+    }
+
+    /** Type parameters and packs shadow generic names but supply no operand to a guard. */
+    public static boolean boundType(PsiBuilder b, int level) {
+        String text = previousName(b);
+        if (text != null) frames(b).bindType(text);
+        return true;
+    }
+
+    private static String rawText(PsiBuilder b, int at) {
+        return b.getOriginalText().subSequence(b.rawTokenTypeStart(at), b.rawTokenTypeStart(at + 1)).toString();
     }
 
     /** A forward-only cursor over the raw token stream that skips whitespace and comments. */
@@ -394,6 +853,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             return builder.rawLookup(offset);
         }
 
+        IElementType rawPrevious() {
+            return builder.rawLookup(offset - 1);
+        }
+
         void next() {
             do {
                 offset++;
@@ -403,13 +866,54 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
         /** The first token type after the current run of newlines, without moving. */
         IElementType peekPastNewlines() {
-            int probe = offset;
+            return builder.rawLookup(pastNewlines());
+        }
+
+        int offset() {
+            return offset;
+        }
+
+        IElementType typeAt(int at) {
+            return builder.rawLookup(at);
+        }
+
+        /**
+         * EXPR-21: the token at {@code at} is the contextual membership operator: an identifier
+         * spelled {@code in} between the end of one operand and the start of a collection. An
+         * {@code in} after an operator, {@code .} or {@code ::}, or before an operator, is an
+         * operand name.
+         */
+        boolean isMembership(int at) {
+            if (builder.rawLookup(at) != HglTypes.IDENTIFIER) return false;
+            int start = builder.rawTokenTypeStart(at);
+            int end = builder.rawTokenTypeStart(at + 1);
+            if (!HglTypes.IN_KW.toString().contentEquals(builder.getOriginalText().subSequence(start, end))) {
+                return false;
+            }
+            return endsOperand(skipLayout(at, -1)) &&
+                    MEMBERSHIP_RIGHT.contains(builder.rawLookup(skipLayout(at, 1)));
+        }
+
+        private boolean endsOperand(int at) {
+            IElementType kind = builder.rawLookup(at);
+            return MEMBERSHIP_LEFT.contains(kind) || (HglTokenSets.KEYWORDS.contains(kind) &&
+                    builder.rawLookup(skipLayout(at, -1)) == HglTypes.DOT);
+        }
+
+        /** The offset of the first token after the current run of newlines, without moving. */
+        int pastNewlines() {
+            return skipLayout(offset, 1);
+        }
+
+        /** The nearest offset from {@code at} in {@code step}'s direction that is not a newline or trivia. */
+        private int skipLayout(int at, int step) {
+            int probe = at;
             IElementType kind;
             do {
-                probe++;
+                probe += step;
                 kind = builder.rawLookup(probe);
             } while (kind == HglTypes.NEWLINE || TRIVIA.contains(kind));
-            return kind;
+            return probe;
         }
     }
 }

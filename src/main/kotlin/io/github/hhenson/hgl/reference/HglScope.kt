@@ -102,10 +102,7 @@ object HglScope {
     internal fun resolve(from: PsiElement, name: String, includeImplementations: Boolean): List<PsiElement> {
         val testCandidates = includeImplementations && isTestCode(from)
         val includeLocalImpls = includeImplementations && !testCandidates
-        val direct = scopes(from)
-            .map { scope -> scope.filter { it.name == name && (includeLocalImpls || !it.isOperatorImplementation) } }
-            .firstOrNull { it.isNotEmpty() }
-            ?: return emptyList()
+        val direct = nearestBindings(from, includeLocalImpls) { it.name == name } ?: return emptyList()
         val declarations = direct.flatMap { declaration ->
             if (declaration is HglImportItem) declaration.importedDeclarations().ifEmpty { listOf(declaration) }
             else listOf(declaration)
@@ -177,6 +174,17 @@ object HglScope {
     /** A qualifier must still name the file's import alias at the use site (UNIT-12). */
     fun findAlias(from: PsiElement, alias: String): HglUseAlias? =
         resolve(from, alias, includeImplementations = false).singleOrNull() as? HglUseAlias
+
+    /** Look up the proposed qualifier as if the alias already had its new name. */
+    internal fun aliasRenameConflict(from: HglQualifiedName, alias: HglUseAlias, newName: String): HglNamedElement? =
+        nearestBindings(from, includeImplementations = false) { it == alias || it.name == newName }
+            ?.firstOrNull { it != alias }
+
+    private fun nearestBindings(
+        from: PsiElement, includeImplementations: Boolean, matches: (HglNamedElement) -> Boolean,
+    ): List<HglNamedElement>? = scopes(from)
+        .map { scope -> scope.filter { matches(it) && (includeImplementations || !it.isOperatorImplementation) } }
+        .firstOrNull { it.isNotEmpty() }
 
     /** The module files a `use` declaration refers to. */
     fun targetFiles(useDecl: HglUseDecl): List<HglFile> {

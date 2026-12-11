@@ -47,6 +47,7 @@
                                       implementationClass="io.github.hhenson.hgl.structure.HglStructureViewFactory"/>
         <lang.findUsagesProvider language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglFindUsagesProvider"/>
         <lang.refactoringSupport language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglRefactoringSupportProvider"/>
+        <renamePsiElementProcessor implementation="io.github.hhenson.hgl.reference.HglAliasRenameProcessor"/>
         <completion.contributor language="HGL"
                                 implementationClass="io.github.hhenson.hgl.completion.HglCompletionContributor"/>
         <platform.backend.documentation.linkHandler implementation="io.github.hhenson.hgl.documentation.HglDocLinkHandler"/>

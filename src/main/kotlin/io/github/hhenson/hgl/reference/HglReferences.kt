@@ -32,6 +32,7 @@ import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglStateDecl
+import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglUseDecl
 import io.github.hhenson.hgl.psi.HglWhenStmt
 import io.github.hhenson.hgl.structure.HglPresentation
@@ -105,6 +106,18 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
     }
 }
 
+/** The file-visible import alias in `alias::name`. */
+internal class HglQualifierReference(element: HglQualifiedName) :
+    PsiReferenceBase<HglQualifiedName>(element, element.identList.first().textRangeInParent) {
+
+    override fun resolve() = HglScope.findAlias(element, element.identList.first().text)
+
+    override fun handleElementRename(newElementName: String): PsiElement {
+        element.identList.first().replace(HglElementFactory.createIdent(element.project, newElementName))
+        return element
+    }
+}
+
 /** The declaration an imported name refers to in its module. */
 class HglImportItemReference(element: HglImportItem) :
     PsiPolyVariantReferenceBase<HglImportItem>(element, element.nameIdentifier?.textRangeInParent ?: TextRange.EMPTY_RANGE) {
@@ -134,7 +147,7 @@ internal val HglInjectItem.capabilityType: String? get() = when (name) {
     else -> null
 }
 
-internal fun PsiElement.declaredValueType(): HglQualifiedName? = when (this) {
+internal fun PsiElement.declaredType(): HglType? = when (this) {
     is HglParameter -> type
     is HglConfigurationParameter -> type
     is HglAnonymousParameter -> type
@@ -143,7 +156,9 @@ internal fun PsiElement.declaredValueType(): HglQualifiedName? = when (this) {
     is HglStateDecl -> type
     is HglCacheDecl -> type
     else -> null
-}?.namedType?.qualifiedName
+}
+
+internal fun PsiElement.declaredValueType(): HglQualifiedName? = declaredType()?.namedType?.qualifiedName
 
 internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMemberName>? {
     val receiver = (member.parent as? HglFieldExpr)?.expr as? HglReferenceExpr ?: return null

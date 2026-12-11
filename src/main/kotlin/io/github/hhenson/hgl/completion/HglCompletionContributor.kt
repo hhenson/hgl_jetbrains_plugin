@@ -6,6 +6,7 @@ import com.intellij.codeInsight.completion.CompletionParameters
 import com.intellij.codeInsight.completion.CompletionProvider
 import com.intellij.codeInsight.completion.CompletionResultSet
 import com.intellij.codeInsight.completion.CompletionType
+import com.intellij.codeInsight.completion.CompletionUtilCore
 import com.intellij.codeInsight.completion.InsertionContext
 import com.intellij.codeInsight.lookup.LookupElementBuilder
 import com.intellij.patterns.PlatformPatterns.psiElement
@@ -18,6 +19,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
 import com.intellij.util.ProcessingContext
 import io.github.hhenson.hgl.HglLanguage
+import io.github.hhenson.hgl.psi.HglAddExpr
 import io.github.hhenson.hgl.psi.HglArgument
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssertStmt
@@ -50,14 +52,18 @@ import io.github.hhenson.hgl.psi.HglStructBody
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglTypes
+import io.github.hhenson.hgl.reference.CompoundArgument
 import io.github.hhenson.hgl.reference.HglGenericKind
 import io.github.hhenson.hgl.reference.HglQualifiedNameReference
 import io.github.hhenson.hgl.reference.HglScope
 import io.github.hhenson.hgl.reference.angleParameterKind
 import io.github.hhenson.hgl.reference.callArguments
 import io.github.hhenson.hgl.reference.callLabels
+import io.github.hhenson.hgl.reference.compoundArgument
 import io.github.hhenson.hgl.reference.compoundOptionLabels
 import io.github.hhenson.hgl.reference.configuration
+import io.github.hhenson.hgl.reference.declaredType
+import io.github.hhenson.hgl.reference.isCompoundAssignment
 import io.github.hhenson.hgl.structure.HglPresentation
 
 /**
@@ -81,7 +87,7 @@ class HglCompletionContributor : CompletionContributor() {
             if (previous == HglTypes.DOT || previous == HglTypes.COLONCOLON) return
 
             if (addConfigurationLabels(position, result) ||
-                addCompoundAssignmentLabels(position, result) ||
+                addCompoundAssignmentLabels(parameters, result) ||
                 addCallLabels(position, result)
             ) return
             for (word in contextKeywords(position, previousLeaf, previous)) {
@@ -118,7 +124,8 @@ class HglCompletionContributor : CompletionContributor() {
         }
 
         /** Recognize an unfinished first option inside `x +={ }` before a colon is typed (EXPR-18). */
-        private fun addCompoundAssignmentLabels(position: PsiElement, result: CompletionResultSet): Boolean {
+        private fun addCompoundAssignmentLabels(parameters: CompletionParameters, result: CompletionResultSet): Boolean {
+            val position = parameters.position
             val reference = position.parentOfType<HglReferenceExpr>() ?: return false
             val ident = reference.qualifiedName.identList.singleOrNull() ?: return false
             if (!PsiTreeUtil.isAncestor(ident, position, false)) return false
@@ -127,28 +134,72 @@ class HglCompletionContributor : CompletionContributor() {
             val block = statement.parent as? HglBlock ?: return false
             if (block.children.filterNot { it is PsiComment || it is PsiErrorElement }.singleOrNull() != statement) return false
             val blockExpr = block.parent as? HglBlockExpr ?: return false
-            val assignment = blockExpr.parent as? HglAssignmentTail ?: return false
-            if (assignment.operatorConfiguration != null) return false
-            val labels = assignment.compoundOptionLabels(editing = null)
-            if (labels.isEmpty()) return false
+            val follower = sameLineFollower(blockExpr)
+            val subtracted = blockExpr.parent !is HglAssignmentTail
+            val assignment = (if (subtracted) leftmostOperandOf(blockExpr, follower) else blockExpr.parent as HglAssignmentTail)
+                ?: return false
+            if (!assignment.isCompoundAssignment || assignment.operatorConfiguration != null) return false
+            // EXPR-10: adjacency alone does not make a configuration; `x +={y}` may be a braced right operand (EXPR-9).
+            // An operand after the braces on their line does, except that `x += {y} - z` subtracts from a written block.
+            val configuration = if (subtracted) ident.text == CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED else follower != null
+            val rightOperand = if (configuration) originalRightOperand(parameters, blockExpr) else null
+            val labels = assignment.compoundOptionLabels(editing = null, rightOperand = rightOperand)
             labels.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
-            val touchesOperator = assignment.firstChild.textRange.endOffset == blockExpr.textRange.startOffset
-            if (touchesOperator || hasSameLineFollower(blockExpr)) {
+            if (configuration) {
                 result.stopHere()
                 return true
             }
             return false
         }
 
-        private fun hasSameLineFollower(element: PsiElement): Boolean {
+        private fun originalRightOperand(parameters: CompletionParameters, block: HglBlockExpr): CompoundArgument {
+            // The opening brace precedes the completion replacement and keeps its source offset.
+            val originalBlock = parameters.originalFile.findElementAt(block.textRange.startOffset)?.parentOfType<HglBlockExpr>()
+                ?: return CompoundArgument()
+            val follower = sameLineFollower(originalBlock) ?: return CompoundArgument()
+            val expression = generateSequence(follower.parent) { it.parent }
+                .takeWhile { it.textRange.startOffset == follower.textRange.startOffset }
+                .filterIsInstance<HglExpr>().lastOrNull()
+            if (expression != null) return expression.compoundArgument()
+            // Recovery can leave the right operand as a bare token outside the assignment tree.
+            if (follower.node.elementType == HglTypes.IDENTIFIER && sameLineFollower(follower) == null) {
+                val type = HglScope.resolve(originalBlock, follower.text, includeImplementations = false).singleOrNull()?.declaredType()
+                return CompoundArgument(type, isScalar = type?.scalarType != null)
+            }
+            return CompoundArgument()
+        }
+
+        /**
+         * The completion copy reads `x +={} -1` as `{…} - 1`. Returns the assignment whose right operand starts with
+         * [blockExpr] when a binary minus follows it.
+         */
+        private fun leftmostOperandOf(blockExpr: HglBlockExpr, follower: PsiElement?): HglAssignmentTail? {
+            val difference = blockExpr.parent as? HglAddExpr ?: return null
+            if (follower?.node?.elementType != HglTypes.MINUS || follower.parent != difference) return null
+            var child: PsiElement = blockExpr
+            var parent = child.parent
+            while (parent is HglExpr && parent.firstChild == child) {
+                child = parent
+                parent = parent.parent
+            }
+            return parent as? HglAssignmentTail
+        }
+
+        /** The first token after [element] on its logical line (LEX-5/21), or null at a break or a closing brace. */
+        private fun sameLineFollower(element: PsiElement): PsiElement? {
             var leaf = PsiTreeUtil.nextLeaf(element)
             while (leaf != null) {
                 val type = leaf.node.elementType
-                if (type == HglTypes.NEWLINE || type == HglTypes.RBRACE) return false
-                if (type != TokenType.WHITE_SPACE && leaf !is PsiComment) return true
+                if (type == HglTypes.NEWLINE || type == HglTypes.RBRACE) return null
+                // LEX-26: a `\` continuation is whitespace and keeps the line; a comment's break ends it (LEX-21).
+                if (leaf is PsiComment) {
+                    if (leaf.textContains('\n') || leaf.textContains('\r')) return null
+                } else if (type != TokenType.WHITE_SPACE && leaf.textLength != 0) {
+                    return leaf
+                }
                 leaf = PsiTreeUtil.nextLeaf(leaf)
             }
-            return false
+            return null
         }
 
         /** Returns true when the existing colon makes this a label-only position. */

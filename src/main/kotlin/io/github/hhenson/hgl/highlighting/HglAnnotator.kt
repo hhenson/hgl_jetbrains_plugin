@@ -108,7 +108,8 @@ class HglAnnotator : Annotator {
     }
 
     private fun annotateReference(reference: HglQualifiedName, holder: AnnotationHolder) {
-        val last = reference.identList.lastOrNull() ?: return
+        val names = reference.identList
+        val last = names.lastOrNull() ?: return
         if (reference.isDescriptorType() || reference.isFieldTypesDomain()) {
             colour(holder, last, HglColors.CONTEXTUAL_KEYWORD)
             return
@@ -120,12 +121,12 @@ class HglAnnotator : Annotator {
                 HglColors.CONTEXTUAL_KEYWORD
             targets.isNotEmpty() -> keyForTargets(targets)
             reference.parent is HglNamedType -> HglColors.STRUCT_REFERENCE
-            last.text in INTRINSICS -> HglColors.INTRINSIC
+            names.size == 1 && last.text in INTRINSICS -> HglColors.INTRINSIC
             isCallee(reference) -> HglColors.FUNCTION_CALL
             else -> null
         }
         if (key != null) colour(holder, last, key)
-        if (reference.identList.size == 2) colour(holder, reference.identList[0], HglColors.MODULE_PATH)
+        if (names.size == 2) colour(holder, names[0], HglColors.MODULE_PATH)
     }
 
     private fun bindsCorePredicate(reference: HglQualifiedName, targets: List<PsiElement>): Boolean {
