@@ -1,6 +1,7 @@
 package io.github.hhenson.hgl
 
 import com.intellij.lang.ASTNode
+import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.TokenType
 import com.intellij.testFramework.ParsingTestCase
@@ -352,6 +353,81 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
         "module m\n\nfn f() -> bool {\nreturn  x <y\n}\n",
         "module m\n\nfn f() -> bool {\n    return  x <y\n}\n",
     )
+
+    /** A selection touching any line of a moving text block formats the block and its first line whole. */
+    fun testSelectionInsideATextBlockMovesItWhole() {
+        val source = """
+            |module m
+            |
+            |fn usage() -> str {
+            |let text = ${"\"\"\""}
+            |    Usage: run
+            |
+            |      -v  verbose
+            |    ${"\"\"\""}
+            |return text
+            |}
+            |""".trimMargin()
+        val moved = """
+            |module m
+            |
+            |fn usage() -> str {
+            |    let text = ${"\"\"\""}
+            |        Usage: run
+            |
+            |          -v  verbose
+            |        ${"\"\"\""}
+            |return text
+            |}
+            |""".trimMargin()
+        // Content only, the closing delimiter only, and the opening line only.
+        checkSelection(source, "Usage: run", moved)
+        checkSelection(source, "    ${"\"\"\""}\n", moved)
+        checkSelection(source, "let text", moved)
+        // Outside the block, the block stays as written.
+        checkSelection(source, "return text", source.replace("return text", "    return text"))
+    }
+
+    fun testSelectionInsideADocumentationComment() {
+        val source = """
+            |module m
+            |
+            |struct S {
+            |/**
+            | Summary.
+            |
+            | Fields:
+            |     x: the value
+            | */
+            |x: i64
+            |}
+            |""".trimMargin()
+        val moved = """
+            |module m
+            |
+            |struct S {
+            |    /**
+            |     Summary.
+            |
+            |     Fields:
+            |         x: the value
+            |     */
+            |x: i64
+            |}
+            |""".trimMargin()
+        checkSelection(source, "Fields:", moved)
+        checkSelection(source, "x: the value", moved)
+        checkSelection(source, " */", moved)
+    }
+
+    private fun checkSelection(source: String, marker: String, expected: String) {
+        val at = source.indexOf(marker)
+        assertTrue("no $marker", at >= 0)
+        val file = createPsiFile("selected", source)
+        val result = HglFormatter.apply(source, HglFormatter.edits(file, listOf(TextRange(at, at + marker.trimEnd('\n').length))))
+        assertEquals("selection at $marker", expected, result)
+        assertEquals("tree changed for selection at $marker", shape(source), shape(result))
+    }
 
     fun testLineIndentForEnter() {
         val text = "module m\n\nfn f() -> i64 {\n    let x = a +\n\n    return g(1,\n\n}\n"

@@ -46,8 +46,10 @@ object HglFormatter {
 
 private enum class LineKind { CODE, BLANK, INTERIOR }
 
-private class Line(val start: Int, val end: Int, val next: Int) {
+private class Line(val index: Int, val start: Int, val end: Int, val next: Int) {
     var kind = LineKind.BLANK
+    /** Union-find link: a moving multi-line token's lines are formatted together with its first line. */
+    var group = index
     /** End of the leading spaces and tabs (CODE and BLANK lines). */
     var indentEnd = start
     /** Index of the line's first token (CODE lines). */
@@ -86,8 +88,14 @@ private class Layout(root: ASTNode) {
 
     fun edits(ranges: List<TextRange>?): List<Edit> {
         val edits = ArrayList<Edit>()
+        // A text block's value and a comment's text depend on all of its lines moving by the
+        // same columns, so a selection touching any of them formats the token and its first line whole.
+        val selected = HashSet<Int>()
         for (line in lines) {
-            if (ranges != null && ranges.none { it.startOffset <= line.end && line.start <= it.endOffset }) continue
+            if (ranges == null || ranges.any { it.startOffset <= line.end && line.start <= it.endOffset }) selected += root(line)
+        }
+        for (line in lines) {
+            if (root(line) !in selected) continue
             if (line.delete) {
                 edits += Edit(line.start, line.next, "")
                 continue
@@ -108,6 +116,18 @@ private class Layout(root: ASTNode) {
             trailingSpace(line)?.let { edits += Edit(it, line.end, "") }
         }
         return edits
+    }
+
+    private fun root(line: Line): Int {
+        var at = line.index
+        while (lines[at].group != at) at = lines[at].group
+        return at
+    }
+
+    private fun join(a: Line, b: Line) {
+        val ra = root(a)
+        val rb = root(b)
+        if (ra != rb) lines[maxOf(ra, rb)].group = minOf(ra, rb)
     }
 
     fun indentAt(offset: Int): String? {
@@ -150,7 +170,7 @@ private class Layout(root: ASTNode) {
             val c = text[i]
             if (c == '\n' || c == '\r') {
                 val next = if (c == '\r' && i + 1 < text.length && text[i + 1] == '\n') i + 2 else i + 1
-                lines += Line(start, i, next)
+                lines += Line(lines.size, start, i, next)
                 start = next
                 i = next
             } else {
@@ -158,7 +178,7 @@ private class Layout(root: ASTNode) {
             }
         }
         // After a final line break, the empty last line is where Enter at the end of the file lands.
-        if (start < text.length || lines.isNotEmpty()) lines += Line(start, text.length, text.length)
+        if (start < text.length || lines.isNotEmpty()) lines += Line(lines.size, start, text.length, text.length)
     }
 
     /** Index of the leaf holding [offset], or -1 past the end. */
@@ -291,6 +311,7 @@ private class Layout(root: ASTNode) {
             when (line.kind) {
                 LineKind.INTERIOR -> {
                     val shift = shifts.getOrPut(line.first) { tokenShift(line.first) }
+                    if (shift != 0) join(line, lineOf(starts[line.first]))
                     if (shift != 0 && hasContent(line, line.first)) line.shift = shift
                     line.newCols = line.oldCols + line.shift
                 }

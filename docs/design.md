@@ -416,7 +416,8 @@ An empty line from Enter takes one more step after a token that cannot end the l
 A multi-line comment or text block moves with its first line only when every
 other line can move by the same columns; its text is otherwise left as written.
 A text block's value is therefore unchanged (LEX-25), as is a documentation
-comment's once its common indent is removed (SDOC-2). Runs of blank lines
+comment's once its common indent is removed (SDOC-2). A selection that touches
+any line of such a token formats the token and its first line whole. Runs of blank lines
 collapse to one. Top-level definitions are separated by one blank line, placed
 before any comments above the next one; consecutive imports and the file
 header are left as written. An added line break copies the source's first

@@ -30,6 +30,18 @@ class HglFormattingEditorTest : HglEditorFixture() {
         myFixture.checkResult("module m\n\nfn f() -> i64 {\nlet x = 1\n    return x\n}\n")
     }
 
+    /** Selecting a text block's content moves the whole block with its line, so its value stays (LEX-25). */
+    fun testReformatSelectionInsideATextBlock() {
+        val quotes = "\"\"\""
+        val text = "module m\n\nfn f() -> str {\nlet t = $quotes\n    Usage\n    $quotes\nreturn t\n}\n"
+        myFixture.configureByText("a.hgl", text)
+        val content = text.indexOf("Usage")
+        WriteCommandAction.runWriteCommandAction(project) {
+            CodeStyleManager.getInstance(project).reformatText(myFixture.file, listOf(TextRange(content, content + 5)))
+        }
+        myFixture.checkResult("module m\n\nfn f() -> str {\n    let t = $quotes\n        Usage\n        $quotes\nreturn t\n}\n")
+    }
+
     fun testEnterBetweenBraces() {
         myFixture.configureByText("a.hgl", "module m\n\nfn f() -> i64 {<caret>}\n")
         myFixture.type('\n')
