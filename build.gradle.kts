@@ -40,6 +40,7 @@ dependencies {
         if (localPath.isPresent) local(localPath) else clion(providers.gradleProperty("platformVersion"))
         bundledModule("intellij.platform.debugger")
         bundledModule("intellij.platform.dap")
+        bundledModule("intellij.spellchecker")
         bundledPlugin("com.intellij.platform.testRunner")
         bundledPlugin("com.intellij.clion-compdb")
         testFramework(TestFrameworkType.Platform)
