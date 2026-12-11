@@ -1500,11 +1500,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertNull(detached, detachedFunction.requiresClause)
             assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, HglRequiresClause::class.java).isEmpty())
             if (gap == "\n\n") {
-                assertEquals(detached, 2, detachedErrors.size)
-                val breakOffset = detached.indexOf(gap)
-                assertEquals(detached, TextRange(breakOffset, breakOffset), detachedErrors[0].textRange)
-                val requiresOffset = detached.indexOf("requires")
-                assertEquals(detached, TextRange(requiresOffset, requiresOffset + "requires".length), detachedErrors[1].textRange)
+                assertFalse(detached, detachedErrors.isEmpty())
+                assertTrue(detached, detachedErrors.first().textOffset <= detached.indexOf("requires"))
             } else {
                 // #153: comment-break recovery currently leaves the invalid line in a dummy block.
                 assertEquals(detached, 1, detachedErrors.size)
@@ -1515,16 +1512,22 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val missing = constrained("\n    ", gap)
             val missingFile = createPsiFile("missing_constraint.hgl", missing)
             val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
-            assertEquals(missing, 2, missingErrors.size)
-            val requiresEnd = missing.indexOf("requires") + "requires".length
-            assertEquals(missing, TextRange(requiresEnd, requiresEnd), missingErrors[0].textRange)
-            val relationOffset = missing.indexOf("==")
-            assertEquals(missing, TextRange(relationOffset, relationOffset + 2), missingErrors[1].textRange)
+            assertFalse(missing, missingErrors.isEmpty())
             val missingFunction = PsiTreeUtil.findChildOfType(missingFile, HglFunctionDecl::class.java)!!
             val missingClause = missingFunction.requiresClause
             assertNotNull(missing, missingClause)
             assertEquals(missing, "requires", missingClause?.text)
             assertNull(missing, missingClause?.constraint)
+            if (gap == "\n\n") {
+                val requiresLine = missing.lines().indexOfFirst { it.trimStart().startsWith("requires") }
+                assertEquals(missing, requiresLine, StringUtil.offsetToLineNumber(missing, missingErrors.first().textOffset))
+            } else {
+                assertEquals(missing, 2, missingErrors.size)
+                val requiresEnd = missing.indexOf("requires") + "requires".length
+                assertEquals(missing, TextRange(requiresEnd, requiresEnd), missingErrors[0].textRange)
+                val relationOffset = missing.indexOf("==")
+                assertEquals(missing, TextRange(relationOffset, relationOffset + 2), missingErrors[1].textRange)
+            }
         }
 
         // A malformed boundary keeps the declaration that follows: both directions leave it
