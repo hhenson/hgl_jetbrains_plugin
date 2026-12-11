@@ -1,6 +1,10 @@
 package io.github.hhenson.hgl
 
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.PsiManager
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.*
 
@@ -73,6 +77,25 @@ class HglGenericResolutionTest : HglEditorFixture() {
         assertEquals("1", open.genericArguments!!.genericArgumentList.single().text)
         assertEquals("return true", incomplete.children.filterIsInstance<HglReturnStmt>().single().text)
         assertEmpty(PsiTreeUtil.findChildrenOfType(incomplete, HglComparisonExpr::class.java))
+    }
+
+    fun testChangingImportedDeclarationUpdatesAnOpenCaller() {
+        val lib = myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        val text = source("module caller\nuse lib::{f}")
+        val caller = myFixture.addFileToProject("caller.hgl", text).virtualFile
+        myFixture.configureFromExistingVirtualFile(caller)
+        fun block() = PsiTreeUtil.findChildOfType(PsiManager.getInstance(project).findFile(caller), HglBlock::class.java)!!
+        assertCall(block())
+        val manager = PsiDocumentManager.getInstance(project)
+        val doc = manager.getDocument(lib)!!
+        for (declaration in listOf("const f: i64 = 1", generic)) {
+            WriteCommandAction.runWriteCommandAction(project) { doc.setText("module lib\nexport $declaration") }
+            manager.commitDocument(doc)
+            myFixture.doHighlighting()
+            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            if (declaration == generic) assertCall(block()) else assertComparisons(block())
+            assertEquals(text, myFixture.editor.document.text)
+        }
     }
 
     fun testUnavailableDeclarationKeepsStatementBoundary() {

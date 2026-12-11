@@ -8,6 +8,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.psi.util.parentOfType
 import io.github.hhenson.hgl.HglLanguage
+import io.github.hhenson.hgl.parser.HglGenericDeclarations
 import io.github.hhenson.hgl.psi.HglAnonymousParameter
 import io.github.hhenson.hgl.psi.HglCacheDecl
 import io.github.hhenson.hgl.psi.HglCallExpr
@@ -59,6 +60,7 @@ class HglAnnotator : Annotator {
 
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
         when (element) {
+            is HglFile -> HglGenericDeclarations.refresh(element)
             is LeafPsiElement -> annotateLeaf(element, holder)
             is HglIdent -> annotateName(element, holder)
             is HglMemberName -> colour(holder, element, when (element.parent) {

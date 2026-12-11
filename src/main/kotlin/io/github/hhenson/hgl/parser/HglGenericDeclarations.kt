@@ -3,15 +3,19 @@ package io.github.hhenson.hgl.parser
 import com.intellij.lang.ASTNode
 import com.intellij.lang.PsiBuilder
 import com.intellij.lang.PsiBuilderFactory
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.TokenType
 import com.intellij.psi.impl.source.resolve.FileContextUtil
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
+import com.intellij.util.FileContentUtilCore
 import com.intellij.util.indexing.FileBasedIndex
 import io.github.hhenson.hgl.lexer.HglLexerAdapter
 import io.github.hhenson.hgl.psi.HglFile
@@ -20,7 +24,12 @@ import io.github.hhenson.hgl.psi.HglTypes.*
 import io.github.hhenson.hgl.reference.HglModuleIndex
 
 /** GEN-14 declaration headers. Detached grammar passes never resolve another file. */
-internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
+internal class HglGenericDeclarations private constructor(private val local: Headers, private val file: HglFile?) {
+    private data class Use(val qualifier: String?, val name: String, val offset: Int)
+    private class Observations(val source: CharSequence, val headers: Headers) {
+        val decisions = java.util.concurrent.ConcurrentHashMap<Use, Boolean>()
+    }
+
     private data class Binding(val name: String, val generic: Boolean, val exported: Boolean)
     private data class Test(val range: TextRange, val bindings: Map<String, List<Binding>>)
     private class Headers(root: ASTNode) {
@@ -46,8 +55,7 @@ internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
         }.groupBy({ it.first }, { it.second })
     }
 
-    private val local = read(builder.originalText)
-    private val file = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY)?.originalFile as? HglFile
+    private var observed: Observations? = null
     // One module lookup per grammar pass. Detached passes have no source file.
     private val modules = mutableMapOf<String, List<Headers>>()
 
@@ -96,6 +104,7 @@ internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
     }
 
     companion object {
+        private val observations = Key.create<Observations>("hgl.generic.observations")
         private val lookup = Key.create<HglGenericDeclarations>("hgl.generic.lookup")
         @JvmField val detached = Key.create<Boolean>("hgl.generic.detached")
         private val kinds = TokenSet.create(FUNCTION_DECL, NATIVE_FUNCTION_DECL, OPERATOR_DECL, STRUCT_DECL,
@@ -109,8 +118,46 @@ internal class HglGenericDeclarations private constructor(builder: PsiBuilder) {
         @JvmStatic
         fun known(builder: PsiBuilder, qualifier: String?, name: String): Boolean {
             if (builder.getUserData(detached) == true) return false
-            val resolver = builder.getUserData(lookup) ?: HglGenericDeclarations(builder).also { builder.putUserData(lookup, it) }
-            return resolver.isGeneric(qualifier, name, builder.currentOffset)
+            val resolver = builder.getUserData(lookup) ?: forParse(builder).also { builder.putUserData(lookup, it) }
+            val use = Use(qualifier, name, builder.currentOffset)
+            return resolver.observed?.decisions?.computeIfAbsent(use) {
+                resolver.isGeneric(qualifier, name, use.offset)
+            } ?: resolver.isGeneric(qualifier, name, use.offset)
+        }
+
+        private fun forParse(builder: PsiBuilder): HglGenericDeclarations {
+            val parsed = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY)
+            val file = parsed?.originalFile as? HglFile
+            val headers = read(builder.originalText)
+            val resolver = HglGenericDeclarations(headers, file)
+            val vf = file?.virtualFile ?: return resolver
+            // Reparse copies belong to the live editor buffer. Completion and other synthetic
+            // copies may contain different text; their choices must not replace the editor's.
+            if (parsed === file || FileDocumentManager.getInstance().getCachedDocument(vf)?.let {
+                    builder.originalText.contentEquals(it.immutableCharSequence)
+                } == true) {
+                resolver.observed = Observations(builder.originalText, headers).also { file.putUserData(observations, it) }
+            }
+            return resolver
+        }
+
+        /** An unchanged caller may outlive an edit in a module part or a parse made during indexing. */
+        fun refresh(file: HglFile) {
+            val previous = file.getUserData(observations) ?: return
+            val project = file.project
+            val vf = file.virtualFile ?: return
+            if (DumbService.isDumb(project) || !previous.source.contentEquals(file.viewProvider.contents)) return
+            val current = HglGenericDeclarations(previous.headers, file)
+            if (previous.decisions.all { (use, wasGeneric) ->
+                    current.isGeneric(use.qualifier, use.name, use.offset) == wasGeneric
+                }) return
+            ApplicationManager.getApplication().invokeLater({
+                if (!file.isValid || file.getUserData(observations) !== previous) return@invokeLater
+                val document = FileDocumentManager.getInstance().getCachedDocument(vf) ?: return@invokeLater
+                if (!PsiDocumentManager.getInstance(project).isCommitted(document)) return@invokeLater
+                file.putUserData(observations, null)
+                FileContentUtilCore.reparseFiles(vf)
+            }, project.disposed)
         }
 
         private fun read(text: CharSequence): Headers {

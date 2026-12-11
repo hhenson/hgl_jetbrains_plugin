@@ -246,7 +246,8 @@ imports, so circular imports need no recursive PSI construction. Private
 declarations are shared across parts. Selective imports, aliases and the Core
 prelude expose exports. Test helpers retain their test scope. On a parse with
 no project index or a missing or ambiguous target, the editor uses its
-unknown-name recovery.
+unknown-name recovery. Highlighting rechecks the decisions that affected an open
+buffer and requests a reparse if a declaration changed the answer.
 For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
 binary operator, or before `>`, `,`, `.` or a binary operator, and never between
 two operands. A name spelled `in` admits a break on either side only between an
