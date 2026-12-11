@@ -53,6 +53,11 @@ directions (GEN-4). A name index narrows the search to files with an `impl`
 header. Any module can contribute overloads by selectively importing the operator
 in the file that declares them. Candidates also bind to operators in their own
 module or the core prelude. The chooser shows typed signatures and file paths.
+Go to Implementation and Go to Super use the gutter's lookup. At a call, the
+action starts from the operator the call names and keeps the candidates visible
+there; a test-local candidate is visible only from its module's test code.
+Go to Declaration at the call still lists the operator and its candidates.
+Find Usages and Rename at such a call start from the operator.
 
 Go to Symbol lists the module-level functions, operators, types and constants of
 every `.hgl` module part and application. Tests, test helpers, members, locals,
@@ -444,6 +449,14 @@ names of declarations. Keywords, `use` paths, imported names and references are
 not tokenized. The strategy lives in the optional `io.github.hhenson.hgl.spelling`
 content module, which depends on the platform's `intellij.spellchecker` module, so
 an IDE without it still loads the plugin.
+
+## Live templates
+
+`liveTemplates/HGL.xml` holds the declaration templates. Three contexts follow the grammar:
+the top level after imports and before application statements (UNIT-2, UNIT-14), an unnamed
+test context, and the declarations that begin a named test (TST-1). Each template names the
+contexts that admit its declaration. A context needs a line of its own and rejects a line
+inside an unfinished declaration. The HGL formatter lays out the inserted text.
 
 ## Formatting
 

@@ -60,6 +60,13 @@
         <renamePsiElementProcessor implementation="io.github.hhenson.hgl.reference.HglAliasRenameProcessor"/>
         <completion.contributor language="HGL"
                                 implementationClass="io.github.hhenson.hgl.completion.HglCompletionContributor"/>
+        <defaultLiveTemplates file="liveTemplates/HGL.xml"/>
+        <liveTemplateContext contextId="HGL_TOP_LEVEL"
+                             implementation="io.github.hhenson.hgl.template.HglTopLevelContext"/>
+        <liveTemplateContext contextId="HGL_TEST_CONTEXT"
+                             implementation="io.github.hhenson.hgl.template.HglTestContextContext"/>
+        <liveTemplateContext contextId="HGL_NAMED_TEST"
+                             implementation="io.github.hhenson.hgl.template.HglNamedTestContext"/>
         <platform.backend.documentation.linkHandler implementation="io.github.hhenson.hgl.documentation.HglDocLinkHandler"/>
         <platform.backend.documentation.targetProvider
             implementation="io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider"/>
@@ -74,6 +81,9 @@
         <runConfigurationProducer implementation="io.github.hhenson.hgl.run.HglApplicationProducer"/>
         <runLineMarkerContributor language="HGL" implementationClass="io.github.hhenson.hgl.run.HglRunGutter"/>
         <codeInsight.lineMarkerProvider language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglOperatorGutter"/>
+        <definitionsScopedSearch implementation="io.github.hhenson.hgl.reference.HglImplementationSearch"/>
+        <targetElementEvaluator language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglTargetElementEvaluator"/>
+        <codeInsight.gotoSuper language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglGotoSuperHandler"/>
         <projectConfigurable parentId="build" id="hgl.test.runner" displayName="HGL"
                              instance="io.github.hhenson.hgl.run.HglTestSettingsPage"/>
         <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglModuleIndex"/>
