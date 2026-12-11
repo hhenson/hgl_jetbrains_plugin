@@ -2,7 +2,7 @@ package io.github.hhenson.hgl
 
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.runReadAction
+import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.editor.impl.stickyLines.StickyLinesCollector
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.psi.NavigatablePsiElement
@@ -161,7 +161,7 @@ class HglBreadcrumbsTest : HglEditorFixture() {
         val file = myFixture.file.virtualFile
         val document = myFixture.editor.document
         val future = ApplicationManager.getApplication().executeOnPooledThread(Callable {
-            runReadAction { StickyLinesCollector(project, document).collectLines(file, EmptyProgressIndicator()) }
+            runReadActionBlocking { StickyLinesCollector(project, document).collectLines(file, EmptyProgressIndicator()) }
         })
         return PlatformTestUtil.waitForFuture(future).map { it.textOffset }.toSet()
     }
