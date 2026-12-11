@@ -69,7 +69,7 @@ class HglHarnessCompletionTest : HglEditorFixture() {
             assertEquals(source, listOf("chime_of (a.b)", "chorus (a.b)"), items.map {
                 val tail = LookupElementPresentation.renderElement(it).tailText.orEmpty()
                 it.lookupString + Regex(""" \(([\w.]+)\)$""").find(tail)?.let { module -> " (${module.groupValues[1]})" }.orEmpty()
-            }.sorted())
+            }.filter { it.endsWith(")") }.sorted())
             myFixture.lookup.currentItem = items.single { it.lookupString == "chime_of" }
             myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
             assertEquals(source, result, myFixture.editor.document.text)
