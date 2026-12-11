@@ -9,6 +9,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.refactoring.BaseRefactoringProcessor.ConflictsInTestsException
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.util.IncorrectOperationException
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
 import io.github.hhenson.hgl.highlighting.HglColors
@@ -509,6 +510,25 @@ class HglPlatformTest : HglEditorFixture() {
         myFixture.configureByText("a.hgl", "module a\n\nfn f(value: f64) -> f64 => val<caret>ue * 2.0\n")
         myFixture.renameElementAtCaret("price")
         myFixture.checkResult("module a\n\nfn f(price: f64) -> f64 => price * 2.0\n")
+    }
+
+    fun testRenameRejectsDottedIdentifierBeforeMutation() {
+        assertRenameRejected("new.name")
+    }
+
+    fun testRenameRejectsReservedIdentifierBeforeMutation() {
+        assertRenameRejected("fn")
+    }
+
+    private fun assertRenameRejected(newName: String) {
+        val source = "module a\n\nfn f(value: f64) -> f64 => val<caret>ue * 2.0\n"
+        myFixture.configureByText("a.hgl", source)
+        val exception = org.junit.Assert.assertThrows(RuntimeException::class.java) {
+            myFixture.renameElementAtCaret(newName)
+        }
+        val cause = assertInstanceOf(exception.cause, IncorrectOperationException::class.java)
+        assertEquals("Invalid HGL identifier: $newName", cause.message)
+        myFixture.checkResult(source.replace("<caret>", ""))
     }
 
     fun testFindUsages() {

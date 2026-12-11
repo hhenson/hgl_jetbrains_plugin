@@ -21,6 +21,8 @@ jobs:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
+      - name: Generate the lexer within a 128 MiB heap
+        run: ./gradlew --no-build-cache --rerun-tasks -PhglLexerMaxHeap=128m generateLexer
       - name: Check release guards and packaged Markdown notes
         run: python3 -m unittest discover -s tools -p 'test_*.py'
       - run: |

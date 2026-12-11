@@ -434,8 +434,20 @@ group. The temporary build lives until the group finishes.
 
 ## Validation
 
+CI reruns `generateLexer` with `-PhglLexerMaxHeap=128m` and the build cache
+disabled. This caps the forked JFlex JVM. Malformed clock recovery relies on
+rule priority because complementing the complete clock prefixes exhausted a
+4 GiB heap during NFA construction.
+
 Run the lexer, parser and platform tests against each supported IDE. Build the
 distribution once, then pass that ZIP to Plugin Verifier for both products.
+Each checkout gives the verifier a home under `build/pluginVerifier/home`, independent
+of the configured Gradle build directory, so concurrent checkouts cannot delete one
+another's extracted plugin. Simultaneous invocations in one checkout share that home
+and must not run together. IDE artifacts still use the Gradle cache.
+The checkout-boundary probe is a path-gated, real-process integration test; run it
+with `python3 -m unittest discover -s tools/integration -p 'test_*.py'`. Ordinary
+tool unit discovery does not include it.
 These checks validate editor integration. Execution conformance runs through
 the compiler and runtime.
 

@@ -63,6 +63,7 @@ sourceSets {
 
 tasks {
     generateLexer {
+        providers.gradleProperty("hglLexerMaxHeap").orNull?.let { maxHeapSize = it }
         sourceFile = file("src/main/grammar/Hgl.flex")
         targetRootOutputDir = file("src/main/gen")
         pathToClass = "io/github/hhenson/hgl/lexer/_HglLexer.java"
@@ -167,6 +168,12 @@ tasks.withType<Test>().configureEach {
 
 tasks.verifyPlugin {
     archiveFile = marketplaceArchive
+    // Each verifier process deletes its extraction directory before starting.
+    val checkoutHome = layout.projectDirectory.dir("build/pluginVerifier/home")
+    systemProperty(
+        "plugin.verifier.home.dir",
+        checkoutHome.asFile.absolutePath,
+    )
 }
 tasks.verifyPluginSignature {
     dependsOn(tasks.signPlugin)
