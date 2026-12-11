@@ -31,7 +31,7 @@ class HglHarnessCompletionTest : HglEditorFixture() {
     }
 
     fun testOffersNamesInTestsAndAfterCallOptions() {
-        val local = "const fn chime(value: i64) -> i64 => value\n"
+        val local = "const fn chime(value: i64) -> i64 => value\nconst fn chimes(value: i64) -> i64 => value\n"
         for (body in listOf("eval chi<caret>()", "assert true\n    eval chi<caret>()", "eval { x: 1 } chi<caret>()")) {
             val source = "module demo\n${local}test t {\n    $body\n}\n"
             assertTrue(source, "chime" in names(source))
@@ -39,7 +39,7 @@ class HglHarnessCompletionTest : HglEditorFixture() {
     }
 
     fun testStillOffersNamesInsideTheArguments() {
-        val source = "application demo.app\nconst fn chime(value: i64) -> i64 => value\neval chime(chi<caret>)\n"
+        val source = "application demo.app\nconst fn chime(value: i64) -> i64 => value\nconst fn chimes(value: i64) -> i64 => value\neval chime(chi<caret>)\n"
         assertTrue(source, "chime" in names(source))
     }
 }
