@@ -1492,7 +1492,6 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 assertEquals(text, "T == i64", function.requiresClause?.constraint?.text)
             }
         }
-        val observedDiagnostics = mutableListOf<String>()
         for (gap in twoBreaks) {
             val detached = constrained(gap, " ")
             val detachedFile = createPsiFile("detached_requires.hgl", detached)
@@ -1500,21 +1499,43 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val detachedFunction = PsiTreeUtil.findChildOfType(detachedFile, HglFunctionDecl::class.java)!!
             assertNull(detached, detachedFunction.requiresClause)
             assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, HglRequiresClause::class.java).isEmpty())
-            observedDiagnostics += "detached ${gap.replace("\n", "\\n")}: " +
-                detachedErrors.joinToString { "${it.textRange} ${it.errorDescription}" }
+            val detachedBreak = detached.indexOf(gap)
+            val detachedRequires = detached.indexOf("requires")
+            val detachedBody = detached.indexOf("\n{") + 1
+            val detachedReturn = detached.indexOf("return")
+            val detachedEnd = detached.lastIndexOf("}")
+            val detachedExpected = buildList {
+                add(TextRange(detachedBreak, detachedBreak))
+                if (gap.indexOf("/*") == gap.lastIndexOf("/*")) {
+                    add(TextRange(detachedRequires, detachedRequires + "requires".length))
+                }
+                add(TextRange(detachedBody, detachedBody + 1))
+                add(TextRange(detachedReturn, detachedReturn + "return".length))
+                add(TextRange(detachedEnd, detachedEnd + 1))
+            }
+            assertEquals(detached, detachedExpected, detachedErrors.map { it.textRange })
 
             val missing = constrained("\n    ", gap)
             val missingFile = createPsiFile("missing_constraint.hgl", missing)
             val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
-            assertFalse(missing, missingErrors.isEmpty())
             val missingFunction = PsiTreeUtil.findChildOfType(missingFile, HglFunctionDecl::class.java)!!
             val missingClause = missingFunction.requiresClause
             assertNotNull(missing, missingClause)
-            observedDiagnostics += "missing ${gap.replace("\n", "\\n")}: " +
-                "clause=${missingClause?.text} constraint=${missingClause?.constraint?.text} " +
-                missingErrors.joinToString { "${it.textRange} ${it.errorDescription}" }
+            assertEquals(missing, "requires", missingClause?.text)
+            assertNull(missing, missingClause?.constraint)
+            val requiresEnd = missing.indexOf("requires") + "requires".length
+            val relation = missing.indexOf("==")
+            val missingBody = missing.indexOf("\n{") + 1
+            val missingReturn = missing.indexOf("return")
+            val missingEnd = missing.lastIndexOf("}")
+            assertEquals(missing, listOf(
+                TextRange(requiresEnd, requiresEnd),
+                TextRange(relation, relation + 2),
+                TextRange(missingBody, missingBody + 1),
+                TextRange(missingReturn, missingReturn + "return".length),
+                TextRange(missingEnd, missingEnd + 1),
+            ), missingErrors.map { it.textRange })
         }
-        assertEquals(emptyList<String>(), observedDiagnostics)
 
         // A malformed boundary keeps the declaration that follows: both directions leave it
         // whole, owned directly by the file and in source order.
