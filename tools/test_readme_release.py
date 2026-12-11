@@ -6,6 +6,10 @@ Cargo.toml and HGRAPH_TAG, read with `git show` from a compiler clone that holds
 the pin: $HGL_TEST_COMPILER_DIR, else build/test-compiler (tools/build_test_compiler.sh).
 Without such a clone those two checks are skipped, unless HGL_REQUIRE_PINNED_COMPILER
 is set, as CI does after building the pinned compiler; the rest need no network.
+
+pluginVersion must not name a released version: a YEAR.MONTH.COUNT tag on a commit other
+than HEAD. CI fetches the tags; without any, the check is skipped unless
+HGL_REQUIRE_RELEASE_TAGS is set.
 """
 import os
 from pathlib import Path
@@ -98,6 +102,33 @@ def problems(readme, notes, version, spec, core, pin, release=None, sdk=None):
     return found
 
 
+def released_versions():
+    """{tag: commit} of the YEAR.MONTH.COUNT tags in this checkout."""
+    out = subprocess.check_output(
+        ["git", "tag", "--list", "--format=%(refname:strip=2) %(*objectname) %(objectname)"],
+        cwd=ROOT, text=True)
+    tags = {}
+    for line in out.splitlines():
+        name, *shas = line.split()
+        if re.fullmatch(r"[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]*", name):
+            tags[name] = shas[0]  # the peeled commit of an annotated tag, else the commit
+    return tags
+
+
+def latest_release(released, version):
+    month = version.rsplit(".", 1)[0]
+    counts = [int(t.rsplit(".", 1)[1]) for t in released if t.rsplit(".", 1)[0] == month]
+    return f"{month}.{max(counts)}" if counts else month
+
+
+def reuse_problems(version, released, head):
+    """Why `version` cannot be prepared: it is a tag on a commit other than `head`."""
+    if released.get(version, head) != head:
+        return [f"pluginVersion {version} is already released at {released[version][:8]}; "
+                f"use the next COUNT after {latest_release(released, version)}"]
+    return []
+
+
 def pinned_compiler_facts(pin):
     """(release, sdk) of the compiler at `pin`, or None without a clone that holds it."""
     for clone in (os.environ.get("HGL_TEST_COMPILER_DIR"), ROOT / "build/test-compiler"):
@@ -175,6 +206,25 @@ class DriftGuardTest(unittest.TestCase):
         self.assertNotEqual(self.check(sdk="0.9.36"), [])
 
 
+class ReleaseReuseTest(unittest.TestCase):
+    """The guard against preparing a version that is already released."""
+
+    RELEASED = {"2026.12.1": "1" * 40, "2026.11.3": "2" * 40}
+
+    def test_unreleased_version_passes(self):
+        self.assertEqual(reuse_problems("2026.12.2", self.RELEASED, "3" * 40), [])
+        self.assertEqual(reuse_problems("2027.1.1", {}, "3" * 40), [])
+
+    def test_released_version_fails_and_names_the_latest_release(self):
+        found = reuse_problems("2026.12.1", self.RELEASED, "3" * 40)
+        self.assertEqual(len(found), 1)
+        self.assertIn("already released", found[0])
+        self.assertTrue(found[0].endswith("COUNT after 2026.12.1"), found[0])
+
+    def test_the_release_commit_itself_passes(self):
+        self.assertEqual(reuse_problems("2026.12.1", self.RELEASED, "1" * 40), [])
+
+
 class ReadmeReleaseTest(unittest.TestCase):
     """The repository's own README and notes."""
 
@@ -189,6 +239,16 @@ class ReadmeReleaseTest(unittest.TestCase):
         self.assertEqual(
             problems(read("README.md"), notes.read_text(), version,
                      submodule_pin("hgl_spec"), submodule_pin("hgl_core"), pin, release, sdk), [])
+
+    def test_plugin_version_is_not_already_released(self):
+        released = released_versions()
+        if not released:
+            message = "no release tags in this checkout; run git fetch --tags"
+            if os.environ.get("HGL_REQUIRE_RELEASE_TAGS"):
+                self.fail(message)
+            self.skipTest(message)
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        self.assertEqual(reuse_problems(plugin_version(), released, head), [])
 
     def test_compiler_release_and_sdk_were_checked_against_the_pinned_compiler(self):
         if pinned_compiler_facts(compiler_pin()) is None:

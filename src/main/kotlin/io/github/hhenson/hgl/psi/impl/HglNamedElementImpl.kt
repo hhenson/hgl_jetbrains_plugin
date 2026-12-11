@@ -2,12 +2,15 @@ package io.github.hhenson.hgl.psi.impl
 
 import com.intellij.extapi.psi.ASTWrapperPsiElement
 import com.intellij.lang.ASTNode
+import com.intellij.navigation.ItemPresentation
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.HglElementFactory
+import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglIdent
 import io.github.hhenson.hgl.psi.HglNamedElement
+import io.github.hhenson.hgl.structure.HglPresentation
 
 /**
  * Mixin for every rule listed under `implements(...)=HglNamedElement` in
@@ -31,4 +34,7 @@ abstract class HglNamedElementImpl(node: ASTNode) : ASTWrapperPsiElement(node), 
     }
 
     override fun getTextOffset(): Int = nameIdentifier?.textOffset ?: super.getTextOffset()
+
+    override fun getPresentation(): ItemPresentation? =
+        if (parent is HglFile) HglPresentation.itemOf(this) else super.getPresentation()
 }

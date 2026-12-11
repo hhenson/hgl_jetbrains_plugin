@@ -105,7 +105,7 @@ class HglDocModelTest : HglEditorFixture() {
     fun testInjectedCapabilityPropertyUsesItsCoreDeclaration() {
         myFixture.addFileToProject("capabilities.hgl", File("src/test/testData/parser/core/hgl_native_capabilities.hgl").readText())
         // The injection has Core's type even when a declaration shadows the type name.
-        val prefix = "module consumer\nstruct Clock { now: i64 }\n"
+        val prefix = "module consumer\nstruct Clock { local: i64 }\n"
         for ((name, property, text) in listOf(
             Triple("clock", "now", "estimate of wall-clock time"),
             Triple("logger", "level", "lowest level"),

@@ -20,6 +20,7 @@ import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglFieldExpr
+import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInjectItem
 import io.github.hhenson.hgl.psi.HglLifecycleStmt
@@ -32,6 +33,7 @@ import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglStateDecl
+import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglUseDecl
 import io.github.hhenson.hgl.psi.HglWhenStmt
@@ -63,14 +65,23 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
         }
     }
 
-    private fun resolveQualified(alias: String, name: String): List<PsiElement> {
-        val useAlias = HglScope.findAlias(element, alias) ?: return emptyList()
-        val useDecl = useAlias.parent as? HglUseDecl ?: return emptyList()
-        return HglScope.targetFiles(useDecl).flatMap { HglScope.exportedDeclarations(it, name) }
+    private fun resolveQualified(alias: String, name: String): List<PsiElement> =
+        aliasedFiles(alias).flatMap { HglScope.exportedDeclarations(it, name) }
+
+    private fun aliasedFiles(alias: String): List<HglFile> {
+        val useDecl = HglScope.findAlias(element, alias)?.parent as? HglUseDecl ?: return emptyList()
+        return HglScope.targetFiles(useDecl)
     }
 
     override fun getVariants(): Array<Any> {
-        if (element.identList.size > 1) return emptyArray()
+        val names = element.identList
+        if (names.size > 1) {
+            return aliasedFiles(names[0].text).flatMap(HglScope::publicDeclarations)
+                .filter { !it.name.isNullOrEmpty() }
+                .distinctBy { it.name }
+                .map { lookupFor(it) }
+                .toTypedArray()
+        }
         val variants = HglScope.visibleDeclarations(element)
             .filter { !it.name.isNullOrEmpty() && !(it.name == "Type" && element.expectsDescriptorType()) }
             .distinctBy { it.name }
@@ -98,7 +109,7 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
             return last.textRangeInParent
         }
 
-        fun lookupFor(declaration: HglNamedElement): LookupElement =
+        fun lookupFor(declaration: HglNamedElement): LookupElementBuilder =
             LookupElementBuilder.create(declaration, declaration.name ?: "")
                 .withIcon(HglPresentation.iconOf(declaration))
                 .withTypeText(HglPresentation.kindOf(declaration), true)
@@ -168,6 +179,7 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
         val type = binding.capabilityType ?: return null
         HglModuleIndex.findFiles(member.project, "core").flatMap { HglScope.exportedDeclarations(it, type) }.singleOrNull()
     } else binding.declaredValueType()?.reference?.resolve()
+    if (owner is HglStructDecl) return HglFieldMemberReference(member, owner.fieldsWithInherited())
     val body = (owner as? HglNativeTypeDecl)?.nativeTypeBody ?: return null
     return HglFieldMemberReference(member, body.nativePropertyList)
 }
