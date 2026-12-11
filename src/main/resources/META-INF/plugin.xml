@@ -47,6 +47,8 @@
         <codeInsight.parameterInfo language="HGL"
                                    implementationClass="io.github.hhenson.hgl.editor.HglParameterInfoHandler"/>
         <lang.foldingBuilder language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglFoldingBuilder"/>
+        <statementUpDownMover implementation="io.github.hhenson.hgl.editor.HglStatementMover" id="hgl" order="first"/>
+        <lang.surroundDescriptor language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglSurroundDescriptor"/>
         <formattingService implementation="io.github.hhenson.hgl.formatting.HglFormattingService"/>
         <lineIndentProvider implementation="io.github.hhenson.hgl.formatting.HglLineIndentProvider"/>
         <enterBetweenBracesDelegate language="HGL"
@@ -59,6 +61,13 @@
         <renamePsiElementProcessor implementation="io.github.hhenson.hgl.reference.HglAliasRenameProcessor"/>
         <completion.contributor language="HGL"
                                 implementationClass="io.github.hhenson.hgl.completion.HglCompletionContributor"/>
+        <defaultLiveTemplates file="liveTemplates/HGL.xml"/>
+        <liveTemplateContext contextId="HGL_TOP_LEVEL"
+                             implementation="io.github.hhenson.hgl.template.HglTopLevelContext"/>
+        <liveTemplateContext contextId="HGL_TEST_CONTEXT"
+                             implementation="io.github.hhenson.hgl.template.HglTestContextContext"/>
+        <liveTemplateContext contextId="HGL_NAMED_TEST"
+                             implementation="io.github.hhenson.hgl.template.HglNamedTestContext"/>
         <platform.backend.documentation.linkHandler implementation="io.github.hhenson.hgl.documentation.HglDocLinkHandler"/>
         <platform.backend.documentation.targetProvider
             implementation="io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider"/>
@@ -73,6 +82,9 @@
         <runConfigurationProducer implementation="io.github.hhenson.hgl.run.HglApplicationProducer"/>
         <runLineMarkerContributor language="HGL" implementationClass="io.github.hhenson.hgl.run.HglRunGutter"/>
         <codeInsight.lineMarkerProvider language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglOperatorGutter"/>
+        <definitionsScopedSearch implementation="io.github.hhenson.hgl.reference.HglImplementationSearch"/>
+        <targetElementEvaluator language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglTargetElementEvaluator"/>
+        <codeInsight.gotoSuper language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglGotoSuperHandler"/>
         <projectConfigurable parentId="build" id="hgl.test.runner" displayName="HGL"
                              instance="io.github.hhenson.hgl.run.HglTestSettingsPage"/>
         <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglModuleIndex"/>
@@ -109,6 +121,10 @@
             <add-to-group group-id="BuildMenu" anchor="first"/>
             <add-to-group group-id="MainToolbarRight" anchor="first"/>
         </group>
+        <action id="HGL.NewFile" class="io.github.hhenson.hgl.project.HglNewFileAction"
+                text="HGL File" description="Create an HGL module or test file" icon="/icons/hgl.svg">
+            <add-to-group group-id="NewGroup" anchor="before" relative-to-action="NewFile"/>
+        </action>
         <action id="HGL.GenerateDocumentation" class="io.github.hhenson.hgl.documentation.HglGenerateDocs"
                 text="Generate HGL Documentation" description="Generate HTML and JSON documentation from the HGL source roots"
                 icon="AllIcons.Actions.Preview">

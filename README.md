@@ -6,6 +6,8 @@ navigation for `.hgl` files. Run a named test or application from its gutter ico
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
+**Go to Implementation** on an operator or a call lists the same candidates visible there;
+**Go to Super** inside an implementation goes to its operator.
 Choose **Navigate → Symbol** to find a module-level function, operator, type or
 constant by name in any `.hgl` file of the project.
 Inside the parentheses of a call or struct constructor, choose **View → Parameter Info** to see
@@ -19,6 +21,18 @@ new line. Formatting changes only leading indentation, trailing spaces and blank
 blocks, documentation comments and line breaks keep their meaning.
 Typing `"` inserts its closing quote, and typing `"""` closes a text block. The IDE's
 quote insertion setting turns both off.
+Press **Ctrl+Shift+Up/Down** (Move Statement) to move a statement, struct field or declaration,
+with its documentation comment, past its neighbour in the same block.
+
+Type an abbreviation on a line of its own where a declaration may start, then press Tab:
+
+| Abbreviation | Declaration |
+| --- | --- |
+| `fn` | `fn` |
+| `cfn` | `const fn` |
+| `struct` | `struct` |
+| `operator` | `operator` and an `impl const fn` |
+| `test` | named `test` |
 
 ## Language sources
 

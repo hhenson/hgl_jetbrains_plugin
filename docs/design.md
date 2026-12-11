@@ -53,12 +53,21 @@ directions (GEN-4). A name index narrows the search to files with an `impl`
 header. Any module can contribute overloads by selectively importing the operator
 in the file that declares them. Candidates also bind to operators in their own
 module or the core prelude. The chooser shows typed signatures and file paths.
+Go to Implementation and Go to Super use the gutter's lookup. At a call, the
+action starts from the operator the call names and keeps the candidates visible
+there; a test-local candidate is visible only from its module's test code.
+Go to Declaration at the call still lists the operator and its candidates.
+Find Usages and Rename at such a call start from the operator.
 
 Go to Symbol lists the module-level functions, operators, types and constants of
 every `.hgl` module part and application. Tests, test helpers, members, locals,
 parameters and imports are not listed. A name index selects the files to read.
 Each declaration is its own entry showing its module and written signature,
 with parameter types so that overloads can be told apart.
+
+New > HGL File creates a module or test file. Its `module` line is the directory path under
+the nearest source or test root plus the file name, joined with dots, as in the project starter.
+Every segment must be an HGL identifier; otherwise the action refuses the name.
 
 ## Code documentation
 
@@ -433,6 +442,23 @@ begins a string and what follows can follow one. The third quote of `"""` adds a
 content line and a closing line, one step in (LEX-25), unless another unpaired
 `"""` in the file is its partner.
 
+## Live templates
+
+`liveTemplates/HGL.xml` holds the declaration templates. Three contexts follow the grammar:
+the top level after imports and before application statements (UNIT-2, UNIT-14), an unnamed
+test context, and the declarations that begin a named test (TST-1). Each template names the
+contexts that admit its declaration. A context needs a line of its own and rejects a line
+inside an unfinished declaration. The HGL formatter lays out the inserted text.
+
+## Surround With
+
+Code > Surround With offers `if`, `if`/`else`, `for` and `while` for one or more
+complete statements of a single body, with the comments between and around them.
+A selection that cuts a statement, includes a declaration or spans two bodies
+offers nothing. The new header goes in as `if condition {`, `for item in items {`
+or `while condition {`; the formatter indents the result and the placeholder is
+selected. A statement sharing its line with other code is moved to its own line.
+
 ## Formatting
 
 Reformat Code and Enter share one layout over the PSI (SDOC-5). A
@@ -468,6 +494,19 @@ one CRLF: after a lone CR a run keeps a blank line whose break starts with CR,
 or else its first line's spaces, and an added LF goes before a lone CR. Tests
 check that the corpus parses to the same tree after formatting and that a
 second pass changes nothing.
+
+## Move Statement
+
+Move Statement Up/Down swaps whole units of one container: the file's declarations
+after the header, a block's statements, a struct's fields, a test context's or native
+body's members, or a switch arm's statements. A unit is one construct with its
+annotations, its documentation comment (as Quick Documentation attaches it) and any
+comment on its lines; a construct sharing a line with another moves with it. The
+selection widens to whole units of the innermost container whose units start and end on
+lines of their own. A unit swaps with the next unit or blank line of its container; at the
+container's brace, header or edge the move is refused. A blank line between units moves the
+same way; a blank line inside a construct (a text block, a comment, a continued expression)
+selects that construct's unit. The platform's line mover never runs on HGL. Lines keep their indent.
 
 ## Toolbar targets
 
