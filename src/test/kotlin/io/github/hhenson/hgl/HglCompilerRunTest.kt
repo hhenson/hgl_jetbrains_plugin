@@ -157,18 +157,18 @@ class HglCompilerRunTest : HglEditorFixture() {
             test passing { assert true }
             test failing { assert false }
             # expect-error(parse, "string.unclosed")
-            const fn wrong_code() -> str => "a\q"
+            ${'\t'}const fn wrong_code() -> str => "a\q"
             # expect-error(type, "type.mismatch")
             const fn missing() -> i64 => 1
         """.trimIndent())
-        val linked = base.resolve("linked sources")
+        val linked = base.resolve("linked:12:34: sources")
         Files.createSymbolicLink(linked.toPath(), real.toPath())
         val linkedRoot = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(linked.toPath())!!
         assertEquals(linked.path, linkedRoot.path)
         val settings = project.service<HglTestSettings>()
         val before = settings.state
         try {
-            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), "linked sources"))
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), "linked:12:34: sources"))
             val configuration = HglRunTestsAction().settingsFor(project, linkedRoot).configuration
             val output = runInConsole(configuration) { view, _ ->
                 val tree = view.resultsViewer.testsRootNode
@@ -180,33 +180,35 @@ class HglCompilerRunTest : HglEditorFixture() {
                 assertEquals(3, failures.size)
                 for (failed in failures) {
                     val message = failed.errorMessage!!
-                    val positioned = message.lines().firstNotNullOfOrNull { detail ->
-                        Regex("""^(.*):(\d+):(\d+): """).find(detail)
-                            ?: Regex("""^reported \S+ at (.*):(\d+):(\d+), not expected""").find(detail)
-                    }
                     val expected = Regex("""^expected \S+ on line (\d+) of (.*): not reported$""")
+                    val positioned = message.lines().firstNotNullOfOrNull { detail ->
+                        if (expected.matches(detail)) null else Regex("""^reported \S+ at (.*):(\d+):(\d+), not expected""").find(detail)
+                            ?: Regex("""^(.*):(\d+):(\d+): """).find(detail)
+                    }
                     val location = positioned?.let { Triple(it.groupValues[1], it.groupValues[2].toInt() - 1,
                         it.groupValues[3].toInt() - 1) } ?: message.lines().firstNotNullOfOrNull(expected::find)!!
                         .let { Triple(it.groupValues[2], it.groupValues[1].toInt() - 1, 0) }
                     val (reportedPath, line, column) = location
-                    assertEquals("the compiler must report the path written in the root", "linked sources/checks.hgl",
+                    assertEquals("the compiler must report the path written in the root", "linked:12:34: sources/checks.hgl",
                         reportedPath)
                     val written = File(base, reportedPath)
                     val file = LocalFileSystem.getInstance().refreshAndFindFileByPath(written.path)!!
                     assertEquals(written.path, file.path)
                     assertEquals(real.resolve("checks.hgl").canonicalPath, file.canonicalPath)
                     failed.navigate(true)
+                    val offset = FileDocumentManager.getInstance().getDocument(file)!!.getLineStartOffset(line) + column
                     PlatformTestUtil.waitWithEventsDispatching("failed test did not navigate to its diagnostic", {
                         val editor = FileEditorManager.getInstance(project).selectedTextEditor
                             ?: return@waitWithEventsDispatching false
-                        FileDocumentManager.getInstance().getFile(editor.document) == file &&
-                            editor.caretModel.logicalPosition.line == line && editor.caretModel.logicalPosition.column == column
+                        FileDocumentManager.getInstance().getFile(editor.document) == file && editor.caretModel.offset == offset
                     }, 10)
                     val editor = FileEditorManager.getInstance(project).selectedTextEditor!!
                     assertEquals(listOf(file), FileEditorManager.getInstance(project).selectedFiles.toList())
-                    assertEquals(line, editor.caretModel.logicalPosition.line)
-                    assertEquals(column, editor.caretModel.logicalPosition.column)
-                    assertEquals(editor.document.getLineStartOffset(line) + column, editor.caretModel.offset)
+                    assertEquals(offset, editor.caretModel.offset)
+                    if ("reported parse/string.unknown_escape" in message) {
+                        assertEquals("the caret must reach the unexpected escape", '\\',
+                            editor.document.charsSequence[editor.caretModel.offset])
+                    }
                 }
             }
             assertEquals(output.stdout + output.stderr, 1, output.exitCode)

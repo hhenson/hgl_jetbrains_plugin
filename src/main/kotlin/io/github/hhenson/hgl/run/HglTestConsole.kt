@@ -16,6 +16,7 @@ import com.intellij.execution.testframework.sm.runner.events.TestIgnoredEvent
 import com.intellij.execution.testframework.sm.runner.events.TestStartedEvent
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
@@ -39,10 +40,10 @@ private fun diagnosticLocation(detail: String): SourceLocation? {
     reportedLocation.find(detail)?.let {
         return SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3])
     }
-    positionedLocation.find(detail)?.let {
-        return SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3])
+    expectedLocation.find(detail)?.let {
+        return SourceLocation(it.groupValues[2], it.groupValues[1], null)
     }
-    return expectedLocation.find(detail)?.let { SourceLocation(it.groupValues[2], it.groupValues[1], null) }
+    return positionedLocation.find(detail)?.let { SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }
 }
 
 private fun failureUrl(project: Project, location: SourceLocation): String? {
@@ -83,7 +84,11 @@ internal class HglTestConsole(configuration: RunConfiguration, executor: Executo
             val column = match.groupValues[3].toIntOrNull()?.dec()?.takeIf { it >= 0 } ?: return emptyList()
             val file = LocalFileSystem.getInstance().refreshAndFindFileByPath(match.groupValues[1]) ?: return emptyList()
             val psi = PsiManager.getInstance(project).findFile(file) ?: return emptyList()
-            val descriptor = OpenFileDescriptor(project, file, line, column)
+            val document = FileDocumentManager.getInstance().getDocument(file) ?: return emptyList()
+            if (line >= document.lineCount) return emptyList()
+            val offset = document.getLineStartOffset(line) + column
+            if (offset > document.getLineEndOffset(line)) return emptyList()
+            val descriptor = OpenFileDescriptor(project, file, offset)
             return listOf(object : PsiLocation<PsiFile>(project, psi) {
                 override fun getNavigatable(): Navigatable = descriptor
             })
