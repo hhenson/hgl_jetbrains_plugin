@@ -1528,13 +1528,16 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val missingBody = missing.indexOf("\n{") + 1
             val missingReturn = missing.indexOf("return")
             val missingEnd = missing.lastIndexOf("}")
-            assertEquals(missing, listOf(
-                TextRange(requiresEnd, requiresEnd),
-                TextRange(relation, relation + 2),
-                TextRange(missingBody, missingBody + 1),
-                TextRange(missingReturn, missingReturn + "return".length),
-                TextRange(missingEnd, missingEnd + 1),
-            ), missingErrors.map { it.textRange })
+            val missingExpected = buildList {
+                add(TextRange(requiresEnd, requiresEnd))
+                if (gap.indexOf("/*") == gap.lastIndexOf("/*")) {
+                    add(TextRange(relation, relation + 2))
+                }
+                add(TextRange(missingBody, missingBody + 1))
+                add(TextRange(missingReturn, missingReturn + "return".length))
+                add(TextRange(missingEnd, missingEnd + 1))
+            }
+            assertEquals(missing, missingExpected, missingErrors.map { it.textRange })
         }
 
         // A malformed boundary keeps the declaration that follows: both directions leave it
