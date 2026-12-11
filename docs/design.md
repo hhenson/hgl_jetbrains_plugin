@@ -450,6 +450,15 @@ test context, and the declarations that begin a named test (TST-1). Each templat
 contexts that admit its declaration. A context needs a line of its own and rejects a line
 inside an unfinished declaration. The HGL formatter lays out the inserted text.
 
+## Surround With
+
+Code > Surround With offers `if`, `if`/`else`, `for` and `while` for one or more
+complete statements of a single body, with the comments between and around them.
+A selection that cuts a statement, includes a declaration or spans two bodies
+offers nothing. The new header goes in as `if condition {`, `for item in items {`
+or `while condition {`; the formatter indents the result and the placeholder is
+selected. A statement sharing its line with other code is moved to its own line.
+
 ## Formatting
 
 Reformat Code and Enter share one layout over the PSI (SDOC-5). A
