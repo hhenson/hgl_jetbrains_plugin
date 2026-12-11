@@ -43,6 +43,8 @@
         <notificationGroup id="HGL compiler" displayType="BALLOON"/>
         <lang.braceMatcher language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglBraceMatcher"/>
         <lang.commenter language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglCommenter"/>
+        <codeInsight.parameterInfo language="HGL"
+                                   implementationClass="io.github.hhenson.hgl.editor.HglParameterInfoHandler"/>
         <lang.foldingBuilder language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglFoldingBuilder"/>
         <formattingService implementation="io.github.hhenson.hgl.formatting.HglFormattingService"/>
         <lineIndentProvider implementation="io.github.hhenson.hgl.formatting.HglLineIndentProvider"/>
