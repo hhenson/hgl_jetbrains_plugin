@@ -37,4 +37,6 @@ class HglParserTest : ParsingTestCase("parser/golden", "hgl", HglParserDefinitio
 
     /** Broken input: the errors must stay confined to their lines. */
     fun testRecovery() = doTest(true, false)
+
+    fun testRecoveryCommentBreak() = doTest(true, false)
 }
