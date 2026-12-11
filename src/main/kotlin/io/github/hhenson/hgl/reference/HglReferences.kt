@@ -33,6 +33,7 @@ import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglStateDecl
+import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglUseDecl
 import io.github.hhenson.hgl.psi.HglWhenStmt
@@ -178,6 +179,7 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
         val type = binding.capabilityType ?: return null
         HglModuleIndex.findFiles(member.project, "core").flatMap { HglScope.exportedDeclarations(it, type) }.singleOrNull()
     } else binding.declaredValueType()?.reference?.resolve()
+    if (owner is HglStructDecl) return HglFieldMemberReference(member, owner.fieldsWithInherited())
     val body = (owner as? HglNativeTypeDecl)?.nativeTypeBody ?: return null
     return HglFieldMemberReference(member, body.nativePropertyList)
 }
