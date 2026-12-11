@@ -82,6 +82,47 @@ class HglCompletionContributor : CompletionContributor() {
         )
     }
 
+    /**
+     * The platform's dummy identifier ends in a space, which splits `eval name<caret>(` from its adjacent
+     * `(` or `<`, and the harness target needs them adjacent. Use the trimmed identifier there.
+     */
+    override fun beforeCompletion(context: CompletionInitializationContext) {
+        val file = context.file as? HglFile ?: return
+        val text = context.editor.document.charsSequence
+        val caret = context.caret.offset
+        if (caret >= text.length || (text[caret] != '(' && text[caret] != '<')) return
+        if (followsHarnessKeyword(file.findElementAt(caret))) context.dummyIdentifier = CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED
+    }
+
+    /** Whether [next] follows an unfinished `eval` or `run` callee, past any `{options}` that may span lines. */
+    private fun followsHarnessKeyword(next: PsiElement?): Boolean {
+        fun previous(leaf: PsiElement?, newlines: Boolean): PsiElement? {
+            var result = if (leaf == null) null else PsiTreeUtil.prevLeaf(leaf)
+            while (result != null && (result is PsiComment || result.textLength == 0 ||
+                    result.node.elementType == TokenType.WHITE_SPACE ||
+                    (newlines && result.node.elementType == HglTypes.NEWLINE))
+            ) result = PsiTreeUtil.prevLeaf(result)
+            return result
+        }
+        var leaf = previous(next, newlines = false)
+        while (leaf != null && (leaf.node.elementType == HglTypes.IDENTIFIER || leaf.node.elementType == HglTypes.COLONCOLON)) {
+            leaf = previous(leaf, newlines = false)
+        }
+        if (leaf?.node?.elementType == HglTypes.RBRACE) {
+            var depth = 0
+            while (leaf != null) {
+                when (leaf.node.elementType) {
+                    HglTypes.RBRACE -> depth++
+                    HglTypes.LBRACE -> if (--depth == 0) break
+                }
+                leaf = previous(leaf, newlines = true)
+            }
+            leaf = previous(leaf, newlines = false)
+        }
+        val type = leaf?.node?.elementType
+        return type == HglTypes.EVAL_KW || type == HglTypes.RUN_KW
+    }
+
     private object Provider : CompletionProvider<CompletionParameters>() {
         override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
             val position = parameters.position

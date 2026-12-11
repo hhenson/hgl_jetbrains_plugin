@@ -21,6 +21,8 @@ new line. Formatting changes only leading indentation, trailing spaces and blank
 blocks, documentation comments and line breaks keep their meaning.
 Typing `"` inserts its closing quote, and typing `"""` closes a text block. The IDE's
 quote insertion setting turns both off.
+Press **Ctrl+Shift+Up/Down** (Move Statement) to move a statement, struct field or declaration,
+with its documentation comment, past its neighbour in the same block.
 
 Type an abbreviation on a line of its own where a declaration may start, then press Tab:
 
