@@ -64,11 +64,14 @@ import io.github.hhenson.hgl.reference.compoundOptionLabels
 import io.github.hhenson.hgl.reference.configuration
 import io.github.hhenson.hgl.reference.declaredType
 import io.github.hhenson.hgl.reference.isCompoundAssignment
+import io.github.hhenson.hgl.reference.isDescriptorType
+import io.github.hhenson.hgl.reference.isFieldTypesDomain
 import io.github.hhenson.hgl.structure.HglPresentation
 
 /**
  * Keyword and call argument label completion. Names in scope come from the qualified-name
- * reference's variants, which the platform contributes on its own.
+ * reference's variants, which the platform contributes on its own; exports of other modules
+ * come from [HglImportCompletion].
  */
 class HglCompletionContributor : CompletionContributor() {
     init {
@@ -93,9 +96,21 @@ class HglCompletionContributor : CompletionContributor() {
                 addCompoundAssignmentLabels(parameters, result) ||
                 addCallLabels(position, result)
             ) return
+            addImportCandidates(parameters, result)
             for (word in contextKeywords(position, previousLeaf, previous)) {
                 result.addElement(LookupElementBuilder.create(word).bold())
             }
+        }
+
+        private fun addImportCandidates(parameters: CompletionParameters, result: CompletionResultSet) {
+            // As for Java classes, an empty prefix lists other modules' exports on the second invocation.
+            if (result.prefixMatcher.prefix.isEmpty() && parameters.invocationCount < 2) return
+            val position = parameters.position
+            val name = position.parentOfType<HglQualifiedName>() ?: return
+            val ident = name.identList.singleOrNull() ?: return
+            if (!PsiTreeUtil.isAncestor(ident, position, false)) return
+            if (name.reference !is HglQualifiedNameReference || name.isDescriptorType() || name.isFieldTypesDomain()) return
+            HglImportCompletion.addCandidates(name, result)
         }
 
         private fun addConfigurationLabels(position: PsiElement, result: CompletionResultSet): Boolean {

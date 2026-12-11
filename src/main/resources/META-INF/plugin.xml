@@ -5,8 +5,9 @@
 
     <description><![CDATA[
     Language support for HGL, the temporal programming language:
-    syntax highlighting, brace matching, comments, code folding, formatting, structure
-    view, completion and navigation across <code>.hgl</code> modules, parts and applications.
+    syntax highlighting, brace and quote matching, comments, code folding, formatting, structure
+    view, completion and navigation across <code>.hgl</code> modules, parts and applications,
+    including Go to Symbol for module-level declarations.
     The language is specified in
     <a href="https://github.com/hhenson/hgl_spec">hgl_spec</a>.
     ]]></description>
@@ -41,6 +42,7 @@
         <fileDocumentManagerListener implementation="io.github.hhenson.hgl.diagnostics.HglSaveListener"/>
         <notificationGroup id="HGL compiler" displayType="BALLOON"/>
         <lang.braceMatcher language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglBraceMatcher"/>
+        <lang.quoteHandler language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglQuoteHandler"/>
         <lang.commenter language="HGL" implementationClass="io.github.hhenson.hgl.editor.HglCommenter"/>
         <codeInsight.parameterInfo language="HGL"
                                    implementationClass="io.github.hhenson.hgl.editor.HglParameterInfoHandler"/>
@@ -51,6 +53,7 @@
                                     implementationClass="io.github.hhenson.hgl.formatting.HglEnterBetweenBracesDelegate"/>
         <lang.psiStructureViewFactory language="HGL"
                                       implementationClass="io.github.hhenson.hgl.structure.HglStructureViewFactory"/>
+        <breadcrumbsInfoProvider implementation="io.github.hhenson.hgl.structure.HglBreadcrumbsProvider"/>
         <lang.findUsagesProvider language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglFindUsagesProvider"/>
         <lang.refactoringSupport language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglRefactoringSupportProvider"/>
         <renamePsiElementProcessor implementation="io.github.hhenson.hgl.reference.HglAliasRenameProcessor"/>
@@ -74,6 +77,8 @@
                              instance="io.github.hhenson.hgl.run.HglTestSettingsPage"/>
         <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglModuleIndex"/>
         <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglImplementationIndex"/>
+        <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglSymbolIndex"/>
+        <gotoSymbolContributor implementation="io.github.hhenson.hgl.reference.HglGoToSymbolContributor"/>
     </extensions>
     <actions>
         <action id="HGL.RunTests" class="io.github.hhenson.hgl.run.HglRunTestsAction"

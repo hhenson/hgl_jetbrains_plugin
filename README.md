@@ -6,6 +6,8 @@ navigation for `.hgl` files. Run a named test or application from its gutter ico
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
+Choose **Navigate → Symbol** to find a module-level function, operator, type or
+constant by name in any `.hgl` file of the project.
 Inside the parentheses of a call or struct constructor, choose **View → Parameter Info** to see
 each candidate's signature with the current parameter highlighted.
 When calling a callback, complete a named argument or use Go to Declaration
@@ -15,6 +17,8 @@ identity's candidates and use Go to Declaration on a label to jump to its declar
 Choose **Code → Reformat Code** to indent a file or selection, and press Enter to indent the
 new line. Formatting changes only leading indentation, trailing spaces and blank lines, so text
 blocks, documentation comments and line breaks keep their meaning.
+Typing `"` inserts its closing quote, and typing `"""` closes a text block. The IDE's
+quote insertion setting turns both off.
 
 ## Language sources
 
