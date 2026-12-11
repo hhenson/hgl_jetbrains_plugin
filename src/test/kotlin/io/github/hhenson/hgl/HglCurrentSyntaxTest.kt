@@ -1695,7 +1695,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 val testFunctions = testBlock.children.filterIsInstance<HglFunctionDecl>()
                 assertEquals(namedTest, listOf("editing", "local"), testFunctions.map { it.name })
                 val localFunction = testFunctions[1]
-                assertEquals(annotation,
+                assertEquals(annotation + "\n",
                     PsiTreeUtil.findChildOfType(localFunction, HglWarningAnnotation::class.java)?.text)
                 assertEquals(local, localFunction.text)
                 assertSame(testBlock, localFunction.parent)
