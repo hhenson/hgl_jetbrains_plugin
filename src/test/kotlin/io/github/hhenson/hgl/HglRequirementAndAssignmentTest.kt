@@ -4,12 +4,14 @@ import com.intellij.codeInsight.lookup.Lookup
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.parentOfType
+import io.github.hhenson.hgl.documentation.HglDocumentation
 import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.highlighting.HglSyntaxHighlighter
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglGenericParameter
+import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglParameter
 import java.io.File
@@ -116,14 +118,14 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         val meter = """
             enum Mode { fast, exact }
             enum ZeroPolicy { fail, skip }
-            struct Meter { value: i64 }
+            export struct Meter { value: i64 }
             struct Counter { value: i64 }
-            operator iadd_<L, R>(var lhs: L, rhs: R)
-            operator isub_<L, R>(var lhs: L, rhs: R)
-            operator imul_<L, R>(var lhs: L, rhs: R)
-            operator idiv_<L, R>(var lhs: L, rhs: R)
-            operator ifloordiv_<L, R>(var lhs: L, rhs: R)
-            operator imod_<L, R>(var lhs: L, rhs: R)
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            export operator isub_<L, R>(var lhs: L, rhs: R)
+            export operator imul_<L, R>(var lhs: L, rhs: R)
+            export operator idiv_<L, R>(var lhs: L, rhs: R)
+            export operator ifloordiv_<L, R>(var lhs: L, rhs: R)
+            export operator imod_<L, R>(var lhs: L, rhs: R)
             /** Add into a meter.
             Args:
                 mode: Rounding mode for the update.
@@ -140,10 +142,11 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             impl const fn ifloordiv_<const zero: ZeroPolicy = .fail>(var lhs: Meter, rhs: Meter) { lhs.value //= rhs.value }
             impl const fn imod_{strict: bool = true}(var lhs: Meter, rhs: Meter) { lhs.value %= rhs.value }
         """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + meter)
 
         // A same-line right operand establishes the configuration: options only, no operand parameters or locals.
         for (site in listOf("total +={<caret>} step", "total +={ <caret> } step", "total += {<caret>} step")) {
-            val names = completions(meter + "fn f(var total: Meter, step: Meter) {\n    $site\n}")
+            val names = completions("fn f(var total: Meter, step: Meter) {\n    $site\n}")
             assertContainsElements(names, "mode", "clamp", "other")
             assertEquals(1, names.count { it == "mode" })
             assertDoesntContain(names, "lhs", "rhs", "total", "step")
@@ -151,42 +154,54 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
 
         // Without a following operand the braces may be a braced right operand (EXPR-9/10), adjacent or spaced.
         for (site in listOf("total +={<caret>}", "total += {<caret>}", "total +={ <caret> }")) {
-            val names = completions(meter + "fn f(var total: Meter, step: Meter) {\n    $site\n}")
+            val names = completions("fn f(var total: Meter, step: Meter) {\n    $site\n}")
             assertContainsElements(names, "step", "total", "mode", "clamp", "other")
             assertDoesntContain(names, "lhs", "rhs")
         }
 
         // Selecting an option inserts `: ` and moves the caret to the value.
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>} step\n}")
         val variants = myFixture.completeBasic()
         if (variants != null) {
             val lookup = myFixture.lookup ?: error("expected compound option lookup")
             lookup.currentItem = lookup.items.single { it.lookupString == "mode" }
             myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
         }
-        myFixture.checkResult("module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={mode: <caret>} step\n}")
+        myFixture.checkResult("module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={mode: <caret>} step\n}")
 
         // Already-used options are omitted and filter viable candidates.
-        val second = completions(meter + "fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, <caret>} step\n}")
+        val second = completions("fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, <caret>} step\n}")
         assertContainsElements(second, "mode")
         assertDoesntContain(second, "clamp", "other")
 
         // Go to Declaration on a shared candidate option finds all declaring candidates; filtering narrows it.
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>de: .fast} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={mo<caret>de: .fast} step\n}")
         val sharedRef = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
         val sharedTargets = sharedRef.multiResolve(false).mapNotNull { it.element as? HglParameter }
         assertSize(2, sharedTargets)
         assertTrue(sharedTargets.all { it.name == "mode" })
 
-        // Quick Documentation on the option label shows the candidate's Args entry.
+        // Quick Documentation on the option label gives one page per candidate; only Meter's has the Args entry.
         val docTargets = HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
-        assertTrue(docTargets.any { it.computeDocumentationHint().orEmpty().contains("Rounding mode for the update.") })
+        val sharedPages = docTargets.map {
+            (it.computeDocumentation() as com.intellij.platform.backend.documentation.DocumentationData).html
+        }
+        assertEquals(sharedTargets.map { io.github.hhenson.hgl.documentation.HglDocumentation.html(it) }, sharedPages)
+        val documented = sharedTargets.indexOfFirst { it.parentOfType<HglFunctionDecl>()!!.text.contains("lhs: Meter") }
+        sharedPages.forEachIndexed { index, page ->
+            assertEquals(page, index == documented, page.contains("Rounding mode for the update."))
+        }
 
         // Narrowed by `clamp`, `mode` resolves solely to the Meter candidate.
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, mo<caret>de: .fast} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={clamp: true, mo<caret>de: .fast} step\n}")
         val narrowed = myFixture.elementAtCaret as HglParameter
         assertEquals("mode", narrowed.name)
         assertTrue(narrowed.parentOfType<HglFunctionDecl>()!!.text.contains("lhs: Meter"))
+        // Its full Quick Documentation from the caret is Meter's page with the Args entry.
+        val narrowedPage = (HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
+            .single().computeDocumentation() as com.intellij.platform.backend.documentation.DocumentationData).html
+        assertEquals(io.github.hhenson.hgl.documentation.HglDocumentation.html(narrowed), narrowedPage)
+        assertTrue(narrowedPage, narrowedPage.contains("Rounding mode for the update."))
 
         // All six compound operators complete and resolve (trailing parameter, const generic, configuration parameter).
         for ((op, option, expectedClass) in listOf(
@@ -197,8 +212,8 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             Triple("//=", "zero", HglGenericParameter::class.java),
             Triple("%=", "strict", HglConfigurationParameter::class.java),
         )) {
-            assertContainsElements(completions(meter + "fn f(var total: Meter, step: Meter) {\n    total $op{<caret>} step\n}"), option)
-            myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total $op{<caret>$option: .fail} step\n}")
+            assertContainsElements(completions("fn f(var total: Meter, step: Meter) {\n    total $op{<caret>} step\n}"), option)
+            myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total $op{<caret>$option: .fail} step\n}")
             val resolved = myFixture.elementAtCaret
             assertInstanceOf(resolved, expectedClass)
             assertEquals(option, (resolved as io.github.hhenson.hgl.psi.HglNamedElement).name)
@@ -212,23 +227,24 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             "total +={mode: .fast} <caret>",
             "total += {\n        let a = 1\n        <caret>\n    }",
         )) {
-            val names = completions(meter + "fn f(var total: Meter, step: Meter) {\n    $line\n}")
+            val names = completions("fn f(var total: Meter, step: Meter) {\n    $line\n}")
             assertDoesntContain(names, "mode", "clamp", "other")
         }
-        myFixture.configureByText("sample.hgl", "module sample\n" + meter + "fn f(var total: Meter, step: Meter) {\n    total +={lh<caret>s: step} step\n}")
+        myFixture.configureByText("sample.hgl", "module sample\n" + "fn f(var total: Meter, step: Meter) {\n    total +={lh<caret>s: step} step\n}")
         assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve())
     }
 
     fun testCompoundAssignmentConfigurationFollowsTheLogicalLine() {
-        val header = """
+        myFixture.addFileToProject("core.hgl", """
+            module core
             enum Mode { fast, exact }
-            struct Meter { value: i64 }
-            operator iadd_<L, R>(var lhs: L, rhs: R)
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
             impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
             impl const fn iadd_(var lhs: i64, rhs: i64, wrap: bool = false) { lhs = lhs + rhs }
-        """.trimIndent() + "\n"
+        """.trimIndent())
         fun names(line: String) = completions(
-            header + "fn f(var total: Meter, step: Meter, steps: Meter, var count: i64) {\n    $line\n}",
+            "fn f(var total: Meter, step: Meter, steps: Meter, var count: i64) {\n    $line\n}",
         )
 
         // LEX-21: a block or documentation comment with a line break ends the line, so the braces are an operand.
@@ -270,14 +286,195 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertContainsElements(names("total +={ste<caret>} - step"), "step", "steps")
     }
 
-    fun testCompoundAssignmentRespectsImportsPublicOptionsAndTestScope() {
+    /**
+     * Asserts exact Go to Declaration and Quick Documentation targets for the option under the caret.
+     * Each expected entry is the candidate's header and the documentation only that candidate has.
+     */
+    private fun assertCompoundOptionTargets(source: String, expected: List<Pair<String, String>>) {
+        myFixture.configureByText("sample.hgl", "module sample\n" + source)
+        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+        val targets = reference.multiResolve(false).map { it.element as HglNamedElement }
+        val documentation = HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
+        assertEquals(source, expected.size, targets.size)
+        assertEquals(source, expected.size, documentation.size)
+        for ((header, text) in expected) {
+            val target = targets.single { it.parentOfType<HglFunctionDecl>()!!.text.contains(header) }
+            assertEquals(reference.canonicalText, target.name)
+            val html = HglDocumentation.html(target)!!
+            assertTrue(html, text in html)
+            val matching = documentation.single { it.computeDocumentationHint() == HglDocumentation.html(target, brief = true) }
+            assertNotNull(matching.computeDocumentation())
+        }
+        if (expected.size == 1) assertSame(targets.single(), myFixture.elementAtCaret)
+        if (expected.isEmpty()) assertNull(reference.resolve())
+    }
+
+    fun testCompoundAssignmentOmitsCandidatesMissingAMandatoryOption() {
+        val meter = """
+            enum Mode { fast, exact }
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Open.
+            Args:
+                mode: Open rounding.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+            /** Gated.
+            Args:
+                mode: Gated rounding.
+            Options:
+                - `gate`: Whether anything is added.
+            */
+            impl const fn iadd_{gate: bool}(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+        """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + meter)
+        val open = "impl const fn iadd_(var lhs" to "Open rounding."
+        val gated = "impl const fn iadd_{gate: bool}" to "Gated rounding."
+        fun body(statement: String) = "fn f(var total: Meter, step: Meter) {\n    $statement\n}"
+
+        // GEN-6f: without `gate` only the open candidate is admitted; with it both declare `mode`, one `gate`.
+        assertCompoundOptionTargets(body("total +={mo<caret>de: .fast} step"), listOf(open))
+        assertCompoundOptionTargets(body("total +={gate: true, mo<caret>de: .fast} step"), listOf(gated))
+        assertCompoundOptionTargets(body("total +={ga<caret>te: true} step"),
+            listOf("impl const fn iadd_{gate: bool}" to "Whether anything is added."))
+        // Incomplete braces still offer the option that would admit the candidate.
+        assertContainsElements(completions(body("total +={mode: .fast, <caret>} step")), "gate")
+        assertContainsElements(completions(body("total +={<caret>} step")), "mode", "gate")
+        assertContainsElements(completions(body("total +={ga<caret>t: .fast} step")), "gate")
+    }
+
+    fun testCompoundAssignmentMandatoryTrailingAndGenericOptions() {
+        val meter = """
+            enum Mode { fast, exact }
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Needs a mode.
+            Args:
+                clamp: Clamp with a mode.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode, clamp: bool = false) { lhs.value += rhs.value }
+            /** Needs a policy.
+            Args:
+                clamp: Clamp with a policy.
+            */
+            impl const fn iadd_<const policy: Mode>(var lhs: Meter, rhs: Meter, clamp: bool = false) { lhs.value += rhs.value }
+            /** Needs nothing: the operands bind N and `limit` is null when omitted.
+            Args:
+                clamp: Plain clamp.
+            */
+            impl const fn iadd_<const N: size>(var lhs: list<Meter, N>, rhs: list<Meter, N>, limit: i64?, clamp: bool = false) {}
+        """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + meter)
+        val plain = "const N: size" to "Plain clamp."
+        val moded = "mode: Mode, clamp" to "Clamp with a mode."
+        val policed = "const policy: Mode" to "Clamp with a policy."
+        fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
+
+        assertCompoundOptionTargets(body("cla<caret>mp: true"), listOf(plain))
+        assertCompoundOptionTargets(body("mode: .fast, cla<caret>mp: true"), listOf(moded))
+        assertCompoundOptionTargets(body("policy: .fast, cla<caret>mp: true"), listOf(policed))
+        assertContainsElements(completions(body("clamp: true, <caret>")), "mode", "policy", "limit")
+    }
+
+    fun testCompoundAssignmentVarAndSignalInputs() {
+        val meter = """
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Takes a place.
+            Args:
+                target: Where the count goes.
+                mode: Mode with a place.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, var target: i64?, mode: bool = false) {}
+            /** Needs a tick.
+            Args:
+                mode: Mode with a tick.
+            */
+            impl fn iadd_(var lhs: Meter, rhs: Meter, tick: signal, mode: bool = false) {}
+            /** May omit its signals.
+            Args:
+                mode: Mode with optional signals.
+            */
+            impl fn iadd_(var lhs: Meter, rhs: Meter, pulse: signal = null, beat: signal?, mode: bool = false) {}
+        """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + meter)
+        val placed = "var target: i64?" to "Mode with a place."
+        val ticked = "tick: signal, mode" to "Mode with a tick."
+        val optional = "pulse: signal = null" to "Mode with optional signals."
+        fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
+
+        // FN-15: a `var` input is given even when nullable. UNIT-8: a `signal` is omitted only as `?` or `= null`.
+        assertCompoundOptionTargets(body("mo<caret>de: true"), listOf(optional))
+        assertCompoundOptionTargets(body("target: spare, mo<caret>de: true"), listOf(placed))
+        assertCompoundOptionTargets(body("tar<caret>get: spare"),
+            listOf("var target: i64?" to "Where the count goes."))
+        assertCompoundOptionTargets(body("tick: step, mo<caret>de: true"), listOf(ticked))
+        assertContainsElements(completions(body("mode: true, <caret>")), "target", "tick", "pulse", "beat")
+    }
+
+    fun testCompoundAssignmentOptionDefaultedByTheIdentityIsNotMandatory() {
+        val ops = """
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>{strict: bool = true, depth: i64}(var lhs: L, rhs: R)
+            /** Inherits.
+            Options:
+                - `fast`: Skips the check.
+            */
+            impl const fn iadd_{strict: bool, depth: i64 = 1}(var lhs: Meter, rhs: Meter, fast: bool = false) {}
+        """.trimIndent()
+        myFixture.addFileToProject("core.hgl", "module core\n" + ops)
+        myFixture.configureByText("sample.hgl", """
+            module sample
+            fn f(var total: Meter, step: Meter) {
+                total +={fa<caret>st: true} step
+            }
+        """.trimIndent())
+        val fast = myFixture.elementAtCaret as HglParameter
+        assertEquals("fast", fast.name)
+        assertEquals(1, HglDocumentationTargetProvider()
+            .documentationTargets(myFixture.file, myFixture.caretOffset).size)
+    }
+
+    fun testCompoundAssignmentIdentityNullDefaultReachesOnlyANullableOption() {
+        // GEN-6g: `null`, grouped or not and over any line breaks (LEX-5), is no default for an `i64`.
+        for (default in listOf("null", "( (null) )", "(\n    null\n)", "(  # why\n    (null)\n)", "\n    null")) {
+            val meter = """
+                export struct Meter { value: i64 }
+                export operator iadd_<L, R>{limit: i64? = DEFAULT}(var lhs: L, rhs: R)
+                /** Needs a limit.
+                Args:
+                    mode: Mode with a limit.
+                */
+                impl const fn iadd_{limit: i64}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+                /** May omit the limit.
+                Args:
+                    mode: Mode with a nullable limit.
+                */
+                impl const fn iadd_{limit: i64?}(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+            """.trimIndent().replace("DEFAULT", default) + "\n"
+            myFixture.configureByText("core.hgl", "module core\n" + meter)
+            val required = "iadd_{limit: i64}" to "Mode with a limit."
+            val nullable = "iadd_{limit: i64?}" to "Mode with a nullable limit."
+            fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
+
+            assertCompoundOptionTargets(body("mo<caret>de: true"), listOf(nullable))
+            assertCompoundOptionTargets(body("limit: 1, mo<caret>de: true"), listOf(required, nullable))
+        }
+    }
+
+    fun testCompoundAssignmentUsesCoreIdentityAndNamedCallsStayLexical() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export operator iadd_<L, R>{strict: bool = true}(var lhs: L, rhs: R)
+        """.trimIndent())
         myFixture.addFileToProject("ops.hgl", """
             module ops
-            export operator iadd_<L, R>{strict: bool = true}(var lhs: L, rhs: R)
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_<L, R>(var lhs: L, rhs: R, foreign: bool = false) {}
         """.trimIndent())
         myFixture.addFileToProject("meters.hgl", """
             module meters
-            use ops::{iadd_}
+            use core::{iadd_}
             export struct Meter { value: i64 }
             impl const fn iadd_{strict: bool = true}(var lhs: Meter, rhs: Meter, fast: bool = false) {
                 lhs.value += rhs.value
@@ -293,16 +490,218 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
 
         val inFunction = completions(consumer + "fn f(var a: Meter, b: Meter) {\n    a +={<caret>} b\n}")
         assertContainsElements(inFunction, "strict", "fast")
-        assertDoesntContain(inFunction, "trace")
+        assertDoesntContain(inFunction, "foreign")
 
+        // The test helper is bound to the unrelated import, not to the Core identity.
         val inTest = completions(consumer + "test t {\n    var a = Meter(value: 1)\n    a +={<caret>} a\n}")
-        assertContainsElements(inTest, "strict", "fast", "trace")
+        assertContainsElements(inTest, "strict", "fast")
+        assertDoesntContain(inTest, "foreign", "trace")
 
-        // Shared public option navigates to the public operator declaration.
         myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    a +={str<caret>ict: true} b\n}")
-        val target = myFixture.elementAtCaret as HglConfigurationParameter
-        assertEquals("strict", target.name)
-        assertInstanceOf(target.parentOfType<HglOperatorDecl>(), HglOperatorDecl::class.java)
+        val strict = myFixture.elementAtCaret as HglConfigurationParameter
+        assertEquals("strict", strict.name)
+        assertEquals("core.hgl", strict.containingFile.name)
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    a +={fa<caret>st: true} b\n}")
+        val fast = myFixture.elementAtCaret as HglParameter
+        assertEquals("fast", fast.name)
+        assertEquals("meters.hgl", fast.containingFile.name)
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    a +={for<caret>eign: true} b\n}")
+        assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve())
+
+        // An explicitly named call still resolves through the imported operator and its candidates.
+        myFixture.configureByText("sample.hgl", "module sample\n" + consumer + "fn f(var a: Meter, b: Meter) {\n    iadd_{for<caret>eign: true}(a, b)\n}")
+        val foreign = myFixture.elementAtCaret as HglParameter
+        assertEquals("foreign", foreign.name)
+        assertEquals("ops.hgl", foreign.containingFile.name)
+    }
+
+    private fun compoundTargets(source: String): List<com.intellij.psi.PsiElement> {
+        myFixture.configureByText("sample.hgl", "module sample\n" + source.trimIndent())
+        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as? PsiPolyVariantReference ?: return emptyList()
+        return reference.multiResolve(false).mapNotNull { it.element }
+    }
+
+    private fun optionDocs(): String = HglDocumentationTargetProvider()
+        .documentationTargets(myFixture.file, myFixture.caretOffset)
+        .joinToString("\n") { it.computeDocumentationHint().orEmpty() }
+
+    fun testConnectionRebindingTakesSymbolOptionsFromPinnedCore() {
+        myFixture.addFileToProject("core.hgl", File("src/test/testData/parser/core/hgl_core_core.hgl").readText())
+        val composition = """
+            fn doubled(price: f64) -> f64 {
+                var total = price
+                SITE
+                return total
+            }
+        """
+        // EXPR-18: a connection in composition is rebound by `+`, whose Core candidate declares `invalid`.
+        for (site in listOf("total +={<caret>} price", "total +={ <caret> } price")) {
+            assertContainsElements(completions(composition.replace("SITE", site)), "invalid")
+        }
+        val targets = compoundTargets(composition.replace("SITE", "total +={inv<caret>alid: .identity} price"))
+        val invalid = targets.single() as HglGenericParameter
+        assertEquals("invalid", invalid.name)
+        val candidate = invalid.parentOfType<HglFunctionDecl>()!!
+        assertEquals("add_", candidate.name)
+        assertTrue(candidate.text.startsWith("impl fn add_<T, const invalid: InvalidInputPolicy>"))
+        assertTrue(optionDocs().contains("invalid"))
+
+        // An ordinary value binds `iadd_`, which this Core does not declare: no options and no target.
+        for (code in listOf(
+            "const fn summed(a: f64) -> f64 {\n    var total = a\n    SITE\n    return total\n}",
+            "fn running(price: f64) -> f64 {\n    inject out\n    when {\n        if valid(out) { SITE }\n    }\n}",
+            "fn ticks(price: f64) -> f64 {\n    var total = price\n    while {\n        SITE\n        yield clock.now: total\n    }\n}",
+            "test sums {\n    var total = 1.0\n    var price = 2.0\n    SITE\n}",
+        )) {
+            val site = code.replace("SITE", "out +={<caret>} price").takeIf { "inject out" in code }
+                ?: code.replace("SITE", "total +={<caret>} price")
+            assertDoesntContain(completions(site), "invalid")
+            assertEmpty(compoundTargets(site.replace("{<caret>}", "{inv<caret>alid: .identity}")))
+        }
+    }
+
+    fun testCompositionRetainsCompoundAndSymbolOptionsWhenThePlaceIsUnknown() {
+        val ops = """
+            enum Mode { fast, exact }
+            enum Policy { identity, drop }
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Add into a meter.
+            Args:
+                mode: Rounding mode for the update.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+            export operator add_<L, R, O>(lhs: L, rhs: R) -> O
+            /** Add connections.
+            Type Args:
+                invalid: What an invalid input gives.
+            */
+            impl fn add_<T, const invalid: Policy>(lhs: T, rhs: T) -> T requires invalid == .identity => lhs
+        """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + ops)
+        val graph = "fn f(a: Meter, b: Meter) -> Meter {\n    var total = a\n    SITE\n    return total\n}"
+        val value = "const fn f(a: Meter, b: Meter) -> Meter {\n    var total = a\n    SITE\n    return total\n}"
+
+        assertContainsElements(completions(graph.replace("SITE", "total +={<caret>} b")), "mode", "invalid")
+        val valueNames = completions(value.replace("SITE", "total +={<caret>} b"))
+        assertContainsElements(valueNames, "mode")
+        assertDoesntContain(valueNames, "invalid")
+
+        // A written option keeps only the identities that can take it.
+        assertDoesntContain(completions(graph.replace("SITE", "total +={invalid: .identity, <caret>} b")), "mode")
+        assertDoesntContain(completions(graph.replace("SITE", "total +={mode: .fast, <caret>} b")), "invalid")
+
+        // Go to Declaration and Quick Documentation reach each identity's candidate.
+        val mode = compoundTargets(graph.replace("SITE", "total +={mo<caret>de: .fast} b")).single() as HglParameter
+        assertEquals("iadd_", mode.parentOfType<HglFunctionDecl>()!!.name)
+        assertTrue(optionDocs().contains("Rounding mode for the update."))
+        val invalid = compoundTargets(graph.replace("SITE", "total +={inv<caret>alid: .identity} b")).single() as HglGenericParameter
+        assertEquals("add_", invalid.parentOfType<HglFunctionDecl>()!!.name)
+        assertTrue(optionDocs().contains("What an invalid input gives."))
+        assertEmpty(compoundTargets(value.replace("SITE", "total +={inv<caret>alid: .identity} b")))
+    }
+
+    fun testCompositionChecksMandatoryOptionsAgainstEachIdentity() {
+        val ops = """
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>{trace: bool = false}(var lhs: L, rhs: R)
+            /** Update a value.
+            Args:
+                mode: Mode for a value.
+            */
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: bool = false) {}
+            export operator add_<L, R, O>{trace: bool = false, limit: i64? = (
+                null
+            )}(lhs: L, rhs: R, tick: signal = null) -> O
+            /** Rebind with a limit.
+            Args:
+                mode: Mode with a limit.
+            */
+            impl fn add_{limit: i64, fast: bool = false}(lhs: Meter, rhs: Meter, tick: signal, mode: bool = false) -> Meter => lhs
+            /** Rebind with an optional limit.
+            Args:
+                mode: Mode with an optional limit.
+            */
+            impl fn add_{limit: i64?}(lhs: Meter, rhs: Meter, tick: signal, mode: bool = false) -> Meter => lhs
+        """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + ops)
+        val update = "impl const fn iadd_" to "Mode for a value."
+        val required = "add_{limit: i64," to "Mode with a limit."
+        val optional = "add_{limit: i64?}" to "Mode with an optional limit."
+        fun body(braces: String) = "fn f(a: Meter, b: Meter) -> Meter {\n    var total = a\n    total +=${braces} b\n    return total\n}"
+
+        assertCompoundOptionTargets(body("{mo<caret>de: true}"), listOf(update, optional))
+        assertCompoundOptionTargets(body("{limit: 1, mo<caret>de: true}"), listOf(required, optional))
+        assertContainsElements(completions(body("{mode: true, <caret>}")), "limit", "fast")
+
+        // A written symbol option still narrows the public label even if its candidate needs another option.
+        val trace = compoundTargets(body("{fast: true, tra<caret>ce: true}")).single()
+        assertEquals("add_", trace.parentOfType<HglOperatorDecl>()!!.name)
+    }
+
+    fun testAnonymousFunctionTakesItsKindFromTheAcceptingFunctionType() {
+        val ops = """
+            enum Mode { fast, exact }
+            enum Policy { identity, drop }
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_(var lhs: Meter, rhs: Meter, mode: Mode = .exact) { lhs.value += rhs.value }
+            export operator add_<L, R, O>(lhs: L, rhs: R) -> O
+            impl fn add_<T, const invalid: Policy>(lhs: T, rhs: T) -> T requires invalid == .identity => lhs
+            export const fn folded(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            export const fn lifted(a: Meter, step: fn(Meter, Meter) -> Meter) -> Meter => a
+            export operator combine<T, F>(a: T, step: F) -> T
+            impl const fn combine(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn combine(a: i64, step: fn(i64, i64) -> i64) -> i64 => a
+            export operator reduce<T, F>(a: T, step: F) -> T
+            impl const fn reduce(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn reduce<G>(a: i64, step: G) -> i64 => a
+            impl const fn reduce(a: str, other: const fn(str, str) -> str) -> str => a
+            export operator settle<T, F>(a: T, step: F) -> T
+            impl const fn settle(a: Meter, step: const fn(Meter, Meter) -> Meter) -> Meter => step(a, a)
+            impl const fn settle(a: i64, step: const fn(i64, i64) -> i64) -> i64 => step(a, a)
+        """.trimIndent() + "\n"
+        myFixture.addFileToProject("core.hgl", "module core\n" + ops)
+        val body = "fn(x, y) {\n        var total = x\n        SITE\n        return total\n    }"
+        fun source(kind: String, call: String, site: String, outer: String = "outer += b") =
+            "$kind g(a: Meter, b: Meter) -> Meter {\n    var outer = a\n    $outer\n" +
+                "    let r = ${call.replace("BODY", body)}\n    return outer\n}".replace("SITE", site)
+        fun assertValue(kind: String, call: String) {
+            val names = completions(source(kind, call, "total +={<caret>} y"))
+            assertContainsElements(names, "mode")
+            assertDoesntContain(names, "invalid")
+            assertEmpty(compoundTargets(source(kind, call, "total +={inv<caret>alid: .identity} y")))
+            assertEquals("iadd_", (compoundTargets(source(kind, call, "total +={mo<caret>de: .fast} y")).single() as HglParameter)
+                .parentOfType<HglFunctionDecl>()!!.name)
+        }
+        fun assertBoth(kind: String, call: String) {
+            assertContainsElements(completions(source(kind, call, "total +={<caret>} y")), "mode", "invalid")
+            assertEquals("iadd_", (compoundTargets(source(kind, call, "total +={mo<caret>de: .fast} y")).single() as HglParameter)
+                .parentOfType<HglFunctionDecl>()!!.name)
+            val invalid = compoundTargets(source(kind, call, "total +={inv<caret>alid: .identity} y")).single() as HglGenericParameter
+            assertEquals("add_", invalid.parentOfType<HglFunctionDecl>()!!.name)
+        }
+
+        for (kind in listOf("fn", "const fn")) {
+            // FN-17: a body accepted only as `const fn(...)` is value code, positional or named.
+            assertValue(kind, "folded(a, BODY)")
+            assertValue(kind, "folded(a, step: BODY)")
+            assertValue(kind, "settle(a, BODY)")
+            assertValue(kind, "settle(a, step: BODY)")
+            // Accepted as `fn(...)`, by candidates that disagree or whose type is unknown (generic or no such
+            // parameter), or by nothing known, it may be composed.
+            for (call in listOf(
+                "lifted(a, BODY)", "lifted(a, step: BODY)", "combine(a, BODY)",
+                "reduce(a, BODY)", "reduce(a, step: BODY)", "BODY", "unknown(a, BODY)",
+            )) {
+                assertBoth(kind, call)
+            }
+        }
+        // The enclosing function keeps its own kind.
+        assertContainsElements(completions(source("fn", "folded(a, BODY)", "total += y", "outer +={<caret>} b")), "mode", "invalid")
+        assertDoesntContain(completions(source("const fn", "lifted(a, BODY)", "total += y", "outer +={<caret>} b")), "invalid")
     }
 
     fun testBytesAndAnyCompleteOnlyInTypeSlotsAndCarryNoCallHighlighting() {

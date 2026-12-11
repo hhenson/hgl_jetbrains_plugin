@@ -1,9 +1,15 @@
 package io.github.hhenson.hgl
 
+import com.intellij.ide.structureView.StructureViewTreeElement
+import com.intellij.lang.LanguageStructureViewBuilder
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiPolyVariantReference
-import com.intellij.ide.structureView.StructureViewTreeElement
+import com.intellij.refactoring.BaseRefactoringProcessor.ConflictsInTestsException
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglFile
@@ -16,6 +22,7 @@ import io.github.hhenson.hgl.psi.HglStateDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglUseAlias
 import io.github.hhenson.hgl.structure.HglStructureViewModel
+import javax.swing.JTree
 
 /**
  * End-to-end checks in a headless IDE: the plugin descriptor loads, the
@@ -328,27 +335,74 @@ class HglPlatformTest : HglEditorFixture() {
         assertTrue(target is HglFunctionDecl)
     }
 
-    fun testAliasResolvesAcrossModules() {
-        myFixture.addFileToProject("market_data.hgl", marketData)
-        myFixture.configureByText(
-            "book.hgl",
-            """
-            module examples.instrument_book
-
+    fun testRenameImportAliasInTypeAndValueReferences() {
+        val library = myFixture.addFileToProject("market_data.hgl", marketData)
+        myFixture.addFileToProject("core.hgl", "module core\nconst prices: i64 = 0")
+        val otherSource = """
+            module book part other
             use examples.market_data as market
+            fn other(q: market::Quote) => market::spread(q)
+        """.trimIndent()
+        val other = myFixture.addFileToProject("other.hgl", otherSource)
+        fun source(alias: String) = """
+            module book
+            use examples.market_data as $alias
+            fn read(q: $alias::Quote) => $alias::spread(q)
+            fn unrelated(prices: i64) => prices
+        """.trimIndent()
+        myFixture.configureByText("book.hgl", source("market").replace("as market", "as mar<caret>ket"))
+        val alias = myFixture.elementAtCaret
+        assertInstanceOf(alias, HglUseAlias::class.java)
+        assertEquals(2, myFixture.findUsages(alias).size)
 
-            export struct Future: market::Instr<caret>ument {
-                expiry: i64
+        myFixture.renameElementAtCaret("prices")
+        myFixture.checkResult(source("prices"))
+        assertEquals(otherSource, other.text)
+
+        val file = myFixture.file as HglFile
+        val renamedAlias = file.useDecls.single().useAlias!!
+        val highlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        for ((export, colour) in mapOf("Quote" to HglColors.STRUCT_REFERENCE, "spread" to HglColors.FUNCTION_CALL)) {
+            val qualifierOffset = file.text.indexOf("prices::$export")
+            val exportOffset = qualifierOffset + "prices::".length
+            assertEquals(renamedAlias, file.findReferenceAt(qualifierOffset)?.resolve())
+            val reference = file.findReferenceAt(exportOffset) as PsiPolyVariantReference
+            val target = reference.multiResolve(false).single().element as HglNamedElement
+            assertEquals(export, target.name)
+            assertEquals(library, target.containingFile)
+            assertTrue(highlights.any { it.startOffset == qualifierOffset && it.forcedTextAttributesKey == HglColors.MODULE_PATH })
+            assertTrue(highlights.any { it.startOffset == exportOffset && it.forcedTextAttributesKey == colour })
+        }
+    }
+
+    fun testRenameImportAliasRejectsPreludeNameEvenWithoutUsages() {
+        myFixture.addFileToProject("core_prices.hgl", "module core part pricing\nexport const prices: i64 = 0")
+        myFixture.addFileToProject("library.hgl", "module library\nexport const tick: i64 = 1")
+        for (body in listOf("", "\nconst fn read() -> i64 => market::tick")) {
+            val source = "module book\nuse library as mar<caret>ket$body"
+            myFixture.configureByText("book.hgl", source)
+            val conflict = org.junit.Assert.assertThrows(ConflictsInTestsException::class.java) {
+                myFixture.renameElementAtCaret("prices")
             }
-            """.trimIndent(),
-        )
-        val target = resolveAtCaret().single()
-        assertTrue(target is HglStructDecl)
-        assertEquals("Instrument", (target as HglNamedElement).name)
+            assertEquals("'prices' is already bound at the declaration of import alias 'market'.", conflict.message)
+            myFixture.checkResult(source.replace("<caret>", ""))
+        }
+    }
 
-        myFixture.configureByText("c.hgl", "module c\n\nuse examples.market_data as mar<caret>ket\n\nfn f() -> f64 => market::spread\n")
-        val alias = myFixture.file.findElementAt(myFixture.caretOffset)?.parent?.parent
-        assertTrue("expected the alias, got $alias", alias is HglUseAlias)
+    fun testRenameImportAliasReportsShadowingBeforeEditingAnyUse() {
+        myFixture.addFileToProject("library.hgl", "module library\nexport const tick: i64 = 1")
+        val source = """
+            module book
+            use library as mar<caret>ket
+            const fn first() -> i64 => market::tick
+            const fn read(prices: i64) -> i64 => market::tick + prices
+        """.trimIndent()
+        myFixture.configureByText("book.hgl", source)
+        val conflict = org.junit.Assert.assertThrows(ConflictsInTestsException::class.java) {
+            myFixture.renameElementAtCaret("prices")
+        }
+        assertEquals("Renaming 'market' to 'prices' conflicts with the parameter 'prices' at this use.", conflict.message)
+        myFixture.checkResult(source.replace("<caret>", ""))
     }
 
     fun testModulePathResolvesToTheFile() {
@@ -670,13 +724,22 @@ class HglPlatformTest : HglEditorFixture() {
             }
 
             test midpoint_ticks {
-                assert eval midpoint(quote: [Quote(bid: 1.0, ask: 2.0)]) == [1.5]
+                const expected_midpoint: f64 = 1.5
+                assert eval midpoint(quote: [Quote(bid: 1.0, ask: 2.0)]) == [expected_midpoint]
             }
             """.trimIndent(),
         )
         val model = HglStructureViewModel(myFixture.file as HglFile, null)
+        fun childrenOf(element: StructureViewTreeElement) = element.children.map { it as StructureViewTreeElement }
+        val topLevel = childrenOf(model.root).associateBy { it.presentation.presentableText }
+        val midpointTicks = topLevel.getValue("midpoint_ticks")
+        val fixtureTicks = childrenOf(topLevel.getValue("test context"))
+            .single { it.presentation.presentableText == "fixture_ticks" }
+        assertFalse(model.isAlwaysLeaf(midpointTicks))
+        assertTrue(model.isAlwaysLeaf(fixtureTicks))
+
         fun render(element: StructureViewTreeElement, depth: Int): String {
-            val children = element.children.map { it as StructureViewTreeElement }
+            val children = childrenOf(element)
             val prefix = " ".repeat(depth) + (if (children.isEmpty()) "" else "-")
             return prefix + element.presentation.presentableText + "\n" +
                 children.joinToString("") { render(it, depth + 1) }
@@ -692,11 +755,25 @@ class HglPlatformTest : HglEditorFixture() {
              -test context
               fixture
               fixture_ticks
-             midpoint_ticks
+             -midpoint_ticks
+              expected_midpoint
 
             """.trimIndent(),
             render(model.root, 0),
         )
+
+        val file = myFixture.file
+        val builder = requireNotNull(LanguageStructureViewBuilder.INSTANCE.getStructureViewBuilder(file))
+        val fileEditor = FileEditorManager.getInstance(project).getSelectedEditor(file.virtualFile)
+        val view = builder.createStructureView(fileEditor, project)
+        try {
+            val tree = requireNotNull(UIUtil.findComponentOfType(view.component, JTree::class.java))
+            PlatformTestUtil.expandAll(tree)
+            val expanded = PlatformTestUtil.print(tree, false)
+            assertTrue(expanded, expanded.lineSequence().any { it.trim() == "expected_midpoint" })
+        } finally {
+            Disposer.dispose(view)
+        }
     }
 
     fun testErrorsBlockStructureHighlightingFoldingCompletionAndNoUsages() {

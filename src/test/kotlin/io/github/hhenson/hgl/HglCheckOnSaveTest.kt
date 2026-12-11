@@ -9,15 +9,18 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.newvfs.NewVirtualFile
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.PsiTestUtil
 import io.github.hhenson.hgl.diagnostics.HglCheckService
+import io.github.hhenson.hgl.diagnostics.parseCheckReport
 import io.github.hhenson.hgl.diagnostics.runCheck
 import io.github.hhenson.hgl.run.HglTestSettings
 import kotlinx.coroutines.CompletableDeferred
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 
 class HglCheckOnSaveTest : HglEditorFixture() {
     private val descriptor = LightProjectDescriptor()
@@ -217,7 +220,9 @@ class HglCheckOnSaveTest : HglEditorFixture() {
         val before = settings.state
         val service = project.service<HglCheckService>()
         try {
-            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), dir.fileName.toString()))
+            // On a case-insensitive volume the compiler receives a different spelling for the same VFS file.
+            val secondRoot = dir.resolve("sECOND.hgl").takeIf { Files.exists(it) } ?: second.toNioPath()
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), "${first.path}\n$secondRoot"))
             // Renaming first.hgl's scale duplicates second.hgl's other. Only first.hgl is open:
             // the report's diagnostic on second.hgl arrives while its file is closed.
             WriteCommandAction.runWriteCommandAction(project) { document.setText(document.text.replace("scale", "other")) }
@@ -227,8 +232,8 @@ class HglCheckOnSaveTest : HglEditorFixture() {
             }, 15)
             assertTrue(myFixture.doHighlighting(HighlightSeverity.ERROR).any { "name.duplicate" in it.description.orEmpty() })
 
-            // Opening the broken file without saving shows its diagnostic.
-            myFixture.configureFromExistingVirtualFile(second)
+            // Open the file as-is. Configuring the fixture would rewrite it to strip caret markers.
+            myFixture.openFileInEditor(second)
             val secondDocument = myFixture.editor.document
             val duplicate = myFixture.doHighlighting(HighlightSeverity.ERROR).single { "name.duplicate" in it.description.orEmpty() }
             assertEquals("other", secondDocument.text.substring(duplicate.startOffset, duplicate.endOffset))
@@ -239,6 +244,71 @@ class HglCheckOnSaveTest : HglEditorFixture() {
             assertTrue(service.diagnostics(second, secondDocument).isEmpty())
             assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
         } finally {
+            service.reset()
+            settings.loadState(before)
+        }
+    }
+
+    fun testRefreshingClosedPartsBeforeAndAfterPublicationDropsTheirObsoleteDiagnostics() {
+        val dir = Files.createDirectory(Path.of(project.basePath!!, "refresh"))
+        Files.writeString(dir.resolve("first.hgl"), "module m\nfn stale() {}\nfn Aa() {}\n")
+        val secondPath = Files.writeString(dir.resolve("second.hgl"), "module m part second\nfn stale() {}\n")
+        val thirdPath = Files.writeString(dir.resolve("third.hgl"), "module m part third\nfn Aa() {}\n")
+        val excludedPath = Files.createDirectory(dir.resolve("excluded"))
+        val root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)!!
+        PsiTestUtil.addContentRoot(module, root)
+        val excluded = root.findChild("excluded") as NewVirtualFile
+        PsiTestUtil.addExcludedRoot(module, excluded)
+        val first = root.findChild("first.hgl")!!
+        val second = root.findChild("second.hgl")!!
+        val third = root.findChild("third.hgl")!!
+        myFixture.configureFromExistingVirtualFile(first)
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        val service = project.service<HglCheckService>()
+        val checked = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        try {
+            val fourthPath = Files.writeString(excludedPath.resolve("fourth.hgl"), "module m part fourth\nfn missed() {}\nfn missed() {}\n")
+            assertNull(excluded.findChildIfCached("fourth.hgl"))
+            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), dir.fileName.toString()))
+            val job = service.saved(first) { command ->
+                val output = runCheck(command)
+                val report = parseCheckReport(output.stdout, dir.parent)
+                if (listOf(secondPath, fourthPath).all { path -> report[path].orEmpty().any { "name.duplicate" in it.message } }) {
+                    checked.complete(Unit)
+                }
+                release.await()
+                output
+            }!!
+            PlatformTestUtil.waitWithEventsDispatching("compiler did not report both closed parts", { checked.isCompleted }, 15)
+            Files.writeString(secondPath, "module m part second\nfn repaired() {}\n")
+            second.refresh(false, false)
+            // The excluded part was absent from the VFS before the check. First look it up after the edit.
+            Files.writeString(fourthPath, "module m part fourth\nfn repairedFourth() {}\n")
+            val localFS = LocalFileSystem.getInstance()
+            val fourth = localFS.findFileByNioFile(fourthPath) ?: localFS.refreshAndFindFileByNioFile(fourthPath)!!
+            fourth.refresh(false, false)
+            release.complete(Unit)
+            PlatformTestUtil.waitWithEventsDispatching("held report did not finish", { job.isCompleted }, 15)
+            myFixture.openFileInEditor(second)
+            assertTrue(service.diagnostics(second, myFixture.editor.document).isEmpty())
+            assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
+            myFixture.openFileInEditor(fourth)
+            assertTrue(service.diagnostics(fourth, myFixture.editor.document).isEmpty())
+            assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
+
+            // The other closed part kept its finding. Aa and BB give the same 32-bit byte hash.
+            val thirdDocument = FileDocumentManager.getInstance().getDocument(third)!!
+            assertTrue(service.diagnostics(third, thirdDocument).any { "name.duplicate" in it.message })
+            Files.writeString(thirdPath, "module m part third\nfn BB() {}\n")
+            Files.setLastModifiedTime(thirdPath, FileTime.fromMillis(third.timeStamp + 2000))
+            third.refresh(false, false)
+            myFixture.openFileInEditor(third)
+            assertTrue(service.diagnostics(third, myFixture.editor.document).isEmpty())
+            assertFalse(myFixture.doHighlighting().any { "name.duplicate" in it.description.orEmpty() })
+        } finally {
+            release.complete(Unit)
             service.reset()
             settings.loadState(before)
         }
