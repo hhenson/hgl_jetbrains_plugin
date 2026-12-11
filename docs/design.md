@@ -478,7 +478,9 @@ annotations, its documentation comment (as Quick Documentation attaches it) and 
 comment on its lines; a construct sharing a line with another moves with it. The
 selection widens to whole units of the innermost container whose units start and end on
 lines of their own. A unit swaps with the next unit or blank line of its container; at the
-container's brace, header or edge the move is refused. Lines keep their indent.
+container's brace, header or edge the move is refused. A blank line between units moves the
+same way; a blank line inside a construct (a text block, a comment, a continued expression)
+selects that construct's unit. The platform's line mover never runs on HGL. Lines keep their indent.
 
 ## Toolbar targets
 

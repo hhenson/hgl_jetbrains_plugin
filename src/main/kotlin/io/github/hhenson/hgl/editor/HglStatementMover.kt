@@ -8,7 +8,6 @@ import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiWhiteSpace
-import com.intellij.psi.TokenType
 import com.intellij.psi.tree.IElementType
 import io.github.hhenson.hgl.psi.HglApplicationDecl
 import io.github.hhenson.hgl.psi.HglBlock
@@ -36,16 +35,27 @@ class HglStatementMover : StatementUpDownMover() {
         val document = editor.document
         val selection = getLineRangeFromSelection(editor)
         val lastLine = lastLine(document)
-        var first = selection.startLine
-        var last = minOf(selection.endLine - 1, lastLine)
-        while (first <= last && blank(document, first)) first++
-        while (last >= first && blank(document, last)) last--
-        // Blank lines carry no construct; the platform's line mover handles them.
-        if (first > last) return false
+        val top = selection.startLine
+        val bottom = minOf(selection.endLine - 1, lastLine)
         info.toMove = selection
-        val start = document.getLineStartOffset(first) + leadingBlank(document, first)
-        val end = document.getLineEndOffset(last) - trailingBlank(document, last) - 1
-        val (container, moved) = selectedUnits(file, document, start, end) ?: return info.prohibitMove()
+        // The platform's line mover never runs on HGL: it would split a text block or a comment.
+        if (top > bottom) return info.prohibitMove()
+        var first = top
+        var last = bottom
+        while (first <= last && gapContainer(file, document, first) != null) first++
+        while (last >= first && gapContainer(file, document, last) != null) last--
+        val (container, moved) = if (first > last) {
+            // Only blank lines between constructs: they step over one neighbour of their container.
+            val container = container(gapContainer(file, document, top)!!) ?: return info.prohibitMove()
+            container to LineRange(top, bottom + 1)
+        } else {
+            // A blank line inside a construct (a text block, a comment, a continued expression) selects it.
+            val start = if (blank(document, first)) document.getLineStartOffset(first)
+            else document.getLineStartOffset(first) + leadingBlank(document, first)
+            val end = if (blank(document, last)) document.getLineStartOffset(last)
+            else document.getLineEndOffset(last) - trailingBlank(document, last) - 1
+            selectedUnits(file, document, start, end) ?: return info.prohibitMove()
+        }
         info.toMove = moved
         info.toMove2 = target(document, container, moved, down) ?: return info.prohibitMove()
         // The move stays in its container, so every line keeps its indent.
@@ -80,18 +90,31 @@ class HglStatementMover : StatementUpDownMover() {
         if (line < 0 || line > lastLine(document)) return null
         if (blank(document, line)) {
             val range = TextRange(document.getLineStartOffset(line), document.getLineEndOffset(line))
-            return if (container.inner.contains(range) && gapLine(container.element.containingFile, document, line)) {
-                LineRange(line, line + 1)
-            } else null
+            val gap = gapContainer(container.element.containingFile, document, line)
+            return if (container.inner.contains(range) && gap == container.element) LineRange(line, line + 1) else null
         }
         val unit = container.units(document).firstOrNull { (if (down) it.firstLine else it.lastLine) == line }
         return if (unit != null && unit.clean) LineRange(unit.firstLine, unit.lastLine + 1) else null
     }
 
-    /** A blank line of code, not one inside a text block or a block comment. */
-    private fun gapLine(file: PsiFile, document: Document, line: Int): Boolean {
-        val type = file.findElementAt(document.getLineStartOffset(line))?.node?.elementType ?: return true
-        return type == HglTypes.NEWLINE || type == TokenType.WHITE_SPACE
+    /**
+     * The container a blank line separates constructs in, or null for a line with text or a
+     * blank line inside a construct: a text block, a comment or a continued expression.
+     */
+    private fun gapContainer(file: PsiFile, document: Document, line: Int): PsiElement? {
+        if (!blank(document, line)) return null
+        val end = document.getLineEndOffset(line)
+        // The line break ends the line; a last line without one ends in spaces.
+        val leaf = when {
+            end < document.textLength -> file.findElementAt(end)
+            end > document.getLineStartOffset(line) -> file.findElementAt(end - 1)
+            else -> null
+        } ?: return null
+        if (leaf.node.elementType != HglTypes.NEWLINE && leaf !is PsiWhiteSpace) return null
+        val container = container(leaf.parent) ?: return null
+        // A blank line between a documentation comment and its declaration belongs to that unit.
+        val offset = document.getLineStartOffset(line)
+        return leaf.parent.takeIf { container.units(document).none { it.range.contains(offset) } }
     }
 
     private class Span(val range: TextRange, val firstLine: Int, val lastLine: Int, val clean: Boolean)

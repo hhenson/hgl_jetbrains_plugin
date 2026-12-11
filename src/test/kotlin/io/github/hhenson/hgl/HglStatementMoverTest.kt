@@ -101,6 +101,61 @@ class HglStatementMoverTest : HglEditorFixture() {
         down = true,
     )
 
+    fun testBlankLineBetweenStatementsStepsOverOneNeighbour() {
+        move(
+            "module m\n\nfn f() -> i64 {\n    let a = 1\n<caret>\n    let b = 2\n    return a + b\n}\n",
+            "module m\n\nfn f() -> i64 {\n    let a = 1\n    let b = 2\n\n    return a + b\n}\n",
+            down = true,
+        )
+        unchanged("module m\n\nfn f() -> i64 {\n<caret>\n    let a = 1\n}\n", down = false)
+    }
+
+    private val quotes = "\"\"\""
+    private val textBlock = "module m\n\nfn f() -> str {\n    let t = $quotes\n        Usage\n\n        $quotes\n" +
+        "    let u = t\n    return u\n}\n"
+
+    fun testBlankLineInATextBlockMovesItsStatement() {
+        val inside = textBlock.replace("Usage\n\n", "Usage\n<caret>\n")
+        move(
+            inside,
+            "module m\n\nfn f() -> str {\n    let u = t\n    let t = $quotes\n        Usage\n\n        $quotes\n    return u\n}\n",
+            down = true,
+        )
+        unchanged(inside, down = false)
+    }
+
+    fun testBlankLineStepsOverATextBlockWhole() = move(
+        textBlock.replace("{\n    let t", "{\n<caret>\n    let t"),
+        textBlock.replace("$quotes\n    let u", "$quotes\n\n    let u"),
+        down = true,
+    )
+
+    private val documented = "module m\n/** First.\n\n    More. */\nfn first() -> i64 => 1\nfn second() -> i64 => 2\n"
+
+    fun testBlankLineInADocumentationCommentMovesItsDeclaration() {
+        val inside = documented.replace("First.\n\n", "First.\n<caret>\n")
+        move(inside, "module m\nfn second() -> i64 => 2\n/** First.\n\n    More. */\nfn first() -> i64 => 1\n", down = true)
+        unchanged(inside, down = false)
+    }
+
+    fun testBlankLineAfterADocumentationCommentMovesItsDeclaration() = move(
+        "module m\n/** First. */\n<caret>\nfn first() -> i64 => 1\nfn second() -> i64 => 2\n",
+        "module m\nfn second() -> i64 => 2\n/** First. */\n\nfn first() -> i64 => 1\n",
+        down = true,
+    )
+
+    fun testBlankLineInAContinuedExpressionMovesItsStatement() {
+        val inside = "module m\n\nfn f() -> i64 {\n    let a = g(\n<caret>\n        1,\n    )\n    let b = 2\n    return a + b\n}\n" +
+            "fn g(x: i64) -> i64 => x\n"
+        move(
+            inside,
+            "module m\n\nfn f() -> i64 {\n    let b = 2\n    let a = g(\n\n        1,\n    )\n    return a + b\n}\n" +
+                "fn g(x: i64) -> i64 => x\n",
+            down = true,
+        )
+        unchanged(inside, down = false)
+    }
+
     fun testTrailingCommentMovesWithItsLine() = move(
         "module m\n\nfn f() -> i64 {\n    let <caret>a = 1 # one\n    let b = 2\n    return a\n}\n",
         "module m\n\nfn f() -> i64 {\n    let b = 2\n    let a = 1 # one\n    return a\n}\n",
