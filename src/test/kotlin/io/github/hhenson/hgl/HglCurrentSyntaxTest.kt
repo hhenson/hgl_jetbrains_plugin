@@ -1495,20 +1495,36 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         for (gap in twoBreaks) {
             val detached = constrained(gap, " ")
             val detachedFile = createPsiFile("detached_requires.hgl", detached)
-            val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java)
-            assertFalse(detached, detachedErrors.isEmpty())
+            val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
             val detachedFunction = PsiTreeUtil.findChildOfType(detachedFile, HglFunctionDecl::class.java)!!
             assertNull(detached, detachedFunction.requiresClause)
-            assertTrue(detached, detachedErrors.first().textOffset <= detached.indexOf("requires"))
+            assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, HglRequiresClause::class.java).isEmpty())
+            if (gap == "\n\n") {
+                assertEquals(detached, 2, detachedErrors.size)
+                val breakOffset = detached.indexOf(gap)
+                assertEquals(detached, TextRange(breakOffset, breakOffset), detachedErrors[0].textRange)
+                val requiresOffset = detached.indexOf("requires")
+                assertEquals(detached, TextRange(requiresOffset, requiresOffset + "requires".length), detachedErrors[1].textRange)
+            } else {
+                // #153: comment-break recovery currently leaves the invalid line in a dummy block.
+                assertEquals(detached, 1, detachedErrors.size)
+                val returnTypeEnd = detached.indexOf(gap)
+                assertEquals(detached, TextRange(returnTypeEnd, returnTypeEnd), detachedErrors.single().textRange)
+            }
 
             val missing = constrained("\n    ", gap)
             val missingFile = createPsiFile("missing_constraint.hgl", missing)
-            val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java)
-            assertFalse(missing, missingErrors.isEmpty())
+            val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
+            assertEquals(missing, 2, missingErrors.size)
+            val requiresEnd = missing.indexOf("requires") + "requires".length
+            assertEquals(missing, TextRange(requiresEnd, requiresEnd), missingErrors[0].textRange)
+            val relationOffset = missing.indexOf("==")
+            assertEquals(missing, TextRange(relationOffset, relationOffset + 2), missingErrors[1].textRange)
             val missingFunction = PsiTreeUtil.findChildOfType(missingFile, HglFunctionDecl::class.java)!!
-            assertNotNull(missing, missingFunction.requiresClause)
-            val requiresLine = missing.lines().indexOfFirst { it.trimStart().startsWith("requires") }
-            assertEquals(missing, requiresLine, StringUtil.offsetToLineNumber(missing, missingErrors.first().textOffset))
+            val missingClause = missingFunction.requiresClause
+            assertNotNull(missing, missingClause)
+            assertEquals(missing, "requires", missingClause?.text)
+            assertNull(missing, missingClause?.constraint)
         }
 
         // A malformed boundary keeps the declaration that follows: both directions leave it
