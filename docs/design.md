@@ -440,6 +440,9 @@ Each checkout gives the verifier a home under `build/pluginVerifier/home`, indep
 of the configured Gradle build directory, so concurrent checkouts cannot delete one
 another's extracted plugin. Simultaneous invocations in one checkout share that home
 and must not run together. IDE artifacts still use the Gradle cache.
+The checkout-boundary probe is a path-gated, real-process integration test; run it
+with `python3 -m unittest discover -s tools/integration -p 'test_*.py'`. Ordinary
+tool unit discovery does not include it.
 These checks validate editor integration. Execution conformance runs through
 the compiler and runtime.
 
