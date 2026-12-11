@@ -140,7 +140,7 @@ class HglCompletionContributor : CompletionContributor() {
             // EXPR-10: adjacency alone does not make a configuration; `x +={y}` may be a braced right operand (EXPR-9).
             // An operand after the braces on their line does, except that `x += {y} - z` subtracts from a written block.
             val configuration = if (subtracted) ident.text == CompletionUtilCore.DUMMY_IDENTIFIER_TRIMMED else follower != null
-            val rightOperand = if (configuration && follower != null) originalRightOperand(parameters, assignment, follower) else null
+            val rightOperand = if (configuration) originalRightOperand(parameters, blockExpr) else null
             val labels = assignment.compoundOptionLabels(editing = null, rightOperand = rightOperand)
             if (labels.isEmpty()) return false
             labels.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
@@ -151,23 +151,18 @@ class HglCompletionContributor : CompletionContributor() {
             return false
         }
 
-        private fun originalRightOperand(
-            parameters: CompletionParameters, assignment: HglAssignmentTail, follower: PsiElement,
-        ): CompoundArgument {
-            // The completion replacement is inside the braces, so offsets measured from the file end agree here.
-            val originalFile = parameters.originalFile
-            val offset = originalFile.textLength - (follower.containingFile.textLength - follower.textRange.startOffset)
-            val original = originalFile.findElementAt(offset)
-            val expression = generateSequence(original?.parent) { it.parent }
-                .takeWhile { it.textRange.startOffset == offset }
+        private fun originalRightOperand(parameters: CompletionParameters, block: HglBlockExpr): CompoundArgument {
+            // The opening brace precedes the completion replacement and keeps its source offset.
+            val originalBlock = parameters.originalFile.findElementAt(block.textRange.startOffset)?.parentOfType<HglBlockExpr>()
+                ?: return CompoundArgument()
+            val follower = sameLineFollower(originalBlock) ?: return CompoundArgument()
+            val expression = generateSequence(follower.parent) { it.parent }
+                .takeWhile { it.textRange.startOffset == follower.textRange.startOffset }
                 .filterIsInstance<HglExpr>().lastOrNull()
-            val argument = expression?.compoundArgument()
-            if (argument?.type != null || argument?.isNull == true || argument?.isScalar == true) return argument
+            if (expression != null) return expression.compoundArgument()
             // Recovery can leave the right operand as a bare token outside the assignment tree.
-            if (original?.textMatches(follower.text) == true && follower.node.elementType == HglTypes.IDENT &&
-                sameLineFollower(follower) == null
-            ) {
-                val type = HglScope.resolve(assignment, follower.text, includeImplementations = false).singleOrNull()?.declaredType()
+            if (follower.node.elementType == HglTypes.IDENTIFIER && sameLineFollower(follower) == null) {
+                val type = HglScope.resolve(originalBlock, follower.text, includeImplementations = false).singleOrNull()?.declaredType()
                 return CompoundArgument(type, isScalar = type?.scalarType != null)
             }
             return CompoundArgument()
