@@ -362,13 +362,13 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             Args:
                 clamp: Plain clamp.
             */
-            impl const fn iadd_<const N: size>(var lhs: list<Meter, N>, rhs: list<Meter, N>, limit: i64?, clamp: bool = false) {}
+            impl const fn iadd_<const N: i64>(var lhs: list<Meter, N>, rhs: list<Meter, N>, limit: i64?, clamp: bool = false) {}
         """.trimIndent() + "\n"
         myFixture.addFileToProject("core.hgl", "module core\n" + meter)
-        val plain = "const N: size" to "Plain clamp."
+        val plain = "const N: i64" to "Plain clamp."
         val moded = "mode: Mode, clamp" to "Clamp with a mode."
         val policed = "const policy: Mode" to "Clamp with a policy."
-        fun body(braces: String) = "fn f(var total: Meter, step: Meter) {\n    total +={$braces} step\n}"
+        fun body(braces: String) = "const fn f(var total: list<Meter, 2>, step: list<Meter, 2>) {\n    total +={$braces} step\n}"
 
         assertCompoundOptionTargets(body("cla<caret>mp: true"), listOf(plain))
         assertCompoundOptionTargets(body("mode: .fast, cla<caret>mp: true"), listOf(moded))
@@ -389,7 +389,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             Args:
                 mode: Mode for a sized update.
             */
-            impl const fn iadd_<const N: size>(var lhs: Meter, rhs: Meter, data: list<i64, N>?, mode: bool = false, trace: bool = false) {}
+            impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, data: list<i64, N>?, mode: bool = false, trace: bool = false) {}
         """.trimIndent() + "\n"
         myFixture.addFileToProject("core.hgl", "module core\n" + meter)
         val ordinary = "impl const fn iadd_(" to "Mode for an ordinary update."
@@ -407,17 +407,105 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertDoesntContain(options, "trace")
 
         // A sized argument or a written generic value establishes the binding.
-        for (argument in listOf("data: fixed", "N: 2")) {
+        for (argument in listOf("data: fixed", "N: 2", "data: fixed, N: 0x2", "data: ((null)), N: 2")) {
             assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), listOf(sized))
             assertContainsElements(completions(body("$argument, <caret>")), "mode", "trace")
         }
 
-        for (argument in listOf("data: ((null))", "data: unsized")) {
+        assertCompoundOptionTargets(body("data: ((null)), mo<caret>de: true"), emptyList())
+        val unresolved = completions(body("data: ((null)), <caret>"))
+        assertContainsElements(unresolved, "N")
+        assertDoesntContain(unresolved, "mode", "trace")
+
+        for (argument in listOf("data: unsized", "data: unsized, N: 2", "data: fixed, N: 3")) {
             assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), emptyList())
-            val unresolved = completions(body("$argument, <caret>"))
-            assertContainsElements(unresolved, "N")
-            assertDoesntContain(unresolved, "mode", "trace")
+            assertDoesntContain(completions(body("$argument, <caret>")), "N", "mode", "trace")
         }
+    }
+
+    fun testCompoundAssignmentInfersBareSizeInANestedList() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Nested update.
+            Args:
+                mode: Mode for nested data.
+            */
+            impl const fn iadd_<N>(var lhs: Meter, rhs: Meter, data: list<list<i64, N>>?, mode: bool = false) {}
+        """.trimIndent())
+        fun body(braces: String) = """
+            const fn f(var total: Meter, step: Meter, fixed: list<list<i64, 2>>, unsized: list<list<i64, unbounded>>) {
+                total +={$braces} step
+            }
+        """.trimIndent()
+        val nested = "iadd_<N>" to "Mode for nested data."
+        assertCompoundOptionTargets(body("mo<caret>de: true"), emptyList())
+        val options = completions(body("<caret>"))
+        assertContainsElements(options, "N", "data")
+        assertDoesntContain(options, "mode")
+        assertCompoundOptionTargets(body("data: fixed, mo<caret>de: true"), listOf(nested))
+        assertCompoundOptionTargets(body("N: 2, mo<caret>de: true"), listOf(nested))
+        val generic = compoundTargets(body("<caret>N: 2")).single() as HglGenericParameter
+        assertEquals("N", generic.name)
+        for (argument in listOf("data: unsized", "data: unsized, N: 2", "data: fixed, N: 3")) {
+            assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), emptyList())
+            assertDoesntContain(completions(body("$argument, <caret>")), "mode")
+        }
+    }
+
+    fun testCompoundAssignmentBindsGenericsFromPlainRequiresEqualities() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            /** Update constrained to three elements.
+            Args:
+                mode: Mode for three elements.
+            */
+            impl const fn iadd_<const N: i64, const M: i64>(var lhs: Meter, rhs: Meter, data: list<i64, N>?, mode: bool = false, trace: bool = false)
+                requires (N == M) && 3 == M {}
+            impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, other: list<i64, N>?, mode: bool = false, report: bool = false)
+                requires N == 3 || N == 4 {}
+            impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, different: list<i64, N>?, flag: bool = false)
+                requires !(N == 3) {}
+        """.trimIndent())
+        fun body(braces: String) = """
+            const fn f(var total: Meter, step: Meter, two: list<i64, 2>, three: list<i64, 3>) {
+                total +={$braces} step
+            }
+        """.trimIndent()
+        val constrained = "N == M" to "Mode for three elements."
+        assertCompoundOptionTargets(body("mo<caret>de: true"), listOf(constrained))
+        val options = completions(body("<caret>"))
+        assertContainsElements(options, "mode", "trace")
+        assertDoesntContain(options, "report", "flag")
+        assertCompoundOptionTargets(body("data: three, mo<caret>de: true"), listOf(constrained))
+        assertCompoundOptionTargets(body("data: two, mo<caret>de: true"), emptyList())
+        assertCompoundOptionTargets(body("N: 2, tra<caret>ce: true"), emptyList())
+        assertCompoundOptionTargets(body("fl<caret>ag: true"), emptyList())
+    }
+
+    fun testCompoundAssignmentEmptyBraceCompletionUsesTheOriginalRightOperand() {
+        myFixture.addFileToProject("core.hgl", """
+            module core
+            export struct Meter { value: i64 }
+            export operator iadd_<L, R>(var lhs: L, rhs: R)
+            impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: list<i64, N>, trace: bool = false) {}
+            impl const fn iadd_(var lhs: Meter, rhs: list<i64>, wrap: bool = false) {}
+        """.trimIndent())
+        fun names(rhs: String) = completions("""
+            const fn make() -> list<i64, 2> => [1, 2]
+            const fn f(var total: Meter, fixed: list<i64, 2>, unsized: list<i64>) {
+                total +={<caret>} $rhs
+            }
+        """.trimIndent())
+
+        val unsized = names("unsized")
+        assertContainsElements(unsized, "wrap")
+        assertDoesntContain(unsized, "trace", "N")
+        assertContainsElements(names("fixed"), "wrap", "trace")
+        assertContainsElements(names("make()"), "wrap", "trace")
     }
 
     fun testCompoundAssignmentVarAndSignalInputs() {

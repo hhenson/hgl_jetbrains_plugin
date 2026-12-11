@@ -16,18 +16,14 @@ import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglElementFactory
-import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionSignature
-import io.github.hhenson.hgl.psi.HglGenericArgument
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglHarnessTarget
 import io.github.hhenson.hgl.psi.HglLifecycleStmt
-import io.github.hhenson.hgl.psi.HglListSize
-import io.github.hhenson.hgl.psi.HglLiteralExpr
 import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
@@ -36,10 +32,9 @@ import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglPack
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglReferenceExpr
-import io.github.hhenson.hgl.psi.HglRollingType
+import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglTestContext
 import io.github.hhenson.hgl.psi.HglTestDecl
-import io.github.hhenson.hgl.psi.HglTupleOrGroupExpr
 import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglWhenStmt
@@ -70,7 +65,10 @@ internal data class CallLabel(val parameter: HglNamedElement, val slot: Int? = n
 
 internal data class CallLabels(val arguments: List<CallLabel>, val configuration: List<CallLabel>)
 
-private class CallSignature(target: HglNamedElement, publicSlots: Int = 0, inheritedDefaults: Map<String, Boolean> = emptyMap()) {
+private class CallSignature(
+    target: HglNamedElement, publicSlots: Int = 0, inheritedDefaults: Map<String, Boolean> = emptyMap(),
+    valueGenerics: List<HglGenericParameter> = target.valueGenerics(),
+) {
     private val inputs: List<HglNamedElement> = if (target is HglParameter) {
         target.functionType?.functionTypeParameterList.orEmpty()
     } else PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)?.parameterList.orEmpty()
@@ -82,9 +80,7 @@ private class CallSignature(target: HglNamedElement, publicSlots: Int = 0, inher
     private val fixed = fixedInputs.mapIndexedNotNull { index, parameter ->
         if (index < publicSlots) null else CallLabel(parameter, index)
     }
-    private val generics = PsiTreeUtil.getChildOfType(target, HglGenericParameters::class.java)
-        ?.genericParameterList.orEmpty().filter { it.type != null }.map { CallLabel(it) }
-    val arguments = (generics + fixed).distinctBy { it.name }
+    val arguments = (valueGenerics.map { CallLabel(it) } + fixed).distinctBy { it.name }
     private val options = PsiTreeUtil.getChildOfType(target, HglConfigurationParameters::class.java)
         ?.configurationParameterList.orEmpty()
     /**
@@ -241,11 +237,13 @@ private fun HglFunctionDecl.isSource(): Boolean =
     PsiTreeUtil.findChildrenOfType(this, HglYieldStmt::class.java).any { it.parentOfType<HglFunctionDecl>() == this }
 
 /** EXPR-18/GEN-6. Compound assignment options come from its identities and their viable candidates. */
-internal fun HglAssignmentTail.compoundOptionLabels(editing: PsiElement?, selectedCandidates: Boolean = false): List<CallLabel> {
+internal fun HglAssignmentTail.compoundOptionLabels(
+    editing: PsiElement?, selectedCandidates: Boolean = false, rightOperand: CompoundArgument? = expr?.compoundArgument(),
+): List<CallLabel> {
     val written = operatorConfiguration?.namedArgumentList.orEmpty()
     val usedOptions = written.filter { it != editing }.map { it.memberName.text }.toSet()
     val supplied = written.filter { selectedCandidates || it != editing }.associateBy { it.memberName.text }
-    val operands = listOf((parent as? HglExpressionStmt)?.expr, expr)
+    val operands = listOf((parent as? HglExpressionStmt)?.expr?.compoundArgument(), rightOperand)
     val perIdentity = compoundOperators().map { compoundOptionLabels(it, usedOptions, supplied, operands, selectedCandidates) }
     // Options already written keep the identities that can take them, unless none can.
     val viable = perIdentity.filter { it.acceptsWrittenOptions }
@@ -253,26 +251,33 @@ internal fun HglAssignmentTail.compoundOptionLabels(editing: PsiElement?, select
 }
 
 private data class CompoundLabels(val acceptsWrittenOptions: Boolean, val labels: List<CallLabel>)
+private data class CompoundCandidate(
+    val declaration: HglNamedElement, val generics: List<HglGenericParameter>, val signature: CallSignature,
+)
 
 private fun HglAssignmentTail.compoundOptionLabels(
     target: HglOperatorDecl, written: Set<String>, supplied: Map<String, HglNamedArgument>,
-    operands: List<HglExpr?>, selectedCandidates: Boolean,
+    operands: List<CompoundArgument?>, selectedCandidates: Boolean,
 ): CompoundLabels {
-    val public = CallSignature(target)
+    val publicGenerics = target.valueGenerics(inferKind = true)
+    val public = CallSignature(target, valueGenerics = publicGenerics)
     val shared = public.configuration.filter { it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT }
     val publicNames = shared.mapTo(mutableSetOf()) { it.name }
     val usedOptions = written - publicNames
-    val candidates = target.callCandidates(this).map { it to CallSignature(it, public.slotCount) }.filter { (_, signature) ->
+    val candidates = target.callCandidates(this).map { candidate ->
+        val generics = candidate.valueGenerics(inferKind = true)
+        CompoundCandidate(candidate, generics, CallSignature(candidate, public.slotCount, valueGenerics = generics))
+    }.filter { (_, _, signature) ->
         val available = signature.configuration
             .filter { it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT }
             .map { it.name }
         (signature.takesPositionalPack || COMPOUND_POSITIONAL_COUNT <= signature.slotCount) &&
             available.containsAll(usedOptions)
     }
-    val inheritedDefaults = target.compoundOptions().filter { it.hasDefault }
-        .mapNotNull { option -> option.name?.let { it to option.hasNullDefault } }.toMap()
-    val labels = shared + candidates.flatMap { (candidate, signature) ->
-        candidate.boundCompoundLabels(signature.configuration, inheritedDefaults, supplied, operands, selectedCandidates)
+    val inheritedDefaults = (target.compoundInputs() + publicGenerics).filter { it.hasDefault }
+        .mapNotNull { option -> option.name?.let { it to option } }.toMap()
+    val labels = shared + candidates.flatMap { candidate ->
+        candidate.boundLabels(inheritedDefaults, supplied, operands, selectedCandidates)
     }.filter {
         it.name !in publicNames && (it.slot == null || it.slot >= COMPOUND_POSITIONAL_COUNT)
     }
@@ -283,83 +288,62 @@ private fun HglAssignmentTail.compoundOptionLabels(
  * GEN-1c/2. Only actual arguments can bind generic values through their input types.
  * When a binding is missing, completion can offer the options that would supply it.
  */
-private fun HglNamedElement.boundCompoundLabels(
-    labels: List<CallLabel>, inheritedDefaults: Map<String, Boolean>, supplied: Map<String, HglNamedArgument>,
-    operands: List<HglExpr?>, selectedCandidates: Boolean,
+private fun CompoundCandidate.boundLabels(
+    inheritedDefaults: Map<String, HglNamedElement>, supplied: Map<String, HglNamedArgument>,
+    operands: List<CompoundArgument?>, selectedCandidates: Boolean,
 ): List<CallLabel> {
-    val options = compoundOptions()
-    val required = options.filter { it.requiresCompoundArgument(inheritedDefaults) }
-    if (selectedCandidates && required.any { it !is HglGenericParameter && it.name !in supplied }) return emptyList()
-    val missingGenerics = required.filterIsInstance<HglGenericParameter>().mapNotNull { it.name }.filterTo(mutableSetOf()) {
-        val argument = PsiTreeUtil.getChildOfType(supplied[it], HglExpr::class.java)?.ungrouped()
-        argument == null || argument.isNullLiteral
-    }
-    if (missingGenerics.isEmpty()) return labels
-
-    for ((input, value) in inputs().zip(operands)) {
-        if (value != null) missingGenerics.removeAll(input.type.bindingNames(value))
-    }
-    val optionTypes = options.filterNot { it is HglGenericParameter }.associateWith { it.declaredType() }
-    for ((option, type) in optionTypes) {
-        val value = PsiTreeUtil.getChildOfType(supplied[option.name], HglExpr::class.java)
-        if (value != null) missingGenerics.removeAll(type.bindingNames(value))
+    val options = declaration.compoundInputs()
+    if (selectedCandidates && options.any { it.name !in supplied && it.requiresCompoundArgument(inheritedDefaults) }) return emptyList()
+    val bindings = CompoundBindings(generics.mapNotNull { it.name }.toSet())
+    for (generic in generics) {
+        val name = generic.name ?: continue
+        val expr = supplied[name]?.valueExpression()
+        if (expr != null && (!expr.compoundArgument().isNull || generic.type?.question != null)) bindings.bindExplicit(name, expr)
     }
 
-    if (missingGenerics.isEmpty()) return labels
+    for ((input, value) in declaration.inputs().zip(operands)) {
+        if (value != null && !bindings.match(input.type, value)) return emptyList()
+    }
+    for (option in options) {
+        val value = supplied[option.name]?.valueExpression()?.compoundArgument()
+        if (value != null && !bindings.match(option.declaredType(), value)) return emptyList()
+    }
+    val requires = PsiTreeUtil.getChildOfType(declaration, HglRequiresClause::class.java)
+    if (!bindings.solve(requires)) return emptyList()
+    for (generic in generics) {
+        val name = generic.name ?: continue
+        if (name in bindings.unresolved && !generic.requiresCompoundArgument(inheritedDefaults)) {
+            bindings.bindDefault(name, if (generic.hasDefault) generic else inheritedDefaults[name])
+        }
+    }
+    if (!bindings.solve(requires)) return emptyList()
+    val missingGenerics = bindings.unresolved
+    if (missingGenerics.isEmpty()) return signature.configuration
     if (selectedCandidates) return emptyList()
-    return labels.filter { label ->
-        label.name in missingGenerics || optionTypes[label.parameter].bindingNames().any { it in missingGenerics }
+    return signature.configuration.filter { label ->
+        label.name in missingGenerics || label.parameter.declaredType().bindingNames().any { it in missingGenerics }
     }
 }
 
 /** GEN-6f/6g and UNIT-8. An inherited null needs `T?` or `signal`. A `var` input is required (FN-15). */
-private fun HglNamedElement.requiresCompoundArgument(inheritedDefaults: Map<String, Boolean>): Boolean {
+private fun HglNamedElement.requiresCompoundArgument(inheritedDefaults: Map<String, HglNamedElement>): Boolean {
     if (node.findChildByType(HglTypes.VAR_KW) != null) return true
     val type = PsiTreeUtil.getChildOfType(this, HglType::class.java)
-    val inheritedNull = inheritedDefaults[name]
+    val inheritedNull = inheritedDefaults[name]?.hasNullDefault
     return !hasDefault && type?.question == null && (inheritedNull == null || inheritedNull && type?.signalType == null)
 }
-
-/** A bare value parameter can bind in a size or a generic argument. Unknown expression types stay possible. */
-private fun HglType?.bindingNames(value: HglExpr? = null): Set<String> {
-    if (this == null) return emptySet()
-    val actual = value?.ungrouped()
-    if (actual?.isNullLiteral == true) return emptySet()
-    val actualType = (actual as? HglReferenceExpr)?.qualifiedName?.reference?.resolve()?.declaredType()
-    val actualList = actualType?.listType
-    val lacksListSize = actual is HglLiteralExpr || actualType?.scalarType != null || (actualList != null &&
-        (actualList.listSize == null || actualList.listSize?.node?.findChildByType(HglTypes.UNBOUNDED_KW) != null))
-    return PsiTreeUtil.findChildrenOfType(this, HglReferenceExpr::class.java).mapNotNull { reference ->
-        val name = reference.qualifiedName.identList.singleOrNull()?.text ?: return@mapNotNull null
-        var slot = reference.parent
-        while (slot is HglTupleOrGroupExpr && slot.node.findChildByType(HglTypes.COMMA) == null) slot = slot.parent
-        when (slot) {
-            is HglListSize -> name.takeUnless { slot == listType?.listSize && lacksListSize }
-            is HglGenericArgument, is HglRollingType -> name
-            else -> null
-        }
-    }.toSet()
-}
-
-private tailrec fun HglExpr.ungrouped(): HglExpr {
-    if (this is HglTupleOrGroupExpr && node.findChildByType(HglTypes.COMMA) == null) {
-        val inner = PsiTreeUtil.getChildrenOfTypeAsList(this, HglExpr::class.java).singleOrNull()
-        if (inner != null) return inner.ungrouped()
-    }
-    return this
-}
-
-private val HglExpr.isNullLiteral: Boolean get() = this is HglLiteralExpr && node.findChildByType(HglTypes.NULL_KW) != null
 
 private fun HglNamedElement.inputs() =
     PsiTreeUtil.getChildOfType(this, HglFunctionSignature::class.java)?.parameterList.orEmpty()
 
-/** What braces after a compound token can give: inputs past the operands, configuration and generic values. */
-private fun HglNamedElement.compoundOptions(): List<HglNamedElement> =
+/** Inputs past the operands and configuration can be given in braces. */
+private fun HglNamedElement.compoundInputs(): List<HglNamedElement> =
     inputs().takeWhile { it.parameterPack == null }.drop(COMPOUND_POSITIONAL_COUNT) +
-        PsiTreeUtil.getChildOfType(this, HglConfigurationParameters::class.java)?.configurationParameterList.orEmpty() +
-        PsiTreeUtil.getChildOfType(this, HglGenericParameters::class.java)?.genericParameterList.orEmpty()
-            .filter { it.type != null }
+        PsiTreeUtil.getChildOfType(this, HglConfigurationParameters::class.java)?.configurationParameterList.orEmpty()
+
+private fun HglNamedElement.valueGenerics(inferKind: Boolean = false): List<HglGenericParameter> =
+    PsiTreeUtil.getChildOfType(this, HglGenericParameters::class.java)?.genericParameterList.orEmpty()
+        .filter { it.type != null || inferKind && it.kind(this) == HglGenericKind.VALUE }
 
 private val HglNamedElement.hasDefault: Boolean
     get() = node.findChildByType(HglTypes.EQ) != null
