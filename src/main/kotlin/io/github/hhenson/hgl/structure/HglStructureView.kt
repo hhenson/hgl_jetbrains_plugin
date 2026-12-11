@@ -16,7 +16,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglEnumDecl
-import io.github.hhenson.hgl.psi.HglErrorCode
 import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFunctionDecl
@@ -98,19 +97,5 @@ class HglStructureViewElement(private val element: NavigatablePsiElement) :
         return children.filterIsInstance<NavigatablePsiElement>().map { HglStructureViewElement(it) }.toTypedArray()
     }
 
-    private fun presentableName(): String = when (element) {
-        is HglFile -> element.name
-        is HglTestContext -> "test context"
-        is HglErrorCodesDecl -> "errors"
-        is HglErrorCode -> unquoteErrorCode(element.text)
-        else -> element.name ?: element.text.lineSequence().first()
-    }
-
-    private fun unquoteErrorCode(text: String): String = when {
-        text.length >= 6 && text.startsWith("\"\"\"") && text.endsWith("\"\"\"") ->
-            text.substring(3, text.length - 3).trim()
-        text.length >= 2 && text.startsWith("\"") && text.endsWith("\"") ->
-            text.substring(1, text.length - 1)
-        else -> text
-    }
+    private fun presentableName(): String = HglPresentation.nameOf(element)
 }

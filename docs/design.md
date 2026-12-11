@@ -35,7 +35,13 @@ A local hides an outer name after its initializer. Switch cases share the enclos
 block. In `alias::name`, the qualifier references the visible file-local import alias
 and the final identifier references its exported declarations. Completion after `alias::`
 offers the exports of every part of that module, and nothing when the alias is unknown
-or hidden. Find Usages and Rename follow each segment independently.
+or hidden. At an unqualified name, completion also offers other indexed modules' exports,
+one item per module and name, with the module in the tail. With an empty prefix they wait
+for the second invocation. It skips the prelude, the current module, and names already bound
+at the caret or by the module's test scope, whose import would be hidden or ambiguous.
+Choosing one adds the name to the file's selective `use` of that module, or adds
+`use module::{name}` after the file's last `use` or its header, in the same undoable command.
+Find Usages and Rename follow each segment independently.
 Rename checks the new alias at its declaration,
 including against exported `core` prelude names even for an unused alias. It also
 reports uses where another binding would hide the renamed alias or make it ambiguous.
@@ -47,6 +53,12 @@ directions (GEN-4). A name index narrows the search to files with an `impl`
 header. Any module can contribute overloads by selectively importing the operator
 in the file that declares them. Candidates also bind to operators in their own
 module or the core prelude. The chooser shows typed signatures and file paths.
+
+Go to Symbol lists the module-level functions, operators, types and constants of
+every `.hgl` module part and application. Tests, test helpers, members, locals,
+parameters and imports are not listed. A name index selects the files to read.
+Each declaration is its own entry showing its module and written signature,
+with parameter types so that overloads can be told apart.
 
 ## Code documentation
 
@@ -317,6 +329,11 @@ Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under
 `src/main/gen` and are rebuilt from the grammar.
 
+Breadcrumbs show the declarations, `test` and `integration_test` blocks and
+test contexts enclosing the caret, including local functions in tests, with
+the structure view's names and icons. A crumb navigates to its declaration's
+name. The platform's sticky lines use the same provider.
+
 Completion offers expression starters at operands and statement keywords at the
 start of a block statement. Text conversion uses the Core operator
 `convert<str>(value)`. Type slots offer `str`, `bytes` and `any`, including a bare generic
@@ -407,6 +424,14 @@ included (TYPE-3/5). A named argument uses the operator’s parameter name, so
 it highlights that position in each candidate. A popup stays on its own call
 while the caret is in a nested one. Selecting an overload and inferring types
 need a compiler query. `{...}` options have no popup.
+
+## Quotes
+
+The platform's quote handler pairs `"` over the lexer's string tokens, and
+applies the IDE's quote insertion setting. A quote gets a partner only when it
+begins a string and what follows can follow one. The third quote of `"""` adds a
+content line and a closing line, one step in (LEX-25), unless another unpaired
+`"""` in the file is its partner.
 
 ## Formatting
 
@@ -580,7 +605,10 @@ chooser opens. Both use 3 warmups and 20 samples (nearest-rank p95).
 
 Both IDEs found 46 declarations across the two copies of core and visited
 14 indexed files before and after an unrelated edit. Renaming one overload
-removed it from navigation and exposed its new name in completion. Each run
+removed it from navigation and exposed its new name in completion.
+With 263 builds, listing every other module's exports at that empty prefix measured
+23 to 30 ms completion p95 in CLion and 29 to 35 ms in RustRover, against 22 to 27 ms
+without them. The first invocation at an empty prefix therefore lists none. Each run
 writes its measurements to the test report as `HGL_BASELINE`. Times are
 observations from one run per IDE.
 
