@@ -515,7 +515,9 @@ The pin lives in `tools/test-compiler.pin`; `tools/build_test_compiler.sh` check
 out that revision, provisions the SDK named by its `HGRAPH_TAG` and builds
 `hgl`, printing the `HGL_TEST_CLI` path. Set `HGL_TEST_CLI`,
 `HGL_HGRAPH_SDK` and `HGL_HGRAPH_DEPS` to run those process
-tests locally. Both IDEs build the starter and verify that its compilation database
+tests locally. CI runs the Python release guards after that build and requires
+`tools/test_readme_release.py` to check the README pins against the pinned
+compiler (`HGL_REQUIRE_PINNED_COMPILER`). Both IDEs build the starter and verify that its compilation database
 includes the module and application. CLion also imports both generated C++ units.
 In both IDEs the pinned compiler runs ordinary and integration tests separately
 for a single file and a recursive folder with dependencies in another root.
