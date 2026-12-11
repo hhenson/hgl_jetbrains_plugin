@@ -16,6 +16,16 @@ Choose **Code → Reformat Code** to indent a file or selection, and press Enter
 new line. Formatting changes only leading indentation, trailing spaces and blank lines, so text
 blocks, documentation comments and line breaks keep their meaning.
 
+Type an abbreviation on a line of its own where a declaration may start, then press Tab:
+
+| Abbreviation | Declaration |
+| --- | --- |
+| `fn` | `fn` |
+| `cfn` | `const fn` |
+| `struct` | `struct` |
+| `operator` | `operator` and an `impl const fn` |
+| `test` | named `test` |
+
 ## Language sources
 
 [hgl_spec](https://github.com/hhenson/hgl_spec) owns the language rules.
