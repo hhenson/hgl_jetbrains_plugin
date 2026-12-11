@@ -65,6 +65,7 @@ internal class CompoundConstants(
 /** Editor facts from written values, declared list shapes and plain GEN-3c equalities. */
 internal class CompoundBindings(private val parameters: Set<String>, private val constants: CompoundConstants) {
     private val values = mutableMapOf<String, CompoundValue>()
+    private val deferredExtents = mutableListOf<Pair<HglExpr, Long>>()
     val unresolved: Set<String> get() = parameters - values.keys
 
     fun bindExplicit(name: String, expr: HglExpr) {
@@ -96,9 +97,13 @@ internal class CompoundBindings(private val parameters: Set<String>, private val
         if (extent != null && actual is HglListType) {
             val actualExtent = actual.listSize?.takeIf { it.isFixed() } ?: return false
             val actualSize = actualExtent.valueExpression()?.knownValue(constants::value)?.integer
-            val expectedSize = extent.valueExpression()?.knownValue(::candidateValue)?.integer
+            val expectedExpression = extent.valueExpression()
+            val expectedSize = expectedExpression?.knownValue(::candidateValue)?.integer
             if (expectedSize != null && actualSize != null && expectedSize != actualSize) return false
-            val name = (extent.valueExpression()?.ungrouped() as? HglReferenceExpr)?.bareName()
+            if (expectedSize == null && actualSize != null && expectedExpression != null) {
+                deferredExtents += expectedExpression to actualSize
+            }
+            val name = (expectedExpression?.ungrouped() as? HglReferenceExpr)?.bareName()
             if (name != null && name in parameters && !bind(name, CompoundValue(actualSize))) return false
         }
         if (expected is HglNamedType && actual is HglNamedType &&
@@ -131,6 +136,11 @@ internal class CompoundBindings(private val parameters: Set<String>, private val
             }
         } while (values != before)
         return true
+    }
+
+    fun recheckExtents(): Boolean = deferredExtents.all { (expected, actual) ->
+        val expectedSize = expected.knownValue(::candidateValue)?.integer
+        expectedSize == null || expectedSize == actual
     }
 
     private fun HglConstraintOperand.parameterName(): String? =
