@@ -15,6 +15,8 @@ identity's candidates and use Go to Declaration on a label to jump to its declar
 Choose **Code → Reformat Code** to indent a file or selection, and press Enter to indent the
 new line. Formatting changes only leading indentation, trailing spaces and blank lines, so text
 blocks, documentation comments and line breaks keep their meaning.
+Press **Ctrl+Shift+Up/Down** (Move Statement) to move a statement, struct field or declaration,
+with its documentation comment, past its neighbour in the same block.
 
 ## Language sources
 

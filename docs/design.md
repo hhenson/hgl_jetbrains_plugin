@@ -444,6 +444,17 @@ or else its first line's spaces, and an added LF goes before a lone CR. Tests
 check that the corpus parses to the same tree after formatting and that a
 second pass changes nothing.
 
+## Move Statement
+
+Move Statement Up/Down swaps whole units of one container: the file's declarations
+after the header, a block's statements, a struct's fields, a test context's or native
+body's members, or a switch arm's statements. A unit is one construct with its
+annotations, its documentation comment (as Quick Documentation attaches it) and any
+comment on its lines; a construct sharing a line with another moves with it. The
+selection widens to whole units of the innermost container whose units start and end on
+lines of their own. A unit swaps with the next unit or blank line of its container; at the
+container's brace, header or edge the move is refused. Lines keep their indent.
+
 ## Toolbar targets
 
 The IDE discovers applications in the source roots and test modules in the
