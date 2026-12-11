@@ -165,16 +165,21 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return remapAndAdvance(b, HglTypes.CONST_KW);
     }
 
-    /** A declaration that cannot be a block statement. Consumes nothing. */
+    /** A named declaration after a logical break. Consumes nothing. */
     public static boolean namedDeclarationAhead(PsiBuilder b, int level) {
-        if (!Boolean.FALSE.equals(b.getUserData(GROUPED))) return false;
         IElementType token = b.getTokenType();
+        if (precedingBreaks(b, true) == 0) return false;
         IElementType next = b.lookAhead(1);
         if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;
-        if (DECLARATION_KEYWORDS.contains(token)) return true;
+        if (DECLARATION_KEYWORDS.contains(token)) return token != HglTypes.AT;
         if (!isIdentifierWithText(b, HglTypes.CONST_KW)) return false;
         if (next == HglTypes.FN_KW) return b.lookAhead(2) == HglTypes.IDENTIFIER;
         return next == HglTypes.IDENTIFIER && b.lookAhead(2) == HglTypes.COLON;
+    }
+
+    /** A named declaration that ends an unclosed statement block. Consumes nothing. */
+    public static boolean blockDeclarationAhead(PsiBuilder b, int level) {
+        return Boolean.FALSE.equals(b.getUserData(GROUPED)) && namedDeclarationAhead(b, level);
     }
 
     /** {@link #kw} restricted to an identifier directly followed by {@code <}. */

@@ -1670,11 +1670,14 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertRecovered(module + "use limits as expect\n" + ordinary)
 
             val other = "const fn other<\n    const expect: i64 = 10\n>() -> i64 => expect"
-            val otherFile = assertRecovered(module + ordinary + other + "\n")
-            val followingFunction = PsiTreeUtil.findChildrenOfType(otherFile, HglFunctionDecl::class.java)
-                .single { it.name == "other" }
-            assertEquals(other, followingFunction.text)
-            assertSame(otherFile, followingFunction.parent)
+            for (completeBody in listOf(true, false)) {
+                val source = module + function("(x: i64)", gap, completeBody) + other + "\n"
+                val otherFile = assertRecovered(source, if (completeBody) 1 else null)
+                val followingFunction = PsiTreeUtil.findChildrenOfType(otherFile, HglFunctionDecl::class.java)
+                    .single { it.name == "other" }
+                assertEquals(other, followingFunction.text)
+                assertSame(otherFile, followingFunction.parent)
+            }
 
             val local = "const fn local() -> i64 => 1"
             val after = "const after: i64 = 2"
