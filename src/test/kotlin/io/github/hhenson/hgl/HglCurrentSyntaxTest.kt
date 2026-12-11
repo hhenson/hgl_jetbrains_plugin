@@ -1681,12 +1681,15 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 "    $local\n}\n$after\n"
             val testFile = assertRecovered(namedTest, errorCount = null)
             val test = PsiTreeUtil.findChildOfType(testFile, HglTestDecl::class.java)!!
-            val localFunction = PsiTreeUtil.findChildrenOfType(test, HglFunctionDecl::class.java)
-                .single { it.name == "local" }
+            val testBlock = test.block!!
+            val testFunctions = testBlock.children.filterIsInstance<HglFunctionDecl>()
+            assertEquals(namedTest, listOf("editing", "local"), testFunctions.map { it.name })
+            val localFunction = testFunctions[1]
             assertEquals(local, localFunction.text)
-            assertSame(test.block, localFunction.parent)
-            val afterConstant = PsiTreeUtil.findChildrenOfType(testFile, HglConstantDecl::class.java)
-                .single { it.name == "after" }
+            assertSame(testBlock, localFunction.parent)
+            val fileConstants = testFile.children.filterIsInstance<HglConstantDecl>()
+            assertEquals(namedTest, listOf("after"), fileConstants.map { it.name })
+            val afterConstant = fileConstants.single()
             assertEquals(after, afterConstant.text)
             assertSame(testFile, afterConstant.parent)
 
