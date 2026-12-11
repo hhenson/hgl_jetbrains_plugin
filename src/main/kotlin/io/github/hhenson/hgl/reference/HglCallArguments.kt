@@ -291,7 +291,7 @@ private fun HglNamedElement.boundCompoundLabels(
     val required = options.filter { it.requiresCompoundArgument(inheritedDefaults) }
     if (selectedCandidates && required.any { it !is HglGenericParameter && it.name !in supplied }) return emptyList()
     val missingGenerics = required.filterIsInstance<HglGenericParameter>().mapNotNull { it.name }.filterTo(mutableSetOf()) {
-        val argument = supplied[it]?.expr?.ungrouped()
+        val argument = PsiTreeUtil.getChildOfType(supplied[it], HglExpr::class.java)?.ungrouped()
         argument == null || argument.isNullLiteral
     }
     if (missingGenerics.isEmpty()) return labels
@@ -301,7 +301,8 @@ private fun HglNamedElement.boundCompoundLabels(
     }
     val optionTypes = options.filterNot { it is HglGenericParameter }.associateWith { it.declaredType() }
     for ((option, type) in optionTypes) {
-        supplied[option.name]?.expr?.let { missingGenerics.removeAll(type.bindingNames(it)) }
+        val value = PsiTreeUtil.getChildOfType(supplied[option.name], HglExpr::class.java)
+        if (value != null) missingGenerics.removeAll(type.bindingNames(value))
     }
 
     if (missingGenerics.isEmpty()) return labels
@@ -342,7 +343,7 @@ private fun HglType?.bindingNames(value: HglExpr? = null): Set<String> {
 
 private tailrec fun HglExpr.ungrouped(): HglExpr {
     if (this is HglTupleOrGroupExpr && node.findChildByType(HglTypes.COMMA) == null) {
-        val inner = exprList.singleOrNull()
+        val inner = PsiTreeUtil.getChildrenOfTypeAsList(this, HglExpr::class.java).singleOrNull()
         if (inner != null) return inner.ungrouped()
     }
     return this
