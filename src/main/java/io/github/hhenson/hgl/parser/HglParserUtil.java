@@ -165,16 +165,52 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return remapAndAdvance(b, HglTypes.CONST_KW);
     }
 
-    /** A named declaration after a logical break. Consumes nothing. */
+    /** A named declaration after a logical break, including warning annotations. Consumes nothing. */
     public static boolean namedDeclarationAhead(PsiBuilder b, int level) {
         IElementType token = b.getTokenType();
         if (precedingBreaks(b, true) == 0) return false;
-        IElementType next = b.lookAhead(1);
-        if (token == HglTypes.FN_KW) return next == HglTypes.IDENTIFIER;
+        if (token == HglTypes.AT) return annotatedDeclarationAhead(b);
+        return namedDeclarationAt(b, new RawCursor(b));
+    }
+
+    private static boolean annotatedDeclarationAhead(PsiBuilder b) {
+        RawCursor cursor = new RawCursor(b);
+        do {
+            cursor.next();
+            if (cursor.type() != HglTypes.IDENTIFIER ||
+                    !rawText(b, cursor.offset()).equals(HglTypes.SUPPRESS_WARNING_KW.toString()) ||
+                    !cursor.followedBy(HglTypes.LPAREN)) return false;
+            cursor.next();
+            cursor.next();
+            while (cursor.type() == HglTypes.NEWLINE) cursor.next();
+            if (cursor.type() != HglTypes.STRING_LITERAL) return false;
+            cursor.next();
+            while (cursor.type() == HglTypes.NEWLINE) cursor.next();
+            if (cursor.type() != HglTypes.RPAREN) return false;
+            cursor.next();
+            if (cursor.type() != HglTypes.NEWLINE) return false;
+            while (cursor.type() == HglTypes.NEWLINE) cursor.next();
+        } while (cursor.type() == HglTypes.AT);
+        return namedDeclarationAt(b, cursor);
+    }
+
+    private static boolean namedDeclarationAt(PsiBuilder b, RawCursor cursor) {
+        IElementType token = cursor.type();
+        if (token == HglTypes.FN_KW) {
+            cursor.next();
+            return cursor.type() == HglTypes.IDENTIFIER;
+        }
         if (DECLARATION_KEYWORDS.contains(token)) return token != HglTypes.AT;
-        if (!isIdentifierWithText(b, HglTypes.CONST_KW)) return false;
-        if (next == HglTypes.FN_KW) return b.lookAhead(2) == HglTypes.IDENTIFIER;
-        return next == HglTypes.IDENTIFIER && b.lookAhead(2) == HglTypes.COLON;
+        if (token != HglTypes.CONST_KW && (token != HglTypes.IDENTIFIER ||
+                !rawText(b, cursor.offset()).equals(HglTypes.CONST_KW.toString()))) return false;
+        cursor.next();
+        if (cursor.type() == HglTypes.FN_KW) {
+            cursor.next();
+            return cursor.type() == HglTypes.IDENTIFIER;
+        }
+        if (cursor.type() != HglTypes.IDENTIFIER) return false;
+        cursor.next();
+        return cursor.type() == HglTypes.COLON;
     }
 
     /** A named declaration that ends an unclosed statement block. Consumes nothing. */

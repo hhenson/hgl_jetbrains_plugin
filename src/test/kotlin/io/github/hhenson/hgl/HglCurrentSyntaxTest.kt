@@ -39,6 +39,7 @@ import io.github.hhenson.hgl.psi.HglTypeExpansion
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUnaryExpr
 import io.github.hhenson.hgl.psi.HglUnclosedApplicationExpr
+import io.github.hhenson.hgl.psi.HglWarningAnnotation
 
 /** Regressions for current HGL forms absent from the original plugin. */
 class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinition()) {
@@ -1625,10 +1626,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     }
 
     fun testBareExpectRecoversFollowingUnaryMinusGuard() {
-        fun function(signature: String, gap: String, completeBody: Boolean = true) =
+        fun function(signature: String, gap: String, completeBody: Boolean = true, bodyBreak: String = "\n") =
             "const fn editing$signature -> i64\n" +
                 "    expect${gap}expect -x > 0 raises \"numeric.out_of_range\"\n" +
-                "{\n    return x\n" + if (completeBody) "}\n" else ""
+                "{\n    return x" + bodyBreak + if (completeBody) "}\n" else ""
 
         fun assertRecovered(text: String, errorCount: Int? = 1): PsiElement {
             val file = createPsiFile("unary_minus_guard.hgl", text)
@@ -1670,8 +1671,10 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             assertRecovered(module + "use limits as expect\n" + ordinary)
 
             val other = "const fn other<\n    const expect: i64 = 10\n>() -> i64 => expect"
-            for (completeBody in listOf(true, false)) {
-                val source = module + function("(x: i64)", gap, completeBody) + other + "\n"
+            for ((completeBody, bodyBreak) in listOf(
+                true to "\n", false to "\n", false to " /* one\nline */ "
+            )) {
+                val source = module + function("(x: i64)", gap, completeBody, bodyBreak) + other + "\n"
                 val otherFile = assertRecovered(source, if (completeBody) 1 else null)
                 val followingFunction = PsiTreeUtil.findChildrenOfType(otherFile, HglFunctionDecl::class.java)
                     .single { it.name == "other" }
@@ -1679,24 +1682,29 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 assertSame(otherFile, followingFunction.parent)
             }
 
-            val local = "const fn local() -> i64 => 1"
+            val annotation = "@suppress_warning(\"name.hides_declaration\")"
+            val local = "$annotation\n    const fn local() -> i64 => 1"
             val after = "const after: i64 = 2"
-            val namedTest = module + "test sample {\n" +
-                function("(x: i64)", gap, completeBody = false).prependIndent("    ") +
-                "    $local\n}\n$after\n"
-            val testFile = assertRecovered(namedTest, errorCount = null)
-            val test = PsiTreeUtil.findChildOfType(testFile, HglTestDecl::class.java)!!
-            val testBlock = test.block!!
-            val testFunctions = testBlock.children.filterIsInstance<HglFunctionDecl>()
-            assertEquals(namedTest, listOf("editing", "local"), testFunctions.map { it.name })
-            val localFunction = testFunctions[1]
-            assertEquals(local, localFunction.text)
-            assertSame(testBlock, localFunction.parent)
-            val fileConstants = testFile.children.filterIsInstance<HglConstantDecl>()
-            assertEquals(namedTest, listOf("after"), fileConstants.map { it.name })
-            val afterConstant = fileConstants.single()
-            assertEquals(after, afterConstant.text)
-            assertSame(testFile, afterConstant.parent)
+            for (bodyBreak in listOf("\n", " /* one\nline */ ")) {
+                val namedTest = module + "test sample {\n" +
+                    function("(x: i64)", gap, completeBody = false, bodyBreak = bodyBreak).prependIndent("    ") +
+                    "    $local\n}\n$after\n"
+                val testFile = assertRecovered(namedTest, errorCount = null)
+                val test = PsiTreeUtil.findChildOfType(testFile, HglTestDecl::class.java)!!
+                val testBlock = test.block!!
+                val testFunctions = testBlock.children.filterIsInstance<HglFunctionDecl>()
+                assertEquals(namedTest, listOf("editing", "local"), testFunctions.map { it.name })
+                val localFunction = testFunctions[1]
+                assertEquals(annotation,
+                    PsiTreeUtil.findChildOfType(localFunction, HglWarningAnnotation::class.java)?.text)
+                assertEquals(local, localFunction.text)
+                assertSame(testBlock, localFunction.parent)
+                val fileConstants = testFile.children.filterIsInstance<HglConstantDecl>()
+                assertEquals(namedTest, listOf("after"), fileConstants.map { it.name })
+                val afterConstant = fileConstants.single()
+                assertEquals(after, afterConstant.text)
+                assertSame(testFile, afterConstant.parent)
+            }
 
             assertContinued(module + function("(x: i64, expect: i64)", gap))
             assertContinued(module + function("<const expect: i64>(x: i64)", gap))
