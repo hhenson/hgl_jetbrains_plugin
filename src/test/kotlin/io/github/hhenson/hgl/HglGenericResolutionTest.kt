@@ -2,6 +2,7 @@ package io.github.hhenson.hgl
 
 import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiErrorElement
@@ -10,6 +11,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.psi.util.PsiTreeUtil
+import io.github.hhenson.hgl.parser.HglGenericRefresh
 import io.github.hhenson.hgl.psi.*
 
 class HglGenericResolutionTest : HglEditorFixture() {
@@ -220,15 +222,21 @@ class HglGenericResolutionTest : HglEditorFixture() {
         myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
         val text = source("module caller\nuse lib::{f}")
         val caller = myFixture.addFileToProject("caller.hgl", text).virtualFile
-        // Nothing from the setup may still be pending: leaving dumb mode is the transition under test.
         drainReparses()
-        lateinit var block: () -> HglBlock
-        DumbModeTestUtils.runInDumbModeSynchronously(project) {
-            block = openCaller(caller)
-            assertComparisons(block())
+        // The platform reports a PSI change while leaving dumb mode, which would reparse the caller too.
+        val refresh = project.service<HglGenericRefresh>()
+        refresh.ignoreEdits = true
+        try {
+            lateinit var block: () -> HglBlock
+            DumbModeTestUtils.runInDumbModeSynchronously(project) {
+                block = openCaller(caller)
+                assertComparisons(block())
+            }
+            drainReparses()
+            assertCall(block())
+        } finally {
+            refresh.ignoreEdits = false
         }
-        drainReparses()
-        assertCall(block())
         assertEquals(text, myFixture.editor.document.text)
     }
 

@@ -10,6 +10,7 @@ import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.concurrency.AppExecutorUtil
 import io.github.hhenson.hgl.HglLanguage
 import io.github.hhenson.hgl.psi.HglFile
+import org.jetbrains.annotations.TestOnly
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -20,11 +21,15 @@ internal class HglGenericRefresh(private val project: Project) : Disposable {
     private val edits = PsiModificationTracker.getInstance(project).forLanguage(HglLanguage)
     private var checked = edits.modificationCount
 
+    /** Leaving dumb mode also reports a PSI change, so tests of the indexing trigger ignore edits. */
+    @set:TestOnly
+    var ignoreEdits = false
+
     init {
         val bus = project.messageBus.connect(this)
         bus.subscribe(PsiModificationTracker.TOPIC, PsiModificationTracker.Listener {
             val revision = edits.modificationCount
-            if (checked != revision) {
+            if (!ignoreEdits && checked != revision) {
                 checked = revision
                 schedule()
             }
