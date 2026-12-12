@@ -2,9 +2,12 @@ package io.github.hhenson.hgl
 
 import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiErrorElement
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.*
@@ -174,23 +177,59 @@ class HglGenericResolutionTest : HglEditorFixture() {
         assertEmpty(PsiTreeUtil.findChildrenOfType(incomplete, HglComparisonExpr::class.java))
     }
 
-    fun testChangingImportedDeclarationUpdatesAnOpenCaller() {
-        val lib = myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
-        val text = source("module caller\nuse lib::{f}")
-        val caller = myFixture.addFileToProject("caller.hgl", text).virtualFile
+    /** Opens a physical caller and returns its current `probe` body across reparses. */
+    private fun openCaller(caller: VirtualFile): () -> HglBlock {
         myFixture.configureFromExistingVirtualFile(caller)
-        fun block() = PsiTreeUtil.findChildOfType(PsiManager.getInstance(project).findFile(caller), HglBlock::class.java)!!
+        return { PsiTreeUtil.findChildOfType(PsiManager.getInstance(project).findFile(caller), HglBlock::class.java)!! }
+    }
+
+    private fun drainReparses() {
+        NonBlockingReadActionImpl.waitForAsyncTaskCompletion()
+        PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+    }
+
+    /** Edits only the declaring file, from generic to numeric and back, under an open generic call. */
+    private fun assertCallerFollows(declaring: PsiFile, header: String, block: () -> HglBlock) {
+        val text = myFixture.editor.document.text
         assertCall(block())
         val manager = PsiDocumentManager.getInstance(project)
-        val doc = manager.getDocument(lib)!!
+        val doc = manager.getDocument(declaring)!!
         for (declaration in listOf("const f: i64 = 1", generic)) {
-            WriteCommandAction.runWriteCommandAction(project) { doc.setText("module lib\nexport $declaration") }
+            WriteCommandAction.runWriteCommandAction(project) { doc.setText("$header$declaration") }
             manager.commitDocument(doc)
-            NonBlockingReadActionImpl.waitForAsyncTaskCompletion()
-            PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
+            drainReparses()
             if (declaration == generic) assertCall(block()) else assertComparisons(block())
             assertEquals(text, myFixture.editor.document.text)
         }
+    }
+
+    fun testChangingImportedDeclarationUpdatesAnOpenCaller() {
+        val lib = myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        val caller = myFixture.addFileToProject("caller.hgl", source("module caller\nuse lib::{f}"))
+        assertCallerFollows(lib, "module lib\nexport ", openCaller(caller.virtualFile))
+    }
+
+    fun testChangingASiblingPartUpdatesAnOpenCaller() {
+        val header = "module caller part funcs\n"
+        val part = myFixture.addFileToProject("part.hgl", "$header$generic")
+        val caller = myFixture.addFileToProject("caller.hgl", source("module caller"))
+        assertCallerFollows(part, header, openCaller(caller.virtualFile))
+    }
+
+    fun testCallerOpenedWithoutIndexesReparsesWhenTheyReturn() {
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        val text = source("module caller\nuse lib::{f}")
+        val caller = myFixture.addFileToProject("caller.hgl", text).virtualFile
+        // Nothing from the setup may still be pending: leaving dumb mode is the transition under test.
+        drainReparses()
+        lateinit var block: () -> HglBlock
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            block = openCaller(caller)
+            assertComparisons(block())
+        }
+        drainReparses()
+        assertCall(block())
+        assertEquals(text, myFixture.editor.document.text)
     }
 
     fun testUnavailableDeclarationKeepsStatementBoundary() {
