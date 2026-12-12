@@ -6,6 +6,7 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.dap.*
@@ -17,6 +18,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 object HglAdapterId : DebugAdapterId("hgl-lldb", "HGL (LLDB)")
+
+/** The naming scheme of the compiler that built the launch. */
+internal val HGL_NAMING = Key.create<HglNaming>("hgl.debug.naming")
 
 class HglLineBreakpoint : XLineBreakpointType<XBreakpointProperties<*>>("hgl-line", "HGL Line Breakpoints") {
     override fun canPutAt(file: VirtualFile, line: Int, project: Project) = file.fileType.let { it == HglFileType || it == HglDebugSourceFileType }
@@ -37,8 +41,11 @@ class HglAdapterProvider : DebugAdapterSupportProvider<HglAdapterId> {
             exceptionBreakpointType = HglExceptionBreakpoint::class.java,
             functionBreakpointType = null,
         )
-        override suspend fun launchDebugAdapter(environment: ExecutionEnvironment, executionResult: ExecutionResult?, sessionId: String) =
-            CommandLineDebugAdapterHandle(lldbCommandLine())
+        override suspend fun launchDebugAdapter(environment: ExecutionEnvironment, executionResult: ExecutionResult?, sessionId: String):
+            CommandLineDebugAdapterHandle {
+            customization.naming = environment.getUserData(HGL_NAMING) ?: HglNaming.WRITTEN
+            return CommandLineDebugAdapterHandle(lldbCommandLine())
+        }
     }
 }
 

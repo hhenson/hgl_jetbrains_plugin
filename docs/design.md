@@ -563,9 +563,12 @@ source roots to LLDB as path pairs for that launch. With the matching
 `hgl-debug` package installed, native hgraph stack frames open their C++ source.
 
 Compiler 2026.12.3 writes an HGL name into C++ with an `_hgl` suffix, or
-`_1hgl` with each `_` escaped as `_1`. The debugger titles variables with the
-HGL name, which also places inline values; names from older compilers have no
-suffix and pass through. Hover and watches give HGL text, so a lone name is
+`_1hgl` with each `_` escaped as `_1`. An older compiler writes `price_hgl`
+for the HGL name `price_hgl`, so the spelling cannot select the scheme. The
+runner reads the launching compiler's `--version` and gives each debug session
+its scheme. Releases from 2026.12.3 are decoded; older releases and
+unrecognized output keep native names. A decoded session titles variables with
+the HGL name, which also places inline values. Hover and watches give HGL text, so a lone name is
 looked up in the selected frame's locals and evaluated under its native name.
 Longer expressions and stack frame titles keep native C++ names.
 

@@ -279,19 +279,73 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
         var position: XSourcePosition? = null
         local.computeSourcePosition { position = it }
         assertEquals(source to line, position?.let { it.file to it.line })
+        assertEquals(price, evaluate(session, "price"))
+    }
+
+    /** The value shown for a hover or watch of `expression` in the top frame. */
+    private fun evaluate(session: XDebugSession, expression: String): String {
         var result: XValue? = null
         var error: String? = null
-        session.suspendContext!!.activeExecutionStack!!.topFrame!!.evaluator!!.evaluate("price",
+        session.suspendContext!!.activeExecutionStack!!.topFrame!!.evaluator!!.evaluate(expression,
             object : XDebuggerEvaluator.XEvaluationCallback {
                 override fun evaluated(value: XValue) { result = value }
                 override fun errorOccurred(errorMessage: String) { error = errorMessage }
             }, session.currentPosition)
-        PlatformTestUtil.waitWithEventsDispatching("Waiting for evaluation of price", { result != null || error != null }, 15)
-        assertNull(error)
-        val shown = DebuggerLocals(setOf("price"))
-        shown.addChildren(XValueChildrenList().apply { add("price", result!!) }, true)
-        PlatformTestUtil.waitWithEventsDispatching("Waiting for the value of price", { shown.values.isNotEmpty() }, 15)
-        assertEquals(price, shown.values["price"])
+        PlatformTestUtil.waitWithEventsDispatching("Waiting for evaluation of $expression", { result != null || error != null }, 15)
+        assertNull(expression, error)
+        val shown = DebuggerLocals(setOf(expression))
+        shown.addChildren(XValueChildrenList().apply { add(expression, result!!) }, true)
+        PlatformTestUtil.waitWithEventsDispatching("Waiting for the value of $expression", { shown.values.isNotEmpty() }, 15)
+        return shown.values.getValue(expression)
+    }
+
+    // Each name keeps its own value whether or not this compiler adds a suffix of the same spelling.
+    fun testNamesSpelledLikeCompilerSuffixesStayDistinct() {
+        VfsRootAccess.allowRootAccess(testRootDisposable, "/usr/include")
+        val dir = Files.createDirectory(Path.of(project.basePath!!, "src"))
+        val path = dir.resolve("shadows.hgl")
+        Files.writeString(path, """
+            module shadows
+            const fn total(price: i64) -> i64 {
+                let price_hgl = price + 1
+                let fee_1hgl = price + 2
+                return price + price_hgl + fee_1hgl
+            }
+            test names {
+                assert total(10) == 33
+            }
+        """.trimIndent())
+        val source = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)!!
+        PsiTestUtil.addContentRoot(module, source.parent)
+        project.service<HglBuildFile>().save(HglBuild(compiler = System.getenv("HGL_TEST_CLI")), null)
+        myFixture.configureFromExistingVirtualFile(source)
+        val name = myFixture.file.findElementAt(myFixture.file.text.indexOf("test names") + 5)!!
+        val manager = XDebuggerManager.getInstance(project)
+        val type = XDebuggerUtil.getInstance().findBreakpointType(HglLineBreakpoint::class.java)
+        val breakpoint = WriteCommandAction.writeCommandAction(project).compute<XLineBreakpoint<*>, RuntimeException> {
+            manager.breakpointManager.addLineBreakpoint(type, source.url, 4, null)
+        }
+        val env = ExecutionEnvironmentBuilder.create(DefaultDebugExecutor.getDebugExecutorInstance(), runConfigurationAt(name)).build()
+        try {
+            env.runner.execute(env)
+            PlatformTestUtil.waitWithEventsDispatching("Missing shadows.hgl breakpoint", {
+                manager.debugSessions.any { it.isSuspended && it.currentPosition?.line == 4 }
+            }, 90)
+            val session = manager.debugSessions.single { it.isSuspended }
+            val expected = mapOf("price" to "10", "price_hgl" to "11", "fee_1hgl" to "12")
+            val locals = DebuggerLocals(expected.keys)
+            session.suspendContext!!.activeExecutionStack!!.topFrame!!.computeChildren(locals)
+            PlatformTestUtil.waitWithEventsDispatching("Waiting for shadows.hgl variables", {
+                locals.values.keys.containsAll(expected.keys)
+            }, 15)
+            assertEquals(expected, locals.values)
+            for ((written, value) in expected) assertEquals(written, value, evaluate(session, written))
+            session.resume()
+            PlatformTestUtil.waitWithEventsDispatching("HGL test did not finish", { manager.debugSessions.isEmpty() }, 30)
+        } finally {
+            manager.debugSessions.forEach { it.stop() }
+            WriteCommandAction.runWriteCommandAction(project) { manager.breakpointManager.removeBreakpoint(breakpoint) }
+        }
     }
 
     private fun assertGraphNavigation(session: XDebugSession, line: Int) {

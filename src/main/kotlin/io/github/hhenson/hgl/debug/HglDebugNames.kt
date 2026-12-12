@@ -21,21 +21,46 @@ import com.intellij.xdebugger.evaluation.XDebuggerEvaluator
 import com.intellij.xdebugger.frame.XNamedValue
 import com.intellij.xdebugger.frame.XStackFrame
 import kotlinx.coroutines.CancellationException
+import java.util.Arrays
 import javax.swing.Icon
 
 /**
- * The HGL spelling of a generated C++ name. Compiler 2026.12.3 writes `price` as `price_hgl`,
- * and a name that starts or ends with `_`, or contains `__`, with each `_` as `_1` before
- * `_1hgl`. Every other name, including the older compilers' unsuffixed ones, is unchanged.
+ * How the launching compiler writes HGL names into C++. The spelling alone cannot tell the two
+ * apart: `price_hgl` is a written name before 2026.12.3 and a suffixed `price` from then on.
  */
-internal fun hglName(native: String): String {
-    val written = if (native.endsWith("_1hgl")) native.removeSuffix("_1hgl").replace("_1", "_")
-        else native.removeSuffix("_hgl")
-    return written.ifEmpty { native }
+internal enum class HglNaming {
+    /** Before 2026.12.3: a native name is the HGL name. */
+    WRITTEN,
+
+    /**
+     * From 2026.12.3: `price` is `price_hgl`, and a name that starts or ends with `_`, or
+     * contains `__`, has each `_` written as `_1` before `_1hgl`.
+     */
+    SUFFIXED;
+
+    fun hglName(native: String): String {
+        if (this == WRITTEN) return native
+        val written = if (native.endsWith("_1hgl")) native.removeSuffix("_1hgl").replace("_1", "_")
+            else native.removeSuffix("_hgl")
+        return written.ifEmpty { native }
+    }
+
+    companion object {
+        /** Reads `hgl --version` output. Unrecognized output keeps native names. */
+        fun fromVersion(output: String): HglNaming {
+            val release = Regex("""^hgl (\d{1,9})\.(\d{1,9})\.(\d{1,9})""").find(output)
+                ?.destructured?.let { (year, month, count) -> intArrayOf(year.toInt(), month.toInt(), count.toInt()) }
+                ?: return WRITTEN
+            return if (Arrays.compare(release, intArrayOf(2026, 12, 3)) >= 0) SUFFIXED else WRITTEN
+        }
+    }
 }
 
 /** Shows the adapter's variables under their HGL names and accepts those names in expressions. */
 internal class HglDebugCustomization : DapCustomization() {
+    /** Set from the launch before the adapter reports any variable. */
+    @Volatile var naming = HglNaming.WRITTEN
+
     // Inline values search the HGL source for the adapter's native name.
     override val expressionSupport = object : DapExpressionSupport() {
         override fun createInlineValueLocator(): DapInlineValueLocator? {
@@ -44,7 +69,7 @@ internal class HglDebugCustomization : DapCustomization() {
                 override suspend fun createLookup(position: XSourcePosition): DapInlineValueLookup? {
                     val lookup = platform.createLookup(position) ?: return null
                     return object : DapInlineValueLookup {
-                        override fun findVariablePosition(name: String) = lookup.findVariablePosition(hglName(name))
+                        override fun findVariablePosition(name: String) = lookup.findVariablePosition(naming.hglName(name))
                     }
                 }
             }
@@ -56,11 +81,13 @@ internal class HglDebugCustomization : DapCustomization() {
             object : DefaultDapXDebuggerPresentationFactory(inlineValueLocator) {
                 override fun createStackFrame(executor: DapSessionExecutor, thread: DapThread, frame: DapStackFrame): XStackFrame =
                     object : DefaultDapXStackFrame(this, executor, thread, frame) {
-                        override fun getEvaluator(): XDebuggerEvaluator = HglEvaluator(super.getEvaluator(), executor, frame)
+                        override fun getEvaluator(): XDebuggerEvaluator = super.getEvaluator().let {
+                            if (naming == HglNaming.WRITTEN) it else HglEvaluator(it, executor, frame, naming)
+                        }
                     }
 
                 override fun createValue(executor: DapSessionExecutor, variable: DapVariable, icon: Icon?): XNamedValue {
-                    val name = hglName(variable.name)
+                    val name = naming.hglName(variable.name)
                     if (name == variable.name) return super.createValue(executor, variable, icon)
                     return HglValue(this, executor, variable, name, icon)
                 }
@@ -73,6 +100,7 @@ private class HglEvaluator(
     private val platform: XDebuggerEvaluator,
     private val executor: DapSessionExecutor,
     private val frame: DapStackFrame,
+    private val naming: HglNaming,
 ) : XDebuggerEvaluator() {
     override fun evaluate(expression: String, callback: XEvaluationCallback, expressionPosition: XSourcePosition?) {
         val name = expression.trim()
@@ -81,7 +109,7 @@ private class HglEvaluator(
             val native = try {
                 val locals = with(frame) { scopes() }.firstOrNull()
                 val variables = locals?.let { with(it) { variables() } }.orEmpty()
-                variables.firstOrNull { hglName(it.name) == name }?.name
+                variables.firstOrNull { naming.hglName(it.name) == name }?.name
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
