@@ -4,20 +4,32 @@ Release tags are published on GitHub, and a checkout such as the forge gate
 may not carry them. tools/integration/released-versions.txt records the
 released versions in the tree; a tag, where this checkout has one, also
 supplies its commit so the release commit itself still passes.
+
+The plugin is published to the JetBrains Marketplace, whose public API lists
+the released versions. The forge gate checks the record against that list, so
+an omission is caught where no release tags are available.
 """
 from pathlib import Path
+import json
 import re
 import subprocess
+import urllib.parse
+import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORD = Path(__file__).resolve().parent / "released-versions.txt"
+MARKETPLACE = "https://plugins.jetbrains.com/api"
 VERSION = re.compile(r"[1-9][0-9]{3}\.([1-9]|1[0-2])\.[1-9][0-9]*")
 
 
-def plugin_version():
+def plugin_property(name):
     text = (ROOT / "gradle.properties").read_text()
-    return re.search(r"^pluginVersion\s*=\s*(\S+)\s*$", text, re.M).group(1)
+    return re.search(rf"^{name}\s*=\s*(\S+)\s*$", text, re.M).group(1)
+
+
+def plugin_version():
+    return plugin_property("pluginVersion")
 
 
 def recorded_versions(record=RECORD):
@@ -69,6 +81,32 @@ def missing_from_record(tags, recorded, head):
     next one is prepared. A tag at `head` is the release being prepared here.
     """
     return sorted(tag for tag, commit in tags.items() if tag not in recorded and commit != head)
+
+
+def marketplace_versions(group=None, timeout=20):
+    """The YEAR.MONTH.COUNT versions the JetBrains Marketplace publishes."""
+    group = plugin_property("pluginGroup") if group is None else group
+    try:
+        search = _marketplace(f"/searchPlugins?search={urllib.parse.quote(group)}&max=10", timeout)
+        plugin = next((p for p in search.get("plugins", []) if p.get("xmlId") == group), None)
+        if plugin is None:
+            raise LookupError(f"the Marketplace lists no plugin {group}")
+        updates = _marketplace(f"/plugins/{plugin['id']}/updates?size=100", timeout)
+        return {u["version"] for u in updates if VERSION.fullmatch(u.get("version", ""))}
+    except (OSError, ValueError) as error:
+        raise RuntimeError(f"the Marketplace release inventory is unavailable: {error}") from error
+
+
+def _marketplace(path, timeout):
+    request = urllib.request.Request(MARKETPLACE + path,
+                                     headers={"User-Agent": "hgl-jetbrains-plugin-release-guard"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def unrecorded_published(published, recorded):
+    """Published versions the record omits."""
+    return sorted(set(published) - set(recorded))
 
 
 def latest_release(released, version):

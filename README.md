@@ -235,8 +235,9 @@ The initial Marketplace listing must already exist.
    Never reuse a released version: take the next COUNT after the latest release of the month.
    The first change after a release bumps `pluginVersion` and records the released version in
    `tools/integration/released-versions.txt`; the release guards fail when `pluginVersion` is
-   recorded there or tagged on another commit, and when a release tag is missing from the record.
-   The forge checkout does not carry the GitHub release tags.
+   recorded there or tagged on another commit, and when a release is missing from the record.
+   The forge gate checks the record against the Marketplace's published versions, and CI checks
+   it against the release tags, which the forge checkout does not carry.
 3. The workflow tests both IDEs, verifies the ZIP, uploads it to Marketplace,
    and attaches the installable ZIP directly to the GitHub release.
 

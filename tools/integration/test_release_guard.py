@@ -2,7 +2,8 @@
 
 The forge recipe runs tools/integration/test_*.py, and its checkout does not
 carry the GitHub release tags. Released versions are therefore read from the
-record in the tree, tools/integration/released-versions.txt.
+record in the tree, tools/integration/released-versions.txt, and checked
+against the JetBrains Marketplace's published versions.
 """
 from pathlib import Path
 import tempfile
@@ -57,6 +58,13 @@ class ReleasedVersionsTest(unittest.TestCase):
         self.assertEqual(release_guard.missing_from_record(tags, recorded, "9" * 40),
                          ["2026.12.3"])
 
+    def test_published_versions_missing_from_the_record_are_named(self):
+        published = {"2026.12.1", "2026.12.2", "2026.12.3"}
+        self.assertEqual(release_guard.unrecorded_published(
+            published, {"2026.12.1": None, "2026.12.2": None}), ["2026.12.3"])
+        self.assertEqual(release_guard.unrecorded_published(
+            published, {"2026.12.1": None, "2026.12.2": None, "2026.12.3": None}), [])
+
 
 class RepositoryReleaseTest(unittest.TestCase):
     """This checkout's pluginVersion against the recorded releases."""
@@ -68,6 +76,13 @@ class RepositoryReleaseTest(unittest.TestCase):
             release_guard.reuse_problems(release_guard.plugin_version(),
                                          release_guard.released_versions(),
                                          release_guard.head()), [])
+
+    def test_record_lists_every_published_version(self):
+        published = release_guard.marketplace_versions()
+        self.assertTrue(published, "the Marketplace publishes no released plugin versions")
+        self.assertEqual(
+            release_guard.unrecorded_published(published, release_guard.recorded_versions()), [],
+            "add the published releases to tools/integration/released-versions.txt")
 
 
 if __name__ == "__main__":
