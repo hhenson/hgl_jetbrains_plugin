@@ -1,0 +1,9 @@
+# Plugin versions released from main, one YEAR.MONTH.COUNT per line.
+# The release tags are published on GitHub and a checkout may not have them,
+# so every published version is recorded here. Add one in the first change
+# after its release; the release guards reject a pluginVersion that is listed
+# here or tagged on another commit.
+2026.12.1
+2026.12.2
+2026.12.3
+2026.12.4

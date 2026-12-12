@@ -64,7 +64,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-2026.12.4.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.5.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 
@@ -232,9 +232,12 @@ The initial Marketplace listing must already exist.
 1. Update `pluginVersion` in `gradle.properties` and merge to `main`. Each
    release's notes are in `docs/release-notes/VERSION.md`; paste them into the release description.
 2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example `2026.12.1`.
-   Never reuse a released version: take the next COUNT after the latest tag of the month
-   (`git fetch --tags`, then `git tag -l '2026.12.*'`). `tools/test_readme_release.py` fails
-   when `pluginVersion` is already a tag on another commit, so bump it in the first change after a release.
+   Never reuse a released version: take the next COUNT after the latest release of the month.
+   The first change after a release bumps `pluginVersion` and records the released version in
+   `tools/integration/released-versions.txt`; the release guards fail when `pluginVersion` is
+   recorded there or tagged on another commit, and when a release is missing from the record.
+   The forge gate checks the record against the Marketplace's published versions, and CI checks
+   it against the release tags, which the forge checkout does not carry.
 3. The workflow tests both IDEs, verifies the ZIP, uploads it to Marketplace,
    and attaches the installable ZIP directly to the GitHub release.
 
