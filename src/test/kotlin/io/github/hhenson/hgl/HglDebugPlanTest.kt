@@ -3,6 +3,7 @@ package io.github.hhenson.hgl
 import com.intellij.execution.ExecutionException
 import io.github.hhenson.hgl.debug.HglDebugPlan
 import io.github.hhenson.hgl.debug.HglDebugResults
+import io.github.hhenson.hgl.debug.HglNaming
 import junit.framework.TestCase
 import com.google.gson.Gson
 import java.nio.file.Files
@@ -25,6 +26,31 @@ class HglDebugPlanTest : TestCase() {
             HglDebugPlan.parse("""{"version":1,"launches":[{}],"skipped":[]}""", true)
             fail("Missing launch fields must fail the build")
         } catch (_: ExecutionException) { }
+    }
+
+    fun testSuffixedNativeNamesAreShownAsWritten() {
+        val names = mapOf("price_hgl" to "price", "price_hgl_hgl" to "price_hgl", "a_1hgl_hgl" to "a_1hgl",
+            "add_1_1hgl" to "add_", "_1kept_1hgl" to "_kept", "a_1_1b_1hgl" to "a__b", "out_" to "out_",
+            "price_hgl_place_" to "price_hgl_place_", "_hgl" to "_hgl")
+        for ((native, written) in names) assertEquals(native, written, HglNaming.SUFFIXED.hglName(native))
+    }
+
+    fun testUnsuffixedCompilerNamesAreKept() {
+        for (name in listOf("price", "price_hgl", "a_1hgl", "add_", "out_")) {
+            assertEquals(name, HglNaming.WRITTEN.hglName(name))
+        }
+    }
+
+    fun testCompilerVersionSelectsTheNamingScheme() {
+        for (release in listOf("2025.13.9", "2026.9.7", "2026.12.1", "2026.12.2")) {
+            assertEquals(release, HglNaming.WRITTEN, HglNaming.fromVersion("hgl $release (hgraph 0.9.35)\n"))
+        }
+        for (release in listOf("2026.12.3", "2026.12.10", "2027.1.1")) {
+            assertEquals(release, HglNaming.SUFFIXED, HglNaming.fromVersion("hgl $release (hgraph 0.9.35)\n"))
+        }
+        for (output in listOf("", "hgl dev", "other 2027.1.1", "hgl 9999999999.1.1")) {
+            assertEquals(output, HglNaming.WRITTEN, HglNaming.fromVersion(output))
+        }
     }
 
     fun testNativeSourceMappingsArePerLaunchAndPreservePathPairs() {
