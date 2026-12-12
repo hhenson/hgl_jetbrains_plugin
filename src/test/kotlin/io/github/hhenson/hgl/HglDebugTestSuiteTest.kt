@@ -6,6 +6,18 @@ import com.intellij.execution.executors.DefaultDebugExecutor
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.execution.ui.RunnerLayoutUi
 import com.intellij.execution.ui.RunContentManager
+import com.intellij.codeInsight.completion.CodeCompletionHandlerBase
+import com.intellij.codeInsight.completion.CompletionType
+import com.intellij.codeInsight.lookup.LookupManager
+import com.intellij.openapi.editor.EditorFactory
+import com.intellij.openapi.fileTypes.PlainTextLanguage
+import com.intellij.ui.SimpleColoredComponent
+import com.intellij.xdebugger.evaluation.EvaluationMode
+import com.intellij.xdebugger.frame.XNamedValue
+import com.intellij.xdebugger.frame.XValueContainer
+import com.intellij.xdebugger.frame.XValueModifier
+import com.intellij.xdebugger.impl.evaluate.XEvaluationOrigin
+import com.intellij.xdebugger.impl.ui.tree.nodes.XEvaluationCallbackWithOrigin
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationType
 import com.intellij.notification.Notifications
@@ -282,21 +294,172 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
         assertEquals(price, evaluate(session, "price"))
     }
 
-    /** The value shown for a hover or watch of `expression` in the top frame. */
-    private fun evaluate(session: XDebugSession, expression: String): String {
+    /** The value shown for a watch, or a hover, of `expression` in the top frame. */
+    private fun evaluate(session: XDebugSession, expression: String, origin: XEvaluationOrigin = XEvaluationOrigin.WATCH): String {
+        val (result, error) = attempt(session, expression, origin)
+        assertNull(expression, error)
+        return presented(expression, result!!).values.getValue(expression)
+    }
+
+    private fun attempt(session: XDebugSession, expression: String, origin: XEvaluationOrigin): Pair<XValue?, String?> {
         var result: XValue? = null
         var error: String? = null
         session.suspendContext!!.activeExecutionStack!!.topFrame!!.evaluator!!.evaluate(expression,
-            object : XDebuggerEvaluator.XEvaluationCallback {
+            object : XDebuggerEvaluator.XEvaluationCallback, XEvaluationCallbackWithOrigin {
+                override fun getOrigin() = origin
                 override fun evaluated(value: XValue) { result = value }
                 override fun errorOccurred(errorMessage: String) { error = errorMessage }
             }, session.currentPosition)
-        PlatformTestUtil.waitWithEventsDispatching("Waiting for evaluation of $expression", { result != null || error != null }, 15)
-        assertNull(expression, error)
-        val shown = DebuggerLocals(setOf(expression))
-        shown.addChildren(XValueChildrenList().apply { add(expression, result!!) }, true)
-        PlatformTestUtil.waitWithEventsDispatching("Waiting for the value of $expression", { shown.values.isNotEmpty() }, 15)
-        return shown.values.getValue(expression)
+        PlatformTestUtil.waitWithEventsDispatching("Waiting for evaluation of $expression", { result != null || error != null }, 30)
+        return result to error
+    }
+
+    private fun presented(name: String, value: XValue): DebuggerLocals {
+        val shown = DebuggerLocals(setOf(name))
+        shown.addChildren(XValueChildrenList().apply { add(name, value) }, true)
+        PlatformTestUtil.waitWithEventsDispatching("Waiting for the value of $name", { shown.values.isNotEmpty() }, 15)
+        return shown
+    }
+
+    private fun locals(container: XValueContainer, vararg names: String): DebuggerLocals {
+        val locals = DebuggerLocals(names.toSet())
+        container.computeChildren(locals)
+        PlatformTestUtil.waitWithEventsDispatching("Waiting for ${names.toList()}; got ${locals.values}", {
+            locals.values.keys.containsAll(names.toList())
+        }, 15)
+        return locals
+    }
+
+    /** What the IDE's completion offers at the end of a watch field. */
+    private fun complete(session: XDebugSession, typed: String): List<String> {
+        val document = session.debugProcess.editorsProvider.createDocument(project,
+            XDebuggerUtil.getInstance().createExpression(typed, PlainTextLanguage.INSTANCE, null, EvaluationMode.EXPRESSION),
+            session.currentPosition, EvaluationMode.EXPRESSION)
+        val editor = EditorFactory.getInstance().createEditor(document, project)
+        try {
+            editor.caretModel.moveToOffset(document.textLength)
+            CodeCompletionHandlerBase(CompletionType.BASIC).invokeCompletion(project, editor)
+            val offered = LookupManager.getActiveLookup(editor)?.items?.map { it.lookupString }.orEmpty()
+            LookupManager.getActiveLookup(editor)?.hideLookup(true)
+            return offered
+        } finally {
+            EditorFactory.getInstance().releaseEditor(editor)
+        }
+    }
+
+    // With either naming scheme the debugger shows, and accepts, names as the HGL source writes them.
+    fun testHglNamesInFramesTypesExpressionsAndWatches() {
+        VfsRootAccess.allowRootAccess(testRootDisposable, "/usr/include")
+        val dir = Files.createDirectory(Path.of(project.basePath!!, "src"))
+        val path = dir.resolve("names.hgl")
+        val code = """
+            module names
+            enum Side { buy, sell }
+            struct Quote { bid: i64 }
+            struct Book { top: Quote
+                side: Side }
+            const fn twice(v: i64) -> i64 {
+                return v + v
+            }
+            const fn total(price: i64) -> i64 {
+                let price_hgl = price + 1
+                let quote: Quote = {bid: price}
+                let book: Book = {top: quote, side: Side.sell}
+                let side = book.side
+                let text = "price_hgl"
+                let both = twice(price)
+                return quote.bid + price_hgl + both
+            }
+            test names {
+                assert total(10) == 41
+            }
+        """.trimIndent()
+        Files.writeString(path, code)
+        val source = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)!!
+        PsiTestUtil.addContentRoot(module, source.parent)
+        project.service<HglBuildFile>().save(HglBuild(compiler = System.getenv("HGL_TEST_CLI")), null)
+        myFixture.configureFromExistingVirtualFile(source)
+        val name = myFixture.file.findElementAt(code.indexOf("test names") + 5)!!
+        val line = code.lines().indexOfFirst { "return quote.bid" in it }
+        val manager = XDebuggerManager.getInstance(project)
+        val type = XDebuggerUtil.getInstance().findBreakpointType(HglLineBreakpoint::class.java)
+        val breakpoint = WriteCommandAction.writeCommandAction(project).compute<XLineBreakpoint<*>, RuntimeException> {
+            manager.breakpointManager.addLineBreakpoint(type, source.url, line, null)
+        }
+        val env = ExecutionEnvironmentBuilder.create(DefaultDebugExecutor.getDebugExecutorInstance(), runConfigurationAt(name)).build()
+        try {
+            env.runner.execute(env)
+            PlatformTestUtil.waitWithEventsDispatching("Missing names.hgl breakpoint", {
+                manager.debugSessions.any { it.isSuspended && it.currentPosition?.line == line }
+            }, 90)
+            val session = manager.debugSessions.single { it.isSuspended }
+            val frame = session.suspendContext!!.activeExecutionStack!!.topFrame!!
+
+            val title = SimpleColoredComponent().also(frame::customizePresentation).getCharSequence(false).toString()
+            assertTrue(title, title.startsWith("hgl::names::m_::total(long)"))
+
+            val locals = locals(frame, "price", "price_hgl", "quote", "book", "side", "text")
+            assertEquals("10", locals.values["price"])
+            assertEquals("11", locals.values["price_hgl"])
+            assertEquals("sell", locals.values["side"])
+            assertTrue(locals.values.toString(), "\"price_hgl\"" in locals.values.getValue("text"))
+            assertEquals("const hgl::names::m_::Quote", locals.types["quote"])
+            assertEquals("const hgl::names::m_::Book", locals.types["book"])
+            assertFalse(locals.values.toString(), "Quote_hgl" in locals.values.getValue("quote"))
+            assertEquals("sell", locals.children.getValue("side").modifier!!.initialValueEditorText)
+
+            // Add to Watches labels the watch with this expression, and the watch evaluates it.
+            val top = locals(locals.children.getValue("book"), "top")
+            val bid = locals(top.children.getValue("top"), "bid").children.getValue("bid")
+            val label = (bid as XNamedValue).evaluationExpression!!
+            assertEquals("book.top.bid", label)
+            assertEquals("10", evaluate(session, label))
+
+            val expressions = mapOf(
+                "price + price_hgl" to "21",
+                "book.top.bid * 2 + quote.bid" to "30",
+                "twice(price_hgl) + twice(price)" to "42",
+                "text.size() + price" to "19",
+                "'a' + price" to "107",
+                "(long)price_hgl" to "11",
+            )
+            for ((expression, value) in expressions) assertEquals(expression, value, evaluate(session, expression))
+            assertTrue(evaluate(session, "text").let { "\"price_hgl\"" in it })
+            assertEquals("10", evaluate(session, "quote.bid", XEvaluationOrigin.EDITOR))
+            assertEquals("21", evaluate(session, "price + price_hgl", XEvaluationOrigin.EDITOR))
+            assertEquals("21", evaluate(session, "quote.bid + price_hgl", XEvaluationOrigin.EDITOR))
+            // A hover never calls into the program.
+            assertNotNull(attempt(session, "twice(price)", XEvaluationOrigin.EDITOR).second)
+
+            val error = attempt(session, "price + quote.nothing", XEvaluationOrigin.WATCH).second!!
+            assertTrue(error, "no member named 'nothing' in 'hgl::names::m_::Quote'" in error)
+            assertFalse(error, "_hgl" in error)
+
+            assertEquals(listOf("bid"), complete(session, "quote."))
+            val offered = complete(session, "pri")
+            assertTrue(offered.toString(), offered.containsAll(listOf("price", "price_hgl")))
+            assertFalse(offered.toString(), "price_hgl_hgl" in offered)
+
+            // Set Value reaches the variable behind the shown name. It is restored so that the test still passes.
+            for (value in listOf("12", "11")) {
+                var changed = false
+                locals.children.getValue("price_hgl").modifier!!.setValue(
+                    XDebuggerUtil.getInstance().createExpression(value, PlainTextLanguage.INSTANCE, null, EvaluationMode.EXPRESSION),
+                    object : XValueModifier.XModificationCallback {
+                        override fun valueModified() { changed = true }
+                        override fun errorOccurred(errorMessage: String) = fail(errorMessage)
+                    })
+                PlatformTestUtil.waitWithEventsDispatching("Set Value did not finish", { changed }, 15)
+                assertEquals(value, evaluate(session, "price_hgl"))
+                assertEquals("10", evaluate(session, "price"))
+            }
+
+            session.resume()
+            PlatformTestUtil.waitWithEventsDispatching("HGL test did not finish", { manager.debugSessions.isEmpty() }, 30)
+        } finally {
+            manager.debugSessions.forEach { it.stop() }
+            WriteCommandAction.runWriteCommandAction(project) { manager.breakpointManager.removeBreakpoint(breakpoint) }
+        }
     }
 
     // Each name keeps its own value whether or not this compiler adds a suffix of the same spelling.
@@ -340,6 +503,8 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             }, 15)
             assertEquals(expected, locals.values)
             for ((written, value) in expected) assertEquals(written, value, evaluate(session, written))
+            assertEquals("1011", evaluate(session, "price * 100 + price_hgl"))
+            assertEquals("23", evaluate(session, "price_hgl + fee_1hgl", XEvaluationOrigin.EDITOR))
             session.resume()
             PlatformTestUtil.waitWithEventsDispatching("HGL test did not finish", { manager.debugSessions.isEmpty() }, 30)
         } finally {

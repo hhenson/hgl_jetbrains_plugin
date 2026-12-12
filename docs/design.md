@@ -567,12 +567,19 @@ Compiler 2026.12.3 writes an HGL name into C++ with an `_hgl` suffix, or
 for the HGL name `price_hgl`, so the spelling cannot select the scheme. The
 runner reads the launching compiler's `--version` and gives each debug session
 its scheme. Releases from 2026.12.3 are decoded; older releases and
-unrecognized output keep native names. A decoded session titles variables with
-the HGL name, which also places inline values. Hover and watches give HGL
-text, so a lone name is
-looked up in the selected frame's locals and evaluated under its native name.
-Longer expressions, stack frame titles, C++ type names and watches added from
-the Variables view keep native C++ names.
+unrecognized output keep native names.
+
+Names are translated in one place, the protocol between the IDE and
+`lldb-dap`, through the adapter's stream handle. Frame titles, variables,
+types, values, suggestions and errors arrive with HGL names, so watch labels,
+inline values and Set Value use them too. String and character literals are
+not rewritten. An expression is sent with each name in its generated
+spelling. Names LLDB rejects, such as C++ types and runtime members, are put
+back and it is sent again, which keeps `price` and `price_hgl` distinct.
+
+`lldb-dap` follows only variable paths on hover. With either compiler, another
+expression without calls or assignments is read as a watch. The debugger
+console is LLDB's own and passes unchanged.
 
 For each debug launch the plugin imports the scalar endpoint formatter from the hgraph SDK named by the compiler. The SDK supplies the runtime-specific layouts. Older SDKs retain the native debugger display.
 

@@ -11,6 +11,7 @@ import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.dap.*
 import com.intellij.platform.dap.connection.CommandLineDebugAdapterHandle
+import com.intellij.platform.dap.connection.DebugAdapterHandle
 import com.intellij.xdebugger.breakpoints.*
 import io.github.hhenson.hgl.HglDebugSourceFileType
 import io.github.hhenson.hgl.HglFileType
@@ -35,16 +36,15 @@ class HglAdapterProvider : DebugAdapterSupportProvider<HglAdapterId> {
     override val adapterId = HglAdapterId
     override fun createDebugAdapterDescriptor(project: Project) = object : DebugAdapterDescriptor<HglAdapterId>() {
         override val id = HglAdapterId
-        override val customization = HglDebugCustomization()
         override val breakpointsDescription = DapBreakpointsDescription(
             sourceBreakpointType = HglLineBreakpoint::class.java,
             exceptionBreakpointType = HglExceptionBreakpoint::class.java,
             functionBreakpointType = null,
         )
         override suspend fun launchDebugAdapter(environment: ExecutionEnvironment, executionResult: ExecutionResult?, sessionId: String):
-            CommandLineDebugAdapterHandle {
-            customization.naming = environment.getUserData(HGL_NAMING) ?: HglNaming.WRITTEN
-            return CommandLineDebugAdapterHandle(lldbCommandLine())
+            DebugAdapterHandle {
+            val naming = environment.getUserData(HGL_NAMING) ?: HglNaming.WRITTEN
+            return HglDebugAdapterHandle(CommandLineDebugAdapterHandle(lldbCommandLine()), naming)
         }
     }
 }

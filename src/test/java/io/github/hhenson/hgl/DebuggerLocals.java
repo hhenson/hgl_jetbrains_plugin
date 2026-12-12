@@ -21,6 +21,7 @@ final class DebuggerLocals implements XCompositeNode {
     private final Set<String> names;
     final Map<String, String> values = new ConcurrentHashMap<>();
     final Map<String, XValue> children = new ConcurrentHashMap<>();
+    final Map<String, String> types = new ConcurrentHashMap<>();
 
     DebuggerLocals(Set<String> names) { this.names = names; }
 
@@ -33,6 +34,7 @@ final class DebuggerLocals implements XCompositeNode {
             this.children.put(name, children.getValue(i));
             children.getValue(i).computePresentation(new ConfigurableXValueNodeImpl() {
                 @Override public void applyPresentation(Icon icon, XValuePresentation value, boolean hasChildren) {
+                    if (value.getType() != null) types.put(name, value.getType());
                     values.put(name, XValuePresentationUtil.computeValueText(value));
                 }
                 @Override public boolean isObsolete() { return false; }
