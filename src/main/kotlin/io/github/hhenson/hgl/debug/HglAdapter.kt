@@ -31,6 +31,7 @@ class HglAdapterProvider : DebugAdapterSupportProvider<HglAdapterId> {
     override val adapterId = HglAdapterId
     override fun createDebugAdapterDescriptor(project: Project) = object : DebugAdapterDescriptor<HglAdapterId>() {
         override val id = HglAdapterId
+        override val customization = HglDebugCustomization()
         override val breakpointsDescription = DapBreakpointsDescription(
             sourceBreakpointType = HglLineBreakpoint::class.java,
             exceptionBreakpointType = HglExceptionBreakpoint::class.java,

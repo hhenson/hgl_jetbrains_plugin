@@ -562,6 +562,13 @@ When the compiler supplies `sourceMap`, the IDE passes its build and installed
 source roots to LLDB as path pairs for that launch. With the matching
 `hgl-debug` package installed, native hgraph stack frames open their C++ source.
 
+Compiler 2026.12.3 writes an HGL name into C++ with an `_hgl` suffix, or
+`_1hgl` with each `_` escaped as `_1`. The debugger titles variables with the
+HGL name, which also places inline values; names from older compilers have no
+suffix and pass through. Hover and watches give HGL text, so a lone name is
+looked up in the selected frame's locals and evaluated under its native name.
+Longer expressions and stack frame titles keep native C++ names.
+
 For each debug launch the plugin imports the scalar endpoint formatter from the hgraph SDK named by the compiler. The SDK supplies the runtime-specific layouts. Older SDKs retain the native debugger display.
 
 The **Graph** debug tab follows predecessor and successor ports in the paused

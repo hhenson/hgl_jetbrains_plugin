@@ -25,6 +25,10 @@ import com.intellij.ui.content.ContentManagerListener
 import com.intellij.xdebugger.XDebugSession
 import com.intellij.xdebugger.XDebuggerManager
 import com.intellij.xdebugger.XDebuggerUtil
+import com.intellij.xdebugger.XSourcePosition
+import com.intellij.xdebugger.evaluation.XDebuggerEvaluator
+import com.intellij.xdebugger.frame.XValue
+import com.intellij.xdebugger.frame.XValueChildrenList
 import com.intellij.xdebugger.breakpoints.XLineBreakpoint
 import com.intellij.xdebugger.impl.XDebugSessionImpl
 import com.intellij.xdebugger.impl.XDebuggerUtilImpl
@@ -257,6 +261,7 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
                     locals.values.keys.containsAll(expected.keys)
                 }, 15)
                 assertEquals(expected, locals.values)
+                assertHglNames(session, locals.children.getValue("price"), source, line, price)
                 if (maybe == "null [modified]" && Files.isRegularFile(Path.of(sdk, "share/hgraph/debugger/hgraph_lldb_graph.py"))) {
                     assertGraphNavigation(session, line)
                 }
@@ -267,6 +272,26 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             manager.debugSessions.forEach { it.stop() }
             WriteCommandAction.runWriteCommandAction(project) { manager.breakpointManager.removeBreakpoint(breakpoint) }
         }
+    }
+
+    // Hover evaluates the source text, and inline values place a variable by its HGL name.
+    private fun assertHglNames(session: XDebugSession, local: XValue, source: VirtualFile, line: Int, price: String) {
+        var position: XSourcePosition? = null
+        local.computeSourcePosition { position = it }
+        assertEquals(source to line, position?.let { it.file to it.line })
+        var result: XValue? = null
+        var error: String? = null
+        session.suspendContext!!.activeExecutionStack!!.topFrame!!.evaluator!!.evaluate("price",
+            object : XDebuggerEvaluator.XEvaluationCallback {
+                override fun evaluated(value: XValue) { result = value }
+                override fun errorOccurred(errorMessage: String) { error = errorMessage }
+            }, session.currentPosition)
+        PlatformTestUtil.waitWithEventsDispatching("Waiting for evaluation of price", { result != null || error != null }, 15)
+        assertNull(error)
+        val shown = DebuggerLocals(setOf("price"))
+        shown.addChildren(XValueChildrenList().apply { add("price", result!!) }, true)
+        PlatformTestUtil.waitWithEventsDispatching("Waiting for the value of price", { shown.values.isNotEmpty() }, 15)
+        assertEquals(price, shown.values["price"])
     }
 
     private fun assertGraphNavigation(session: XDebugSession, line: Int) {

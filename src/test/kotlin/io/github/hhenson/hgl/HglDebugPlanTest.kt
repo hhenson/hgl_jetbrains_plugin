@@ -3,6 +3,7 @@ package io.github.hhenson.hgl
 import com.intellij.execution.ExecutionException
 import io.github.hhenson.hgl.debug.HglDebugPlan
 import io.github.hhenson.hgl.debug.HglDebugResults
+import io.github.hhenson.hgl.debug.hglName
 import junit.framework.TestCase
 import com.google.gson.Gson
 import java.nio.file.Files
@@ -25,6 +26,13 @@ class HglDebugPlanTest : TestCase() {
             HglDebugPlan.parse("""{"version":1,"launches":[{}],"skipped":[]}""", true)
             fail("Missing launch fields must fail the build")
         } catch (_: ExecutionException) { }
+    }
+
+    fun testNativeVariableNamesAreShownAsWritten() {
+        val names = mapOf("price_hgl" to "price", "a_1_hgl" to "a_1", "add_1_1hgl" to "add_",
+            "_1kept_1hgl" to "_kept", "a_1_1b_1hgl" to "a__b", "price" to "price", "out_" to "out_",
+            "price_hgl_place_" to "price_hgl_place_", "_hgl" to "_hgl")
+        for ((native, written) in names) assertEquals(native, written, hglName(native))
     }
 
     fun testNativeSourceMappingsArePerLaunchAndPreservePathPairs() {
