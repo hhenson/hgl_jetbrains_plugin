@@ -23,7 +23,8 @@ class HglTestConsoleTest : HglEditorFixture() {
         fun finish(code: Int) = notifyProcessTerminated(code)
     }
 
-    private fun results(chunks: List<String>, code: Int, stderr: String = "", check: (List<SMTestProxy>) -> Unit) {
+    private fun results(
+        chunks: List<String>, code: Int, stderr: String = "", stderrChunk: Int = Int.MAX_VALUE, check: (List<SMTestProxy>) -> Unit) {
         myFixture.configureByText("suite.hgl", "module suite\ntest <caret>selected { assert true }")
         val config = runConfigurationAt(myFixture.file.findElementAt(myFixture.caretOffset)!!)
         val console = SMTestRunnerConnectionUtil.createConsole(HglTestConsole(config, DefaultRunExecutor.getRunExecutorInstance()))
@@ -31,7 +32,7 @@ class HglTestConsoleTest : HglEditorFixture() {
         try {
             console.attachToProcess(process)
             process.startNotify()
-            process.notifyTextAvailable(stderr, ProcessOutputTypes.STDERR)
+            for (part in stderr.chunked(stderrChunk)) process.notifyTextAvailable(part, ProcessOutputTypes.STDERR)
             for (chunk in chunks) process.notifyTextAvailable(chunk, ProcessOutputTypes.STDOUT)
             process.finish(code)
             val root = console.resultsViewer.testsRootNode
@@ -82,30 +83,68 @@ class HglTestConsoleTest : HglEditorFixture() {
         }
     }
 
-    fun testPreRunCompilerFailureNavigatesToItsFirstPrimaryLocation() {
-        val first = "let s = \"🙂\"; assert 1"
+    /** A source file whose bad operand is `1`, after a character outside the BMP, and a second file to point away to. */
+    private inner class Broken {
+        private val first = "let s = \"🙂\"; assert 1"
         val source = "module checkout.broken\ntest broken { $first }\ntest other { assert 2 }\n"
-        val file = File(project.basePath!!, "pre run sources").apply { mkdirs() }.resolve("broken.hgl")
-        file.writeText(source)
+        val file = File(project.basePath!!, "pre run sources").apply { mkdirs() }.resolve("broken.hgl").apply { writeText(source) }
         val other = file.resolveSibling("other.hgl").apply { writeText("module checkout.other\n") }
         val virtual = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)!!
-        val prefix = "test broken { let s = \"🙂\"; assert "
-        val column = prefix.codePointCount(0, prefix.length) + 1 // the compiler counts Unicode scalars from 1
-        val diagnostic = "error[type/type.mismatch]: an `assert` takes a `bool`\n" +
-            "  ┌─ ${file.path}:2:$column\n  │\n2 │ test broken { $first }\n  │ ^\n  │\n  = rule ASSERT-1\n\n" +
-            "error[type/type.mismatch]: an `assert` takes a `bool`\n  ┌─ ${other.path}:1:1\n"
-        results(emptyList(), 1, diagnostic) { cases ->
-            val error = cases.single()
-            assertEquals("hgl test", error.name)
-            assertTrue(error.isDefect)
-            assertTrue(error.errorMessage.orEmpty().startsWith(diagnostic.trim()))
-            error.navigate(true)
-            val offset = source.indexOf("assert 1") + "assert ".length
+        val offset = source.indexOf("assert 1") + "assert ".length
+
+        /** The rendered error; the compiler counts Unicode scalars from 1. */
+        val error: String
+            get() {
+                val prefix = "test broken { let s = \"🙂\"; assert "
+                val column = prefix.codePointCount(0, prefix.length) + 1
+                return "error[type/type.mismatch]: an `assert` takes a `bool`\n" +
+                    "  ┌─ ${file.path}:2:$column\n  │\n2 │ test broken { $first }\n  │ ^\n  │\n  = rule ASSERT-1\n\n"
+            }
+
+        fun assertNavigates(failure: SMTestProxy) {
+            failure.navigate(true)
             PlatformTestUtil.waitWithEventsDispatching("pre-run failure did not navigate", {
                 val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return@waitWithEventsDispatching false
                 FileDocumentManager.getInstance().getFile(editor.document) == virtual && editor.caretModel.offset == offset
             }, 10)
             assertEquals('1', FileEditorManager.getInstance(project).selectedTextEditor!!.document.charsSequence[offset])
+        }
+    }
+
+    private fun assertNoLocation(failure: SMTestProxy) =
+        assertNull(failure.getLocation(project, GlobalSearchScope.allScope(project)))
+
+    fun testPreRunCompilerFailureNavigatesToItsFirstPrimaryLocation() {
+        val broken = Broken()
+        val diagnostic = broken.error + "error[type/type.mismatch]: an `assert` takes a `bool`\n  ┌─ ${broken.other.path}:1:1\n"
+        results(emptyList(), 1, diagnostic) { cases ->
+            val error = cases.single()
+            assertEquals("hgl test", error.name)
+            assertTrue(error.isDefect)
+            assertTrue(error.errorMessage.orEmpty().startsWith(diagnostic.trim()))
+            broken.assertNavigates(error)
+        }
+    }
+
+    fun testPreRunLocationSurvivesChunkedAndLongStderr() {
+        val broken = Broken()
+        // Output before the error and chunks that split the heading and the location line must not lose it.
+        val noise = "compiling checkout.broken (1 of 2)\n".repeat(600)
+        results(emptyList(), 1, noise + "warning[lint/unused]: unused\n  ┌─ ${broken.other.path}:1:1\n\n" + broken.error + noise,
+            stderrChunk = 7) { cases ->
+            assertTrue(cases.single().errorMessage.orEmpty().length <= 16000)
+            broken.assertNavigates(cases.single())
+        }
+    }
+
+    fun testPreRunErrorWithoutAnExcerptDoesNotBorrowALaterDiagnosticsLocation() {
+        val broken = Broken()
+        val sourceLess = "error[operator/operator.no_candidate]: no value candidate of operator `convert`\n  = rule OP-1\n\n"
+        for (later in listOf(broken.error, "warning[lint/unused]: unused\n  ┌─ ${broken.file.path}:2:1\n")) {
+            results(emptyList(), 1, sourceLess + later, stderrChunk = 11) { cases ->
+                assertTrue(cases.single().errorMessage.orEmpty().startsWith(sourceLess.trim()))
+                assertNoLocation(cases.single())
+            }
         }
     }
 
