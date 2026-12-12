@@ -525,7 +525,8 @@ selects that construct's unit. The platform's line mover never runs on HGL. Line
 The IDE discovers applications in the source roots and test modules in the
 test roots (source roots by default). With no configured roots it uses indexed
 HGL sources under the project directory. Saving a source file updates its header. A path or source-root
-change rebuilds the catalog. Generated Run/Debug configurations live in the
+change rebuilds the catalog. A module suite run before the catalog catches up reads current headers
+from disk within the same roots or project scope, so excluded parts stay out. Generated Run/Debug configurations live in the
 IDE workspace. Removing a declaration retires its generated entry.
 
 A module selection passes one `--test-path` per module part. A project

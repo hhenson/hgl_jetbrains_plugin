@@ -106,7 +106,7 @@ class HglScopedTestConfiguration(project: Project, type: HglScopedTestType) :
             .withParameters("test", "--target", "hgraph")
         val scopes = when {
             allModules -> build.testRoots
-            moduleName.isNotEmpty() -> project.service<HglProjectTargets>().moduleSources(moduleName, caseRoots.values.ifEmpty { listOf(base) })
+            moduleName.isNotEmpty() -> project.service<HglProjectTargets>().moduleSources(moduleName, caseRoots.values)
             caseRoots.isEmpty() || (build.testRoots.isEmpty() && contained.size == caseRoots.size) -> emptyList()
             caseRoots.values.any { selected.startsWith(it) } || contained.isEmpty() -> listOf(testPath)
             else -> contained
