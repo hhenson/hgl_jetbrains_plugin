@@ -36,6 +36,60 @@ private val positionedLocation = Regex("""^(.*):(\d+):(\d+): """)
 private val reportedLocation = Regex("""^reported \S+ at (.*):(\d+):(\d+), not expected""")
 private val expectedLocation = Regex("""^expected \S+ on line (\d+) of (.*): not reported$""")
 private val encodedLocation = Regex("""^(.*):(\d+):(\d+)$""")
+private val renderedHeading = Regex("""^(error|warning|note|help|bug)(\[[^\]]*])?:""")
+private val renderedPrimary = Regex("""^\s*┌─ (.*):(\d+):(\d+)\s*$""")
+private const val STDERR_LIMIT = 16000
+
+/**
+ * Finds the primary location of the first error the compiler renders on stderr, one line at a time
+ * with bounded state, so earlier or later output cannot push it out. The renderer prints the primary
+ * label's `┌─ path:line:column` right after the heading (a label in another file follows `:::`).
+ * The scan ends at the first diagnostic's end: the next heading, or its location.
+ */
+private class RenderedErrorLocation {
+    private enum class Scan { BEFORE, IN_FIRST_ERROR, DONE }
+
+    private val line = StringBuilder()
+    private var overflow = false
+    private var scan = Scan.BEFORE
+    var location: SourceLocation? = null
+        private set
+
+    fun feed(text: String) {
+        for (part in text.splitToSequence('\n').withIndex()) {
+            if (part.index > 0) endLine()
+            if (scan == Scan.DONE) continue
+            val room = STDERR_LIMIT - line.length
+            if (part.value.length > room) overflow = true
+            line.append(part.value, 0, minOf(part.value.length, room))
+        }
+    }
+
+    fun finish() {
+        if (line.isNotEmpty()) endLine()
+    }
+
+    private fun endLine() {
+        val text = line.toString()
+        val clipped = overflow
+        line.clear()
+        overflow = false
+        when (scan) {
+            Scan.DONE -> return
+            Scan.BEFORE -> if (text.startsWith("error") && renderedHeading.containsMatchIn(text)) scan = Scan.IN_FIRST_ERROR
+            Scan.IN_FIRST_ERROR -> {
+                if (renderedHeading.containsMatchIn(text)) {
+                    scan = Scan.DONE
+                } else if (text.trimStart().startsWith("┌─")) {
+                    scan = Scan.DONE
+                    renderedPrimary.find(text)?.takeUnless { clipped }?.let {
+                        location = SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3])
+                    }
+                }
+            }
+        }
+    }
+}
 
 private fun diagnosticLocation(detail: String): SourceLocation? {
     reportedLocation.find(detail)?.let {
@@ -106,6 +160,7 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
     private val hglProject = properties.project
     private val line = StringBuilder()
     private val stderr = StringBuilder()
+    private val renderedLocation = RenderedErrorLocation()
     private var current: MatchResult? = null
     private val details = mutableListOf<String>()
     private val noSourceRoots = try {
@@ -122,7 +177,8 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
         fireOnUncapturedOutput(text, outputType)
         if (ProcessOutputType.isStderr(outputType)) {
             stderr.append(text)
-            if (stderr.length > 16000) stderr.delete(0, stderr.length - 16000)
+            if (stderr.length > STDERR_LIMIT) stderr.delete(0, stderr.length - STDERR_LIMIT)
+            renderedLocation.feed(text)
         }
         if (!ProcessOutputType.isStdout(outputType)) return
         for (part in text.splitToSequence('\n').withIndex()) {
@@ -170,6 +226,7 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
     override fun flushBufferOnProcessTermination(exitCode: Int) {
         if (line.isNotEmpty()) consumeLine()
         finishCase()
+        renderedLocation.finish()
         if (exitCode == 1 && !reportedFailure || exitCode == 2 && !reportedFailure && !reportedSkip) {
             val name = "hgl test"
             val diagnostic = stderr.toString().trim().ifBlank { "Compiler exited with code $exitCode. See the console output." }
@@ -180,7 +237,8 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
                     "$diagnostic\n\nNo project source roots are configured. To include a library, open Test Results options → Configure HGL Test Roots…"
                 else -> diagnostic
             }
-            processor.onTestStarted(TestStartedEvent(name, null))
+            val location = renderedLocation.location?.let { failureUrl(hglProject, it) }
+            processor.onTestStarted(TestStartedEvent(name, location))
             processor.onTestFailure(TestFailedEvent(name, message, null, true, null, null))
             processor.onTestFinished(TestFinishedEvent(name, null as Long?))
         }

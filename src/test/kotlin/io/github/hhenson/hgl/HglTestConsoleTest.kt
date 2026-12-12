@@ -7,6 +7,11 @@ import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.psi.search.GlobalSearchScope
+import java.io.File
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import io.github.hhenson.hgl.run.HglTestConsole
@@ -18,7 +23,8 @@ class HglTestConsoleTest : HglEditorFixture() {
         fun finish(code: Int) = notifyProcessTerminated(code)
     }
 
-    private fun results(chunks: List<String>, code: Int, stderr: String = "", check: (List<SMTestProxy>) -> Unit) {
+    private fun results(
+        chunks: List<String>, code: Int, stderr: String = "", stderrChunk: Int = Int.MAX_VALUE, check: (List<SMTestProxy>) -> Unit) {
         myFixture.configureByText("suite.hgl", "module suite\ntest <caret>selected { assert true }")
         val config = runConfigurationAt(myFixture.file.findElementAt(myFixture.caretOffset)!!)
         val console = SMTestRunnerConnectionUtil.createConsole(HglTestConsole(config, DefaultRunExecutor.getRunExecutorInstance()))
@@ -26,7 +32,7 @@ class HglTestConsoleTest : HglEditorFixture() {
         try {
             console.attachToProcess(process)
             process.startNotify()
-            process.notifyTextAvailable(stderr, ProcessOutputTypes.STDERR)
+            for (part in stderr.chunked(stderrChunk)) process.notifyTextAvailable(part, ProcessOutputTypes.STDERR)
             for (chunk in chunks) process.notifyTextAvailable(chunk, ProcessOutputTypes.STDOUT)
             process.finish(code)
             val root = console.resultsViewer.testsRootNode
@@ -62,6 +68,84 @@ class HglTestConsoleTest : HglEditorFixture() {
             assertEquals("hgl test", cases.single().name)
             assertTrue(cases.single().isDefect)
             assertTrue(cases.single().errorMessage.orEmpty().contains("invalid source root"))
+        }
+    }
+
+    fun testSourceLessRunnerFailureKeepsItsMessageAndHasNoLocation() {
+        results(emptyList(), 2, "hgl: invalid source root") { cases ->
+            val error = cases.single()
+            assertEquals("hgl: invalid source root", error.errorMessage)
+            assertNull(error.getLocation(project, GlobalSearchScope.allScope(project)))
+        }
+        // A compiler error without a rendered source excerpt has no location either.
+        results(emptyList(), 1, "error[operator/operator.no_candidate]: no value candidate of operator `convert`") { cases ->
+            assertNull(cases.single().getLocation(project, GlobalSearchScope.allScope(project)))
+        }
+    }
+
+    /** A source file whose bad operand is `1`, after a character outside the BMP, and a second file to point away to. */
+    private inner class Broken {
+        private val first = "let s = \"🙂\"; assert 1"
+        val source = "module checkout.broken\ntest broken { $first }\ntest other { assert 2 }\n"
+        val file = File(project.basePath!!, "pre run sources").apply { mkdirs() }.resolve("broken.hgl").apply { writeText(source) }
+        val other = file.resolveSibling("other.hgl").apply { writeText("module checkout.other\n") }
+        val virtual = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)!!
+        val offset = source.indexOf("assert 1") + "assert ".length
+
+        /** The rendered error; the compiler counts Unicode scalars from 1. */
+        val error: String
+            get() {
+                val prefix = "test broken { let s = \"🙂\"; assert "
+                val column = prefix.codePointCount(0, prefix.length) + 1
+                return "error[type/type.mismatch]: an `assert` takes a `bool`\n" +
+                    "  ┌─ ${file.path}:2:$column\n  │\n2 │ test broken { $first }\n  │ ^\n  │\n  = rule ASSERT-1\n\n"
+            }
+
+        fun assertNavigates(failure: SMTestProxy) {
+            failure.navigate(true)
+            PlatformTestUtil.waitWithEventsDispatching("pre-run failure did not navigate", {
+                val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return@waitWithEventsDispatching false
+                FileDocumentManager.getInstance().getFile(editor.document) == virtual && editor.caretModel.offset == offset
+            }, 10)
+            assertEquals('1', FileEditorManager.getInstance(project).selectedTextEditor!!.document.charsSequence[offset])
+        }
+    }
+
+    private fun assertNoLocation(failure: SMTestProxy) =
+        assertNull(failure.getLocation(project, GlobalSearchScope.allScope(project)))
+
+    fun testPreRunCompilerFailureNavigatesToItsFirstPrimaryLocation() {
+        val broken = Broken()
+        val diagnostic = broken.error + "error[type/type.mismatch]: an `assert` takes a `bool`\n  ┌─ ${broken.other.path}:1:1\n"
+        results(emptyList(), 1, diagnostic) { cases ->
+            val error = cases.single()
+            assertEquals("hgl test", error.name)
+            assertTrue(error.isDefect)
+            assertTrue(error.errorMessage.orEmpty().startsWith(diagnostic.trim()))
+            broken.assertNavigates(error)
+        }
+    }
+
+    fun testPreRunLocationSurvivesChunkedAndLongStderr() {
+        val broken = Broken()
+        // Output before the error and chunks that split the heading and the location line must not lose it.
+        val noise = "compiling checkout.broken (1 of 2)\n".repeat(600)
+        results(emptyList(), 1, noise + "warning[lint/unused]: unused\n  ┌─ ${broken.other.path}:1:1\n\n" + broken.error + noise,
+            stderrChunk = 7) { cases ->
+            // The message keeps only the end of stderr, which no longer holds the error; the location still does.
+            assertFalse(cases.single().errorMessage.orEmpty().contains("error[type/type.mismatch]"))
+            broken.assertNavigates(cases.single())
+        }
+    }
+
+    fun testPreRunErrorWithoutAnExcerptDoesNotBorrowALaterDiagnosticsLocation() {
+        val broken = Broken()
+        val sourceLess = "error[operator/operator.no_candidate]: no value candidate of operator `convert`\n  = rule OP-1\n\n"
+        for (later in listOf(broken.error, "warning[lint/unused]: unused\n  ┌─ ${broken.file.path}:2:1\n")) {
+            results(emptyList(), 1, sourceLess + later, stderrChunk = 11) { cases ->
+                assertTrue(cases.single().errorMessage.orEmpty().startsWith(sourceLess.trim()))
+                assertNoLocation(cases.single())
+            }
         }
     }
 
