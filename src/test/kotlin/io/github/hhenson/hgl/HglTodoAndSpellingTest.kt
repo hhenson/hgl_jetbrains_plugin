@@ -16,28 +16,51 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
             .map { file.text.substring(it.textRange.startOffset, it.textRange.endOffset) }
     }
 
+    /** A word at its offset in the file. */
+    private data class Word(val text: String, val offset: Int)
+
     /**
-     * The misspelled words the registered spell-checking strategy offers for [source]: every
-     * element goes through the strategy the platform picks for HGL, and the words it hands to the
-     * splitter are looked up in the spell checker's dictionaries.
+     * What the registered spell-checking strategy offers for [source]: every element goes through
+     * the strategy the platform picks for HGL. [checked] holds the file ranges it hands to a
+     * splitter, [words] what the splitter finds in them.
      */
-    private fun typos(source: String): List<String> {
-        val file = myFixture.configureByText("spell.hgl", source)
-        val checker = SpellCheckerManager.getInstance(project)
-        val words = mutableListOf<String>()
-        val consumer = object : TokenConsumer() {
-            override fun consumeToken(
-                element: PsiElement, text: String, useRename: Boolean, offset: Int, rangeToCheck: TextRange, splitter: Splitter,
-            ) {
-                splitter.split(text, rangeToCheck) { range -> words += range.substring(text) }
+    private inner class Spelling(source: String) {
+        val text: String
+        val checked = mutableListOf<TextRange>()
+        private val words = mutableListOf<Word>()
+
+        init {
+            val file = myFixture.configureByText("spell.hgl", source)
+            text = file.text
+            val consumer = object : TokenConsumer() {
+                override fun consumeToken(
+                    element: PsiElement, text: String, useRename: Boolean, offset: Int, rangeToCheck: TextRange,
+                    splitter: Splitter,
+                ) {
+                    val base = element.textRange.startOffset + offset
+                    checked += rangeToCheck.shiftRight(base)
+                    splitter.split(text, rangeToCheck) { range ->
+                        words += Word(range.substring(text), base + range.startOffset)
+                    }
+                }
+            }
+            for (element in PsiTreeUtil.collectElements(file) { true }) {
+                val strategy = SpellcheckingStrategy.getSpellcheckingStrategy(element) ?: continue
+                strategy.getTokenizer(element).tokenize(element, consumer)
             }
         }
-        for (element in PsiTreeUtil.collectElements(file) { true }) {
-            val strategy = SpellcheckingStrategy.getSpellcheckingStrategy(element) ?: continue
-            strategy.getTokenizer(element).tokenize(element, consumer)
+
+        /** The words missing from the spell checker's dictionaries. */
+        fun typos(): List<Word> {
+            val checker = SpellCheckerManager.getInstance(project)
+            return words.filter { checker.hasProblem(it.text) }.sortedBy { it.offset }
         }
-        return words.filter { checker.hasProblem(it) }.sorted()
+
+        /** [word] where the source first has it. */
+        fun at(word: String) = Word(word, text.indexOf(word))
     }
+
+    private fun typos(source: String): List<String> = Spelling(source).typos().map { it.text }.sorted()
 
     fun testTodoInLineBlockAndDocumentationCommentsIsFound() {
         val found = todos(
@@ -98,5 +121,47 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
         )
         // Only the declaration is reported, not the call, the imported name or any keyword.
         assertEquals(listOf("declaaration"), found)
+    }
+
+    fun testUnicodeEscapeInStringsAndTextBlocksIsNotChecked() {
+        val spelling = Spelling(
+            """
+            module spelling
+            const text: str = "mispeled\u{abcde}recieve \u{10FFFF} \n\u{0}"
+            const block: str = ${"\"\"\""}
+                seperate\u{FaCe}occured
+                \u{abcde}
+                ${"\"\"\""}
+            """.trimIndent(),
+        )
+        val escapes = listOf("\\u{abcde}", "\\u{10FFFF}", "\\n", "\\u{0}", "\\u{FaCe}").flatMap { escape ->
+            Regex.fromLiteral(escape).findAll(spelling.text).map { TextRange(it.range.first, it.range.last + 1) }
+        }
+        assertEquals(6, escapes.size)
+        assertEquals(emptyList<TextRange>(), escapes.filter { escape -> spelling.checked.any { it.intersectsStrict(escape) } })
+        assertEquals(listOf("mispeled", "recieve", "seperate", "occured").map(spelling::at), spelling.typos())
+    }
+
+    fun testEscapedBackslashBeforeUIsNotAUnicodeEscape() {
+        val spelling = Spelling(
+            """
+            module spelling
+            const text: str = "\\u{mispeled} \\\u{abcde} recieve"
+            """.trimIndent(),
+        )
+        assertEquals(listOf("mispeled", "recieve").map(spelling::at), spelling.typos())
+    }
+
+    fun testUnfinishedUnicodeEscapeStaysInItsLiteral() {
+        val spelling = Spelling(
+            """
+            module spelling
+            const text: str = "mispeled \u{
+            # a commment }
+            const other: str = "recieve \u{seperate"
+            const last: str = "\u{
+            """.trimIndent(),
+        )
+        assertEquals(listOf("mispeled", "commment", "recieve", "seperate").map(spelling::at), spelling.typos())
     }
 }
