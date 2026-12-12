@@ -1,0 +1,65 @@
+"""The forge gate's released-version guard.
+
+The forge recipe runs tools/integration/test_*.py, and its checkout does not
+carry the GitHub release tags. Released versions are therefore read from the
+record in the tree, tools/integration/released-versions.txt.
+"""
+from pathlib import Path
+import tempfile
+import unittest
+
+import release_guard
+
+
+class ReleasedVersionsTest(unittest.TestCase):
+    """The guard against preparing a version that is already released."""
+
+    RELEASED = {"2026.12.1": "1" * 40, "2026.11.3": "2" * 40}
+
+    def test_unreleased_version_passes(self):
+        self.assertEqual(release_guard.reuse_problems("2026.12.2", self.RELEASED, "3" * 40), [])
+        self.assertEqual(release_guard.reuse_problems("2027.1.1", {}, "3" * 40), [])
+
+    def test_released_version_fails_and_names_the_latest_release(self):
+        found = release_guard.reuse_problems("2026.12.1", self.RELEASED, "3" * 40)
+        self.assertEqual(len(found), 1)
+        self.assertIn("already released", found[0])
+        self.assertTrue(found[0].endswith("COUNT after 2026.12.1"), found[0])
+
+    def test_the_release_commit_itself_passes(self):
+        self.assertEqual(release_guard.reuse_problems("2026.12.1", self.RELEASED, "1" * 40), [])
+
+    def test_recorded_version_without_a_commit_always_fails(self):
+        found = release_guard.reuse_problems("2026.12.1", {"2026.12.1": None}, "1" * 40)
+        self.assertEqual(len(found), 1)
+        self.assertIn("already released", found[0])
+
+    def test_record_lists_versions_with_comments_and_blank_lines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / "released-versions.txt"
+            record.write_text("# released\n\n2026.12.1\n2026.12.2  # latest\n")
+            self.assertEqual(release_guard.recorded_versions(record),
+                             {"2026.12.1": None, "2026.12.2": None})
+
+    def test_record_rejects_a_malformed_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            record = Path(directory) / "released-versions.txt"
+            record.write_text("2026.13.1\n")
+            with self.assertRaisesRegex(ValueError, "YEAR.MONTH.COUNT"):
+                release_guard.recorded_versions(record)
+
+
+class RepositoryReleaseTest(unittest.TestCase):
+    """This checkout's pluginVersion against the recorded releases."""
+
+    def test_plugin_version_is_not_already_released(self):
+        recorded = release_guard.recorded_versions()
+        self.assertTrue(recorded, f"{release_guard.RECORD} records no released versions")
+        self.assertEqual(
+            release_guard.reuse_problems(release_guard.plugin_version(),
+                                         release_guard.released_versions(),
+                                         release_guard.head()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
