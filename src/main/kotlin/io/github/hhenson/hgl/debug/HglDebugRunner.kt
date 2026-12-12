@@ -23,6 +23,7 @@ import com.intellij.platform.dap.DapStartRequest
 import com.intellij.xdebugger.XDebugSessionListener
 import com.intellij.xdebugger.XDebuggerManager
 import io.github.hhenson.hgl.run.HglApplicationType
+import io.github.hhenson.hgl.run.hglCommandLine
 import io.github.hhenson.hgl.run.HglRunConfiguration
 import io.github.hhenson.hgl.run.HglScopedTestConfiguration
 import org.jetbrains.concurrency.AsyncPromise
@@ -50,6 +51,7 @@ class HglDebugRunner : AsyncProgramRunner<RunnerSettings>() {
         object : Task.Backgroundable(environment.project, "Build ${profile.name} for debugging", true) {
             private var directory: Path? = null
             private lateinit var plan: HglDebugPlan
+            private var naming = HglNaming.WRITTEN
 
             override fun run(indicator: ProgressIndicator) {
                 val workspace = Files.createTempDirectory("hgl-debug-")
@@ -62,6 +64,10 @@ class HglDebugRunner : AsyncProgramRunner<RunnerSettings>() {
                 val build = CapturingProcessHandler(command).runProcessWithProgressIndicator(indicator)
                 indicator.checkCanceled()
                 plan = HglDebugPlan.fromBuild(build.exitCode, build.stdout, build.stderr, testRun)
+                val version = hglCommandLine(command.exePath).withParameters("--version")
+                    .withWorkDirectory(command.workDirectory)
+                naming = HglNaming.fromVersion(CapturingProcessHandler(version).runProcessWithProgressIndicator(indicator).stdout)
+                indicator.checkCanceled()
             }
 
             override fun onSuccess() {
@@ -74,7 +80,7 @@ class HglDebugRunner : AsyncProgramRunner<RunnerSettings>() {
                     }
                     clean(workspace)
                     result.setResult(null)
-                } else launch(environment, Sequence(workspace, plan.launches), result)
+                } else launch(environment, Sequence(workspace, plan.launches, naming), result)
             }
 
             override fun onCancel() {
@@ -93,6 +99,7 @@ class HglDebugRunner : AsyncProgramRunner<RunnerSettings>() {
     private fun launch(environment: ExecutionEnvironment, sequence: Sequence, result: AsyncPromise<RunContentDescriptor?>) {
         val current = sequence.launches[sequence.index]
         try {
+            environment.putUserData(HGL_NAMING, sequence.naming)
             // LLDB starts the executable. The ordinary Run state would execute the tests again.
             val starter = DapProcessStarter(environment, environment.executor, RunProfileState { _, _ -> null },
                 HglAdapterId, DapStartRequest.Launch, current.arguments)
@@ -152,7 +159,9 @@ class HglDebugRunner : AsyncProgramRunner<RunnerSettings>() {
         }
     }
 
-    private data class Sequence(val workspace: Path, val launches: List<HglDebugLaunch>, val index: Int = 0)
+    private data class Sequence(
+        val workspace: Path, val launches: List<HglDebugLaunch>, val naming: HglNaming, val index: Int = 0,
+    )
 
     private companion object {
         val NEXT = Key.create<Sequence>("hgl.debug.nextModule")

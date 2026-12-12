@@ -14,7 +14,9 @@ fn nullable(command: i64) -> i64? {
         else { return command }
     }
 }
-fn watch(probe: bool, price: i64, maybe: i64?, widened: i64?) -> bool {
+fn watch(probe: bool, price: i64, maybe: i64?, widened: i64?, const scale: i64 = 3,
+        const label: str = "a\"b") -> bool {
+    state seen: i64 = 5
     when modified(probe) && valid([]) {
         return valid(price) && valid(maybe) && valid(widened)
     }
