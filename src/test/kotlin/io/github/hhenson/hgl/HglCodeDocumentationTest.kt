@@ -121,6 +121,46 @@ class HglCodeDocumentationTest : HglEditorFixture() {
         assertFalse(generic.contains("Value to return"))
     }
 
+    fun testColonEndedOpeningLineStaysTheSummary() {
+        for (summary in listOf("Args:", "Behaves as follows:")) {
+            val source = """
+                module docs
+                /** $summary
+                    value: passes through unchanged.
+
+                Notes:
+                    Supplier details.
+                */
+                const fn ke<caret>ep(value: i64) -> i64 => value
+            """
+            val target = targets(source).single()
+            val brief = target.computeDocumentationHint()!!
+            assertTrue(brief, "<p>$summary\nvalue: passes through unchanged.</p>" in brief)
+            assertFalse(brief, "Supplier details" in brief)
+            val full = HglDocumentation.html(PsiTreeUtil.findChildOfType(myFixture.file, HglFunctionDecl::class.java)!!)!!
+            assertTrue(full, "<p>$summary\nvalue: passes through unchanged.</p>" in full)
+            assertFalse(full, "<h4>Args:</h4>" in full)
+            assertTrue(full, "<h4>Notes:</h4>" in full && "Supplier details." in full)
+        }
+    }
+
+    fun testArgsOnItsOwnLineAfterTheOpeningDelimiterIsASection() {
+        val source = """
+            module docs
+            /**
+            Args:
+                value: Value to return.
+            */
+            const fn keep(value: i64) -> i64 => value
+        """.trimIndent()
+        val brief = hint(source.replace("fn keep", "fn ke<caret>ep"))
+        assertFalse(brief, "class='content'" in brief)
+        val full = HglDocumentation.html(PsiTreeUtil.findChildOfType(myFixture.file, HglFunctionDecl::class.java)!!)!!
+        assertTrue(full, "<h4>Args:</h4>" in full && "<p><code>value</code></p>" in full)
+        val parameter = hint(source.replace("=> value", "=> val<caret>ue"))
+        assertTrue(parameter, "Value to return." in parameter)
+    }
+
     fun testUndocumentedSymbolsShowTheirOwnSignatures() {
         for ((body, signature) in listOf(
             "fn outer() {}\nfn g(v: i64) -> i64 => v\nfn f() => <caret>g(42)" to "fn g(v: i64) -&gt; i64",

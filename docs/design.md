@@ -117,8 +117,9 @@ declared at module scope, including those in importing modules. Named
 constructor arguments select the struct's field record. The editor recognizes `Options:`, `Rules:` and `Status:` in
 both source comments and exported documentation. Parameter descriptions keep
 their Markdown after the common continuation indent is removed. A heading beside
-the opening comment delimiter is prose. The export records this distinction in
-the section’s `recognized` field.
+the opening comment delimiter is prose. Source documentation keeps that line in
+the summary with the lines that follow it, including when indented. The export
+records it as a section whose `recognized` field is false.
 
 ## Compiler diagnostics on save
 
