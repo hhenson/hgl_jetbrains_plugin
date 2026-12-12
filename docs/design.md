@@ -118,8 +118,9 @@ constructor arguments select the struct's field record. The editor recognizes `O
 both source comments and exported documentation. Parameter descriptions keep
 their Markdown after the common continuation indent is removed. A heading beside
 the opening comment delimiter is prose. Source documentation keeps that line in
-the summary with the lines that follow it, including when indented. The export
-records it as a section whose `recognized` field is false.
+the summary and removes the four-space indent from any contents below a
+colon-ended one, so their Markdown blocks render. The export records it as a
+section whose `recognized` field is false.
 
 ## Compiler diagnostics on save
 

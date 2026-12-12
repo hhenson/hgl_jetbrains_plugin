@@ -360,12 +360,9 @@ class HglDocModelTest : HglEditorFixture() {
             .single { it.name == "prose_example" }
         val exported = HglDocModel.read(model).declarations("extraction_check::prose_example").single()
         val full = docHtml(exported.signature, exported.sections, false) { false }
+        assertEquals(full, HglDocumentation.html(constant))
         assertTrue(full, full.contains("<p>Examples:</p>") && full.contains("Shown example"))
         assertFalse(full, full.contains("Runnable example"))
-        // The export makes the opening line an unrecognized heading; source keeps it with its continuation.
-        val written = HglDocumentation.html(constant)!!
-        assertTrue(written, written.contains("<p>Examples:\n~~~hgl\nassert false\n~~~</p>"))
-        assertFalse(written, written.contains("language-hgl") || written.contains("Runnable example"))
     }
 
     fun testOptionsRulesAndStatusAreRecognized() {

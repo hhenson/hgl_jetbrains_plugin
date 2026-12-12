@@ -69,6 +69,11 @@ internal fun docSections(text: String, openingLineIsSummary: Boolean = false): L
         val heading = headingAt(i)
         if (heading != null) i++
         val body = mutableListOf<String>()
+        // A colon-ended summary stays prose. Dedent its contents so that their Markdown blocks still render.
+        if (i == 0 && openingLineIsSummary && lines[0].trimEnd(' ', '\t').endsWith(':')) {
+            body += lines[i++]
+            while (i < lines.size && (lines[i].docBlank() || lines[i].startsWith("    "))) body += lines[i++].removePrefix("    ")
+        }
         while (i < lines.size) {
             val line = lines[i]
             if (headingAt(i) != null) break
