@@ -9,10 +9,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * accepts uses HGL names: frames, variables, types, values, expressions, errors and suggestions.
  * The LLDB console (`repl`) and adapter output are left alone.
  *
- * A hover stays a hover: the adapter then only follows a variable path, which cannot change the program.
+ * A hover only reads: the adapter is sent nothing but variable paths for it, and [HglHover] computes
+ * any operators.
  */
 internal class HglDapTranslator(private val naming: HglNaming) {
-    /** What to pass on: a message for the IDE, or another attempt for the adapter. */
+    /** What to pass on: a message for the IDE, or another for the adapter. */
     class Routed(val toIde: JsonObject? = null, val toAdapter: JsonObject? = null)
 
     private class Request(
@@ -20,7 +21,7 @@ internal class HglDapTranslator(private val naming: HglNaming) {
         val command: String,
         val arguments: JsonObject,
         val expression: HglExpression?,
-        /** Set for an evaluation the translator makes itself, in order to set a value. */
+        /** Set for a request the translator makes itself, to answer one of the IDE's. */
         val step: Step? = null,
     )
 
@@ -43,7 +44,10 @@ internal class HglDapTranslator(private val naming: HglNaming) {
         var expression: HglExpression? = null
         when (command) {
             "initialize" -> columnBase = if (arguments.get("columnsStartAt1")?.asBoolean == false) 0 else 1
-            "evaluate" -> expression = evaluation(arguments)
+            "evaluate" -> {
+                if (arguments.string("context") == "hover") return hover(seq, message, arguments)
+                expression = evaluation(arguments)
+            }
             "completions" -> completion(arguments)
             "setVariable" -> assignment(seq, arguments)?.let { return it }
         }
@@ -57,6 +61,54 @@ internal class HglDapTranslator(private val naming: HglNaming) {
         val expression = HglExpression.of(written, naming)
         arguments.addProperty("expression", expression.native)
         return expression
+    }
+
+    /**
+     * A variable path goes to the adapter, which follows it without running code. Anything else is
+     * answered here: [HglHover] names the paths it needs, and each is looked up the same way.
+     */
+    private fun hover(seq: Int, message: JsonObject, arguments: JsonObject): JsonObject {
+        val routed = try {
+            val hover = HglHover.parse(arguments.string("expression").orEmpty())
+            val path = hover.path
+            if (path != null) {
+                val expression = HglExpression.of(path, naming)
+                arguments.addProperty("expression", expression.native)
+                requests[seq] = Request(seq, "evaluate", arguments, expression)
+                return message
+            }
+            compute(seq, arguments.get("frameId")?.asInt, hover, mutableMapOf())
+        } catch (refused: HglHover.Refused) {
+            Routed(refusal(seq, "evaluate", refused.reason))
+        }
+        routed.toAdapter?.let { return it }
+        // Only the adapter's answers reach the IDE, so ask it something harmless and answer in its place.
+        return send(Request(seq, "threads", JsonObject(), null, Step({ _, _ -> routed }, { routed })))
+    }
+
+    private fun compute(seq: Int, frame: Int?, hover: HglHover, values: MutableMap<String, HglHover.Value>): Routed = try {
+        val value = hover.value(values)
+        Routed(response(seq, "evaluate", true, JsonObject().apply {
+            addProperty("result", value.text)
+            addProperty("type", value.type)
+            addProperty("variablesReference", 0)
+        }))
+    } catch (unread: HglHover.Unread) {
+        fun lookUp(expression: HglExpression): Routed = Routed(toAdapter = evaluate(seq, frame, expression, "hover", Step(
+            { result, type ->
+                val holder = HglHover.holder(expression.native, type)
+                if (holder != null) lookUp(HglExpression.of(holder, HglNaming.WRITTEN))
+                else try {
+                    values[unread.path] = HglHover.read(unread.path, result, type, naming)
+                    compute(seq, frame, hover, values)
+                } catch (refused: HglHover.Refused) {
+                    Routed(refusal(seq, "evaluate", refused.reason))
+                }
+            },
+            { Routed(refusal(seq, "evaluate", "Hover cannot read '${unread.path}': $it")) })))
+        lookUp(HglExpression.of(unread.path, naming))
+    } catch (refused: HglHover.Refused) {
+        Routed(refusal(seq, "evaluate", refused.reason))
     }
 
     /**
@@ -76,11 +128,11 @@ internal class HglDapTranslator(private val naming: HglNaming) {
             val literal = arguments.deepCopy().apply { addProperty("value", value) }
             return Routed(toAdapter = send(Request(seq, "setVariable", literal, null)))
         }
-        fun refuse(reason: String) = Routed(refusal(seq, reason))
+        fun refuse(reason: String) = Routed(refusal(seq, "setVariable", reason))
         val unusable = "'$written' does not give a value that Set Value can write"
         fun ordinal(enumerator: String, otherwise: (String) -> Routed) = evaluate(seq, frame,
-            HglExpression.of("(long)$enumerator", HglNaming.WRITTEN), Step({ result, _ -> write(result) }, otherwise))
-        fun typed() = evaluate(seq, frame, HglExpression.of(written, naming), Step({ result, type ->
+            HglExpression.of("(long)$enumerator", HglNaming.WRITTEN), "watch", Step({ result, _ -> write(result) }, otherwise))
+        fun typed() = evaluate(seq, frame, HglExpression.of(written, naming), "watch", Step({ result, type ->
             val enum = variable.enum
             when {
                 enum == null -> if (LITERAL.matches(result)) write(result) else refuse(unusable)
@@ -96,11 +148,11 @@ internal class HglDapTranslator(private val naming: HglNaming) {
         else typed()
     }
 
-    private fun evaluate(ideSeq: Int, frame: Int, expression: HglExpression, step: Step): JsonObject {
+    private fun evaluate(ideSeq: Int, frame: Int?, expression: HglExpression, context: String, step: Step): JsonObject {
         val arguments = JsonObject().apply {
             addProperty("expression", expression.native)
-            addProperty("frameId", frame)
-            addProperty("context", "watch")
+            frame?.let { addProperty("frameId", it) }
+            addProperty("context", context)
         }
         return send(Request(ideSeq, "evaluate", arguments, expression, step))
     }
@@ -117,20 +169,22 @@ internal class HglDapTranslator(private val naming: HglNaming) {
         }
     }
 
-    private fun refusal(ideSeq: Int, reason: String) = JsonObject().apply {
+    /** A response of the translator's own to a request of the IDE's. */
+    private fun response(ideSeq: Int, command: String, success: Boolean, body: JsonObject) = JsonObject().apply {
         addProperty("seq", ownSeq.incrementAndGet())
         addProperty("type", "response")
         addProperty("request_seq", ideSeq)
-        addProperty("command", "setVariable")
-        addProperty("success", false)
-        addProperty("message", reason)
-        add("body", JsonObject().apply {
-            add("error", JsonObject().apply {
-                addProperty("id", 1)
-                addProperty("format", reason)
-            })
-        })
+        addProperty("command", command)
+        addProperty("success", success)
+        add("body", body)
     }
+
+    private fun refusal(ideSeq: Int, command: String, reason: String) = response(ideSeq, command, false, JsonObject().apply {
+        add("error", JsonObject().apply {
+            addProperty("id", 1)
+            addProperty("format", reason)
+        })
+    }).apply { addProperty("message", reason) }
 
     /** Members are only suggested after a path the adapter knows, so the path is sent in its native spelling. */
     private fun completion(arguments: JsonObject) {

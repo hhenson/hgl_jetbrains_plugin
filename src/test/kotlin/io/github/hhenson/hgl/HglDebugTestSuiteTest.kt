@@ -274,6 +274,7 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
                 }, 15)
                 assertEquals(expected, locals.values)
                 assertHglNames(session, locals.children.getValue("price"), source, line, price)
+                assertHovers(session, price, maybe)
                 if (maybe == "null [modified]" && Files.isRegularFile(Path.of(sdk, "share/hgraph/debugger/hgraph_lldb_graph.py"))) {
                     assertGraphNavigation(session, line)
                 }
@@ -294,10 +295,38 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
         assertEquals(price, evaluate(session, "price"))
     }
 
+    // In a node, a hover computes with the values of endpoints, references and constants.
+    private fun assertHovers(session: XDebugSession, price: String, maybe: String) {
+        fun hover(expression: String) = attempt(session, expression, XEvaluationOrigin.EDITOR)
+        fun shown(expression: String) = evaluate(session, expression, XEvaluationOrigin.EDITOR)
+        assertEquals("6", shown("seen + 1"))
+        assertEquals("9", shown("scale * 3"))
+        assertEquals("true", shown("""label + "!" == "a\"b!""""))
+        for ((name, presentation) in listOf("price" to price, "maybe" to maybe)) {
+            val value = presentation.removeSuffix(" [modified]")
+            val expression = "$name * scale + seen"
+            val number = value.toLongOrNull()
+            if (number != null) assertEquals(expression, "${number * 3 + 5}", shown(expression))
+            else {
+                val error = hover(expression).second!!
+                assertTrue(error, (if (value == "null") "'$name' is null" else "'$name' has no valid value") in error)
+            }
+        }
+        // A watch of the same text changes the state; a hover of it must not.
+        for (refused in listOf("seen = 0", "seen++", "seen and_eq 0", "seen + (seen = 0)", "valid(price)")) {
+            assertNotNull(refused, hover(refused).second)
+            assertEquals(refused, "6", shown("seen + 1"))
+        }
+        evaluate(session, "seen &= 0")
+        assertEquals("1", shown("seen + 1"))
+        evaluate(session, "seen = 5")
+        assertEquals("6", shown("seen + 1"))
+    }
+
     /** The value shown for a watch, or a hover, of `expression` in the top frame. */
     private fun evaluate(session: XDebugSession, expression: String, origin: XEvaluationOrigin = XEvaluationOrigin.WATCH): String {
         val (result, error) = attempt(session, expression, origin)
-        assertNull(expression, error)
+        assertNull("$expression: $error", error)
         return presented(expression, result!!).values.getValue(expression)
     }
 
@@ -426,13 +455,33 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             for ((expression, value) in expressions) assertEquals(expression, value, evaluate(session, expression))
             assertTrue(evaluate(session, "text").let { "\"price_hgl\"" in it })
             assertEquals("21", evaluate(session, "price + price_hgl", XEvaluationOrigin.DIALOG))
-            // A hover follows a variable path. Anything that could run or write is refused, and changes nothing.
-            assertEquals("10", evaluate(session, "quote.bid", XEvaluationOrigin.EDITOR))
-            assertEquals("11", evaluate(session, "price_hgl", XEvaluationOrigin.EDITOR))
-            for (refused in listOf("price and_eq 0", "price = 1", "price += 1", "price++", "twice(price)", "price + 1")) {
+            // A hover reads paths and computes built-in operators itself, with HGL's meaning.
+            val hovered = mapOf(
+                "quote.bid" to "10",
+                "price_hgl" to "11",
+                "price + price_hgl" to "21",
+                "book.top.bid * 2 + quote.bid" to "30",
+                "(price_hgl - price) / 2" to "0.5",
+                "-price // 3" to "-4",
+                "price > 3 && side == book.side" to "true",
+                "text == \"price_hgl\"" to "true",
+                "text + \"!\"" to "\"price_hgl!\"",
+            )
+            for ((expression, value) in hovered)
+                assertEquals(expression, value, evaluate(session, expression, XEvaluationOrigin.EDITOR))
+
+            // Nothing hovered changes the program.
+            val state = listOf("price", "price_hgl", "side", "text", "quote.bid", "book.top.bid")
+            val before = state.associateWith { evaluate(session, it) }
+            for (refused in listOf("price = 1", "price += 1", "price and_eq 0", "price or_eq 1", "price xor_eq 1",
+                    "price++", "--price", "price + (price = 1)", "(price = 1) + 1", "twice(price)", "price + twice(price)",
+                    "text.clear()", "text += \"x\"", "text.append(\"x\") == text", "`expression price = 1", "p price = 1",
+                    "price + 1, price = 1", "side = Side.buy", "quote + 1")) {
                 assertNotNull(refused, attempt(session, refused, XEvaluationOrigin.EDITOR).second)
-                assertEquals(refused, "10", evaluate(session, "price"))
+                assertEquals(refused, before, state.associateWith { evaluate(session, it) })
             }
+            val reason = attempt(session, "twice(price)", XEvaluationOrigin.EDITOR).second!!
+            assertTrue(reason, "Hover does not call functions" in reason)
 
             val error = attempt(session, "price + quote.nothing", XEvaluationOrigin.WATCH).second!!
             assertTrue(error, "no member named 'nothing' in 'hgl::names::m_::Quote'" in error)
@@ -491,13 +540,13 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
         val path = dir.resolve("shadows.hgl")
         Files.writeString(path, """
             module shadows
-            const fn total(price: i64) -> i64 {
+            const fn total(price: i64, word: str) -> i64 {
                 let price_hgl = price + 1
                 let fee_1hgl = price + 2
                 return price + price_hgl + fee_1hgl
             }
             test names {
-                assert total(10) == 33
+                assert total(10, "ab") == 33
             }
         """.trimIndent())
         val source = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)!!
@@ -528,6 +577,8 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             assertEquals("1011", evaluate(session, "price * 100 + price_hgl"))
             assertEquals("23", evaluate(session, "price_hgl + fee_1hgl"))
             assertEquals("11", evaluate(session, "price_hgl", XEvaluationOrigin.EDITOR))
+            // `word` is passed by reference.
+            assertEquals("\"ab!\"", evaluate(session, "word + \"!\"", XEvaluationOrigin.EDITOR))
             session.resume()
             PlatformTestUtil.waitWithEventsDispatching("HGL test did not finish", { manager.debugSessions.isEmpty() }, 30)
         } finally {

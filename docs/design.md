@@ -577,9 +577,12 @@ not rewritten. An expression is sent with each name in its generated
 spelling. Names LLDB rejects, such as C++ types and runtime members, are put
 back and it is sent again, which keeps `price` and `price_hgl` distinct.
 
-A hover is always sent as a hover. `lldb-dap` then only follows a variable
-path, which runs and writes nothing; C++ cannot be proven free of effects from
-its text, so no hover is evaluated as an expression.
+A hover only reads, and C++ cannot be proven free of effects from its text, so
+`lldb-dap` is sent nothing but variable paths for it, which it follows without
+running code. `HglHover` computes HGL's built-in operators over the values of
+those paths, with the runtime's `i64` and `f64` rules. It reads a node's
+endpoints from their summaries, and references and constant parameters through
+further paths. Watches and Evaluate Expression stay C++.
 
 Set Value in `lldb-dap` only reads literals. The plugin evaluates any other
 text as a watch in the variable's frame and writes the resulting literal, and

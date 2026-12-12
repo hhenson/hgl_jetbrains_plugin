@@ -44,19 +44,6 @@ class HglDapTranslatorTest : TestCase() {
             .without(""""zz_hgl" is not a member of "(Quote) quote_hgl"""")!!.native)
     }
 
-    // A watch can run C++ (an assignment, an overloaded operator); a hover only follows a variable path.
-    fun testAHoverIsNeverTurnedIntoAnEvaluation() {
-        for (expression in listOf("price", "quote.bid", "price + 1", "price and_eq 0", "a = b", "twice(price)")) {
-            val translator = HglDapTranslator(suffixed)
-            val sent = translator.fromIde(request(1, "evaluate",
-                """{"context":"hover","expression":"$expression","frameId":3}"""))
-            assertEquals(expression, "hover", sent.arguments().get("context").asString)
-            val retry = translator.fromAdapter(response(1,
-                """{"error":{"format":"use of undeclared identifier 'price_hgl'"}}""", success = false)).toAdapter
-            if (retry != null) assertEquals(expression, "hover", retry.arguments().get("context").asString)
-        }
-    }
-
     private fun variables(translator: HglDapTranslator) {
         translator.fromIde(request(1, "scopes", """{"frameId":3}"""))
         translator.fromAdapter(response(1, """{"scopes":[{"name":"Locals","variablesReference":7}]}"""))
