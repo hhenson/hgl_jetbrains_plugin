@@ -27,7 +27,8 @@ class HglSpellcheckingStrategy : SpellcheckingStrategy() {
 
     /** The text of a string without its escapes, so `\n` and `\t` are not read as the words `n` and `t`. */
     private object StringTokenizer : Tokenizer<PsiElement>() {
-        private val escape = Regex("""\\.""")
+        // A whole `\u{...}` (LEX-24) or one escaped character. Matching from the left keeps `\\u{` as text.
+        private val escape = Regex("""\\(?:u\{[0-9A-Fa-f]{1,6}\}|.)""")
 
         override fun tokenize(element: PsiElement, consumer: TokenConsumer) {
             val text = element.text
