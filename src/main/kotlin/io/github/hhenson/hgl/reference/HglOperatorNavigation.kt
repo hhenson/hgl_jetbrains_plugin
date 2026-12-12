@@ -5,7 +5,7 @@ import com.intellij.codeInsight.TargetElementEvaluatorEx2
 import com.intellij.codeInsight.TargetElementUtil
 import com.intellij.codeInsight.navigation.PsiTargetNavigator
 import com.intellij.openapi.application.QueryExecutorBase
-import com.intellij.openapi.application.runReadAction
+import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
@@ -43,7 +43,7 @@ class HglTargetElementEvaluator : TargetElementEvaluatorEx2() {
     /** At a call, offer only the candidates visible there. */
     override fun acceptImplementationForReference(reference: PsiReference?, element: PsiElement): Boolean {
         if (reference !is HglQualifiedNameReference || element !is HglNamedElement) return true
-        return runReadAction { candidateVisibility(reference.element)(element) }
+        return runReadActionBlocking { candidateVisibility(reference.element)(element) }
     }
 }
 
