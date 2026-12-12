@@ -562,6 +562,33 @@ When the compiler supplies `sourceMap`, the IDE passes its build and installed
 source roots to LLDB as path pairs for that launch. With the matching
 `hgl-debug` package installed, native hgraph stack frames open their C++ source.
 
+Compiler 2026.12.3 writes an HGL name into C++ with an `_hgl` suffix, or
+`_1hgl` with each `_` escaped as `_1`. An older compiler writes `price_hgl`
+for the HGL name `price_hgl`, so the spelling cannot select the scheme. The
+runner reads the launching compiler's `--version` and gives each debug session
+its scheme. Releases from 2026.12.3 are decoded; older releases and
+unrecognized output keep native names.
+
+Names are translated in one place, the protocol between the IDE and
+`lldb-dap`, through the adapter's stream handle. Frame titles, variables,
+types, values, suggestions and errors arrive with HGL names, so watch labels,
+inline values and Set Value use them too. String and character literals are
+not rewritten. An expression is sent with each name in its generated
+spelling. Names LLDB rejects, such as C++ types and runtime members, are put
+back and it is sent again, which keeps `price` and `price_hgl` distinct.
+
+A hover only reads, and C++ cannot be proven free of effects from its text, so
+`lldb-dap` is sent nothing but variable paths for it, which it follows without
+running code. `HglHover` computes HGL's built-in operators over the values of
+those paths, with the runtime's `i64` and `f64` rules. It reads a node's
+endpoints from their summaries, and references and constant parameters through
+further paths. Watches and Evaluate Expression stay C++.
+
+Set Value in `lldb-dap` only reads literals. The plugin evaluates any other
+text as a watch in the variable's frame and writes the resulting literal, and
+writes an enum by the ordinal of the enumerator. The debugger console and
+adapter output are LLDB's own and pass unchanged.
+
 For each debug launch the plugin imports the scalar endpoint formatter from the hgraph SDK named by the compiler. The SDK supplies the runtime-specific layouts. Older SDKs retain the native debugger display.
 
 The **Graph** debug tab follows predecessor and successor ports in the paused
