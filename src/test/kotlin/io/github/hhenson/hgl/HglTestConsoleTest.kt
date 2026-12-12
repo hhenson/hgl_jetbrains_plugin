@@ -132,7 +132,8 @@ class HglTestConsoleTest : HglEditorFixture() {
         val noise = "compiling checkout.broken (1 of 2)\n".repeat(600)
         results(emptyList(), 1, noise + "warning[lint/unused]: unused\n  ┌─ ${broken.other.path}:1:1\n\n" + broken.error + noise,
             stderrChunk = 7) { cases ->
-            assertTrue(cases.single().errorMessage.orEmpty().length <= 16000)
+            // The message keeps only the end of stderr, which no longer holds the error; the location still does.
+            assertFalse(cases.single().errorMessage.orEmpty().contains("error[type/type.mismatch]"))
             broken.assertNavigates(cases.single())
         }
     }
