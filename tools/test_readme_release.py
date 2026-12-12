@@ -8,8 +8,9 @@ Without such a clone those two checks are skipped, unless HGL_REQUIRE_PINNED_COM
 is set, as CI does after building the pinned compiler; the rest need no network.
 
 pluginVersion must not name a released version: a YEAR.MONTH.COUNT version recorded in
-tools/integration/released-versions.txt or tagged on a commit other than HEAD. The tags
-are published on GitHub, which a checkout may not have fetched.
+tools/integration/released-versions.txt or tagged on a commit other than HEAD. A checkout
+that has the published tags also requires every one to be recorded; CI fetches the tags,
+while the forge checkout has only whatever tags were mirrored.
 """
 import os
 from pathlib import Path
@@ -21,7 +22,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "integration"))
-from release_guard import head, plugin_version, released_versions, reuse_problems
+from release_guard import (head, missing_from_record, plugin_version, recorded_versions,
+                           released_versions, reuse_problems, tag_versions)
 
 SHA = r"[0-9a-f]{40}"
 
@@ -197,6 +199,17 @@ class ReadmeReleaseTest(unittest.TestCase):
     def test_plugin_version_is_not_already_released(self):
         self.assertEqual(
             reuse_problems(plugin_version(), released_versions(), head()), [])
+
+    def test_release_record_lists_every_release_tag(self):
+        tags = tag_versions()
+        if not tags:
+            message = "no release tags in this checkout; run git fetch --tags"
+            if os.environ.get("HGL_REQUIRE_RELEASE_TAGS"):
+                self.fail(message)
+            self.skipTest(message)
+        missing = missing_from_record(tags, recorded_versions(), head())
+        self.assertEqual(missing, [],
+                         "add the missing releases to tools/integration/released-versions.txt")
 
     def test_compiler_release_and_sdk_were_checked_against_the_pinned_compiler(self):
         if pinned_compiler_facts(compiler_pin()) is None:

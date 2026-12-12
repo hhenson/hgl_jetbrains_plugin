@@ -48,6 +48,15 @@ class ReleasedVersionsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "YEAR.MONTH.COUNT"):
                 release_guard.recorded_versions(record)
 
+    def test_record_must_list_every_release_tag_off_head(self):
+        tags = {"2026.12.1": "1" * 40, "2026.12.2": "2" * 40, "2026.12.3": "3" * 40}
+        recorded = {"2026.12.1": None, "2026.12.2": None}
+        # A tag at HEAD is the release being prepared, not an omission.
+        self.assertEqual(release_guard.missing_from_record(tags, recorded, "3" * 40), [])
+        # Once HEAD moves past it, the tag must be recorded.
+        self.assertEqual(release_guard.missing_from_record(tags, recorded, "9" * 40),
+                         ["2026.12.3"])
+
 
 class RepositoryReleaseTest(unittest.TestCase):
     """This checkout's pluginVersion against the recorded releases."""

@@ -61,6 +61,16 @@ def head():
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
 
 
+def missing_from_record(tags, recorded, head):
+    """Release versions tagged at a commit other than `head` that the record omits.
+
+    A checkout that has the published tags checks the record against them, so a
+    release published since the record was last updated is caught before the
+    next one is prepared. A tag at `head` is the release being prepared here.
+    """
+    return sorted(tag for tag, commit in tags.items() if tag not in recorded and commit != head)
+
+
 def latest_release(released, version):
     month = version.rsplit(".", 1)[0]
     counts = [int(t.rsplit(".", 1)[1]) for t in released if t.rsplit(".", 1)[0] == month]

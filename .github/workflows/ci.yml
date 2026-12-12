@@ -43,6 +43,7 @@ jobs:
       - name: Check release guards and packaged Markdown notes
         env:
           HGL_REQUIRE_PINNED_COMPILER: '1'
+          HGL_REQUIRE_RELEASE_TAGS: '1'
         run: python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Verify the compiler documentation fixture
         run: |
