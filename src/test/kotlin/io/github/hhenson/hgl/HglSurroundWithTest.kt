@@ -81,6 +81,21 @@ class HglSurroundWithTest : HglEditorFixture() {
         body("    if <selection>condition</selection> {\n        # first\n        let a = 1 # last\n    }"),
     )
 
+    fun testIfElseKeepsAnUnselectedLineCommentWithItsStatement() = surround(
+        HglIfElseSurrounder(), body("    <selection>let a = 1</selection> # explain a"),
+        body("    if <selection>condition</selection> {\n        let a = 1 # explain a\n    } else {\n    }"),
+    )
+
+    fun testALineCommentOnTheNextLineStaysOutside() = surround(
+        HglIfElseSurrounder(), body("    <selection>let a = 1</selection> # explain a\n    # next\n    let b = 2"),
+        body("    if <selection>condition</selection> {\n        let a = 1 # explain a\n    } else {\n    }\n    # next\n    let b = 2"),
+    )
+
+    fun testASameLineBlockCommentStaysBeforeTheEnclosingBrace() = surround(
+        HglIfSurrounder(), body("    for x in xs {\n        <selection>let a = x</selection> /* c */ }"),
+        body("    for x in xs {\n        if <selection>condition</selection> {\n            let a = x /* c */\n        }\n    }"),
+    )
+
     fun testAMultiLineStatementAndANestedBody() = surround(
         HglWhileSurrounder(), body("    <selection>for x in xs {\n    let a = x\n    }</selection>"),
         body("    while <selection>condition</selection> {\n        for x in xs {\n            let a = x\n        }\n    }"),
