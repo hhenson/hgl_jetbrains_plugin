@@ -7,6 +7,11 @@ import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.psi.search.GlobalSearchScope
+import java.io.File
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import io.github.hhenson.hgl.run.HglTestConsole
@@ -62,6 +67,45 @@ class HglTestConsoleTest : HglEditorFixture() {
             assertEquals("hgl test", cases.single().name)
             assertTrue(cases.single().isDefect)
             assertTrue(cases.single().errorMessage.orEmpty().contains("invalid source root"))
+        }
+    }
+
+    fun testSourceLessRunnerFailureKeepsItsMessageAndHasNoLocation() {
+        results(emptyList(), 2, "hgl: invalid source root") { cases ->
+            val error = cases.single()
+            assertEquals("hgl: invalid source root", error.errorMessage)
+            assertNull(error.getLocation(project, GlobalSearchScope.allScope(project)))
+        }
+        // A compiler error without a rendered source excerpt has no location either.
+        results(emptyList(), 1, "error[operator/operator.no_candidate]: no value candidate of operator `convert`") { cases ->
+            assertNull(cases.single().getLocation(project, GlobalSearchScope.allScope(project)))
+        }
+    }
+
+    fun testPreRunCompilerFailureNavigatesToItsFirstPrimaryLocation() {
+        val first = "let s = \"🙂\"; assert 1"
+        val source = "module checkout.broken\ntest broken { $first }\ntest other { assert 2 }\n"
+        val file = File(project.basePath!!, "pre run sources").apply { mkdirs() }.resolve("broken.hgl")
+        file.writeText(source)
+        val other = file.resolveSibling("other.hgl").apply { writeText("module checkout.other\n") }
+        val virtual = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)!!
+        val prefix = "test broken { let s = \"🙂\"; assert "
+        val column = prefix.codePointCount(0, prefix.length) + 1 // the compiler counts Unicode scalars from 1
+        val diagnostic = "error[type/type.mismatch]: an `assert` takes a `bool`\n" +
+            "  ┌─ ${file.path}:2:$column\n  │\n2 │ test broken { $first }\n  │ ^\n  │\n  = rule ASSERT-1\n\n" +
+            "error[type/type.mismatch]: an `assert` takes a `bool`\n  ┌─ ${other.path}:1:1\n"
+        results(emptyList(), 1, diagnostic) { cases ->
+            val error = cases.single()
+            assertEquals("hgl test", error.name)
+            assertTrue(error.isDefect)
+            assertTrue(error.errorMessage.orEmpty().startsWith(diagnostic.trim()))
+            error.navigate(true)
+            val offset = source.indexOf("assert 1") + "assert ".length
+            PlatformTestUtil.waitWithEventsDispatching("pre-run failure did not navigate", {
+                val editor = FileEditorManager.getInstance(project).selectedTextEditor ?: return@waitWithEventsDispatching false
+                FileDocumentManager.getInstance().getFile(editor.document) == virtual && editor.caretModel.offset == offset
+            }, 10)
+            assertEquals('1', FileEditorManager.getInstance(project).selectedTextEditor!!.document.charsSequence[offset])
         }
     }
 

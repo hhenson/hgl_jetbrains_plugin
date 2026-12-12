@@ -36,6 +36,25 @@ private val positionedLocation = Regex("""^(.*):(\d+):(\d+): """)
 private val reportedLocation = Regex("""^reported \S+ at (.*):(\d+):(\d+), not expected""")
 private val expectedLocation = Regex("""^expected \S+ on line (\d+) of (.*): not reported$""")
 private val encodedLocation = Regex("""^(.*):(\d+):(\d+)$""")
+private val renderedError = Regex("""^error(\[[^\]]*])?:""")
+private val renderedPrimary = Regex("""^\s*┌─ (.*):(\d+):(\d+)\s*$""")
+private const val STDERR_LIMIT = 16000
+
+/**
+ * The first primary location of an error the compiler rendered on stderr. The renderer prints the
+ * primary label's `┌─ path:line:column` right after the heading; a label in another file follows `:::`.
+ */
+private fun renderedErrorLocation(stderr: String): SourceLocation? {
+    var inError = false
+    for (line in stderr.lineSequence()) {
+        if (renderedError.containsMatchIn(line)) {
+            inError = true
+        } else if (inError) {
+            renderedPrimary.find(line)?.let { return SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }
+        }
+    }
+    return null
+}
 
 private fun diagnosticLocation(detail: String): SourceLocation? {
     reportedLocation.find(detail)?.let {
@@ -106,6 +125,7 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
     private val hglProject = properties.project
     private val line = StringBuilder()
     private val stderr = StringBuilder()
+    private val stderrHead = StringBuilder()
     private var current: MatchResult? = null
     private val details = mutableListOf<String>()
     private val noSourceRoots = try {
@@ -122,7 +142,9 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
         fireOnUncapturedOutput(text, outputType)
         if (ProcessOutputType.isStderr(outputType)) {
             stderr.append(text)
-            if (stderr.length > 16000) stderr.delete(0, stderr.length - 16000)
+            if (stderr.length > STDERR_LIMIT) stderr.delete(0, stderr.length - STDERR_LIMIT)
+            // The first diagnostic is the one to open, even when later output pushes it out of the message.
+            if (stderrHead.length < STDERR_LIMIT) stderrHead.append(text, 0, minOf(text.length, STDERR_LIMIT - stderrHead.length))
         }
         if (!ProcessOutputType.isStdout(outputType)) return
         for (part in text.splitToSequence('\n').withIndex()) {
@@ -180,7 +202,8 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
                     "$diagnostic\n\nNo project source roots are configured. To include a library, open Test Results options → Configure HGL Test Roots…"
                 else -> diagnostic
             }
-            processor.onTestStarted(TestStartedEvent(name, null))
+            val location = renderedErrorLocation(stderrHead.toString())?.let { failureUrl(hglProject, it) }
+            processor.onTestStarted(TestStartedEvent(name, location))
             processor.onTestFailure(TestFailedEvent(name, message, null, true, null, null))
             processor.onTestFinished(TestFinishedEvent(name, null as Long?))
         }

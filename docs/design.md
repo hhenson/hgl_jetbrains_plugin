@@ -216,7 +216,10 @@ owns selection and outcomes.
 HGL tests use the platform test results tree. The converter reads the
 compiler's stdout case headers and indented details. Executable and rejection
 cases retain their compiler identities. A “not run” outcome appears as
-skipped. Compiler invocation failures appear as runner errors. A failed case's
+skipped. Compiler invocation failures appear as runner errors. When the
+compiler's stderr renders an error before any case runs, the runner error takes
+the first primary `┌─ path:line:column` location and opens it like a case
+failure; stderr without one leaves the runner error without a source action. A failed case's
 positioned assertion or unexpected-rejection diagnostic supplies the IDE source
 action; an unmet expectation supplies its line when no positioned diagnostic
 exists. Navigation preserves the written path through linked source roots and

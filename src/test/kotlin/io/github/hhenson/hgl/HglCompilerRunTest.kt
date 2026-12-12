@@ -143,6 +143,18 @@ class HglCompilerRunTest : HglEditorFixture() {
                 assertTrue(error.errorMessage.orEmpty(), "an `assert` takes a `bool`" in error.errorMessage.orEmpty())
                 assertTrue(output.stdout, "no case was run" in output.stdout)
                 assertTrue(output.stdout, output.stdout.lines().none { "executable " in it })
+                // The compiler's first primary location opens the bad `assert` operand.
+                error.navigate(true)
+                val offset = source.indexOf("assert 1") + "assert ".length
+                val virtual = VfsUtil.findFileByIoFile(file, true)!!
+                PlatformTestUtil.waitWithEventsDispatching("pre-run failure did not navigate to its diagnostic", {
+                    val editor = FileEditorManager.getInstance(project).selectedTextEditor
+                        ?: return@waitWithEventsDispatching false
+                    FileDocumentManager.getInstance().getFile(editor.document) == virtual && editor.caretModel.offset == offset
+                }, 10)
+                val editor = FileEditorManager.getInstance(project).selectedTextEditor!!
+                assertEquals(listOf(virtual), FileEditorManager.getInstance(project).selectedFiles.toList())
+                assertEquals('1', editor.document.charsSequence[editor.caretModel.offset])
             }
             assertEquals(output.stdout + output.stderr, 1, output.exitCode)
         } finally {
