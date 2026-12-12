@@ -568,9 +568,11 @@ for the HGL name `price_hgl`, so the spelling cannot select the scheme. The
 runner reads the launching compiler's `--version` and gives each debug session
 its scheme. Releases from 2026.12.3 are decoded; older releases and
 unrecognized output keep native names. A decoded session titles variables with
-the HGL name, which also places inline values. Hover and watches give HGL text, so a lone name is
+the HGL name, which also places inline values. Hover and watches give HGL
+text, so a lone name is
 looked up in the selected frame's locals and evaluated under its native name.
-Longer expressions and stack frame titles keep native C++ names.
+Longer expressions, stack frame titles, C++ type names and watches added from
+the Variables view keep native C++ names.
 
 For each debug launch the plugin imports the scalar endpoint formatter from the hgraph SDK named by the compiler. The SDK supplies the runtime-specific layouts. Older SDKs retain the native debugger display.
 
