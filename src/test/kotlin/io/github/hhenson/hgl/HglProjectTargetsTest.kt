@@ -5,7 +5,9 @@ import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.RuntimeConfigurationError
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.roots.ModuleRootModificationUtil
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
@@ -72,5 +74,46 @@ class HglProjectTargetsTest : HglEditorFixture() {
         val context = HglRunTestsAction().settingsFor(project, VfsUtil.findFileByIoFile(base.toFile(), true)!!)
         assertFalse((context.configuration as HglScopedTestConfiguration).allModules)
         assertSame(mine, named("My tests"))
+    }
+
+    fun testModuleSuiteSkipsExcludedPartsBeforeAndAfterRefresh() {
+        val base = Path.of(project.basePath!!)
+        fun part(path: String, test: String): Path {
+            val file = base.resolve(path)
+            Files.createDirectories(file.parent)
+            return Files.writeString(file, "module rates\ntest $test { assert true }")
+        }
+        fun known(path: Path) = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path))
+        val indexed = part("indexed/rates.hgl", "one")
+        val excluded = part("excluded/rates.hgl", "two")
+        val baseDirectory = known(base)
+        val excludedDirectory = known(excluded.parent)
+        known(indexed)
+        known(excluded)
+        ModuleRootModificationUtil.updateModel(module) {
+            it.addContentEntry(baseDirectory).addExcludeFolder(excludedDirectory)
+        }
+        project.service<HglBuildFile>().save(HglBuild(sourceRoots = emptyList()), null)
+        val targets = project.service<HglProjectTargets>()
+        targets.start()
+        val manager = RunManager.getInstance(project)
+        fun suite() = manager.allSettings.find { it.name == "rates — Tests" }
+        PlatformTestUtil.waitWithEventsDispatching("Module was not discovered", { suite() != null && targets.isCurrent }, 10)
+        val configuration = suite()!!.configuration as HglScopedTestConfiguration
+        fun testPaths() = configuration.commandLine().parametersList.list.zipWithNext()
+            .filter { it.first == "--test-path" }.map { it.second }.toSet()
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            VfsUtil.saveText(known(indexed), "module rates\ntest changed { assert true }")
+        }
+        // Parts written outside the IDE are on disk only until the next VFS refresh.
+        val added = part("indexed/new/rates.hgl", "three")
+        part("excluded/new/rates.hgl", "four")
+        assertFalse(targets.isCurrent)
+        assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
+
+        known(added)
+        PlatformTestUtil.waitWithEventsDispatching("Targets were not refreshed", { targets.isCurrent }, 10)
+        assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
     }
 }
