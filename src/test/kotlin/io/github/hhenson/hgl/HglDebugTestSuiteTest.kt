@@ -425,11 +425,14 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             )
             for ((expression, value) in expressions) assertEquals(expression, value, evaluate(session, expression))
             assertTrue(evaluate(session, "text").let { "\"price_hgl\"" in it })
+            assertEquals("21", evaluate(session, "price + price_hgl", XEvaluationOrigin.DIALOG))
+            // A hover follows a variable path. Anything that could run or write is refused, and changes nothing.
             assertEquals("10", evaluate(session, "quote.bid", XEvaluationOrigin.EDITOR))
-            assertEquals("21", evaluate(session, "price + price_hgl", XEvaluationOrigin.EDITOR))
-            assertEquals("21", evaluate(session, "quote.bid + price_hgl", XEvaluationOrigin.EDITOR))
-            // A hover never calls into the program.
-            assertNotNull(attempt(session, "twice(price)", XEvaluationOrigin.EDITOR).second)
+            assertEquals("11", evaluate(session, "price_hgl", XEvaluationOrigin.EDITOR))
+            for (refused in listOf("price and_eq 0", "price = 1", "price += 1", "price++", "twice(price)", "price + 1")) {
+                assertNotNull(refused, attempt(session, refused, XEvaluationOrigin.EDITOR).second)
+                assertEquals(refused, "10", evaluate(session, "price"))
+            }
 
             val error = attempt(session, "price + quote.nothing", XEvaluationOrigin.WATCH).second!!
             assertTrue(error, "no member named 'nothing' in 'hgl::names::m_::Quote'" in error)
@@ -440,19 +443,38 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             assertTrue(offered.toString(), offered.containsAll(listOf("price", "price_hgl")))
             assertFalse(offered.toString(), "price_hgl_hgl" in offered)
 
-            // Set Value reaches the variable behind the shown name. It is restored so that the test still passes.
-            for (value in listOf("12", "11")) {
+            // Set Value takes HGL names and literals. The values are restored so that the test still passes.
+            fun set(name: String, value: String): String? {
                 var changed = false
-                locals.children.getValue("price_hgl").modifier!!.setValue(
+                var error: String? = null
+                locals.children.getValue(name).modifier!!.setValue(
                     XDebuggerUtil.getInstance().createExpression(value, PlainTextLanguage.INSTANCE, null, EvaluationMode.EXPRESSION),
                     object : XValueModifier.XModificationCallback {
                         override fun valueModified() { changed = true }
-                        override fun errorOccurred(errorMessage: String) = fail(errorMessage)
+                        override fun errorOccurred(errorMessage: String) { error = errorMessage }
                     })
-                PlatformTestUtil.waitWithEventsDispatching("Set Value did not finish", { changed }, 15)
-                assertEquals(value, evaluate(session, "price_hgl"))
-                assertEquals("10", evaluate(session, "price"))
+                PlatformTestUtil.waitWithEventsDispatching("Set Value $name=$value did not finish", { changed || error != null }, 30)
+                return error
             }
+            assertNull(set("price", "price_hgl + 1"))
+            assertEquals("12", evaluate(session, "price"))
+            assertEquals("11", evaluate(session, "price_hgl"))
+            assertNull(set("price", "quote.bid"))
+            assertEquals("10", evaluate(session, "price"))
+            assertNull(set("price_hgl", "12"))
+            assertEquals("12", evaluate(session, "price_hgl"))
+            assertNull(set("price_hgl", "11"))
+            assertNull(set("side", "buy"))
+            assertEquals("buy", evaluate(session, "side"))
+            assertNull(set("side", "book.side"))
+            assertEquals("sell", evaluate(session, "side"))
+            for (value in listOf("nothing", "twice", "quote.nothing")) {
+                val refusal = set("price", value)!!
+                assertFalse(refusal, "_hgl" in refusal)
+                assertEquals(value, "10", evaluate(session, "price"))
+            }
+            assertNotNull(set("side", "nothing"))
+            assertEquals("sell", evaluate(session, "side"))
 
             session.resume()
             PlatformTestUtil.waitWithEventsDispatching("HGL test did not finish", { manager.debugSessions.isEmpty() }, 30)
@@ -504,7 +526,8 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             assertEquals(expected, locals.values)
             for ((written, value) in expected) assertEquals(written, value, evaluate(session, written))
             assertEquals("1011", evaluate(session, "price * 100 + price_hgl"))
-            assertEquals("23", evaluate(session, "price_hgl + fee_1hgl", XEvaluationOrigin.EDITOR))
+            assertEquals("23", evaluate(session, "price_hgl + fee_1hgl"))
+            assertEquals("11", evaluate(session, "price_hgl", XEvaluationOrigin.EDITOR))
             session.resume()
             PlatformTestUtil.waitWithEventsDispatching("HGL test did not finish", { manager.debugSessions.isEmpty() }, 30)
         } finally {

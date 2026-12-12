@@ -18,13 +18,6 @@ internal class HglExpression private constructor(
 
     val native: String = names.foldRight(written) { name, text -> text.replaceRange(name.range, name.native) }
 
-    /** A path to a variable, the only thing the adapter evaluates for a hover. */
-    val isVariablePath: Boolean get() = PATH.matches(native)
-
-    /** Whether evaluating could change the program: a call, an assignment, or an increment. */
-    val mayHaveEffects: Boolean get() =
-        EFFECT.containsMatchIn(TOKEN.replace(written) { if (it.value.last() == '"' || it.value.last() == '\'') "0" else it.value })
-
     /** This expression with the names the adapter rejected put back, or null if it rejected none of them. */
     fun without(message: String): HglExpression? {
         val rejected = REJECTIONS.flatMap { (pattern, places) ->
@@ -45,10 +38,6 @@ internal class HglExpression private constructor(
         fun isIdentifier(token: String) =
             (token[0] == '_' || token[0].isLetter()) && token.last() != '"' && token.last() != '\''
 
-        private val PATH = Regex(
-            """\s*[*&]*\s*[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*|\s*\.?\[\s*\d+\s*])*\s*""")
-        private val EFFECT = Regex(
-            """\+\+|--|(?:<<|>>)=|(?<![=!<>])=(?!=)|\b(?:new|delete|throw)\b|(?:[A-Za-z_]\w*|[\])])\s*\(|[\w>]>\(""")
         private val REJECTIONS = listOf(
             Regex("""undeclared identifier '([^']+)'""") to setOf(Place.FREE, Place.QUALIFIED),
             Regex("""no member named '([^']+)' in (?:namespace|the global namespace)""") to setOf(Place.QUALIFIED),

@@ -577,9 +577,14 @@ not rewritten. An expression is sent with each name in its generated
 spelling. Names LLDB rejects, such as C++ types and runtime members, are put
 back and it is sent again, which keeps `price` and `price_hgl` distinct.
 
-`lldb-dap` follows only variable paths on hover. With either compiler, another
-expression without calls or assignments is read as a watch. The debugger
-console is LLDB's own and passes unchanged.
+A hover is always sent as a hover. `lldb-dap` then only follows a variable
+path, which runs and writes nothing; C++ cannot be proven free of effects from
+its text, so no hover is evaluated as an expression.
+
+Set Value in `lldb-dap` only reads literals. The plugin evaluates any other
+text as a watch in the variable's frame and writes the resulting literal, and
+writes an enum by the ordinal of the enumerator. The debugger console and
+adapter output are LLDB's own and pass unchanged.
 
 For each debug launch the plugin imports the scalar endpoint formatter from the hgraph SDK named by the compiler. The SDK supplies the runtime-specific layouts. Older SDKs retain the native debugger display.
 

@@ -2,6 +2,7 @@ package io.github.hhenson.hgl
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import com.google.gson.JsonPrimitive
 import com.intellij.platform.dap.connection.DebugAdapterHandle
 import io.github.hhenson.hgl.debug.DapFraming
 import io.github.hhenson.hgl.debug.HglDapTranslator
@@ -43,17 +44,97 @@ class HglDapTranslatorTest : TestCase() {
             .without(""""zz_hgl" is not a member of "(Quote) quote_hgl"""")!!.native)
     }
 
-    fun testHoverReadsExpressionsWithoutEffectsAsWatches() {
-        fun context(expression: String): String {
-            val sent = HglDapTranslator(suffixed).fromIde(request(1, "evaluate",
-                """{"context":"hover","expression":${com.google.gson.JsonPrimitive(expression)}}"""))
-            return sent.arguments().get("context").asString
+    // A watch can run C++ (an assignment, an overloaded operator); a hover only follows a variable path.
+    fun testAHoverIsNeverTurnedIntoAnEvaluation() {
+        for (expression in listOf("price", "quote.bid", "price + 1", "price and_eq 0", "a = b", "twice(price)")) {
+            val translator = HglDapTranslator(suffixed)
+            val sent = translator.fromIde(request(1, "evaluate",
+                """{"context":"hover","expression":"$expression","frameId":3}"""))
+            assertEquals(expression, "hover", sent.arguments().get("context").asString)
+            val retry = translator.fromAdapter(response(1,
+                """{"error":{"format":"use of undeclared identifier 'price_hgl'"}}""", success = false)).toAdapter
+            if (retry != null) assertEquals(expression, "hover", retry.arguments().get("context").asString)
         }
-        for (path in listOf("price", "quote.bid", "*book->top", "pair.[0]")) assertEquals(path, "hover", context(path))
-        for (read in listOf("price + 1", "(price) * 2 > (1)", "price == 1", "price <= 2", "\"a = f()\""))
-            assertEquals(read, "watch", context(read))
-        for (effect in listOf("twice(price)", "price = 1", "price += 1", "price <<= 1", "price++", "f<int>(1)", "delete p"))
-            assertEquals(effect, "hover", context(effect))
+    }
+
+    private fun variables(translator: HglDapTranslator) {
+        translator.fromIde(request(1, "scopes", """{"frameId":3}"""))
+        translator.fromAdapter(response(1, """{"scopes":[{"name":"Locals","variablesReference":7}]}"""))
+        translator.fromIde(request(2, "variables", """{"variablesReference":7}"""))
+        translator.fromAdapter(response(2, """{"variables":[{"name":"price_hgl","value":"10","type":"long"},
+            {"name":"side_hgl","value":"sell_hgl","type":"const hgl::m_::Side_hgl"}]}"""))
+    }
+
+    private fun set(translator: HglDapTranslator, name: String, value: String) = translator.fromIde(request(5, "setVariable",
+        """{"variablesReference":7,"name":"$name","value":${JsonPrimitive(value)}}"""))
+
+    private fun JsonObject.expression() = arguments().get("expression").asString
+
+    fun testSetValueEvaluatesHglNamesBeforeWriting() {
+        val translator = HglDapTranslator(suffixed)
+        variables(translator)
+        for (literal in listOf("12", "-3.5e2", "0x1f", "true", "'a'", "\"price\"")) {
+            val sent = set(translator, "price", literal)
+            assertEquals("setVariable", sent.get("command").asString)
+            assertEquals("price_hgl", sent.arguments().get("name").asString)
+            assertEquals(literal, sent.arguments().get("value").asString)
+        }
+        val evaluation = set(translator, "price", "price_hgl + 1")
+        assertEquals("price_hgl_hgl + 1", evaluation.expression())
+        assertEquals(3, evaluation.arguments().get("frameId").asInt)
+        val write = translator.fromAdapter(response(evaluation.get("seq").asInt, """{"result":"12","type":"long"}""")).toAdapter!!
+        assertEquals("price_hgl", write.arguments().get("name").asString)
+        assertEquals("12", write.arguments().get("value").asString)
+        val answer = translator.fromAdapter(response(write.get("seq").asInt, """{"value":"12","type":"long"}""")).toIde!!
+        assertEquals(5, answer.get("request_seq").asInt)
+
+        val unknown = set(translator, "price", "nothing")
+        val retry = translator.fromAdapter(response(unknown.get("seq").asInt,
+            """{"error":{"format":"use of undeclared identifier 'nothing_hgl'"}}""", success = false)).toAdapter!!
+        val refused = translator.fromAdapter(response(retry.get("seq").asInt,
+            """{"error":{"format":"use of undeclared identifier 'nothing'"}}""", success = false)).toIde!!
+        assertEquals("setVariable", refused.get("command").asString)
+        assertEquals(5, refused.get("request_seq").asInt)
+        assertFalse(refused.get("success").asBoolean)
+        assertEquals("use of undeclared identifier 'nothing'", refused.get("message").asString)
+
+        val function = set(translator, "price", "twice")
+        val rejected = translator.fromAdapter(response(function.get("seq").asInt,
+            """{"result":"0x1 (a.out`twice_hgl(long))","type":"long (*)(long)"}""")).toIde!!
+        assertFalse(rejected.get("success").asBoolean)
+    }
+
+    fun testSetValueWritesAnEnumByItsEnumerator() {
+        val translator = HglDapTranslator(suffixed)
+        variables(translator)
+        val named = set(translator, "side", "buy")
+        assertEquals("(long)hgl::m_::Side_hgl::buy_hgl", named.expression())
+        val write = translator.fromAdapter(response(named.get("seq").asInt, """{"result":"0","type":"long"}""")).toAdapter!!
+        assertEquals("side_hgl", write.arguments().get("name").asString)
+        assertEquals("0", write.arguments().get("value").asString)
+
+        // Another variable of the enum is not an enumerator: it is evaluated, then written by ordinal.
+        val other = set(translator, "side", "other")
+        val expression = translator.fromAdapter(response(other.get("seq").asInt,
+            """{"error":{"format":"no member named 'other_hgl' in 'hgl::m_::Side_hgl'"}}""", success = false)).toAdapter!!
+        assertEquals("other_hgl", expression.expression())
+        val ordinal = translator.fromAdapter(response(expression.get("seq").asInt,
+            """{"result":"sell_hgl","type":"const hgl::m_::Side_hgl"}""")).toAdapter!!
+        assertEquals("(long)hgl::m_::Side_hgl::sell_hgl", ordinal.expression())
+
+        val wrong = set(translator, "side", "price + 1")
+        val refused = translator.fromAdapter(response(wrong.get("seq").asInt, """{"result":"11","type":"long"}""")).toIde!!
+        assertFalse(refused.get("success").asBoolean)
+    }
+
+    fun testFailuresOtherThanEvaluationsUseHglNames() {
+        val translator = HglDapTranslator(suffixed)
+        variables(translator)
+        set(translator, "price", "\"price_hgl\"")
+        val failed = translator.fromAdapter(response(5,
+            """{"error":{"format":"'\"price_hgl\"' is not valid for price_hgl of Quote_hgl"}}""", success = false)).toIde!!
+        assertEquals("'\"price_hgl\"' is not valid for price of Quote",
+            failed.getAsJsonObject("body").getAsJsonObject("error").get("format").asString)
     }
 
     fun testFramesVariablesAndSetValueUseHglNames() {
@@ -98,7 +179,7 @@ class HglDapTranslatorTest : TestCase() {
         translator.fromIde(request(6, "evaluate", """{"context":"watch","expression":"1 + \"a\"","frameId":3}"""))
         val error = "error: <e>:1:1: bad operand 'Quote_hgl'\n    1 | 1 + x_hgl\n      |   ^\n"
         val failed = translator.fromAdapter(response(6,
-            """{"error":{"format":${com.google.gson.JsonPrimitive(error)}}}""", success = false)).toIde!!
+            """{"error":{"format":${JsonPrimitive(error)}}}""", success = false)).toIde!!
         assertEquals("error: <e>:1:1: bad operand 'Quote'",
             failed.getAsJsonObject("body").getAsJsonObject("error").get("format").asString)
     }
