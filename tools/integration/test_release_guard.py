@@ -65,6 +65,36 @@ class ReleasedVersionsTest(unittest.TestCase):
         self.assertEqual(release_guard.unrecorded_published(
             published, {"2026.12.1": None, "2026.12.2": None, "2026.12.3": None}), [])
 
+    def test_marketplace_inventory_reads_every_page(self):
+        pages = [
+            [{"id": 1, "version": "2026.12.4"}, {"id": 2, "version": "2026.12.3"}],
+            [{"id": 3, "version": "2026.12.2"}, {"id": 4, "version": "2026.12.1"}],
+            [{"id": 5, "version": "0.18.2"}],
+        ]
+
+        def fetch(path, timeout):
+            if path.startswith("/searchPlugins"):
+                return {"plugins": [{"id": 36177, "xmlId": "io.github.hhenson.hgl"}]}
+            return pages[int(path.rsplit("page=", 1)[1]) - 1]
+
+        published = release_guard.marketplace_versions(
+            "io.github.hhenson.hgl", page_size=2, fetch=fetch)
+        # The short third page ends the walk; 0.18.2 is not a YEAR.MONTH.COUNT release.
+        self.assertEqual(published, {"2026.12.1", "2026.12.2", "2026.12.3", "2026.12.4"})
+        recorded = {"2026.12.4": None, "2026.12.3": None, "2026.12.2": None}
+        self.assertEqual(release_guard.unrecorded_published(published, recorded), ["2026.12.1"])
+
+    def test_marketplace_inventory_fails_closed_on_a_failed_page(self):
+        def fetch(path, timeout):
+            if path.startswith("/searchPlugins"):
+                return {"plugins": [{"id": 36177, "xmlId": "io.github.hhenson.hgl"}]}
+            if path.endswith("page=2"):
+                raise OSError("connection reset")
+            return [{"id": 1, "version": "2026.12.4"}]
+
+        with self.assertRaisesRegex(RuntimeError, "unavailable"):
+            release_guard.marketplace_versions("io.github.hhenson.hgl", page_size=1, fetch=fetch)
+
 
 class RepositoryReleaseTest(unittest.TestCase):
     """This checkout's pluginVersion against the recorded releases."""

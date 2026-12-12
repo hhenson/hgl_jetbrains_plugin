@@ -83,16 +83,41 @@ def missing_from_record(tags, recorded, head):
     return sorted(tag for tag, commit in tags.items() if tag not in recorded and commit != head)
 
 
-def marketplace_versions(group=None, timeout=20):
-    """The YEAR.MONTH.COUNT versions the JetBrains Marketplace publishes."""
+def marketplace_versions(group=None, timeout=20, page_size=100, fetch=None):
+    """The YEAR.MONTH.COUNT versions the JetBrains Marketplace publishes.
+
+    The updates endpoint is paginated (pages start at 1, and a short or empty
+    page ends the walk). Every page is read so a version on a later page is
+    not missed; a failed page raises rather than returning a partial list.
+    """
     group = plugin_property("pluginGroup") if group is None else group
+    fetch = _marketplace if fetch is None else fetch
     try:
-        search = _marketplace(f"/searchPlugins?search={urllib.parse.quote(group)}&max=10", timeout)
+        search = fetch(f"/searchPlugins?search={urllib.parse.quote(group)}&max=10", timeout)
+        if not isinstance(search, dict):
+            raise ValueError("the Marketplace search response is not an object")
         plugin = next((p for p in search.get("plugins", []) if p.get("xmlId") == group), None)
         if plugin is None:
             raise LookupError(f"the Marketplace lists no plugin {group}")
-        updates = _marketplace(f"/plugins/{plugin['id']}/updates?size=100", timeout)
-        return {u["version"] for u in updates if VERSION.fullmatch(u.get("version", ""))}
+        versions = set()
+        seen = set()
+        page = 1
+        while True:
+            updates = fetch(f"/plugins/{plugin['id']}/updates?size={page_size}&page={page}", timeout)
+            if not isinstance(updates, list):
+                raise ValueError(f"the Marketplace updates page {page} is not a list")
+            if not updates:
+                break
+            identities = {update.get("id") for update in updates}
+            if identities <= seen:
+                raise ValueError(f"the Marketplace returned page {page} again")
+            seen |= identities
+            versions.update(update.get("version", "") for update in updates
+                            if VERSION.fullmatch(update.get("version", "")))
+            if len(updates) < page_size:
+                break
+            page += 1
+        return versions
     except (OSError, ValueError) as error:
         raise RuntimeError(f"the Marketplace release inventory is unavailable: {error}") from error
 
