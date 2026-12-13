@@ -1,8 +1,20 @@
-module examples.generic_constant_index
+module examples.generic_instance_asks
 
-const fn head<T, N>(xs: list<T, N>) -> T => xs[0]
+operator bump<T>(value: T) -> i64
 
-test index {
-    let xs: list<i64, 2> = [7, 8]
-    assert head(xs) == 7
+impl const fn bump<T>(value: T) -> i64 => 2
+impl const fn bump(var value: i64) -> i64 {
+    value += 1
+    return 1
+}
+
+const fn through<T>(value: T) -> i64 => bump(value)
+
+test admitted {
+    assert through("a") == 2
+}
+
+test place_asked {
+    # expect-error(name, "binding.immutable")
+    assert through(3) == 1
 }

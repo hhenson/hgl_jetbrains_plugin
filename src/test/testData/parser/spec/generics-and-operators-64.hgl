@@ -1,5 +1,14 @@
-module examples.generic_signal
+module examples.generic_constant_value
 
-fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]
+const fn pick<const K: i64>(v: i64) -> str {
+    switch v {
+        case 1: return "one"
+        case K: return "other"
+    }
+    return "none"
+}
 
-fn priced(bid: f64) -> f64 => second_of(bid, bid)
+test distinct_label {
+    assert pick<2>(2) == "other"
+    assert pick<2>(1) == "one"
+}

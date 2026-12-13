@@ -5,7 +5,9 @@ import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
 import io.github.hhenson.hgl.psi.HglArgument
+import io.github.hhenson.hgl.psi.HglBindStatement
 import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
@@ -22,8 +24,10 @@ import io.github.hhenson.hgl.psi.HglFunctionSignature
 import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInjectDecl
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedElement
+import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglPack
@@ -61,12 +65,19 @@ object HglScope {
             val declared: List<HglNamedElement> = when (scope) {
                 is HglBlock -> blockDeclarations(scope, useOffset)
                 is HglForStmt -> if (PsiTreeUtil.isAncestor(scope.block, from, false)) scope.forBindingList else emptyList()
-                is HglLoopEntries -> if (PsiTreeUtil.isAncestor(scope.expr, from, false)) listOfNotNull(scope.forBinding) else emptyList()
+                is HglLoopEntries -> if (PsiTreeUtil.isAncestor(scope.expr, from, false)) scope.forBindingList else emptyList()
                 is HglConstraintEach -> if (PsiTreeUtil.isAncestor(scope.constraint, from, false)) listOfNotNull(scope.forBinding) else emptyList()
                 is HglFnExpr -> if (child == scope.expr || child == scope.block) scope.anonymousParameterList else emptyList()
                 is HglFunctionDecl -> signatureDeclarations(from, child, scope.functionSignature, scope.genericParameters, scope.configurationParameters)
                 is HglNativeFunctionDecl -> signatureDeclarations(from, child, scope.functionSignature, scope.genericParameters, scope.configurationParameters)
                 is HglOperatorDecl -> signatureDeclarations(from, child, scope.functionSignature, scope.genericParameters, scope.configurationParameters)
+                is HglInterfaceDecl -> genericParameters(scope.genericParameters)
+                is HglAdaptorDecl -> if (child == scope.block) {
+                    scope.configurationParameters?.configurationParameterList.orEmpty() + genericParameters(scope.genericParameters)
+                } else {
+                    genericParameters(scope.genericParameters)
+                }
+                is HglNativeAdaptorDecl -> genericParameters(scope.genericParameters)
                 is HglStructDecl -> genericParameters(scope.genericParameters)
                 is HglTestDecl -> {
                     inTests = true
@@ -242,8 +253,12 @@ internal val HglFile.moduleDeclarations: List<HglNamedElement>
 
 internal val HglTestDecl.helperDeclarations: List<HglNamedElement>
     get() = block?.children.orEmpty().filterIsInstance<HglNamedElement>().filter {
-        it is HglFunctionDecl || it is HglConstantDecl || it is HglStructDecl || it is HglEnumDecl || it is HglOperatorDecl
+        it is HglFunctionDecl || it is HglConstantDecl || it is HglStructDecl || it is HglEnumDecl ||
+            it is HglOperatorDecl || it is HglAdaptorDecl
     }
+
+internal val HglTestDecl.bindStatements: List<HglBindStatement>
+    get() = block?.children.orEmpty().filterIsInstance<HglBindStatement>()
 
 internal val HglNamedElement.isOperatorImplementation: Boolean
     get() = (this is HglFunctionDecl && implKw != null) || (this is HglNativeFunctionDecl && implKw != null)

@@ -1,25 +1,15 @@
-module examples.field_types_loop
+module examples.field_types_form
 
 struct Row {
     id: i64
     name: str
 }
 
-operator leaf<T>(value: T) -> str
+const fn whole<S>(value: S) -> bool requires each T in field_types(S) { T in {i64, str} } => true
 
-impl const fn leaf(value: i64) -> str => "i64"
-impl const fn leaf(value: str) -> str => "str"
+# expect-error(name, "name.unknown")
+const fn missing<S>(value: S) -> bool requires each T in field_types(Missing) { T == i64 } => true
 
-const fn summary<S>(value: S) -> str
-    requires each T in field_types(S) { leaf(T) -> str }
-{
-    var out = ""
-    for name, field in value {
-        out += name + ":" + leaf(field) + ";"
-    }
-    return out
-}
-
-test loop {
-    assert summary(Row(id: 1, name: "a")) == "id:i64;name:str;"
+test form {
+    assert whole(Row(id: 1, name: "a"))
 }

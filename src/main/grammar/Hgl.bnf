@@ -18,8 +18,8 @@
 
   extends(".*_expr")=expr
 
-  implements("function_decl|native_function_decl|operator_decl|struct_decl|enum_decl|enum_member|native_type_decl|native_property|constant_decl|test_decl|configuration_parameter|parameter|function_type_parameter|generic_parameter|local_decl|state_decl|cache_decl|for_binding|struct_member|import_item|use_alias|anonymous_parameter|inject_item")="io.github.hhenson.hgl.psi.HglNamedElement"
-  mixin("function_decl|native_function_decl|operator_decl|struct_decl|enum_decl|enum_member|native_type_decl|native_property|constant_decl|test_decl|configuration_parameter|parameter|function_type_parameter|generic_parameter|local_decl|state_decl|cache_decl|for_binding|struct_member|use_alias|anonymous_parameter|inject_item")="io.github.hhenson.hgl.psi.impl.HglNamedElementImpl"
+  implements("function_decl|native_function_decl|operator_decl|struct_decl|enum_decl|enum_member|native_type_decl|native_property|constant_decl|test_decl|interface_decl|adaptor_decl|native_adaptor_decl|configuration_parameter|parameter|function_type_parameter|generic_parameter|local_decl|state_decl|cache_decl|for_binding|struct_member|import_item|use_alias|anonymous_parameter|inject_item")="io.github.hhenson.hgl.psi.HglNamedElement"
+  mixin("function_decl|native_function_decl|operator_decl|struct_decl|enum_decl|enum_member|native_type_decl|native_property|constant_decl|test_decl|interface_decl|adaptor_decl|native_adaptor_decl|configuration_parameter|parameter|function_type_parameter|generic_parameter|local_decl|state_decl|cache_decl|for_binding|struct_member|use_alias|anonymous_parameter|inject_item")="io.github.hhenson.hgl.psi.impl.HglNamedElementImpl"
   mixin("named_argument")="io.github.hhenson.hgl.psi.impl.HglNamedArgumentMixin"
   mixin("import_item")="io.github.hhenson.hgl.psi.impl.HglImportItemMixin"
   mixin("qualified_name")="io.github.hhenson.hgl.psi.impl.HglQualifiedNameMixin"
@@ -126,6 +126,14 @@
     STRIP_NULL_KW='strip_null'
     ERRORS_KW='errors'
     EXPECT_KW='expect'
+    FEED_KW='feed'
+    SUBSCRIBE_KW='subscribe'
+    REQUEST_KW='request'
+    CHANNEL_KW='channel'
+    ADAPTOR_KW='adaptor'
+    SERVES_KW='serves'
+    BIND_KW='bind'
+    AT_KW='at'
     REF_KW='ref'
     SIGNAL_KW='signal'
 
@@ -183,7 +191,8 @@ private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>
 // after recovery has advanced, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
                           | TEST_KW | EXPORT_KW | IMPL_KW | ABSTRACT_KW | MODULE_KW
-                          | <<isConstDecl>> | <<isKw "NATIVE_KW">> | <<afterFileRecoveryCommentBreak>>)
+                          | <<isConstDecl>> | <<isKw "NATIVE_KW">> | <<isServiceOrAdaptorDecl>> | <<isBindStart>>
+                          | <<afterFileRecoveryCommentBreak>>)
 
 private nls ::= NEWLINE*
 // LEX-5: a body may start one logical line after its header.
@@ -204,6 +213,9 @@ private declaration ::= use_decl
               | native_type_decl
               | enum_decl
               | native_function_decl
+              | native_adaptor_decl
+              | interface_decl
+              | adaptor_decl
               | function_decl
               | operator_decl
               | instantiate_decl
@@ -212,6 +224,7 @@ private declaration ::= use_decl
               | test_decl
               | error_codes_decl
               | inject_decl
+              | bind_statement
               | run_statement
               | store_call
 
@@ -283,6 +296,27 @@ private native_member_item ::= !(NEWLINE | RBRACE) native_member_body {pin=1 rec
 private native_member_body ::= inject_decl SEMICOLON? | native_hook
 native_hook ::= (START_KW | WHEN_KW | STOP_KW) SEMICOLON {pin=1}
 
+// Services and adaptors (SVC-2, SVC-10, SVC-11, SVC-30).
+interface_decl ::= EXPORT_KW? (feed_body | subscribe_body | request_body | channel_body)
+private feed_body ::= <<kwBeforeIdent "FEED_KW">> ident generic_parameters? feed_signature opt_requires {pin=1}
+private subscribe_body ::= <<kwBeforeIdent "SUBSCRIBE_KW">> ident generic_parameters? single_param_signature opt_requires {pin=1}
+private request_body ::= <<kwBeforeIdent "REQUEST_KW">> ident generic_parameters? configuration_parameters single_param_signature opt_requires {pin=1}
+private channel_body ::= <<kwBeforeIdent "CHANNEL_KW">> ident generic_parameters? channel_signature opt_requires {pin=1}
+feed_signature ::= <<adjacent>> LPAREN nls RPAREN arrow_op type {pin=2 elementType=function_signature}
+single_param_signature ::= <<adjacent>> LPAREN nls interface_parameter nls RPAREN arrow_op type {pin=2 elementType=function_signature}
+channel_signature ::= <<adjacent>> LPAREN nls interface_parameter? nls RPAREN (arrow_op type)? {pin=2 elementType=function_signature}
+interface_parameter ::= ident COLON nls type {pin=2 elementType=parameter}
+
+adaptor_decl ::= EXPORT_KW? <<kwBeforeIdent "ADAPTOR_KW">> ident generic_parameters? configuration_parameters? continuation_gap serves_clause opt_requires <<bindParameters>> body_gap block {pin=2}
+native_adaptor_decl ::= native_adaptor_head ident generic_parameters? configuration_parameters? continuation_gap serves_clause opt_requires native_contract_body? {pin=1}
+private native_adaptor_head ::= EXPORT_KW? <<kw "NATIVE_KW">> <<kwBeforeIdent "ADAPTOR_KW">>
+serves_clause ::= <<kw "SERVES_KW">> continuation_gap served (comma_sep served)* {pin=1}
+served ::= qualified_name generic_arguments? {pin=1}
+
+bind_statement ::= <<bindKw>> operator_configuration? bind_target bind_at? {pin=1}
+bind_target ::= qualified_name generic_arguments? operator_configuration? {pin=1}
+private bind_at ::= !<<afterCommentBreakOnLine>> <<kw "AT_KW">> continuation_gap expr {pin=2}
+
 test_context ::= TEST_KW body_gap LBRACE test_context_item* RBRACE {pin=2}
 private test_context_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (test_member_item <<closeBlockItem>> | <<abandonBlockItem>>))
 private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recoverWhile=block_line_recover}
@@ -292,11 +326,13 @@ private test_member_body ::= <<openMemberScope>> ((function_decl | struct_decl |
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
 // A named test is one binding scope (TST-1): its constants end with it.
 test_block ::= LBRACE <<testScope test_block_items>> RBRACE {pin=1 elementType=block}
-private test_block_items ::= nls (test_declaration nls)* block_item*
+private test_block_items ::= nls (test_declaration nls)* (test_bind_item nls)* block_item*
 // The boundary is inside the declaration's scope: a declaration it rolls back binds nothing.
 private test_declaration ::= !EXPORT_KW <<declarationScope test_declaration_item>>
 private test_declaration_item ::= test_declaration_body &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>> | <<namedDeclarationAhead>>)
-private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl
+private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl | adaptor_decl
+private test_bind_item ::= <<openBlockItem>> (test_bind <<closeBlockItem>> | <<abandonBlockItem>>)
+private test_bind ::= <<isBindStart>> bind_statement &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>) {pin=1 recoverWhile=block_line_recover}
 private integration_test_head ::= timeout_annotation? <<kw "INTEGRATION_TEST_KW">>
 timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_LITERAL nls RPAREN NEWLINE+ {pin=2}
 
@@ -540,8 +576,9 @@ sequence_expr ::= LBRACKET nls <<inGroup sequence_content>>? nls RBRACKET {pin=1
 private sequence_content ::= loop_entries | sequence_entries
 private sequence_entries ::= expr (COLON nls expr (comma_sep sequence_pair)* | (comma_sep expr)*) trailing_comma?
 sequence_pair ::= expr COLON nls expr {pin=2}
-loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5}
-pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup loop_entries>> nls RBRACE
+loop_entries ::= FOR_KW for_binding (comma_sep for_binding)? <<kw "IN_KW">> iterable COLON nls expr {pin=6}
+pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup pack_loop_entries>> nls RBRACE
+pack_loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5 elementType=loop_entries}
 // FN-14: the parameters bind only within the anonymous function.
 fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
 anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?
@@ -566,7 +603,8 @@ delta_expr ::= DELTA_KW LT nls grouped_type nls GT arguments {pin=1}
 
 arguments ::= <<adjacent>> LPAREN nls <<list_of argument>>? nls RPAREN {pin=2}
 argument ::= &(member_name COLON) named_argument | ELLIPSIS grouped_expr | argument_value
-private argument_value ::= function_reference | grouped_expr
+private argument_value ::= interface_reference | function_reference | grouped_expr
+interface_reference ::= <<interfaceReferenceAhead>> qualified_name generic_arguments? operator_configuration {pin=1}
 function_reference ::= <<functionReferenceAhead>> qualified_name generic_arguments
 named_argument ::= member_name COLON nls argument_value {pin=1}
 

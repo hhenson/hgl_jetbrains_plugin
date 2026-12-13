@@ -26,6 +26,12 @@ fn on_opt(tick: signal = null) -> bool {
 
 fn from_beat(beat: bool) -> bool => on_tick(beat)
 
+fn use_w(bid: f64, w: rolling_window<f64, 5>?) -> bool {
+    when valid([]) {
+        return valid(w)
+    }
+}
+
 test a_signal_input {
     assert eval on_tick(tick: [true, _, true]) == [true, _, true]
     assert eval on_tick(tick: [0s: true, 2s: true]) == [0s: true, 2s: true]
@@ -38,3 +44,6 @@ test a_signal_input {
     assert eval on_opt(tick: null) == []
     assert eval from_beat(beat: [true, _, false]) == [true, _, true]
 }
+
+test window_null_in_eval { assert eval use_w(bid: [1.0], w: null) == [false] }
+test window_out_in_eval { assert eval use_w(bid: [1.0]) == [false] }

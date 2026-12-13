@@ -1,27 +1,13 @@
-module examples.generic_body
+module examples.candidates_resolvable
 
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+operator amb<A, B>(a: A, b: B) -> i64
 
-# expect-error(type, "type.mismatch")
-const fn keep<T>(a: T) -> i64 => a
+impl const fn amb<B>(a: i64, b: B) -> i64 => 1
+impl const fn amb<A>(a: A, b: i64) -> i64 => 2
+impl const fn amb(a: i64, b: i64) -> i64 => 3
 
-operator shown<T, R>(value: T) -> R
-
-impl const fn shown<T>(value: T) -> str => "value"
-impl const fn shown(value: i64) -> i64 => value
-
-const fn label<T>(value: T) -> str {
-    let text = shown(value)
-    return text
-}
-
-test instances {
-    assert less(1, 2)
-    assert less(1.5, 2.0)
-    assert label(true) == "value"
-}
-
-test one_instance_rejects {
-    # expect-error(type, "type.mismatch")
-    assert label(7) == "value"
+test resolvable {
+    assert amb(1, "a") == 1
+    assert amb("a", 1) == 2
+    assert amb(1, 1) == 3
 }

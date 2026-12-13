@@ -1,26 +1,28 @@
-module examples.selection_var_mark
+module examples.selection_setting
 
-operator bump<T>(value: T) -> i64
+operator doubled<T>(value: T) -> T
 
-impl const fn bump(var value: i64) -> i64 {
-    value += 1
-    return 1
-}
-impl const fn bump<T>(value: T) -> i64 => 2
+impl const fn doubled(value: i64) -> i64 => value * 2
+impl fn doubled(value: f64) -> f64 => value * 2.0
 
-test place {
-    var n = 5
-    bump(n)
-    assert n == 6
-}
+const fn twice(n: i64) -> i64 => doubled(n)
 
-test literal_is_no_place {
-    # expect-error(type, "argument.place")
-    assert bump(5) == 1
+fn wired_count(count: i64) -> i64 => doubled(count)
+
+fn wired_price(price: f64) -> f64 => doubled(price)
+
+test value_and_composition {
+    assert twice(21) == 42
+    assert eval wired_count(count: [1, 2]) == [2, 4]
+    assert eval wired_price(price: [1.5]) == [3.0]
 }
 
-test let_is_read_only {
-    let n = 5
-    # expect-error(name, "binding.immutable")
-    assert bump(n) == 1
+const fn half_twice(x: f64) -> f64 {
+    # expect-error(operator, "operator.no_candidate")
+    return doubled(x)
+}
+
+test temporal_in_value_code {
+    # expect-error(function-kind, "call.role")
+    assert doubled(1.5) == 3.0
 }

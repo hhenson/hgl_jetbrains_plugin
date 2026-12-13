@@ -4,10 +4,13 @@ import com.intellij.lang.Language
 import com.intellij.psi.PsiElement
 import com.intellij.ui.breadcrumbs.BreadcrumbsProvider
 import io.github.hhenson.hgl.HglLanguage
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
+import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
 import io.github.hhenson.hgl.psi.HglOperatorDecl
@@ -26,7 +29,8 @@ class HglBreadcrumbsProvider : BreadcrumbsProvider {
 
     override fun acceptElement(element: PsiElement): Boolean = when (element) {
         is HglFunctionDecl, is HglNativeFunctionDecl, is HglOperatorDecl, is HglStructDecl, is HglEnumDecl,
-        is HglNativeTypeDecl, is HglConstantDecl, is HglErrorCodesDecl, is HglTestDecl, is HglTestContext -> true
+        is HglNativeTypeDecl, is HglConstantDecl, is HglErrorCodesDecl, is HglInterfaceDecl, is HglAdaptorDecl,
+        is HglNativeAdaptorDecl, is HglTestDecl, is HglTestContext -> true
         else -> false
     }
 

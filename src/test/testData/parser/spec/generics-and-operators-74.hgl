@@ -1,13 +1,23 @@
-module examples.pack_quantifiers
+module examples.property_clauses
 
-const fn all_whole<...Ts>(items: ...Ts) -> bool requires each T in types(Ts) { T == i64 } => true
+operator combined<T>(a: T, b: T) -> T
+    properties<i64, f64> { associative, commutative, identity = 0 }
 
-const fn some_whole<...Ts>(items: ...Ts) -> bool requires any T in types(Ts) { T == i64 } => true
+impl const fn combined(a: i64, b: i64) -> i64 => a + b
 
-const fn held(value: any) -> bool => true
+impl const fn combined(a: f64, b: f64) -> f64 => a + b
 
-test quantifiers {
-    assert all_whole(1, 2)
-    assert all_whole()
-    assert some_whole("a", 2)
+impl const fn combined(a: str, b: str) -> str => a + b
+
+const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
+    requires associative(f) => f(a, f(b, c))
+
+const fn text() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return regrouped(combined, "a", "b", "c")
+}
+
+test property_clauses {
+    assert regrouped(combined, 1, 2, 3) == 6
+    assert regrouped(combined, 1.0, 2.0, 3.0) == 6.0
 }

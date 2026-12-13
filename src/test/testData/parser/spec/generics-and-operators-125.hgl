@@ -1,11 +1,21 @@
-struct Track { points: list<f64> }
+module examples.assignment_calls
 
-impl fn setitem_(var container: Track, key: i64, value: f64) {
-    container.points[key] = value                               # `container` is a graph's `var`: rebound
+struct Point {
+    x: f64
+    y: f64
 }
 
-fn patched(track: Track, at: i64, price: f64) -> Track {
-    var next = track
-    next[at] = price                                            # the candidate above rebinds `next`
+const fn moved(point: Point, rows: list<Point>) -> list<Point> {
+    var p = point
+    p.x = 1.0
+    var next = rows
+    next[0] = p
+    next[1].y = 2.0
     return next
+}
+
+test calls {
+    let rows = moved(Point(x: 0.0, y: 0.0), [Point(x: 5.0, y: 5.0), Point(x: 6.0, y: 6.0)])
+    assert rows[0].x == 1.0
+    assert rows[1].y == 2.0
 }

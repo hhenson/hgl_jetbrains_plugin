@@ -1,27 +1,18 @@
-module examples.generic_argument_syntax
+module examples.generic_value_type
 
-struct Box<T> { value: T }
+const fn configuration<N>() -> bool requires type(N) in {i64, f64} => true
 
-const limit: i64 = 2
-
-const fn count<T>(n: i64) -> list<T> => []
-
-const fn unopened() -> bool {
-    # expect-error(type, "generic.invalid_application")
-    let less = count<3
-    return true
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return configuration<"a">()
 }
 
-const fn ordered() -> bool {
-    # expect-error(type, "generic.invalid_application")
-    let less = Box < 3
-    return true
+const fn unvalued() -> bool {
+    # expect-error(type, "generic.unresolved")
+    return configuration()
 }
 
-test generic_argument_syntax {
-    let small = limit < 3
-    assert small
-    assert Box<i64>(value: 7).value == 7
-    let values = count<i64>(3)
-    assert values == []
+test value_type {
+    assert configuration<1>()
+    assert configuration<1.5>()
 }

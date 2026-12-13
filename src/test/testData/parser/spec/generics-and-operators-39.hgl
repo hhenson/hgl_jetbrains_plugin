@@ -1,28 +1,30 @@
-module examples.candidate_parameter_type
+module examples.selection_direct_or_lifted
 
-operator pick<T, R>(value: T) -> R
+operator joined<T>(a: T, b: T) -> str
 
-impl const fn pick(value: any) -> i64 => 1
-impl const fn pick(value: str) -> str => value
+impl const fn joined(a: i64, b: i64) -> str => "value"
+impl fn joined(a: i64, b: i64) -> str => "graph"
 
-operator fixed(value: i64) -> i64
+operator marked<T>(a: T) -> str
 
-impl const fn fixed(value: any) -> i64 => 2
+impl const fn marked{upper: bool = false}(a: i64) -> str => "value"
+impl fn marked(a: i64) -> str => "graph"
 
-operator choose<T>(value: T, zero: T? = null) -> T
+fn wired(count: i64) -> str => joined(count, 1)
 
-impl const fn choose<T>(value: T, zero: T? = null) -> T => value
-impl const fn choose(value: i64, zero: i64) -> i64 => zero
+fn scalar() -> str => joined(1, 2)
 
-operator bounded<T>(value: T) -> T requires T in {i64, f64}
+fn plain_mark(count: i64) -> str => marked(count)
 
-impl const fn bounded(value: i64) -> i64 => value
+fn upper_mark(count: i64) -> str => marked{upper: true}(count)
 
-# expect-error(operator, "impl.requires")
-impl const fn bounded(value: str) -> str => value
+test direct {
+    assert joined(1, 2) == "value"
+    assert eval wired(count: [1]) == ["graph"]
+    assert eval scalar() == ["value"]
+}
 
-test types {
-    assert pick("a") == "a"
-    assert choose(1, 5) == 5
-    assert bounded(3) == 3
+test option {
+    assert eval plain_mark(count: [1]) == ["graph"]
+    assert eval upper_mark(count: [1]) == ["value"]
 }

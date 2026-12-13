@@ -1,0 +1,2 @@
+const fn const(value: i64) -> i64 => value
+const fn example() -> i64 => const(7)

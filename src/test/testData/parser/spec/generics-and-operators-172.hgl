@@ -1,6 +1,8 @@
-operator scaled<L, R, O>(lhs: L, rhs: R) -> O
+struct OnlyInt { v: i64 }
 
-impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 =>
-    lhs * rhs
+operator label<T>(value: T) -> str
+impl const fn label(value: OnlyInt) -> str => "only"
 
-impl const fn scaled(lhs: str, rhs: i64) -> str => lhs * rhs
+const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+
+const fn plain(x: OnlyInt) -> str => text(x)

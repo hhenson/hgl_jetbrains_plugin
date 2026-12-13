@@ -1,23 +1,40 @@
-module examples.candidate_defaults
+module examples.candidate_result
 
-operator scale(value: f64, by: f64 = 2.0) -> f64
+operator fixed<T>(value: T) -> T
 
-impl const fn scale(value: f64, by: f64 = 3.0) -> f64 => value * by
+impl const fn fixed(value: i64) -> i64 => value
 
-operator grow(value: f64, by: f64 = 2.0) -> f64
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: f64) -> i64 => 1
 
-impl const fn grow(value: f64, by: f64) -> f64 => value * by
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: str) -> str? => value
 
-operator choose<T>(value: T, zero: T? = null) -> T
+operator parsed(text: str) -> result<i64, error>
 
-impl const fn choose<T>(value: T, zero: T? = null) -> T => value
-impl const fn choose(value: i64, zero: i64) -> i64 => zero
+impl const fn parsed(text: str) -> i64 => 7
 
-test own_default {
-    assert scale(1.0) == 3.0
-    assert choose(1) == 1
+operator made<T, R>(value: T) -> R
+
+impl const fn made(value: i64) -> result<i64, error> => ok(value)
+
+fn record(value: i64) {
 }
 
-test operator_default {
-    assert grow(1.0) == 2.0
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+
+impl fn visit(f: fn(i64), a: i64) {
+    f(a)
+}
+
+fn recorded(count: i64) {
+    visit(record, count)
+}
+
+test results {
+    assert fixed(3) == 3
+    let p: i64 = parsed("a")
+    assert p == 7
+    let m: result<i64, error> = made(1)
+    assert is_ok(m)
 }

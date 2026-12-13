@@ -255,7 +255,7 @@ arguments (LEX-27): a bare or `::`-qualified name, never a dot-selected member,
 so `row.value<3` compares however it is spaced. A type alternative must reach a comma or `>` before the
 parser commits to it.
 Inside the list a line break follows the grouped layout (LEX-5). After a name
-resolved to a generic declaration (`fn`, `struct` or `operator` with generic
+resolved to a generic declaration (`fn`, `struct`, `operator` or interface with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
 `<` and every break in it continues it; a malformed list keeps its
 generic-argument PSI and reports its errors. A list that never closes, such as
@@ -341,6 +341,18 @@ type packs leave it as a new guard. If the scope lookup finds no binding,
 the parser uses an isolated grammar pass and caches the module constants
 and selective imports it finds (UNIT-2, UNIT-6). The compiler resolves what
 an import names. Hover keeps `expect` lines with the signature (SDOC-4).
+Service interfaces (`feed`, `subscribe`, `request`, `channel`), adaptors
+(`adaptor`, `native adaptor`) and `bind` statements use contextual words
+remapped only where their declarations or bindings begin (LEX-10, SVC-2/10/11/30).
+`interface_reference` (`quotes{path: "venue.b"}`, `latest<f64>{path: "venue.b"}`)
+is parsed in call arguments when options end the argument without a call suffix (SVC-3a).
+Interfaces and adaptors participate in scope, Go to Declaration, Go to Symbol,
+structure view, breadcrumbs, folding, documentation comments (SDOC-1) and hover;
+`bind` appears in the structure view and resolves its target, options and path,
+and `wire.send` resolves to the served channel's parameter (SVC-32).
+`burst` and `conflate` take contextual-keyword highlighting only as the unqualified
+callee of a call directly inside an adaptor's body (SVC-16); elsewhere they remain
+ordinary names.
 
 Named declarations implement HglNamedElement. Typed PSI views support folding,
 structure, documentation and references. Generated sources live under

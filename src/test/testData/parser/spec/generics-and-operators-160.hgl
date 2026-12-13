@@ -1,27 +1,10 @@
-module examples.candidate_parameter_types
+operator call_through<R, ...Ps, ...As>(f: fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] }
 
-operator joined<...As>(args: ...As) -> str
-
-impl const fn joined<...As>(args: ...As) -> str => "value"
-
-impl fn joined<...As>(args: ...As) -> str => "graph"
-
-operator rendered<...As>(args: ...As) -> str
-
-impl const fn rendered<...As>(args: ...As) -> str => "value"
-
-impl fn rendered<...As>{const require_valid: bool = true}(args: ...As) -> str => "graph"
-
-fn wired_joined(count: i64) -> str => joined(count, "a")
-
-fn scalar_joined() -> str => joined(1, "a")
-
-fn wired_rendered(count: i64) -> str => rendered(count, "a")
-
-test phase_preference {
-    assert joined(1, "a") == "value"
-    assert rendered(1, "a") == "value"
-    assert eval wired_joined(count: [1]) == ["graph"]
-    assert eval scalar_joined() == ["value"]
-    assert eval wired_rendered(count: [1]) == ["graph"]
-}
+operator each_key<K, R, ...Ps, ...As, const key: str = "key">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key},
+) -> dict<K, R>
+    requires each arg in arg_keys(As) {
+        As[arg] == Ps[arg] || As[arg] == dict<K, Ps[arg]>
+    }

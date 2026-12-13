@@ -1,14 +1,25 @@
-module examples.generic_delta
+module examples.generic_unrolled
 
-fn watch<T>(x: T) -> bool {
-    when modified(x) {
-        let d: result<delta<T>, error> = delta_value(x)
-        return true
-    }
+fn tagged<R, ...Ps, ...As, const key: str = "key">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key},
+) -> R {
+    let given = {for arg in arg_keys(Ps):
+        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
+    return f(...given)
 }
 
-fn counted(count: i64) -> bool => watch(count)
+fn labelled(key: str, price: f64) -> str => key
 
-test delta_of_instance {
-    assert eval counted(count: [1, 2]) == [true, true]
+fn numbered(key: i64, price: f64) -> f64 => price
+
+fn two(price: f64) -> str => tagged(labelled, price)
+
+fn three(price: f64) -> f64 {
+    # expect-error(type, "type.mismatch")
+    return tagged(numbered, price)
+}
+
+test passes {
+    assert eval two(price: [1.5]) == ["fixed"]
 }

@@ -1,0 +1,462 @@
+package io.github.hhenson.hgl
+
+import com.intellij.ide.structureView.StructureViewTreeElement
+import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.openapi.editor.colors.TextAttributesKey
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiPolyVariantReference
+import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
+import io.github.hhenson.hgl.editor.HglFoldingBuilder
+import io.github.hhenson.hgl.highlighting.HglColors
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
+import io.github.hhenson.hgl.psi.HglConfigurationParameter
+import io.github.hhenson.hgl.psi.HglFile
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
+import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
+import io.github.hhenson.hgl.psi.HglParameter
+import io.github.hhenson.hgl.structure.HglStructureViewModel
+
+/**
+ * Editor support for services and adaptors (hgl_spec#482): structure view,
+ * folding, go-to, hover, breadcrumbs, and contextual highlighting including
+ * receiving forms `burst` and `conflate` only inside an adaptor's body.
+ */
+class HglServicesAndAdaptorsTest : HglEditorFixture() {
+
+    private fun resolveAtCaret(): List<PsiElement> {
+        val reference = myFixture.file.findReferenceAt(myFixture.caretOffset)
+            ?: error("no reference at caret")
+        return when (reference) {
+            is PsiPolyVariantReference -> reference.multiResolve(false).mapNotNull { it.element }
+            else -> listOfNotNull(reference.resolve())
+        }
+    }
+
+    private fun hoverHtmlAtCaret(): String {
+        val targets = HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
+        assertEquals("expected 1 documentation target", 1, targets.size)
+        return targets.single().computeDocumentationHint() ?: error("no hover hint")
+    }
+
+    private fun renderStructure(file: HglFile): String {
+        val model = HglStructureViewModel(file, null)
+        fun render(element: StructureViewTreeElement, depth: Int): String {
+            val children = element.children.map { it as StructureViewTreeElement }
+            val prefix = " ".repeat(depth) + (if (children.isEmpty()) "" else "-")
+            val tail = element.presentation.locationString?.takeIf { it.isNotEmpty() && depth > 0 }?.let { " [$it]" }.orEmpty()
+            return prefix + element.presentation.presentableText + tail + "\n" +
+                children.joinToString("") { render(it, depth + 1) }
+        }
+        return render(model.root, 0)
+    }
+
+    private fun coloursAt(text: String, offset: Int, length: Int): List<TextAttributesKey> {
+        val highlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        return highlights
+            .filter { it.startOffset == offset && it.endOffset == offset + length }
+            .mapNotNull { it.forcedTextAttributesKey }
+    }
+
+    fun testStructureViewForInterfacesAdaptorsAndBinds() {
+        val moduleSource = """
+            module examples.services.wire
+
+            export feed heard() -> i64
+            export subscribe quotes(symbol: str) -> f64
+            export request place{timeout: duration = 5s}(order: i64) -> response<i64, i64>
+            channel wire(send: i64) -> i64
+
+            export adaptor listener serves heard {
+                heard = wire(7)
+            }
+
+            export native adaptor socket{host: str, port: i64 = 9000} serves wire
+
+            test stubbed {
+                adaptor echo serves wire {
+                    wire = wire.send
+                }
+                bind listener
+                bind echo at "local"
+                assert true
+            }
+        """.trimIndent()
+        myFixture.configureByText("wire.hgl", moduleSource)
+        assertEquals(
+            """
+            -wire.hgl
+             heard [() -> i64]
+             quotes [(symbol) -> f64]
+             place [(order) -> response<i64, i64>]
+             wire [(send) -> i64]
+             listener [serves heard]
+             socket [serves wire]
+             -stubbed
+              echo [serves wire]
+              bind listener
+              bind echo [at "local"]
+
+            """.trimIndent(),
+            renderStructure(myFixture.file as HglFile),
+        )
+
+        val appSource = """
+            application examples.market.live
+
+            use examples.services.wire as wire
+
+            bind wire::listener
+            bind{max_pending: 10_000} wire::socket{host: "fix.example"} at "venue.b"
+            run wire::heard()
+        """.trimIndent()
+        myFixture.configureByText("live.hgl", appSource)
+        assertEquals(
+            """
+            -live.hgl
+             bind wire::listener
+             bind wire::socket [at "venue.b"]
+
+            """.trimIndent(),
+            renderStructure(myFixture.file as HglFile),
+        )
+    }
+
+    fun testFoldingForAdaptorsNativeAdaptorsDocsAndMultilineOptions() {
+        val source = """
+            module examples.folding
+
+            /**
+             * Market ticks feed.
+             */
+            export feed ticks() -> i64
+
+            /**
+             * Request with multi-line options.
+             */
+            export request place{
+                timeout: duration = 5s,
+            }(order: i64) -> response<i64, i64>
+
+            channel wire(send: i64) -> i64
+
+            /**
+             * Wire listener.
+             */
+            export adaptor listener serves ticks {
+                ticks = wire(7)
+            }
+
+            native adaptor socket{host: str} serves wire {
+                start;
+                when;
+                stop;
+            }
+
+            test live {
+                bind{
+                    max_pending: 10_000,
+                } socket{
+                    host: "fix.example",
+                }
+                assert true
+            }
+        """.trimIndent()
+        myFixture.configureByText("folding.hgl", source)
+        val builder = HglFoldingBuilder()
+        val regions = builder.buildFoldRegions(myFixture.file, myFixture.editor.document, false)
+
+        fun hasRegion(prefix: String, placeholder: String, collapsed: Boolean): Boolean = regions.any {
+            it.range.substring(source).startsWith(prefix) &&
+                builder.getPlaceholderText(it.element) == placeholder &&
+                builder.isCollapsedByDefault(it.element) == collapsed
+        }
+
+        assertTrue(hasRegion("/**\n * Market ticks feed.", "/**...*/", collapsed = true))
+        assertTrue(hasRegion("/**\n * Wire listener.", "/**...*/", collapsed = true))
+        assertTrue(hasRegion("{\n    ticks = wire(7)", "{...}", collapsed = false))
+        assertTrue(hasRegion("{\n    start;", "{...}", collapsed = false))
+        assertTrue(hasRegion("{\n    timeout: duration = 5s,", "{...}", collapsed = false))
+        assertTrue(hasRegion("{\n        max_pending: 10_000,", "{...}", collapsed = false))
+        assertTrue(hasRegion("{\n        host: \"fix.example\",", "{...}", collapsed = false))
+    }
+
+    fun testNavigationAndHoverForInterfacesAdaptorsAndBinds() {
+        myFixture.addFileToProject(
+            "market.hgl",
+            """
+            module examples.market
+
+            /** Live market ticks. */
+            export feed ticks() -> i64
+
+            /**
+            Live quotes by symbol.
+
+            Args:
+                symbol: Instrument symbol.
+            */
+            export subscribe quotes(symbol: str) -> f64
+
+            /** Generic stream. */
+            export subscribe latest<T>(key: str) -> T
+
+            /**
+            Generic request.
+
+            Args:
+                timeout: Deadline for the reply.
+            */
+            export request ask<T>{timeout: duration = 5s}(req: T) -> response<T, T>
+
+            /**
+            Wire channel.
+
+            Args:
+                send: Outbound message.
+            */
+            export channel wire(send: i64) -> i64
+
+            /** FIX adaptor. */
+            export adaptor fix{scale: i64 = 1} serves ticks, quotes {
+                let factor = scale
+                ticks = wire(factor)
+                quotes = quotes.keys
+            }
+
+            /**
+            Native FIX socket.
+
+            Args:
+                host: Remote hostname.
+            */
+            export native adaptor fix_socket{host: str, port: i64 = 9876} serves wire
+            """.trimIndent(),
+        )
+
+        // Go-to and hover across module alias in an application.
+        val app = """
+            application examples.market.live
+            use examples.market as market
+
+            bi<caret_bind>nd market::fi<caret_adaptor>x{sc<caret_opt>ale: 2}
+            bind market::fix_<caret_native>socket{ho<caret_host>st: "fix.example"} at "venue.b"
+
+            fn client(symbols: list<str>) {
+                let a = market::ti<caret_feed>cks()
+                let b = market::la<caret_generic>test<f64>{path: "venue.b"}("ABC")
+                let c = map(market::qu<caret_ref>otes{path: "venue.b"}, symbols)
+                let d = map(market::la<caret_spaced>test<f64> {path: "venue.b"}, symbols)
+                let e = map(market::as<caret_req>k<i64> {time<caret_reqopt>out: 1s}, [1])
+            }
+
+            run client(symbols: [])
+        """.trimIndent()
+
+        fun configureAt(marker: String) {
+            val cleaned = app.replace(Regex("<caret_[a-z]+>")) { if (it.value == marker) "<caret>" else "" }
+            myFixture.configureByText("live.hgl", cleaned)
+        }
+
+        configureAt("<caret_adaptor>")
+        val fixTarget = resolveAtCaret().single()
+        assertInstanceOf(fixTarget, HglAdaptorDecl::class.java)
+        assertEquals("fix", (fixTarget as HglAdaptorDecl).name)
+        val fixHover = hoverHtmlAtCaret()
+        assertTrue(fixHover, fixHover.contains("export adaptor fix{scale: i64 = 1} serves ticks, quotes"))
+        assertTrue(fixHover, fixHover.contains("FIX adaptor."))
+
+        configureAt("<caret_opt>")
+        val scaleTarget = resolveAtCaret().single()
+        assertInstanceOf(scaleTarget, HglConfigurationParameter::class.java)
+        assertEquals("scale", (scaleTarget as HglConfigurationParameter).name)
+
+        configureAt("<caret_native>")
+        val nativeTarget = resolveAtCaret().single()
+        assertInstanceOf(nativeTarget, HglNativeAdaptorDecl::class.java)
+        assertEquals("fix_socket", (nativeTarget as HglNativeAdaptorDecl).name)
+        val nativeHover = hoverHtmlAtCaret()
+        assertTrue(nativeHover, nativeHover.contains("export native adaptor fix_socket{host: str, port: i64 = 9876} serves wire"))
+        assertTrue(nativeHover, nativeHover.contains("Native FIX socket."))
+
+        configureAt("<caret_host>")
+        val hostTarget = resolveAtCaret().single()
+        assertInstanceOf(hostTarget, HglConfigurationParameter::class.java)
+        assertEquals("host", (hostTarget as HglConfigurationParameter).name)
+        val hostHover = hoverHtmlAtCaret()
+        assertTrue(hostHover, hostHover.contains("Remote hostname."))
+
+        configureAt("<caret_bind>")
+        val bindHover = hoverHtmlAtCaret()
+        assertTrue(bindHover, bindHover.contains("bind market::fix{scale: 2}"))
+
+        configureAt("<caret_feed>")
+        val feedTarget = resolveAtCaret().single()
+        assertInstanceOf(feedTarget, HglInterfaceDecl::class.java)
+        assertEquals("ticks", (feedTarget as HglInterfaceDecl).name)
+        val feedHover = hoverHtmlAtCaret()
+        assertTrue(feedHover, feedHover.contains("export feed ticks() -&gt; i64"))
+        assertTrue(feedHover, feedHover.contains("Live market ticks."))
+
+        configureAt("<caret_generic>")
+        val genericTarget = resolveAtCaret().single()
+        assertInstanceOf(genericTarget, HglInterfaceDecl::class.java)
+        assertEquals("latest", (genericTarget as HglInterfaceDecl).name)
+
+        configureAt("<caret_ref>")
+        val refTarget = resolveAtCaret().single()
+        assertInstanceOf(refTarget, HglInterfaceDecl::class.java)
+        assertEquals("quotes", (refTarget as HglInterfaceDecl).name)
+        val refHover = hoverHtmlAtCaret()
+        assertTrue(refHover, refHover.contains("export subscribe quotes(symbol: str) -&gt; f64"))
+        assertTrue(refHover, refHover.contains("Live quotes by symbol."))
+
+        configureAt("<caret_spaced>")
+        val spacedTarget = resolveAtCaret().single()
+        assertInstanceOf(spacedTarget, HglInterfaceDecl::class.java)
+        assertEquals("latest", (spacedTarget as HglInterfaceDecl).name)
+        val spacedHover = hoverHtmlAtCaret()
+        assertTrue(spacedHover, spacedHover.contains("Generic stream."))
+
+        configureAt("<caret_req>")
+        val reqTarget = resolveAtCaret().single()
+        assertInstanceOf(reqTarget, HglInterfaceDecl::class.java)
+        assertEquals("ask", (reqTarget as HglInterfaceDecl).name)
+
+        configureAt("<caret_reqopt>")
+        val reqOptTarget = resolveAtCaret().single()
+        assertInstanceOf(reqOptTarget, HglConfigurationParameter::class.java)
+        assertEquals("timeout", (reqOptTarget as HglConfigurationParameter).name)
+        val reqOptHover = hoverHtmlAtCaret()
+        assertTrue(reqOptHover, reqOptHover.contains("Deadline for the reply."))
+
+        // Same-module navigation: serves, output assignment, adaptor option, channel member `wire.send`, and test-local adaptor.
+        val local = """
+            module examples.local
+            channel wire(send: i64) -> i64
+            adaptor echo{factor: i64 = 2} serves wi<caret_serves>re {
+                wi<caret_assign>re = wire.se<caret_send>nd * fac<caret_option>tor
+            }
+            test stubbed {
+                adaptor local_stub serves wire {
+                    wire = wire.send
+                }
+                bind local_<caret_stub>stub
+                assert true
+            }
+        """.trimIndent()
+
+        fun configureLocalAt(marker: String) {
+            val cleaned = local.replace(Regex("<caret_[a-z]+>")) { if (it.value == marker) "<caret>" else "" }
+            myFixture.configureByText("local.hgl", cleaned)
+        }
+
+        configureLocalAt("<caret_serves>")
+        assertEquals("wire", (resolveAtCaret().single() as HglInterfaceDecl).name)
+
+        configureLocalAt("<caret_assign>")
+        assertEquals("wire", (resolveAtCaret().single() as HglInterfaceDecl).name)
+
+        configureLocalAt("<caret_send>")
+        val sendTarget = resolveAtCaret().single()
+        assertInstanceOf(sendTarget, HglParameter::class.java)
+        assertEquals("send", (sendTarget as HglParameter).name)
+
+        configureLocalAt("<caret_option>")
+        assertEquals("factor", (resolveAtCaret().single() as HglConfigurationParameter).name)
+
+        configureLocalAt("<caret_stub>")
+        assertEquals("local_stub", (resolveAtCaret().single() as HglAdaptorDecl).name)
+    }
+
+    fun testBurstAndConflateHighlightOnlyInAdaptorBodiesAndContextualWordsStayOrdinaryElsewhere() {
+        myFixture.addFileToProject("dep.hgl", "module dep\nexport fn burst(x: i64) -> i64 => x\n")
+        val source = """
+            module demo.receiving
+            use dep as dep
+
+            export feed ticks() -> i64
+            channel wire(send: i64) -> i64
+
+            fn burst(x: i64) -> i64 => x
+            fn conflate(x: i64) -> i64 => x
+            fn feed(at: i64) -> i64 => at
+            fn bind{limit: i64 = 1}(x: i64) -> i64 => x + limit
+
+            export adaptor handler{burst: i64 = 10} serves ticks {
+                let a = burst(wire(1))
+                let b = burst{max_burst: burst}(wire(2))
+                let c = conflate(wire(3))
+                let d = if true { burst(wire(4)) } else { conflate(wire(5)) }
+                let e = dep::burst(1)
+                let f = map(fn(x) => burst(x), [1])
+                let g = burst
+                ticks = a
+            }
+
+            fn ordinary() -> i64 {
+                let a = burst(1)
+                let b = conflate(2)
+                let c = feed(3)
+                let d = bind{limit: 4}(5)
+                return a + b + c + d
+            }
+
+            test check {
+                bind handler at "main"
+                assert burst(1) == 1
+                assert conflate(2) == 2
+            }
+        """.trimIndent()
+        myFixture.configureByText("receiving.hgl", source)
+
+        // Contextual keywords in declaration / bind positions.
+        assertContainsElements(coloursAt(source, source.indexOf("feed ticks"), 4), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("channel wire"), 7), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("adaptor handler"), 7), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("serves ticks"), 6), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("bind handler"), 4), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("at \"main\""), 2), HglColors.CONTEXTUAL_KEYWORD)
+
+        // Ordinary declarations/uses of contextual words must NOT get CONTEXTUAL_KEYWORD.
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("fn feed") + 3, 4))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("fn bind") + 3, 4))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("let d = bind") + 8, 4))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("(at: i64)") + 1, 2))
+
+        // Receiving forms inside adaptor body -> CONTEXTUAL_KEYWORD.
+        assertContainsElements(coloursAt(source, source.indexOf("burst(wire(1))"), 5), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("burst{max_burst"), 5), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("conflate(wire(3))"), 8), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("burst(wire(4))"), 5), HglColors.CONTEXTUAL_KEYWORD)
+        assertContainsElements(coloursAt(source, source.indexOf("conflate(wire(5))"), 8), HglColors.CONTEXTUAL_KEYWORD)
+
+        // Second `burst` in `burst{max_burst: burst}` is an ordinary parameter reference (SVC-16).
+        val optionReadOffset = source.indexOf("max_burst: burst") + "max_burst: ".length
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, optionReadOffset, 5))
+        assertContainsElements(coloursAt(source, optionReadOffset, 5), HglColors.PARAMETER)
+
+        // Qualified `dep::burst`, anonymous `fn(x) => burst(x)`, non-callee `let g = burst`,
+        // and calls in `fn ordinary` and `test check` must NOT get CONTEXTUAL_KEYWORD.
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("dep::burst") + 5, 5))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("=> burst(x)") + 3, 5))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("let g = burst") + 8, 5))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("let a = burst(1)") + 8, 5))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("let b = conflate(2)") + 8, 8))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("assert burst(1)") + 7, 5))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("assert conflate(2)") + 7, 8))
+    }
+
+    fun testBreadcrumbsForAdaptor() {
+        val source = """
+            module demo.crumbs
+            export feed ticks() -> i64
+            export adaptor handler serves ticks {
+                ti<caret>cks = 1
+            }
+        """.trimIndent()
+        myFixture.configureByText("crumbs.hgl", source)
+        val crumbs = myFixture.breadcrumbsAtCaret
+        assertEquals(listOf("handler"), crumbs.map { it.text })
+        assertEquals(listOf("adaptor handler serves ticks"), crumbs.map { it.tooltip })
+    }
+}

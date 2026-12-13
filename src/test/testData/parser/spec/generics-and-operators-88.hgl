@@ -1,18 +1,18 @@
-module examples.generic_value_type
+module examples.specificity_components
 
-const fn configuration<N>() -> bool requires type(N) in {i64, f64} => true
+operator paired<A, B>(a: A, b: B) -> str
 
-const fn text() -> bool {
-    # expect-error(constraint, "requires.unmet")
-    return configuration<"a">()
-}
+impl const fn paired<A, B>(a: A, b: B) -> str => "any"
 
-const fn unvalued() -> bool {
-    # expect-error(type, "generic.unresolved")
-    return configuration()
-}
+impl const fn paired<B>(a: i64, b: B) -> str => "first i64"
 
-test value_type {
-    assert configuration<1>()
-    assert configuration<1.5>()
+impl const fn paired<T, const N: i64>(a: i64, b: list<T, N>) -> str => "sized"
+
+impl const fn paired(a: i64, b: list<i64, 2>) -> str => "exact"
+
+test specificity_components {
+    assert paired("a", "b") == "any"
+    assert paired(1, "b") == "first i64"
+    assert paired(1, ["a", "b"]) == "sized"
+    assert paired(1, [1, 2]) == "exact"
 }

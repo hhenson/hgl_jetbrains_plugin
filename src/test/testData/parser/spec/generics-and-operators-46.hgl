@@ -1,20 +1,23 @@
-module examples.candidate_roles
+module examples.candidate_signature
 
-operator doubled<T>(value: T) -> T
+operator scaled<L, R, O>(lhs: L, rhs: R) -> O
 
-impl const fn doubled(value: i64) -> i64 => value * 2
-impl fn doubled(value: i64) -> i64 => value * 3
+impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 => lhs * rhs
+impl const fn scaled(lhs: str, rhs: i64) -> str => lhs
 
-operator tripled<T>(value: T) -> T
+operator padded<T>(value: T) -> str
 
-impl const fn tripled(value: i64) -> i64 => value * 3
+impl const fn padded(value: i64, width: i64) -> str => "wide"
+impl const fn padded(value: i64) -> str => "plain"
 
-fn wired(count: i64) -> i64 => doubled(count)
+test signatures {
+    assert scaled(2.0, 3.0) == 6.0
+    assert scaled(2.0, 3.0, exact: true) == 6.0
+    assert padded(1) == "plain"
+    assert padded(1, width: 4) == "wide"
+}
 
-fn lifted(count: i64) -> i64 => tripled(count)
-
-test roles {
-    assert doubled(2) == 4
-    assert eval wired(count: [2]) == [6]
-    assert eval lifted(count: [2]) == [6]
+test option_not_declared {
+    # expect-error(operator, "operator.no_candidate")
+    assert scaled("a", 3, exact: true) == "a"
 }

@@ -1,26 +1,7 @@
-module examples.assignment_into_place
+enum Side { buy, sell }
 
-struct Line {
-    qty: i64
-    price: f64
-}
+impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
 
-struct Book {
-    rows: list<Line>
-}
+const fn bought(side: Side) -> bool => side.buy         # the candidate above
 
-const fn edited(book: Book) -> Book {
-    var next = book
-    next.rows[0].qty = 1
-    return next
-}
-
-const fn fixed(xs: list<i64>) -> list<i64> {
-    # expect-error(name, "binding.immutable")
-    xs[0] = 7
-    return xs
-}
-
-test nested {
-    assert edited(Book(rows: [Line(qty: 5, price: 1.0)])).rows[0].qty == 1
-}
+impl const fn getattr_(value: Quote, const name: str) -> f64 => 0.0   # rejects where declared

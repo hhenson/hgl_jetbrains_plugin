@@ -8,7 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "src/test/testData/parser"
 hgl_fence = re.compile(r"^([ \t]*)```hgl\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
-declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|struct|enum|type) ")
+declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|struct|enum|type|feed|subscribe|request|channel|adaptor) ")
 
 
 def fenced_hgl_blocks(text):
@@ -20,8 +20,12 @@ def fenced_hgl_blocks(text):
         )
 
 
+def spec_documents(spec_root):
+    return sorted((spec_root / "spec").rglob("*.md"))
+
+
 def main():
-    documents = sorted((ROOT / "spec/hgl_spec").rglob("*.md"))
+    documents = spec_documents(ROOT / "spec/hgl_spec")
     core_sources = sorted((ROOT / "spec/hgl_core").rglob("*.hgl"))
     if not documents or not core_sources:
         raise SystemExit("Initialize the pinned sources: git submodule update --init --recursive")

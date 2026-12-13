@@ -1,18 +1,15 @@
-module examples.selection_specificity
+module examples.selection_nullable_whole
 
-operator sized<T>(value: T) -> str
+operator same<A, B>(a: A, b: B) -> str
 
-impl const fn sized<T>(value: T) -> str => "variable"
-impl const fn sized<T>(value: list<T>) -> str => "list"
-impl const fn sized<T, const N: i64>(value: list<T, N>) -> str => "sized list"
-impl const fn sized(value: list<i64, 2>) -> str => "two i64"
-impl const fn sized<...Ts>(value: tuple<Ts>) -> str => "tuple"
-impl const fn sized<A, B>(value: tuple<A, B>) -> str => "pair"
+impl const fn same<T>(a: T, b: T) -> str => "whole"
+impl const fn same(a: i64, b: i64) -> str => "read"
 
-test specific {
-    assert sized("a") == "variable"
-    assert sized([1, 2]) == "two i64"
-    assert sized(["a", "b", "c"]) == "sized list"
-    assert sized((1, "a")) == "pair"
-    assert sized((1, "a", true)) == "tuple"
+const fn maybe(value: i64) -> i64? => value
+
+test whole {
+    let x: i64? = maybe(1)
+    let y: i64? = null
+    assert same(x, y) == "whole"
+    assert same(1, 2) == "read"
 }

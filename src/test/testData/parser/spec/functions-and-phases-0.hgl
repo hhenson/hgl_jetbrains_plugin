@@ -1,14 +1,36 @@
-module examples.borrowed_packs
+module examples.packs
 
-native const fn count_ready<...As, ...Ks>(
-    const label: str, args: ...endpoint<As>, kwargs: ...{endpoint<Ks>},
-) -> i64
-
-fn count_inputs<...As, ...Ks>(args: ...As, kwargs: ...{Ks}) -> i64 {
-    when valid([]) {
-        return count_ready("quote", ...args, ...kwargs)
-    }
+const fn sum(scale: i64, values: ...i64) -> i64 {
+    var total = 0
+    for value in values { total += value }
+    return total * scale
 }
 
-fn quote(price: f64, open_size: i64) -> i64 =>
-    count_inputs(price, size: open_size, side: "bid")
+const fn count<...Ts>(items: ...Ts) -> i64 {
+    var n = 0
+    for arg in arg_keys(Ts) { n += 1 }
+    return n
+}
+
+const fn names<...Fields>(named: ...{Fields}) -> str {
+    var out = ""
+    for arg in arg_keys(Fields) { out += arg + " " }
+    return out
+}
+
+const fn both<...Ts, ...Fields>(label: str, items: ...Ts, named: ...{Fields}) -> str =>
+    label + " " + names(...named)
+
+# expect-error(type, "pack.duplicate")
+const fn two_packs(first: ...i64, second: ...str) -> i64 => 0
+
+# expect-error(type, "pack.order")
+const fn late(values: ...i64, scale: i64) -> i64 => 0
+
+test packs {
+    assert sum(2, 3, 4) == 14
+    assert sum(2) == 0
+    assert count(1, "a", 2.5) == 3
+    assert names(bid: 1.0, size: 3) == "bid size "
+    assert both("q", 1, 2.5, size: 3, side: "bid") == "q size side "
+}

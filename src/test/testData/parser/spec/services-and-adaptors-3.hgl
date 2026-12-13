@@ -1,0 +1,3 @@
+export subscribe latest<T>(key: str) -> T
+export adaptor store<T> serves latest<T> { /* a graph for any T */ }
+export adaptor counts serves latest<i64> { /* a graph for i64 alone */ }

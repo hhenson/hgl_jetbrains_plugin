@@ -1,12 +1,6 @@
-struct R {
-    x: i64
+const fn climb<const N: i64>(x: i64) -> i64 {
+    if x <= 0 { return N }
+    return climb<N + 1>(x - 1)
 }
 
-operator a<A, B>(x: A, y: B) -> str
-operator b<A, B>(x: A, y: B) -> str
-
-impl const fn a<A>(x: A, y: R) -> str
-    requires each T in field_types(R) { b(T, T) -> str } => "a2"
-
-impl const fn b<B>(x: i64, y: B) -> str => "b1"
-impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"
+const fn climbed() -> i64 => climb<0>(3)

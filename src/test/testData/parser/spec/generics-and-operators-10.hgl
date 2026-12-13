@@ -1,24 +1,33 @@
-module examples.requires_categories
+module examples.requires_terms
 
 enum Side { bid, ask }
 
 struct Quote { bid: f64 }
 
-const fn concrete<T>(value: T) -> str requires T in struct => "struct"
+const fn larger<T>(a: T, b: T) -> T requires T in {i64, f64} => if a < b { b } else { a }
 
-const fn member<T>(value: T) -> str requires T in enum => "enum"
+const fn named<T>(value: T) -> str requires T in struct || T in enum => "named"
 
-const fn number() -> str {
+const fn zero<const k: f64>() -> bool requires k == 0.0 => true
+
+operator pair<A, B>(a: A, b: B) -> i64 requires A == B
+
+impl const fn pair<T>(a: i64, b: T) -> i64 => 1
+
+const fn text() -> str {
     # expect-error(constraint, "requires.unmet")
-    return member(1)
+    return larger("a", "b")
 }
 
-const fn side() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return concrete(Side.bid)
+const fn unpaired() -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return pair(1, "a")
 }
 
-test categories {
-    assert concrete(Quote(bid: 1.0)) == "struct"
-    assert member(Side.bid) == "enum"
+test requires_terms {
+    assert larger(1, 2) == 2
+    assert named(Quote(bid: 1.0)) == "named"
+    assert named(Side.bid) == "named"
+    assert zero<0.0>()
+    assert pair(1, 2) == 1
 }

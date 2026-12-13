@@ -8,10 +8,13 @@ import com.intellij.psi.PsiElementResolveResult
 import com.intellij.psi.PsiPolyVariantReferenceBase
 import com.intellij.psi.PsiReferenceBase
 import com.intellij.psi.ResolveResult
+import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
 import io.github.hhenson.hgl.HglLanguage
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
 import io.github.hhenson.hgl.psi.HglAnonymousParameter
 import io.github.hhenson.hgl.psi.HglCacheDecl
+import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglConstraintCall
@@ -21,8 +24,11 @@ import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglFieldExpr
 import io.github.hhenson.hgl.psi.HglFile
+import io.github.hhenson.hgl.psi.HglFnExpr
+import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInjectItem
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglLifecycleStmt
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglMemberName
@@ -34,7 +40,9 @@ import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglStateDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
+import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglType
+import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUseDecl
 import io.github.hhenson.hgl.psi.HglWhenStmt
 import io.github.hhenson.hgl.structure.HglPresentation
@@ -52,7 +60,7 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
         PsiElementResolveResult.createResults(declarations(includeImplementations = true))
 
     internal fun declarations(includeImplementations: Boolean): List<PsiElement> {
-        if (element.isDescriptorType() || element.isFieldTypesDomain()) return emptyList()
+        if (element.isDescriptorType() || element.isFieldTypesDomain() || element.isReceivingFormCallee()) return emptyList()
         val names = element.identList
         return when (names.size) {
             1 -> HglScope.resolve(element, names[0].text, includeImplementations)
@@ -175,6 +183,10 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
     val receiver = (member.parent as? HglFieldExpr)?.expr as? HglReferenceExpr ?: return null
     val binding = receiver.qualifiedName.reference?.resolve() ?: return null
     if (binding is HglEnumDecl) return HglFieldMemberReference(member, binding.enumMemberList)
+    if (binding is HglInterfaceDecl && binding.node.findChildByType(HglTypes.CHANNEL_KW) != null) {
+        val parameters = binding.functionSignature?.parameterList.orEmpty()
+        return if (parameters.isNotEmpty()) HglFieldMemberReference(member, parameters) else null
+    }
     val owner = if (binding is HglInjectItem) {
         val type = binding.capabilityType ?: return null
         HglModuleIndex.findFiles(member.project, "core").flatMap { HglScope.exportedDeclarations(it, type) }.singleOrNull()
@@ -202,4 +214,23 @@ internal fun HglQualifiedName.isFieldTypesDomain(): Boolean {
     val call = parent as? HglConstraintCall ?: return false
     val operand = call.parent as? HglConstraintOperand ?: return false
     return operand.parent is HglConstraintEach
+}
+
+/** SVC-16, LEX-10: `burst` and `conflate` are receiving forms only as the callee of a call in an adaptor's body. */
+internal fun HglQualifiedName.isReceivingFormCallee(): Boolean {
+    if (identList.size != 1) return false
+    val text = identList[0].text
+    if (text != "burst" && text != "conflate") return false
+    val expr = parent as? HglReferenceExpr ?: return false
+    val call = expr.parent as? HglCallExpr ?: return false
+    if (call.expr !== expr) return false
+    var current: PsiElement? = call.parent
+    while (current != null) {
+        when (current) {
+            is HglAdaptorDecl -> return PsiTreeUtil.isAncestor(current.block, this, false)
+            is HglFnExpr, is HglFunctionDecl, is HglTestDecl -> return false
+        }
+        current = current.parent
+    }
+    return false
 }

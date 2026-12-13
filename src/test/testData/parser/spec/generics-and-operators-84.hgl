@@ -1,39 +1,25 @@
-module examples.specificity_compared
+module examples.field_types_loop
 
-operator held<T>(value: T) -> str
-
-impl fn held<T>(ref value: T) -> str {
-    when modified(value) { return "variable" }
+struct Row {
+    id: i64
+    name: str
 }
 
-impl fn held(value: f64) -> str {
-    when { return "f64" }
+operator leaf<T>(value: T) -> str
+
+impl const fn leaf(value: i64) -> str => "i64"
+impl const fn leaf(value: str) -> str => "str"
+
+const fn summary<S>(value: S) -> str
+    requires each T in field_types(S) { leaf(T) -> str }
+{
+    var out = ""
+    for name, field in value {
+        out += name + ":" + leaf(field) + ";"
+    }
+    return out
 }
 
-fn seen(price: f64) -> str => held(price)
-
-fn counted(count: i64) -> str => held(count)
-
-const fn same<T>(left: T, right: T) -> T => left
-
-operator matched<A, B>(a: A, b: B) -> str
-
-impl const fn matched<T>(a: T, b: T) -> str => "same"
-
-const fn later() -> i64 {
-    # expect-error(type, "type.mismatch")
-    let text = same(right: "a", left: 1)
-    return 1
-}
-
-const fn unmatched() -> str {
-    # expect-error(operator, "operator.no_candidate")
-    return matched(1, "a")
-}
-
-test specificity_compared {
-    assert eval seen(price: [1.0]) == ["f64"]
-    assert eval counted(count: [1]) == ["variable"]
-    assert same(right: 1, left: 2.0) == 2.0
-    assert matched(1, 2) == "same"
+test loop {
+    assert summary(Row(id: 1, name: "a")) == "id:i64;name:str;"
 }

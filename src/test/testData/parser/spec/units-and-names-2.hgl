@@ -1,0 +1,5 @@
+const fn rescaled() -> i64 {
+    let before = scale
+    let scale = scale + 1
+    return before + scale
+}

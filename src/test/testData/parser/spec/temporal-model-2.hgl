@@ -1,12 +1,42 @@
-module examples.first_tick
+struct Quote {
+    bid: f64
+    ask: f64
+}
 
-fn counted(value: i64) -> i64 {
-    state seen: i64 = 0
-    inject scheduler
-    start { schedule(scheduler, 0s) }
-    when scheduled() && valid([]) { return seen }
-    when modified() {
-        seen += 1
-        return seen
+const fn ask_or(quote: Quote?) -> f64 {
+    if quote == null { return -1.0 }
+    return quote.ask
+}
+
+fn asked(quote: Quote?) -> f64 => ask_or(quote)
+
+fn bid_seen(quote: Quote?) -> bool {
+    when modified(quote) { return valid(quote.bid) }
+}
+
+fn whole(quote: Quote?) -> bool {
+    when modified(quote) { return all_valid(quote) }
+}
+
+fn ask_read(quote: Quote?) -> f64 {
+    when all_valid(quote) { return quote.ask }
+}
+
+fn ask_tested(quote: Quote?) -> f64 {
+    when all_valid(quote) {
+        if quote == null { return -1.0 }
+        return quote.ask
     }
 }
+
+fn bid_cleared(bid: f64) -> bool {
+    when valid([]) { return valid(bid) }
+}
+
+fn bid_held(bid: f64) -> f64 {
+    when { return bid }
+}
+
+fn watch_bid(quote: Quote?) -> bool => bid_cleared(quote.bid)
+
+fn read_bid(quote: Quote?) -> f64 => bid_held(quote.bid)
