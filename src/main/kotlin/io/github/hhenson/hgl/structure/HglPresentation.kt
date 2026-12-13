@@ -7,6 +7,8 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.HglIcons
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
+import io.github.hhenson.hgl.psi.HglBindStatement
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglAnonymousParameter
@@ -24,18 +26,22 @@ import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInjectItem
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedElement
+import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
 import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglParameter
+import io.github.hhenson.hgl.psi.HglServesClause
 import io.github.hhenson.hgl.psi.HglStateDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglTestContext
 import io.github.hhenson.hgl.psi.HglTestDecl
+import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUseAlias
 import io.github.hhenson.hgl.psi.HglUseDecl
 import io.github.hhenson.hgl.psi.dottedName
@@ -51,6 +57,9 @@ object HglPresentation {
         is HglFunctionDecl -> if (element.exportKw != null) AllIcons.Nodes.Function else AllIcons.Nodes.Lambda
         is HglNativeFunctionDecl -> AllIcons.Nodes.Function
         is HglOperatorDecl -> AllIcons.Nodes.AbstractMethod
+        is HglInterfaceDecl -> AllIcons.Nodes.Interface
+        is HglAdaptorDecl, is HglNativeAdaptorDecl -> AllIcons.Nodes.Plugin
+        is HglBindStatement -> AllIcons.Nodes.Include
         is HglTestDecl -> AllIcons.Nodes.Test
         is HglTestContext -> AllIcons.Nodes.TestGroup
         is HglParameter, is HglFunctionTypeParameter, is HglConfigurationParameter, is HglAnonymousParameter -> AllIcons.Nodes.Parameter
@@ -68,7 +77,14 @@ object HglPresentation {
         is HglTestContext -> "test context"
         is HglErrorCodesDecl -> "errors"
         is HglErrorCode -> unquoteErrorCode(element.text)
+        is HglBindStatement -> bindNameOf(element)
         else -> (element as? NavigationItem)?.name ?: element.text.lineSequence().first()
+    }
+
+    private fun bindNameOf(bind: HglBindStatement): String {
+        val target = bind.bindTarget ?: return "bind"
+        val generics = target.genericArguments?.let { collapse(it.text) }.orEmpty()
+        return "bind ${collapse(target.qualifiedName.text)}$generics"
     }
 
     private fun unquoteErrorCode(text: String): String = when {
@@ -93,6 +109,16 @@ object HglPresentation {
         }
         is HglNativeFunctionDecl -> if (element.node.findChildByType(io.github.hhenson.hgl.psi.HglTypes.CONST_KW) != null) "native const fn" else "native fn"
         is HglOperatorDecl -> "operator"
+        is HglInterfaceDecl -> when {
+            element.node.findChildByType(HglTypes.FEED_KW) != null -> "feed"
+            element.node.findChildByType(HglTypes.SUBSCRIBE_KW) != null -> "subscribe"
+            element.node.findChildByType(HglTypes.REQUEST_KW) != null -> "request"
+            element.node.findChildByType(HglTypes.CHANNEL_KW) != null -> "channel"
+            else -> "interface"
+        }
+        is HglAdaptorDecl -> "adaptor"
+        is HglNativeAdaptorDecl -> "native adaptor"
+        is HglBindStatement -> "bind"
         is HglTestDecl -> if (element.testKw != null) "test" else "integration test"
         is HglNativeProperty -> "property"
         is HglConstantDecl -> "const"
@@ -121,6 +147,10 @@ object HglPresentation {
         is HglFunctionDecl -> signatureText(element.functionSignature)
         is HglNativeFunctionDecl -> signatureText(element.functionSignature)
         is HglOperatorDecl -> signatureText(element.functionSignature)
+        is HglInterfaceDecl -> signatureText(element.functionSignature)
+        is HglAdaptorDecl -> servesText(element.servesClause)
+        is HglNativeAdaptorDecl -> servesText(element.servesClause)
+        is HglBindStatement -> element.expr?.let { "at " + collapse(it.text) }.orEmpty()
         is HglConstantDecl -> element.type?.let { ": " + collapse(it.text) } ?: ""
         is HglNativeProperty -> element.type?.let { ": " + collapse(it.text) } ?: ""
         is HglConfigurationParameter -> element.type?.let { ": " + collapse(it.text) }.orEmpty()
@@ -135,6 +165,11 @@ object HglPresentation {
         if (signature == null) return ""
         val parameters = signature.parameterList.joinToString(", ") { it.name ?: "" }
         return "($parameters)" + resultText(signature)
+    }
+
+    private fun servesText(serves: HglServesClause?): String {
+        val names = serves?.servedList.orEmpty().joinToString(", ") { collapse(it.text) }
+        return if (names.isEmpty()) "" else " serves $names"
     }
 
     /** How a module-level declaration reads outside its file, e.g. in Go to Symbol. */
@@ -157,10 +192,13 @@ object HglPresentation {
             parts?.joinToString(", ", open, close) { collapse(it.text) }.orEmpty()
         val generics = written("<", PsiTreeUtil.getChildOfType(element, HglGenericParameters::class.java)
             ?.genericParameterList, ">")
-        val signature = PsiTreeUtil.getChildOfType(element, HglFunctionSignature::class.java)
-            ?: return generics + tailOf(element)
         val configuration = written("{", PsiTreeUtil.getChildOfType(element, HglConfigurationParameters::class.java)
             ?.configurationParameterList, "}")
+        val signature = PsiTreeUtil.getChildOfType(element, HglFunctionSignature::class.java)
+            ?: return when (element) {
+                is HglAdaptorDecl, is HglNativeAdaptorDecl -> generics + configuration + tailOf(element)
+                else -> generics + tailOf(element)
+            }
         return generics + configuration + written("(", signature.parameterList, ")") + resultText(signature)
     }
 

@@ -28,3 +28,15 @@ fn ask_tested(quote: Quote?) -> f64 {
         return quote.ask
     }
 }
+
+fn bid_cleared(bid: f64) -> bool {
+    when valid([]) { return valid(bid) }
+}
+
+fn bid_held(bid: f64) -> f64 {
+    when { return bid }
+}
+
+fn watch_bid(quote: Quote?) -> bool => bid_cleared(quote.bid)
+
+fn read_bid(quote: Quote?) -> f64 => bid_held(quote.bid)

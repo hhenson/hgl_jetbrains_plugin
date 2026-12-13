@@ -22,6 +22,7 @@ import io.github.hhenson.hgl.psi.HglNativeTypeDecl
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglRequiresClause
+import io.github.hhenson.hgl.psi.HglServesClause
 import io.github.hhenson.hgl.psi.HglStructBody
 import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglStructParents
@@ -76,7 +77,7 @@ private fun HglGenericParameter.kind(declaration: PsiElement, visiting: Set<HglG
     val kinds = mutableSetOf<HglGenericKind?>()
     val signatureParts = declaration.children.filter {
         it is HglFunctionSignature || it is HglStructBody || it is HglStructParents ||
-            it is HglConfigurationParameters || it is HglRequiresClause
+            it is HglConfigurationParameters || it is HglRequiresClause || it is HglServesClause
     }
     for (part in signatureParts) {
         for (use in PsiTreeUtil.findChildrenOfType(part, HglQualifiedName::class.java)) {

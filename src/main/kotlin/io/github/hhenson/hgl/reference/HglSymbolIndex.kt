@@ -12,7 +12,7 @@ import io.github.hhenson.hgl.psi.HglFile
 /** Files declaring a name at module level. Bump the version when the grammar changes which names those are. */
 class HglSymbolIndex : ScalarIndexExtension<String>() {
     override fun getName() = NAME
-    override fun getVersion() = 1
+    override fun getVersion() = 2
     override fun getKeyDescriptor() = EnumeratorStringDescriptor.INSTANCE
     override fun getInputFilter() = DefaultFileTypeSpecificInputFilter(HglFileType)
     override fun dependsOnFileContent() = true

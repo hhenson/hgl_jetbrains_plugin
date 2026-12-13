@@ -48,6 +48,9 @@ class HglDocumentationTargetProvider : DocumentationTargetProvider, PsiDocumenta
         }
 
         val leaf = file.findElementAt(offset) ?: return emptyList()
+        if (leaf.node.elementType == HglTypes.BIND_KW && leaf.parent is HglBindStatement) {
+            return listOfNotNull(documentationTarget(leaf.parent, leaf))
+        }
         val label = leaf.parentOfType<HglMemberName>()
         val field = label?.parent as? HglFieldExpr
         if (field != null) return exportedFieldTargets(field)
@@ -109,7 +112,8 @@ object HglDocumentation {
             element !is HglOperatorDecl && element !is HglStructDecl &&
             element !is HglStructMember && element !is HglTestDecl && element !is HglModuleDecl &&
             element !is HglApplicationDecl && element !is HglEnumDecl && element !is HglEnumMember &&
-            element !is HglConstantDecl && element !is HglNativeTypeDecl && element !is HglNativeProperty) return null
+            element !is HglConstantDecl && element !is HglNativeTypeDecl && element !is HglNativeProperty &&
+            element !is HglInterfaceDecl && element !is HglAdaptorDecl && element !is HglNativeAdaptorDecl) return null
         var leaf = PsiTreeUtil.prevLeaf(element)
         while (leaf != null && leaf.text.isBlank()) leaf = PsiTreeUtil.prevLeaf(leaf)
         if (leaf?.node?.elementType != HglTypes.DOC_COMMENT) return null
@@ -127,6 +131,10 @@ object HglDocumentation {
         is HglFunctionDecl -> element.expectClauseList.lastOrNull() ?: element.requiresClause ?: element.functionSignature
         is HglNativeFunctionDecl -> element.requiresClause ?: element.functionSignature
         is HglOperatorDecl -> element.requiresClause ?: element.functionSignature
+        is HglInterfaceDecl -> element.requiresClause ?: element.functionSignature ?: element.ident
+        is HglAdaptorDecl -> element.requiresClause ?: element.servesClause ?: element.configurationParameters ?: element.genericParameters ?: element.ident
+        is HglNativeAdaptorDecl -> element.requiresClause ?: element.servesClause ?: element.configurationParameters ?: element.genericParameters ?: element.ident
+        is HglBindStatement -> element
         is HglStructDecl -> element.requiresClause ?: element.structParents ?: element.genericParameters ?: element.ident
         is HglEnumDecl -> element.ident
         is HglNativeTypeDecl -> element.ident

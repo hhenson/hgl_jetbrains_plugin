@@ -24,8 +24,10 @@ import io.github.hhenson.hgl.psi.HglArgument
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssertStmt
 import io.github.hhenson.hgl.psi.HglAssignmentTail
+import io.github.hhenson.hgl.psi.HglBindTarget
 import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglBlockExpr
+import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglConstraintCall
 import io.github.hhenson.hgl.psi.HglConstraintEach
 import io.github.hhenson.hgl.psi.HglConstraintOperand
@@ -41,6 +43,7 @@ import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionType
 import io.github.hhenson.hgl.psi.HglGenericArgument
+import io.github.hhenson.hgl.psi.HglInterfaceReference
 import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
@@ -164,6 +167,19 @@ class HglCompletionContributor : CompletionContributor() {
                 if (labels.isEmpty()) return false
                 val used = configuration.namedArgumentList.filter { it != named }.map { it.memberName.text }.toSet()
                 labels.filter { it.name !in used }.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
+                return true
+            }
+            val targetName = (configuration.parent as? HglBindTarget)?.qualifiedName
+                ?: (configuration.parent as? HglInterfaceReference)?.qualifiedName
+            if (targetName != null) {
+                val reference = targetName.reference as? HglQualifiedNameReference ?: return false
+                val options = reference.declarations(includeImplementations = false).flatMap { target ->
+                    PsiTreeUtil.getChildOfType(target, HglConfigurationParameters::class.java)
+                        ?.configurationParameterList.orEmpty()
+                }
+                if (options.isEmpty()) return false
+                val used = configuration.namedArgumentList.filter { it != named }.map { it.memberName.text }.toSet()
+                options.filter { it.name !in used }.distinctBy { it.name }.forEach { addLabel(it, result) }
                 return true
             }
             val arguments = configuration.callArguments() ?: return false
@@ -439,7 +455,8 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                 }
                 inStruct -> TYPE_KEYWORDS
-                (position.containingFile as? HglFile)?.applicationDecl != null -> listOf("use", "errors", "inject", "run", "eval")
+                (position.containingFile as? HglFile)?.applicationDecl != null ->
+                    listOf("use", "errors", "inject", "bind", "run", "eval", "feed", "subscribe", "request", "channel", "adaptor")
                 position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS
                 else -> emptyList()
             }
@@ -463,6 +480,7 @@ class HglCompletionContributor : CompletionContributor() {
         val DECLARATION_KEYWORDS = listOf(
             "application", "integration_test", "module", "part", "use", "as", "export", "abstract", "impl", "instantiate", "operator", "fn",
             "const", "struct", "enum", "errors", "requires", "expect", "test", "native", "type", "properties", "each", "in", "is", "without",
+            "feed", "subscribe", "request", "channel", "adaptor", "serves",
         )
         val STATEMENT_KEYWORDS = listOf(
             "let", "var", "state", "cache", "inject", "return", "if", "else", "start", "when", "stop",

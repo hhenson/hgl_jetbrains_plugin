@@ -1963,4 +1963,179 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("const fn three(entries: dict<str, i64>) => [for a, b, c in entries: c]")
     }
 
+    /** SVC-2, SVC-3a/b, SVC-10, SVC-11, SVC-30: interfaces, adaptors, bind, interface_reference. */
+    fun testServicesAdaptorsBindAndInterfaceReferences() {
+        val file = accepted("""
+            module demo.services
+
+            export feed ticks() -> Tick
+            export subscribe quotes(symbol: str) -> f64
+            export subscribe recent<T, const n: i64>(symbol: str) -> list<T, n> requires n != 0
+            export request place{timeout: duration = 5s}(order: atomic<Order>) -> response<atomic<Order>, Ack>
+            channel fix_channel(send: Msg) -> Msg
+            channel inbound() -> Msg
+            channel outbound(send: Msg)
+            channel ping()
+
+            export adaptor fix serves ticks, quotes, place {
+                let msgs = burst(fix_channel(outbound_msg(place.requests, quotes.keys)))
+                let capped = burst{max_burst: 500}(fix_channel(outbound_msg(place.requests, quotes.keys)))
+                let merged = conflate(fix_channel(outbound_msg(place.requests, quotes.keys)))
+                ticks = ticks_of(msgs)
+                quotes = quotes_of(msgs, quotes.keys)
+                place = acks_of(msgs)
+            }
+
+            export adaptor store<T>{scale: i64 = 1}
+                serves recent<T, 5>
+                requires T in {i64, f64}
+            {
+                recent = empty()
+            }
+
+            export native adaptor fix_socket{host: str, port: i64 = 9876} serves fix_channel
+
+            fn client(symbols: list<str>, order: atomic<Order>) {
+                let last = ticks()
+                let px = quotes("ABC")
+                let px_b = quotes{path: "venue.b"}("ABC")
+                let ack = place{timeout: 1s}(order)
+                let latest_val = recent<f64, 5>{path: "b"}("ABC")
+                let mapped = map(quotes{path: "venue.b"}, symbols)
+                let mapped_named = map(f: quotes{path: "venue.b"}, items: symbols)
+                let mapped_qualified = map(market::quotes{path: "venue.b"}, symbols)
+                let mapped_generic = map(recent<f64, 5>{path: "venue.b"}, symbols)
+                let mapped_spaced = map(recent<f64, 5> {path: "venue.b"}, symbols)
+                let mapped_comment = map(recent<f64, 5> /* opt */ {path: "venue.b"}, symbols)
+            }
+
+            test stubbed {
+                adaptor stub serves fix_channel {
+                    fix_channel = fix_channel.send
+                }
+                bind fix
+                bind stub
+                bind store<f64>{scale: 2} at "venue.b"
+                assert eval client(symbols: [], order: ord) == 0
+            }
+
+            integration_test live {
+                bind{max_pending: 10_000, max_status_pending: 50} fix_socket{host: "fix.example"} at "venue.b"
+                inject run_config{length: 1s}
+                let out = run client(symbols: [], order: ord)
+            }
+        """)
+        val interfaces = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceDecl::class.java)
+        assertEquals(listOf("ticks", "quotes", "recent", "place", "fix_channel", "inbound", "outbound", "ping"),
+            interfaces.map { it.name })
+        val adaptors = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglAdaptorDecl::class.java)
+        assertEquals(listOf("fix", "store", "stub"), adaptors.map { it.name })
+        val nativeAdaptors = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglNativeAdaptorDecl::class.java)
+        assertEquals(listOf("fix_socket"), nativeAdaptors.map { it.name })
+        val binds = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglBindStatement::class.java)
+        assertSize(4, binds)
+        val interfaceRefs = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceReference::class.java)
+        assertEquals(
+            listOf(
+                """quotes{path: "venue.b"}""",
+                """quotes{path: "venue.b"}""",
+                """market::quotes{path: "venue.b"}""",
+                """recent<f64, 5>{path: "venue.b"}""",
+                """recent<f64, 5> {path: "venue.b"}""",
+                """recent<f64, 5> /* opt */ {path: "venue.b"}""",
+            ),
+            interfaceRefs.map { it.text },
+        )
+        val applications = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java)
+        assertEquals(listOf("""recent<f64, 5>{path: "b"}("ABC")"""), applications.map { it.text })
+
+        accepted("""
+            module demo.services part provider
+
+            native adaptor fix_socket{host: str, port: i64 = 9876} serves fix_channel {
+                start;
+                when;
+                stop;
+            }
+        """)
+
+        // Malformed interface signatures, gap before `<`, and newline before `{` on generic interface_reference.
+        rejected("feed bad(x: i64) -> i64")
+        rejected("feed bad()")
+        rejected("subscribe bad() -> i64")
+        rejected("subscribe bad(a: str, b: str) -> i64")
+        rejected("request bad(x: i64) -> response<i64, i64>")
+        rejected("channel wide(a: i64, b: i64) -> i64")
+        rejected("""fn f() => map(recent <f64, 5>{path: "b"}, symbols)""")
+        rejected("fn f() => map(recent<f64, 5>\n{path: \"b\"}, symbols)")
+    }
+
+    /** LEX-10, SVC-2, SVC-11, SVC-16: contextual service/adaptor words remain ordinary names outside their places. */
+    fun testServiceAndAdaptorWordsParseAsOrdinaryNamesOutsideTheirPlaces() {
+        val moduleFile = accepted("""
+            module demo.ordinary
+
+            fn feed(at: i64) -> i64 => at
+            fn subscribe(value: i64) -> i64 => value
+            fn request(value: i64) -> i64 => value
+            fn channel(value: i64) -> i64 => value
+            fn adaptor(value: i64) -> i64 => value
+            fn serves(value: i64) -> i64 => value
+            fn bind{limit: i64 = 1}(x: i64) -> i64 => x + limit
+            fn at(x: i64) -> i64 => x
+            fn burst(x: i64) -> i64 => x
+            fn conflate(x: i64) -> i64 => x
+
+            fn uses(items: list<i64>) -> i64 {
+                let feed = 1
+                let subscribe = 2
+                let request = 3
+                let channel = 4
+                let adaptor = 5
+                let serves = 6
+                let bind = 7
+                let at = 8
+                let burst = 9
+                let conflate = 10
+                let member = feed in items
+                let called = feed(1) + bind{limit: 2}(3) + burst(4) + conflate(5) + at(6)
+                return feed + subscribe + request + channel + adaptor + serves + bind + at + burst + conflate + called
+            }
+
+            test ordinary_in_test {
+                adaptor(1)
+                bind{limit: 2}(3)
+                feed(4)
+                burst(5)
+                conflate(6)
+                at(7)
+            }
+
+            test bind_followed_by_at_call {
+                bind desk
+                at(1)
+            }
+        """)
+        assertEmpty(PsiTreeUtil.findChildrenOfType(moduleFile, io.github.hhenson.hgl.psi.HglInterfaceDecl::class.java))
+        assertEmpty(PsiTreeUtil.findChildrenOfType(moduleFile, io.github.hhenson.hgl.psi.HglAdaptorDecl::class.java))
+        val binds = PsiTreeUtil.findChildrenOfType(moduleFile, io.github.hhenson.hgl.psi.HglBindStatement::class.java)
+        assertEquals(listOf("bind desk"), binds.map { it.text })
+        val calls = PsiTreeUtil.findChildrenOfType(moduleFile, HglCallExpr::class.java).map { it.text }
+        assertTrue(calls.toString(), calls.containsAll(listOf("bind{limit: 2}(3)", "adaptor(1)", "feed(4)", "burst(5)", "at(1)")))
+
+        // Top-level calls in an application: `feed(1)` and `bind{limit: 1}(x)` are store calls, not declarations or binds.
+        val appFile = accepted("""
+            application demo.ordinary.live
+            feed(1)
+            bind{limit: 1}(x)
+            adaptor(2)
+            run burst(at(3))
+        """)
+        assertEmpty(PsiTreeUtil.findChildrenOfType(appFile, io.github.hhenson.hgl.psi.HglInterfaceDecl::class.java))
+        assertEmpty(PsiTreeUtil.findChildrenOfType(appFile, io.github.hhenson.hgl.psi.HglAdaptorDecl::class.java))
+        assertEmpty(PsiTreeUtil.findChildrenOfType(appFile, io.github.hhenson.hgl.psi.HglBindStatement::class.java))
+        val storeCalls = PsiTreeUtil.findChildrenOfType(appFile, io.github.hhenson.hgl.psi.HglStoreCall::class.java)
+        assertEquals(listOf("feed(1)", "bind{limit: 1}(x)", "adaptor(2)"), storeCalls.map { it.text })
+    }
+
 }
