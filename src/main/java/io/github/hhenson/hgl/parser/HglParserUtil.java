@@ -107,6 +107,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             Map.entry("INTEGRATION_TEST_KW", HglTypes.INTEGRATION_TEST_KW), Map.entry("TIMEOUT_KW", HglTypes.TIMEOUT_KW),
             Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW), Map.entry("STRIP_NULL_KW", HglTypes.STRIP_NULL_KW),
             Map.entry("ERRORS_KW", HglTypes.ERRORS_KW), Map.entry("EXPECT_KW", HglTypes.EXPECT_KW),
+            Map.entry("FEED_KW", HglTypes.FEED_KW), Map.entry("SUBSCRIBE_KW", HglTypes.SUBSCRIBE_KW),
+            Map.entry("REQUEST_KW", HglTypes.REQUEST_KW), Map.entry("CHANNEL_KW", HglTypes.CHANNEL_KW),
+            Map.entry("ADAPTOR_KW", HglTypes.ADAPTOR_KW), Map.entry("SERVES_KW", HglTypes.SERVES_KW),
+            Map.entry("BIND_KW", HglTypes.BIND_KW), Map.entry("AT_KW", HglTypes.AT_KW),
             Map.entry("CONST_KW", HglTypes.CONST_KW), Map.entry("TYPE_KW", HglTypes.TYPE_KW),
             Map.entry("CASE_KW", HglTypes.CASE_KW), Map.entry("DEFAULT_KW", HglTypes.DEFAULT_KW),
             Map.entry("IN_KW", HglTypes.IN_KW), Map.entry("NATIVE_KW", HglTypes.NATIVE_KW), Map.entry("EACH_KW", HglTypes.EACH_KW),
@@ -134,11 +138,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     private static final Key<Boolean> SPECULATIVE = Key.create("hgl.speculative");
 
     private static boolean remapAndAdvance(PsiBuilder b, IElementType keyword) {
-        if (keyword == HglTypes.STRIP_NULL_KW || Boolean.TRUE.equals(b.getUserData(SPECULATIVE))) {
-            b.remapCurrentTokenAndRestoreOnRollback(keyword);
-        } else {
-            b.remapCurrentToken(keyword);
-        }
+        b.remapCurrentTokenAndRestoreOnRollback(keyword);
         b.advanceLexer();
         return true;
     }
@@ -149,6 +149,57 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (!isIdentifierWithText(b, keyword)) return false;
         if (keyword == HglTypes.CONST_KW && !isConstDecl(b, level)) return false;
         return remapAndAdvance(b, keyword);
+    }
+
+    /** LEX-10, SVC-2: consume a service or adaptor keyword only when a name follows on the same line. */
+    public static boolean kwBeforeIdent(PsiBuilder b, int level, String keywordToken) {
+        IElementType keyword = keywordType(keywordToken);
+        if (!isIdentifierWithText(b, keyword)) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
+        cursor.next();
+        if (cursor.type() != HglTypes.IDENTIFIER) return false;
+        return remapAndAdvance(b, keyword);
+    }
+
+    /** Predicate for top-level recovery: `feed`, `subscribe`, `request`, `channel`, or `adaptor` followed by a name. */
+    public static boolean isServiceOrAdaptorDecl(PsiBuilder b, int level) {
+        if (!isIdentifierWithText(b, HglTypes.FEED_KW) && !isIdentifierWithText(b, HglTypes.SUBSCRIBE_KW) &&
+                !isIdentifierWithText(b, HglTypes.REQUEST_KW) && !isIdentifierWithText(b, HglTypes.CHANNEL_KW) &&
+                !isIdentifierWithText(b, HglTypes.ADAPTOR_KW)) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
+        cursor.next();
+        return cursor.type() == HglTypes.IDENTIFIER;
+    }
+
+    /**
+     * LEX-10, SVC-11: `bind` begins a bind statement only when a name follows it, directly or
+     * after the braces of `bind`'s own options. `bind{limit: 1}(x)` is a call of an ordinary name.
+     */
+    public static boolean isBindStart(PsiBuilder b, int level) {
+        if (!isIdentifierWithText(b, HglTypes.BIND_KW)) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
+        cursor.next();
+        if (cursor.type() == HglTypes.IDENTIFIER) return true;
+        if (cursor.type() != HglTypes.LBRACE) return false;
+        int depth = 1;
+        for (cursor.next(); cursor.type() != null; cursor.next()) {
+            IElementType kind = cursor.type();
+            if (kind == HglTypes.LBRACE) {
+                depth++;
+            } else if (kind == HglTypes.RBRACE) {
+                depth--;
+                if (depth == 0) {
+                    cursor.next();
+                    return cursor.type() == HglTypes.IDENTIFIER;
+                }
+            }
+        }
+        return false;
+    }
+
+    public static boolean bindKw(PsiBuilder b, int level) {
+        if (!isBindStart(b, level)) return false;
+        return remapAndAdvance(b, HglTypes.BIND_KW);
     }
 
     /** Predicate: contextual `const` starts a function or named constant declaration. Consumes nothing. */
@@ -218,6 +269,27 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             return cursor.type() == HglTypes.IDENTIFIER;
         }
         if (DECLARATION_KEYWORDS.contains(token)) return token != HglTypes.AT;
+        if (token == HglTypes.IDENTIFIER) {
+            String text = rawText(b, cursor.offset());
+            if (text.equals(HglTypes.FEED_KW.toString()) || text.equals(HglTypes.SUBSCRIBE_KW.toString()) ||
+                    text.equals(HglTypes.CHANNEL_KW.toString())) {
+                return serviceOrAdaptorAhead(b, cursor, HglTypes.LPAREN, false);
+            }
+            if (text.equals(HglTypes.REQUEST_KW.toString())) {
+                return serviceOrAdaptorAhead(b, cursor, HglTypes.LBRACE, false);
+            }
+            if (text.equals(HglTypes.ADAPTOR_KW.toString())) {
+                return serviceOrAdaptorAhead(b, cursor, HglTypes.LBRACE, true);
+            }
+            if (text.equals(HglTypes.NATIVE_KW.toString())) {
+                cursor.next();
+                if (cursor.type() == HglTypes.IDENTIFIER &&
+                        rawText(b, cursor.offset()).equals(HglTypes.ADAPTOR_KW.toString())) {
+                    return serviceOrAdaptorAhead(b, cursor, HglTypes.LBRACE, true);
+                }
+                return false;
+            }
+        }
         if (token != HglTypes.CONST_KW && (token != HglTypes.IDENTIFIER ||
                 !rawText(b, cursor.offset()).equals(HglTypes.CONST_KW.toString()))) return false;
         cursor.next();
@@ -228,6 +300,21 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (cursor.type() != HglTypes.IDENTIFIER) return false;
         cursor.next();
         return cursor.type() == HglTypes.COLON;
+    }
+
+    private static boolean serviceOrAdaptorAhead(PsiBuilder b, RawCursor cursor, IElementType opener, boolean adaptor) {
+        cursor.next();
+        if (cursor.type() != HglTypes.IDENTIFIER || cursor.isMembership(cursor.offset())) return false;
+        cursor.next();
+        IElementType next = cursor.type();
+        if (next == HglTypes.LT || next == opener) return true;
+        if (!adaptor) return false;
+        if (next == HglTypes.NEWLINE) {
+            cursor.next();
+            next = cursor.type();
+        }
+        return next == HglTypes.SERVES_KW ||
+                (next == HglTypes.IDENTIFIER && rawText(b, cursor.offset()).equals(HglTypes.SERVES_KW.toString()));
     }
 
     /** A named declaration that ends an unclosed statement block. Consumes nothing. */
@@ -610,6 +697,53 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     /**
+     * SVC-3a, GEN-14: `quotes{path: "venue.b"}` or `latest<f64>{path: "venue.b"}` passed as an
+     * argument (no call parentheses follow the options; a comma or `)` ends the argument).
+     */
+    public static boolean interfaceReferenceAhead(PsiBuilder b, int level) {
+        if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
+        boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
+        cursor.next();
+        if (cursor.type() == HglTypes.NEWLINE) {
+            do {
+                cursor.next();
+            } while (grouped(b, level) && cursor.type() == HglTypes.NEWLINE);
+            if (cursor.type() != HglTypes.COLONCOLON) return false;
+        }
+        if (cursor.type() == HglTypes.COLONCOLON) {
+            cursor.nextNameToken(grouped(b, level));
+            if (cursor.type() != HglTypes.IDENTIFIER) return false;
+            touchesGeneric = cursor.followedBy(HglTypes.LT);
+            cursor.next();
+        }
+        if (touchesGeneric) {
+            return genericAhead(b, level, Application.INTERFACE_REFERENCE);
+        }
+        return optionsEndArgument(cursor);
+    }
+
+    private static boolean optionsEndArgument(RawCursor cursor) {
+        if (cursor.type() != HglTypes.LBRACE) return false;
+        int depth = 1;
+        for (cursor.next(); cursor.type() != null; cursor.next()) {
+            IElementType kind = cursor.type();
+            if (kind == HglTypes.LBRACE) {
+                depth++;
+            } else if (kind == HglTypes.RBRACE) {
+                depth--;
+                if (depth == 0) {
+                    cursor.next();
+                    IElementType next = cursor.type();
+                    if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
+                    return next == HglTypes.COMMA || next == HglTypes.RPAREN;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * GEN-14: a visible generic name, touching a {@code <} whose list never closes.
      * The tree records the open list; the compiler reports generic.invalid_application.
      */
@@ -617,7 +751,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return genericAhead(b, level, Application.UNCLOSED);
     }
 
-    private enum Application { CALL, REFERENCE, UNCLOSED }
+    private enum Application { CALL, REFERENCE, INTERFACE_REFERENCE, UNCLOSED }
 
     private static boolean genericAhead(PsiBuilder b, int level, Application application) {
         if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
@@ -692,6 +826,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             } else if (kind == HglTypes.GT) {
                 depth--;
                 if (depth == 0) {
+                    if (application == Application.INTERFACE_REFERENCE) {
+                        if (!cursor.followedBy(HglTypes.LBRACE)) return false;
+                        cursor.next();
+                        return optionsEndArgument(cursor);
+                    }
                     cursor.next();
                     IElementType next = cursor.type();
                     if (application == Application.REFERENCE) {

@@ -9,6 +9,7 @@ import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.parentOfType
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
 import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
 import io.github.hhenson.hgl.psi.HglArgument
 import io.github.hhenson.hgl.psi.HglArguments
@@ -23,6 +24,7 @@ import io.github.hhenson.hgl.psi.HglFunctionSignature
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglHarnessTarget
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglLifecycleStmt
 import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedElement
@@ -31,6 +33,7 @@ import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglPack
 import io.github.hhenson.hgl.psi.HglParameter
+import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglTestContext
@@ -106,6 +109,7 @@ internal fun HglArguments.configuration(): HglOperatorConfiguration? =
 internal fun HglArguments.callLabels(editing: PsiElement, selectedCandidates: Boolean = false): CallLabels? {
     val target = calleeReference()?.declarations(includeImplementations = false)?.singleOrNull() as? HglNamedElement ?: return null
     if (target !is HglOperatorDecl && target !is HglFunctionDecl && target !is HglNativeFunctionDecl &&
+        target !is HglInterfaceDecl &&
         (target !is HglParameter || target.functionType == null)) return null
     val public = CallSignature(target)
     if (target is HglParameter) return CallLabels(public.arguments, emptyList())
@@ -204,6 +208,7 @@ private fun HglAssignmentTail.inComposition(): Boolean {
     while (element != null) {
         when (element) {
             is HglFnExpr -> return !element.acceptedAsValueFunction()
+            is HglAdaptorDecl -> return true
             is HglHarnessTarget -> return true
             is HglWhenStmt, is HglLifecycleStmt, is HglTestDecl, is HglTestContext, is PsiFile -> return false
             is HglFunctionDecl -> return element.node.findChildByType(HglTypes.CONST_KW) == null && !element.isSource()
@@ -372,6 +377,26 @@ internal class HglCompoundOptionReference(element: HglNamedArgument, private val
         val targets = assignment.compoundOptionLabels(element, selectedCandidates = true)
             .filter { it.name == element.memberName.text }
         return PsiElementResolveResult.createResults(targets.map { it.parameter }.distinct())
+    }
+
+    override fun handleElementRename(newElementName: String): PsiElement {
+        element.memberName.ident?.replace(HglElementFactory.createIdent(element.project, newElementName))
+        return element
+    }
+}
+
+/** SVC-3a, SVC-11: option labels in braces of a `bind` target or an `interface_reference`. */
+internal class HglOptionLabelReference(element: HglNamedArgument, private val targetName: HglQualifiedName) :
+    PsiPolyVariantReferenceBase<HglNamedArgument>(element, element.memberName.textRangeInParent) {
+
+    override fun multiResolve(incompleteCode: Boolean): Array<ResolveResult> {
+        val reference = targetName.reference as? HglQualifiedNameReference ?: return ResolveResult.EMPTY_ARRAY
+        val targets = reference.declarations(includeImplementations = false).flatMap { target ->
+            PsiTreeUtil.getChildOfType(target, HglConfigurationParameters::class.java)
+                ?.configurationParameterList.orEmpty()
+                .filter { it.name == element.memberName.text }
+        }.distinct()
+        return PsiElementResolveResult.createResults(targets)
     }
 
     override fun handleElementRename(newElementName: String): PsiElement {

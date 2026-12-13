@@ -108,7 +108,7 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         private val lookup = Key.create<HglGenericDeclarations>("hgl.generic.lookup")
         @JvmField val detached = Key.create<Boolean>("hgl.generic.detached")
         private val kinds = TokenSet.create(FUNCTION_DECL, NATIVE_FUNCTION_DECL, OPERATOR_DECL, STRUCT_DECL,
-            CONSTANT_DECL, NATIVE_TYPE_DECL, ENUM_DECL)
+            CONSTANT_DECL, NATIVE_TYPE_DECL, ENUM_DECL, INTERFACE_DECL, ADAPTOR_DECL, NATIVE_ADAPTOR_DECL)
         private val contexts = TokenSet.create(TEST_CONTEXT)
         private val namedTests = TokenSet.create(TEST_DECL)
         private val uses = TokenSet.create(USE_DECL)

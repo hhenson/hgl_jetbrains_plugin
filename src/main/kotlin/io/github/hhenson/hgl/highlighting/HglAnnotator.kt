@@ -8,6 +8,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.psi.util.parentOfType
 import io.github.hhenson.hgl.HglLanguage
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
 import io.github.hhenson.hgl.psi.HglAnonymousParameter
 import io.github.hhenson.hgl.psi.HglCacheDecl
 import io.github.hhenson.hgl.psi.HglCallExpr
@@ -24,11 +25,13 @@ import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglIdent
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInjectItem
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglModulePath
 import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedType
+import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
 import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
@@ -47,6 +50,7 @@ import io.github.hhenson.hgl.psi.dottedName
 import io.github.hhenson.hgl.reference.HglScope
 import io.github.hhenson.hgl.reference.isDescriptorType
 import io.github.hhenson.hgl.reference.isFieldTypesDomain
+import io.github.hhenson.hgl.reference.isReceivingFormCallee
 
 /**
  * Semantic colouring on top of the lexer: declaration names by kind,
@@ -87,7 +91,9 @@ class HglAnnotator : Annotator {
         val key = when (owner) {
             is HglFunctionDecl -> if (owner.nameIdentifier === name) HglColors.FUNCTION_DECLARATION else null
             is HglNativeFunctionDecl -> if (owner.nameIdentifier === name) HglColors.FUNCTION_DECLARATION else null
+            is HglInterfaceDecl -> if (owner.nameIdentifier === name) HglColors.FUNCTION_DECLARATION else null
             is HglOperatorDecl -> if (owner.nameIdentifier === name) HglColors.OPERATOR_DECLARATION else null
+            is HglAdaptorDecl, is HglNativeAdaptorDecl -> if (owner.nameIdentifier === name) HglColors.STRUCT_NAME else null
             is HglEnumDecl, is HglNativeTypeDecl -> HglColors.STRUCT_NAME
             is HglStructDecl -> if (owner.nameIdentifier === name) HglColors.STRUCT_NAME else null
             is HglTestDecl -> HglColors.TEST_NAME
@@ -110,7 +116,7 @@ class HglAnnotator : Annotator {
     private fun annotateReference(reference: HglQualifiedName, holder: AnnotationHolder) {
         val names = reference.identList
         val last = names.lastOrNull() ?: return
-        if (reference.isDescriptorType() || reference.isFieldTypesDomain()) {
+        if (reference.isDescriptorType() || reference.isFieldTypesDomain() || reference.isReceivingFormCallee()) {
             colour(holder, last, HglColors.CONTEXTUAL_KEYWORD)
             return
         }
@@ -152,9 +158,9 @@ class HglAnnotator : Annotator {
     private fun keyForTargets(targets: List<PsiElement>): TextAttributesKey? {
         val target = targets.firstOrNull() ?: return null
         return when (target) {
-            is HglStructDecl, is HglEnumDecl, is HglNativeTypeDecl -> HglColors.STRUCT_REFERENCE
+            is HglStructDecl, is HglEnumDecl, is HglNativeTypeDecl, is HglAdaptorDecl, is HglNativeAdaptorDecl -> HglColors.STRUCT_REFERENCE
             is HglEnumMember, is HglNativeProperty, is HglConstantDecl -> HglColors.FIELD
-            is HglFunctionDecl, is HglNativeFunctionDecl -> HglColors.FUNCTION_CALL
+            is HglFunctionDecl, is HglNativeFunctionDecl, is HglInterfaceDecl -> HglColors.FUNCTION_CALL
             is HglOperatorDecl -> HglColors.FUNCTION_CALL
             is HglParameter, is HglFunctionTypeParameter, is HglConfigurationParameter, is HglAnonymousParameter -> HglColors.PARAMETER
             is HglGenericParameter -> HglColors.TYPE_PARAMETER

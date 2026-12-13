@@ -8,7 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "src/test/testData/parser"
 hgl_fence = re.compile(r"^([ \t]*)```hgl\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
-declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|struct|enum|type) ")
+declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|struct|enum|type|feed|subscribe|request|channel|adaptor) ")
 
 
 def fenced_hgl_blocks(text):

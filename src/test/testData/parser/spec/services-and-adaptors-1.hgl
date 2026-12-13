@@ -1,0 +1,10 @@
+application examples.market.live
+
+use examples.market as market
+
+bind market::fix
+bind{max_pending: 10_000} market::fix_socket{host: "fix.example", port: 9876}
+bind market::fix at "venue.b"
+bind market::fix_socket{host: "fix-b.example", port: 9876} at "venue.b"
+
+run market::strategy()

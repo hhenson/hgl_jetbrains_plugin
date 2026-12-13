@@ -25,6 +25,17 @@ class RefreshTestDataTest(unittest.TestCase):
         self.assertEqual(blocks, [expected])
         self.assertIsNotNone(declaration.match(blocks[0]))
 
+    def test_declaration_matches_service_and_adaptor_fragments(self):
+        for line in (
+            "export feed ticks() -> Tick",
+            "export subscribe latest<T>(key: str) -> T",
+            "request place{timeout: duration = 5s}(order: atomic<Order>) -> response<atomic<Order>, Ack>",
+            "channel wire(send: i64) -> i64",
+            "export adaptor fix serves ticks {}",
+            "export native adaptor socket{host: str} serves wire",
+        ):
+            self.assertIsNotNone(declaration.match(line), line)
+
     def test_spec_documents_skips_explanations(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

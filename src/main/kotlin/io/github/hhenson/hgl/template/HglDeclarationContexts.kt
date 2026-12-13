@@ -10,6 +10,8 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.util.elementType
 import com.intellij.psi.util.siblings
 import io.github.hhenson.hgl.HglFileType
+import io.github.hhenson.hgl.psi.HglAdaptorDecl
+import io.github.hhenson.hgl.psi.HglBindStatement
 import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglEnumDecl
@@ -51,7 +53,7 @@ class HglTopLevelContext : HglDeclarationContext("HGL: top level") {
         if (file.moduleDecl == null && file.applicationDecl == null && isHeaderNext(word)) return false
         return item.siblings(forward = true, withSelf = false).none { it is HglUseDecl } &&
             item.siblings(forward = false, withSelf = false)
-                .none { it is HglInjectDecl || it is HglStoreCall || it is HglRunStatement } &&
+                .none { it is HglInjectDecl || it is HglStoreCall || it is HglBindStatement || it is HglRunStatement } &&
             !continuesPreviousItem(item)
     }
 
@@ -81,7 +83,7 @@ class HglNamedTestContext : HglDeclarationContext("HGL: named test") {
 
     private fun isTestDeclaration(element: PsiElement): Boolean =
         element is HglFunctionDecl || element is HglConstantDecl || element is HglStructDecl ||
-            element is HglEnumDecl || element is HglOperatorDecl || element is PsiComment
+            element is HglEnumDecl || element is HglOperatorDecl || element is HglAdaptorDecl || element is PsiComment
 }
 
 private fun isAloneOnLine(word: PsiElement): Boolean = reachesLineEdge(word, PsiTreeUtil::prevLeaf) &&

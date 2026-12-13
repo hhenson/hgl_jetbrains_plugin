@@ -1,0 +1,14 @@
+export feed ticks() -> Tick
+export subscribe quotes(symbol: str) -> f64
+export request place{timeout: duration = 5s}(order: atomic<Order>) -> response<atomic<Order>, Ack>
+
+channel fix_channel(send: Msg) -> Msg
+
+export adaptor fix serves ticks, quotes, place {
+    let msgs = burst(fix_channel(outbound(place.requests, quotes.keys)))
+    ticks = ticks_of(msgs)
+    quotes = quotes_of(msgs, quotes.keys)
+    place = acks_of(msgs)
+}
+
+export native adaptor fix_socket{host: str, port: i64} serves fix_channel

@@ -1,0 +1,35 @@
+module examples.services.desk
+
+export feed limit() -> i64
+export subscribe scaled(key: i64) -> i64
+export request doubled{timeout: duration = 1s}(value: i64) -> response<i64, i64>
+
+const fn tenfold(keys: set<i64>) -> dict<i64, i64> {
+    var entries: dict<i64, i64> = {:}
+    for key in keys { entries[key] = key * 10 }
+    return entries
+}
+
+const fn twice(value: i64) -> result<i64, error> => ok(value * 2)
+
+adaptor desk serves limit, scaled, doubled {
+    limit = 100
+    scaled = tenfold(scaled.keys)
+    doubled = map(twice, doubled.requests)
+}
+
+fn under(value: i64) -> bool => value < limit()
+
+fn looked_up(key: i64) -> i64 => scaled(key)
+
+fn asked(value: i64) -> i64 => doubled(value).outcome
+
+fn sent(value: i64) -> i64 => doubled(value).request
+
+test timing {
+    bind desk
+    assert eval under(value: [7, 200]) == [true, false]
+    assert eval looked_up(key: [3]) == [_, 30]
+    assert eval asked(value: [1, _, 5]) == [_, _, 2, _, 10]
+    assert eval sent(value: [1]) == [_, _, 1]
+}

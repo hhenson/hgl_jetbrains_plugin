@@ -14,6 +14,7 @@ import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionSignature
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglGenericParameters
+import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglNativeFunctionDecl
 import io.github.hhenson.hgl.psi.HglOperatorDecl
@@ -85,7 +86,7 @@ internal fun HglArguments.signatures(): List<HglCallSignature> {
                 val public = target.inputs().map { it.name }
                 listOf(callableSignature(target)) + target.callCandidates(this).map { callableSignature(it, public) }
             }
-            is HglFunctionDecl, is HglNativeFunctionDecl -> listOf(callableSignature(target))
+            is HglFunctionDecl, is HglNativeFunctionDecl, is HglInterfaceDecl -> listOf(callableSignature(target))
             is HglParameter -> listOfNotNull(callbackSignature(target))
             // TYPE-3: abstract values are not constructible.
             is HglStructDecl -> if (target.abstractKw == null) listOf(constructorSignature(target)) else emptyList()

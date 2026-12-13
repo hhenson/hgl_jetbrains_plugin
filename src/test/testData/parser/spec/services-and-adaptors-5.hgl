@@ -1,0 +1,23 @@
+module examples.services.wire
+
+export feed heard() -> i64
+
+channel wire(send: i64) -> i64
+
+export adaptor listener serves heard {
+    heard = wire(7)
+}
+
+export native adaptor socket{host: str, port: i64 = 9000} serves wire
+
+adaptor echo serves wire {
+    wire = wire.send
+}
+
+export fn listened() -> i64 => heard()
+
+test stubbed {
+    bind listener
+    bind echo
+    assert eval listened() == [_, 7]
+}
