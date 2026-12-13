@@ -6,6 +6,8 @@ const limit: i64 = 2
 
 const fn count<T>(n: i64) -> list<T> => []
 
+const fn scaled<T>{by: i64 = 2}(value: i64) -> i64 => value * by
+
 const fn unopened() -> bool {
     # expect-error(type, "generic.invalid_application")
     let less = count<3
@@ -24,4 +26,6 @@ test generic_argument_syntax {
     assert Box<i64>(value: 7).value == 7
     let values = count<i64>(3)
     assert values == []
+    assert scaled<i64>{by: 3}(4) == 12
+    assert scaled<i64> {by: 3}(4) == 12
 }

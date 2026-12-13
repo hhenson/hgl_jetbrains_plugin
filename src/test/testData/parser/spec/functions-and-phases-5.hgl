@@ -22,10 +22,23 @@ const fn computed(n: i64) -> i64 {
     return apply(g, 2)
 }
 
+const fn held() -> i64 {
+    # expect-error(type, "function.value")
+    let g = add_one
+    return 1
+}
+
+const fn held_operator() -> i64 {
+    # expect-error(type, "function.value")
+    let h = convert
+    return 1
+}
+
 # expect-error(type, "pack.function_type")
 const fn positional<...Ts>(f: const fn(...Ts) -> i64) -> i64 => 1
 
 test function_parameters {
+    assert add_one(2) == 3
     assert apply(add_one, 2) == 3
     assert apply(fn(x) => x + 2, 3) == 5
     assert eval calmer(price: [4.0, 8.0]) == [1.0, 3.0]
