@@ -234,7 +234,7 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
             bind market::fix_<caret_native>socket{ho<caret_host>st: "fix.example"} at "venue.b"
 
             fn client(symbols: list<str>) {
-                let a = market::ti<caret_feed>()
+                let a = market::ti<caret_feed>cks()
                 let b = market::la<caret_generic>test<f64>{path: "venue.b"}("ABC")
                 let c = map(market::qu<caret_ref>otes{path: "venue.b"}, symbols)
             }
