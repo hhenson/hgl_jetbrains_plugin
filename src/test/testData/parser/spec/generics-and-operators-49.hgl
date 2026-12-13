@@ -1,21 +1,20 @@
-module examples.generic_declared
+module examples.candidate_roles
 
-const fn total<N>(items: list<i64, N>) -> i64 {
-    var sum = 0
-    for i in 0..<N { sum += items[i] }
-    return sum
-}
+operator doubled<T>(value: T) -> T
 
-# expect-error(type, "type.mismatch")
-const fn keep<T>(a: T) -> i64 => a
+impl const fn doubled(value: i64) -> i64 => value * 2
+impl fn doubled(value: i64) -> i64 => value * 3
 
-const fn either<T>(a: T, flag: bool) -> i64 {
-    if flag { return 1 }
-    # expect-error(type, "type.mismatch")
-    return a
-}
+operator tripled<T>(value: T) -> T
 
-test declared {
-    let xs: list<i64, 3> = [1, 2, 3]
-    assert total(xs) == 6
+impl const fn tripled(value: i64) -> i64 => value * 3
+
+fn wired(count: i64) -> i64 => doubled(count)
+
+fn lifted(count: i64) -> i64 => tripled(count)
+
+test roles {
+    assert doubled(2) == 4
+    assert eval wired(count: [2]) == [6]
+    assert eval lifted(count: [2]) == [6]
 }

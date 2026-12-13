@@ -1,8 +1,9 @@
-struct OnlyInt { v: i64 }
+operator each_slot<R, ...Ps, ...As, const key: str = "key", const index: str = "index">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key, index},
+) -> list<R>
 
-operator label<T>(value: T) -> str
-impl const fn label(value: OnlyInt) -> str => "only"
-
-const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
-
-const fn plain(x: OnlyInt) -> str => text(x)
+operator each_given<R, ...Ps, ...As, const given: set<str> = ["key", "index"]>(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without given},
+) -> list<R>

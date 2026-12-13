@@ -20,8 +20,12 @@ def fenced_hgl_blocks(text):
         )
 
 
+def spec_documents(spec_root):
+    return sorted((spec_root / "spec").rglob("*.md"))
+
+
 def main():
-    documents = sorted((ROOT / "spec/hgl_spec").rglob("*.md"))
+    documents = spec_documents(ROOT / "spec/hgl_spec")
     core_sources = sorted((ROOT / "spec/hgl_core").rglob("*.hgl"))
     if not documents or not core_sources:
         raise SystemExit("Initialize the pinned sources: git submodule update --init --recursive")

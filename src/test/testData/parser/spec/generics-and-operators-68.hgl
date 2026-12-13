@@ -1,16 +1,22 @@
-module examples.pack_types_written
+module examples.generic_instance_report
 
-const fn f<...Ts>(items: ...Ts) -> i64 => 1
+operator shown<T, R>(value: T) -> R
 
-const fn g<...Ts, ...Fields>(items: ...Ts, named: ...{Fields}) -> i64 => 2
+impl const fn shown<T>(value: T) -> str => "value"
+impl const fn shown(value: i64) -> i64 => value
 
-const fn second() -> i64 {
-    # expect-error(type, "pack.cardinality")
-    return f<i64>(1, true)
+const fn label<T>(value: T) -> str {
+    let text = shown(value)
+    return text
 }
 
-test pack_types {
-    assert f(1, true) == 1
-    assert f<i64>(1) == 1
-    assert g<i64, bool>(1, true, label: "a") == 2
+const fn relabel<T>(value: T) -> str => label(value)
+
+test through_two {
+    assert relabel(true) == "value"
+}
+
+test rejects_outside {
+    # expect-error(type, "type.mismatch")
+    assert relabel(7) == "value"
 }

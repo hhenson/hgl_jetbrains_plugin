@@ -1,22 +1,24 @@
-module examples.generic_operator_use
+module examples.candidate_function_kind
 
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+operator applied<V>(f: fn(V) -> V, x: V) -> V
 
-operator kind_of<V>(value: V) -> i64
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+impl fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x) + 100
 
-impl const fn kind_of(value: i64) -> i64 => 1
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+const fn inc(x: i64) -> i64 => x + 1
 
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+fn step(x: i64) -> i64 => x + 2
 
-# expect-error(operator, "operator.no_candidate")
-const fn bare_less<T>(a: T, b: T) -> bool => a < b
+fn stepped(count: i64) -> i64 => applied(step, count)
 
-# expect-error(operator, "operator.no_candidate")
-const fn bare_wrap<U>(value: U) -> i64 => kind_of(value)
+const fn in_value(n: i64) -> i64 => applied(inc, n)
 
-test known_candidate {
-    assert less(1, 2)
-    assert wrap(7) == 1
-    assert wrap(true) == 2
+test kinds {
+    assert eval stepped(count: [1]) == [103]
+    assert in_value(1) == 2
+}
+
+test temporal_function_in_value_code {
+    # expect-error(function-kind, "call.role")
+    assert applied(step, 1) == 3
 }

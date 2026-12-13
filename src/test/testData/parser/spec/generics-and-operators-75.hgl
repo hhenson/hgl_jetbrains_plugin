@@ -1,10 +1,16 @@
-module examples.pack_any_binds
+module examples.property_clause_rejections
 
-const fn first_key<K, ...Ts>(items: ...Ts) -> K
-    requires any T in types(Ts) { T == list<K> } => items[0][0]
+# expect-error(type, "type.mismatch")
+operator named<T>(lhs: T, rhs: T) -> T properties<i64> { identity = "zero" }
 
-test binds {
-    let names: list<str> = ["a"]
-    let sizes: list<i64> = [7]
-    assert first_key(names, sizes) == "a"
-}
+# expect-error(type, "type.mismatch")
+operator halved<T>(lhs: T, rhs: T) -> T properties<i64, f64> { identity = 0.5 }
+
+# expect-error(operator, "property.duplicate")
+operator again<T>(lhs: T, rhs: T) -> T properties<i64, f64> { associative } properties<f64> { commutative }
+
+# expect-error(operator, "property.duplicate")
+operator twice<T>(lhs: T, rhs: T) -> T properties<i64, i64> { associative }
+
+# expect-error(operator, "property.duplicate")
+operator doubled<T>(lhs: T, rhs: T) -> T properties<i64> { associative, associative }

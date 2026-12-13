@@ -1,0 +1,4 @@
+# expect-error(module, "module.duplicate_part")
+module examples.shared_part part curves
+
+export const STEEP: f64 = 1.0

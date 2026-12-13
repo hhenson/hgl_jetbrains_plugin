@@ -1,21 +1,11 @@
-module examples.categories
+struct Track { points: list<f64> }
 
-struct Point {
-    x: f64
-    y: f64
+impl fn setitem_(var container: Track, key: i64, value: f64) {
+    container.points[key] = value                               # `container` is a graph's `var`: rebound
 }
 
-struct Label {
-    text: str
-}
-
-operator shown<T>(value: T) -> str
-impl const fn shown<T>(value: T) -> str requires T in struct => "a struct"
-impl const fn shown(value: Point) -> str => "a point"
-impl const fn shown<...Ts>(value: tuple<...Ts>) -> str => "a tuple"
-
-test selection {
-    assert shown(Label(text: "a")) == "a struct"
-    assert shown(Point(x: 1.0, y: 2.0)) == "a point"
-    assert shown((1, "a")) == "a tuple"
+fn patched(track: Track, at: i64, price: f64) -> Track {
+    var next = track
+    next[at] = price                                            # the candidate above rebinds `next`
+    return next
 }

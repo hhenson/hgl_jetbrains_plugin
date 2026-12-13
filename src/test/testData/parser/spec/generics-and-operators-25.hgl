@@ -1,13 +1,6 @@
-module examples.selection_result_reads
+const fn needs<D>(x: D) -> str requires convert(D) -> str => convert<str>(x)
 
-operator sum3<A, B, C>(a: A, b: B, c: C) -> str
+const fn as_change(s: str) -> delta<str?> => s
 
-impl const fn sum3(a: i64, b: i64, c: result<i64, error>) -> str => "reads two"
-impl const fn sum3(a: result<i64, error>, b: result<i64, error>, c: i64) -> str => "reads one"
-
-const fn checked(value: i64) -> result<i64, error> => ok(value)
-
-test fewer_reads {
-    let r: result<i64, error> = checked(1)
-    assert sum3(r, r, r) == "reads one"
-}
+const fn atomic_text(change: delta<atomic<list<i64>?>>) -> tuple<str, str> =>
+    (convert<str>(change), needs(change))

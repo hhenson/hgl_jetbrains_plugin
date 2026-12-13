@@ -4,13 +4,6 @@ struct Box<T> { value: T }
 
 struct Window<const size: i64 = 3> { values: list<f64, size> }
 
-struct Pair<T> {
-    first: T
-    second: T
-}
-
-struct Listed<T> { values: list<T> }
-
 struct Keyed<K, V> {
     key: K
     value: V
@@ -41,30 +34,8 @@ const fn partial() -> f64 {
     return Keyed<str>(key: "a", value: 1.0).value
 }
 
-const fn mixed() -> i64 {
-    # expect-error(type, "type.mismatch")
-    return Pair(first: 1, second: "a").first
-}
-
-const fn expected() -> f64 {
-    # expect-error(type, "type.mismatch")
-    let real: Box<f64> = Box(value: "a")
-    return real.value
-}
-
-const fn written() -> i64 {
-    # expect-error(type, "type.mismatch")
-    let whole: Box<i64> = Box<f64>(value: 1)
-    return whole.value
-}
-
 test struct_arguments {
     assert Box(value: 7).value == 7
-    let real: Box<f64> = Box(value: 7)
-    assert real.value == 7.0
-    let xs: list<i64> = [1, 2]
-    assert Listed(values: xs).values[0] == 1
-    assert Pair(first: 1.0, second: 2).second == 2.0
     let three: list<f64, 3> = [1.0, 2.0, 3.0]
     assert total(Window(values: three)) == 4.0
 }

@@ -1,9 +1,15 @@
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+operator pick<T>(value: i64, extra: T) -> str
 
-operator kind_of<V>(value: V) -> i64
+impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
 
-impl const fn kind_of(value: i64) -> i64 => 1
+impl fn pick(value: i64, extra: str = "x") -> str => "str"
 
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+fn picked(value: i64) -> str => pick(value)
 
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+operator gather<T>(items: ...T) -> str
+
+impl const fn gather(items: ...i64) -> str => "ints"
+
+impl fn gather(items: ...str) -> str => "strs"
+
+fn gathered() -> str => gather()

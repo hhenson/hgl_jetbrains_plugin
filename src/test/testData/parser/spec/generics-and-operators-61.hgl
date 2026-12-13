@@ -1,14 +1,8 @@
-module examples.generic_constant_value
+module examples.generic_constant_index
 
-const fn pick<const K: i64>(v: i64) -> str {
-    switch v {
-        case 1: return "one"
-        case K: return "other"
-    }
-    return "none"
-}
+const fn head<T, N>(xs: list<T, N>) -> T => xs[0]
 
-test distinct_label {
-    assert pick<2>(2) == "other"
-    assert pick<2>(1) == "one"
+test index {
+    let xs: list<i64, 2> = [7, 8]
+    assert head(xs) == 7
 }

@@ -1,38 +1,37 @@
-struct Track { points: list<f64> }
+module examples.reads_through
 
-impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
-impl const fn setitem_(var container: Track, key: i64, value: f64) {
-    container.points[key] = value
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-const fn scale(var value: f64, by: f64) { value *= by }
-const fn spread(var low: f64, var high: f64) {
-    low -= 1.0
-    high += 1.0
+impl const fn getitem_<C>(container: C, key: i64) -> i64 => 0
+impl const fn getattr_<C>(value: C, const name: str) -> f64 => 0.0
+
+const fn head(maybe: list<i64>?) -> i64 => maybe[0]
+
+const fn named(maybe: list<i64>?) -> i64 => getitem_(maybe, 0)
+
+const fn bid(maybe: Quote?) -> f64 => maybe.bid
+
+const fn parsed(text: str) -> result<list<i64>, error> {
+    if text == "" { return err(error(message: "empty")) }
+    return ok([4, 5])
 }
 
-const fn flattened(track: Track) -> Track {
-    var next = track
-    next[0] = 0.0                  # setitem_(next, 0, 0.0), the candidate above
-    next[1] += 1.5                 # getitem_, iadd_, then setitem_
-    next.points[2] = 3.0           # core's candidate for a list, its place `next.points`
-    scale(next[3], 2.0)            # getitem_(next, 3) into a temporary, the call on it,
-                                   # then setitem_(next, 3, the temporary)
-    spread(high: next[5], low: next[4])   # reads next[4], then next[5], the
-                                          # parameters' order; writes back in it too
-    return next
-}
+const fn first(text: str) -> i64 => parsed(text)[0]
 
-struct Shelf { tracks: list<Track> }
+fn live_bid(maybe: Quote?) -> f64 => maybe.bid
 
-impl const fn getitem_(container: Shelf, key: i64) -> Track => container.tracks[key]
-impl const fn setitem_(var container: Shelf, key: i64, value: Track) {
-    container.tracks[key] = value
-}
-
-const fn levelled(shelf: Shelf) -> Shelf {
-    var next = shelf
-    next[0][1] = 0.0               # getitem_(next, 0) into a temporary, setitem_
-                                   # on it, then setitem_(next, 0, the temporary)
-    return next
+test reads_through {
+    let rows: list<i64>? = [7, 8]
+    let none: list<i64>? = null
+    let quote: Quote? = Quote(bid: 1.0, ask: 3.0)
+    assert head(rows) == 7
+    assert named(rows) == 7
+    assert bid(quote) == 1.0
+    assert first("4 5") == 4
+    assert raises("value.null") { let lost = head(none) }
+    assert raises("value.null") { let lost = named(none) }
+    assert eval live_bid(maybe: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
 }

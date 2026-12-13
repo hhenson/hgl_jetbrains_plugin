@@ -1,0 +1,6 @@
+# expect-error(module, "application.duplicate_path")
+application examples.two_parts
+
+fn started() -> i64 => 1
+
+run started()

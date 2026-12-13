@@ -1,25 +1,13 @@
-module examples.generic_no_result
+module examples.generic_instance_candidate
 
-fn record(value: i64) {
-}
+operator kind_of<V>(value: V) -> i64
 
-fn plus_one(value: i64) -> i64 => value + 1
+impl const fn kind_of(value: i64) -> i64 => 1
+impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
 
-fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
 
-fn returned<R>(f: fn(i64) -> R, a: i64) -> R { return f(a) }
-
-fn counted(count: i64) -> i64 => through(plus_one, count)
-
-fn recorded(count: i64) {
-    through(record, count)
-}
-
-fn rejected(count: i64) {
-    # expect-error(type, "type.mismatch")
-    returned(record, count)
-}
-
-test gives_result {
-    assert eval counted(count: [1, 2]) == [2, 3]
+test own_candidate {
+    assert wrap(7) == 1
+    assert wrap(true) == 2
 }

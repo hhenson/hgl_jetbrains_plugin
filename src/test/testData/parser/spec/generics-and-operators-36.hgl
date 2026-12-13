@@ -1,30 +1,28 @@
-module examples.selection_direct_or_lifted
+module examples.selection_exact_match
 
-operator joined<T>(a: T, b: T) -> str
+operator plain<T>(value: T) -> str
 
-impl const fn joined(a: i64, b: i64) -> str => "value"
-impl fn joined(a: i64, b: i64) -> str => "graph"
+impl const fn plain(value: i64) -> str => "as it is"
+impl const fn plain(value: i64?) -> str => "widened"
 
-operator marked<T>(a: T) -> str
+operator wide<T>(value: T) -> str
 
-impl const fn marked{upper: bool = false}(a: i64) -> str => "value"
-impl fn marked(a: i64) -> str => "graph"
+impl const fn wide(value: i64?) -> str => "widened"
 
-fn wired(count: i64) -> str => joined(count, 1)
+operator pick<T>(value: T) -> str
 
-fn scalar() -> str => joined(1, 2)
+impl const fn pick<T>(value: T) -> str => "as it is"
+impl const fn pick(value: i64?) -> str => "widened"
 
-fn plain_mark(count: i64) -> str => marked(count)
+operator held<T>(value: T) -> str
 
-fn upper_mark(count: i64) -> str => marked{upper: true}(count)
+impl const fn held<T>(value: list<T>) -> str => "list"
+impl const fn held<T>(value: delta<atomic<T?>>) -> str => "delta"
 
-test direct {
-    assert joined(1, 2) == "value"
-    assert eval wired(count: [1]) == ["graph"]
-    assert eval scalar() == ["value"]
-}
-
-test option {
-    assert eval plain_mark(count: [1]) == ["graph"]
-    assert eval upper_mark(count: [1]) == ["value"]
+test exact {
+    let v: i64 = 1
+    assert plain(v) == "as it is"
+    assert wide(v) == "widened"
+    assert pick(v) == "as it is"
+    assert held([1, 2]) == "list"
 }

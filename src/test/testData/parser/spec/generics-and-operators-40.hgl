@@ -1,26 +1,20 @@
-module examples.candidate_modifiers
+module examples.operator_contract
 
-operator at(value: i64, const n: i64) -> i64
+operator area<T>(shape: T, scale: f64 = 1.0) -> f64
 
-impl const fn at(value: i64, const n: i64) -> i64 => value + n
+impl const fn area(shape: f64, scale: f64 = 1.0) -> f64 => shape * shape * scale
+impl const fn area(shape: tuple<f64, f64>, scale: f64 = 1.0, exact: bool = false) -> f64 => shape[0] * shape[1] * scale
 
-operator bump<T>(value: T) -> i64
+# expect-error(operator, "impl.result")
+impl const fn area(shape: i64, scale: f64 = 1.0) -> i64 => shape
 
-impl const fn bump(var value: i64) -> i64 {
-    value += 1
-    return 1
+test contract {
+    assert area(2.0) == 4.0
+    assert area((2.0, 3.0), 2.0) == 12.0
+    assert area((2.0, 3.0), exact: true) == 6.0
 }
 
-operator applied<V>(f: fn(V) -> V, x: V) -> V
-
-impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
-
-const fn inc(x: i64) -> i64 => x + 1
-
-test modifiers {
-    assert at(1, 2) == 3
-    var n = 5
-    bump(n)
-    assert n == 6
-    assert applied(inc, 1) == 2
+test option_of_one {
+    # expect-error(operator, "operator.no_candidate")
+    assert area(2.0, exact: true) == 4.0
 }

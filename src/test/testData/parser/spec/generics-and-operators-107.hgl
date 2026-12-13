@@ -1,34 +1,8 @@
-module examples.function_pack_members
+operator bump<T>(var value: T, by: T)             # every candidate marks `value`
+impl const fn bump(var value: i64, by: i64) { value = value + by }
 
-const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
-
-const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
-
-const fn every<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(Ps) { As[arg] == Ps[arg] } => true
-
-const fn slots<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 {
-    var n = 0
-    for arg in arg_keys(Ps) {
-        let seen: dict<str, Ps[arg]> = {:}
-        if seen == ({:}) { n += 1 }
-    }
-    return n
-}
-
-const fn text() -> bool {
-    # expect-error(constraint, "requires.unmet")
-    return fits(scaled, "a")
-}
-
-const fn short() -> bool {
-    # expect-error(type, "pack.name")
-    return every(scaled, 1.0)
-}
-
-test function_pack_members {
-    assert fits(scaled, 1.0)
-    assert every(scaled, 1.0, 3.0)
-    assert slots(scaled) == 2
+const fn twice<T>(var total: T, by: T)
+    requires bump(var T, T) {
+    bump(total, by)
+    bump(total, by)
 }

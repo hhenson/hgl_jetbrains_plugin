@@ -1,41 +1,22 @@
-module examples.no_child
+module examples.trace_not_value
 
-struct Empty {}
-
-fn mark(x: i64) -> tuple<> {
-    when modified(x) {
-        return ()
-    }
-}
-
-fn count_ticks(value: tuple<>) -> i64 {
+fn seen(value: i64?) -> bool {
     when modified(value) {
-        return 1
+        return value != null
     }
 }
 
-fn count_empty(value: Empty) -> i64 {
+fn scaled(value: f64, factor: f64 = 2.0) -> f64 {
     when modified(value) {
-        return 1
+        return value * factor
     }
 }
 
-fn count_none(value: list<i64, 0>) -> i64 {
-    when modified(value) {
-        return 1
-    }
-}
+fn wrap_null() -> bool => seen(value: null)
 
-fn left(pair: tuple<i64, tuple<>>) -> i64 {
-    when all_valid(pair) {
-        return pair[0]
-    }
-}
-
-test a_type_with_no_child {
-    assert eval mark(x: [1, 2, 3]) == [(), _, _]
-    assert eval count_ticks(value: [(), _, ()]) == [1, _, _]
-    assert eval count_empty(value: [Empty(), _, Empty()]) == [1, _, _]
-    assert eval count_none(value: [[], _, []]) == [1, _, _]
-    assert eval left(pair: [(7, ()), _, (8, ())]) == [7, _, 8]
+test a_trace_in_place_of_a_value {
+    assert eval seen() == []
+    assert eval seen(value: [null]) == [false]
+    assert eval seen(value: [3]) == [true]
+    assert eval scaled(value: [1.0, 2.0]) == [2.0, 4.0]
 }

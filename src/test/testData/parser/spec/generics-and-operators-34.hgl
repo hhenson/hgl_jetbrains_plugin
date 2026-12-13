@@ -1,32 +1,11 @@
-module examples.selection_function_arguments
+module examples.selection_type_condition
 
-fn record(value: i64) {
-}
+operator dbl<T>(v: T) -> T
 
-const fn note(value: i64) {
-}
+impl const fn dbl<T>(v: T) -> T requires T in {str} => v
+impl const fn dbl(v: f64) -> f64 => v * 2.0
 
-operator visit<R>(f: fn(i64) -> R, a: i64) -> R
-
-impl fn visit<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
-impl fn visit(f: fn(i64), a: i64) {
-    f(a)
-}
-
-operator each<T, R>(f: fn(T), items: list<R>) -> str
-
-impl const fn each<R>(f: const fn(R), items: list<R>) -> str => "as given"
-impl const fn each<R>(f: const fn(R?), items: list<R>) -> str => "widened"
-
-fn counted(count: i64) -> i64 => visit(fn(x) => x + 1, count)
-
-fn recorded(count: i64) {
-    visit(fn(x) => record(x), count)
-}
-
-test function_arguments {
-    assert eval counted(count: [1, 2]) == [2, 3]
-    let items: list<i64> = [1, 2]
-    assert each(fn(x) => note(x), items) == "as given"
-    assert each(fn(x: i64?) => note(x), items) == "widened"
+test type_condition {
+    assert dbl(1) == 2.0
+    assert dbl("a") == "a"
 }

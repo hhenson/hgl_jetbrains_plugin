@@ -1,0 +1,6 @@
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+fn quoted(key: str, quote: Quote) -> dict<str, Quote> => [key: quote]

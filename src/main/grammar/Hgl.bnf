@@ -540,8 +540,9 @@ sequence_expr ::= LBRACKET nls <<inGroup sequence_content>>? nls RBRACKET {pin=1
 private sequence_content ::= loop_entries | sequence_entries
 private sequence_entries ::= expr (COLON nls expr (comma_sep sequence_pair)* | (comma_sep expr)*) trailing_comma?
 sequence_pair ::= expr COLON nls expr {pin=2}
-loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5}
-pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup loop_entries>> nls RBRACE
+loop_entries ::= FOR_KW for_binding (comma_sep for_binding)? <<kw "IN_KW">> iterable COLON nls expr {pin=6}
+pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup pack_loop_entries>> nls RBRACE
+pack_loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5 elementType=loop_entries}
 // FN-14: the parameters bind only within the anonymous function.
 fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
 anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?

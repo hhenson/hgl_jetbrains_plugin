@@ -1,24 +1,26 @@
-module examples.composition_reads
+module examples.assignment_into_place
 
-struct Quote {
-    bid: f64
-    ask: f64
+struct Line {
+    qty: i64
+    price: f64
 }
 
-fn bid_of(quote: Quote) -> f64 => quote.bid
+struct Book {
+    rows: list<Line>
+}
 
-fn price_of(prices: dict<str, f64>, symbol: str) -> f64 => prices[symbol]
+const fn edited(book: Book) -> Book {
+    var next = book
+    next.rows[0].qty = 1
+    return next
+}
 
-fn second(xs: list<f64, 3>) -> f64 => xs[1]
+const fn fixed(xs: list<i64>) -> list<i64> {
+    # expect-error(name, "binding.immutable")
+    xs[0] = 7
+    return xs
+}
 
-fn at(xs: list<f64, 3>, i: i64) -> f64 => xs[i]
-
-fn first(pair: tuple<f64, str>) -> f64 => pair[0]
-
-test reads {
-    assert eval bid_of(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
-    assert eval price_of(prices: [["a": 1.0, "b": 2.0]], symbol: ["a", "b"]) == [1.0, 2.0]
-    assert eval second(xs: [[1.0, 2.0, 3.0]]) == [2.0]
-    assert eval at(xs: [[1.0, 2.0, 3.0]], i: [0, 2]) == [1.0, 3.0]
-    assert eval first(pair: [(1.0, "a")]) == [1.0]
+test nested {
+    assert edited(Book(rows: [Line(qty: 5, price: 1.0)])).rows[0].qty == 1
 }

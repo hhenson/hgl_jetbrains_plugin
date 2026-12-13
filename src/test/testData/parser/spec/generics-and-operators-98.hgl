@@ -1,23 +1,37 @@
-module examples.requirement_forms
+module examples.constraint_precedence
 
-operator total<T>(l: T, r: T) -> T properties<i64> { associative }
+const fn either<T>(value: T) -> str requires T == i64 || T == f64 && T == str => "either"
 
-impl const fn total(l: i64, r: i64) -> i64 => l + r
+const fn grouped<T>(value: T) -> str requires (T == i64 || T == f64) && T == str => "grouped"
 
-operator less<T>(l: T, r: T) -> T
+const fn other<T>(value: T) -> str requires !T in {i64} && T in {i64, f64} => "other"
 
-impl const fn less(l: i64, r: i64) -> i64 => l - r
+operator classed<T>(value: T) -> str
 
-const fn fold3<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T requires associative(f) => f(f(a, b), c)
+impl const fn classed<T>(value: T) -> str requires T == i64 || T == f64 && T == str => "classed"
 
-const fn sum3<T>(a: T, b: T, c: T) -> T requires total(T, T) -> T => total(total(a, b), c)
-
-test forms {
-    assert fold3(total, 1, 2, 3) == 6
-    assert sum3(1, 2, 3) == 6
+const fn real() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return either(1.5)
 }
 
-test no_law {
+const fn whole() -> str {
     # expect-error(constraint, "requires.unmet")
-    assert fold3(less, 1, 2, 3) == 0
+    return grouped(1)
+}
+
+const fn text() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return other("a")
+}
+
+const fn unclassed() -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return classed(1.5)
+}
+
+test constraint_precedence {
+    assert either(1) == "either"
+    assert other(1.5) == "other"
+    assert classed(1) == "classed"
 }

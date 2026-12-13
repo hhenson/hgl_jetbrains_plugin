@@ -1,4 +1,10 @@
-const fn value_or_zero(value: f64?) -> f64 {
-    if value == null { return 0.0 }
-    return value
-}
+enum Side { buy, sell }
+
+fn members(bid: i64, ask: i64) -> set<i64> => {bid, ask}
+fn keyed(bid: f64, ask: f64) -> dict<str, f64> => ["bid": bid, "ask": ask]
+fn named(name: str, bid: f64) -> dict<str, f64> => [name: bid]
+fn side_of(n: i64) -> Side => Side(n)
+
+const fn feed_name() -> str => "bid"
+
+fn fed(bid: f64) -> dict<str, f64> => [feed_name(): bid]

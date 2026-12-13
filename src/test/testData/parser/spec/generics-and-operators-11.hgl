@@ -1,30 +1,24 @@
-module examples.requires_membership
+module examples.requires_categories
 
-enum Mode { fast, slow, exact }
+enum Side { bid, ask }
 
-operator paced(value: i64) -> i64
+struct Quote { bid: f64 }
 
-impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
+const fn concrete<T>(value: T) -> str requires T in struct => "struct"
 
-impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .slow => value + 2
+const fn member<T>(value: T) -> str requires T in enum => "enum"
 
-const fn larger<T>(a: T, b: T) -> T requires T in {i64, f64} => if a < b { b } else { a }
-
-const fn stepped<const M: Mode>(value: i64) -> i64 requires M in {.fast, .slow} => paced(value, mode: M)
-
-const fn halved<T>(a: T) -> T requires T in {f64, str} {
-    # expect-error(operator, "operator.no_candidate")
-    return a / 2.0
+const fn number() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return member(1)
 }
 
-const fn loose<const M: Mode>(value: i64) -> i64 requires M in {.fast, .exact} {
-    # expect-error(operator, "operator.no_candidate")
-    return paced(value, mode: M)
+const fn side() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return concrete(Side.bid)
 }
 
-test membership {
-    assert larger(1, 2) == 2
-    assert larger(2.5, 1.5) == 2.5
-    assert stepped<.fast>(1) == 2
-    assert stepped(1, M: .slow) == 3
+test categories {
+    assert concrete(Quote(bid: 1.0)) == "struct"
+    assert member(Side.bid) == "enum"
 }

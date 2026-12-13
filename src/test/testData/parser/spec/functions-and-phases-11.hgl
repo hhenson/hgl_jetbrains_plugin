@@ -1,11 +1,6 @@
-module examples.routes
+const fn halved(x: f64) -> f64 => x / 2.0
 
-fn route<T>(idx: i64, items: list<T, 3>) -> ref T {
-    when modified(idx) { return items[idx] }
+const fn picked<R, ...Ps, ...As>(g: const fn(...{Ps}) -> R, args: ...{As for g}) -> R {
+    let given = {for arg in arg_keys(Ps): args[arg]}
+    return g(...given)
 }
-
-fn follow(value: f64) -> f64 {
-    when { return value }
-}
-
-fn routed(idx: i64, items: list<f64, 3>) -> f64 => follow(route(idx, items))

@@ -1,25 +1,33 @@
-module examples.composition_nested_places
+module examples.assignment_candidates
 
-struct Level { qty: f64 }
-
-struct Book {
-    top: Level
-    name: str
-}
-
-fn requoted(book: Book, qty: f64) -> Book {
-    var next = book
-    next.top.qty = qty
+const fn changed(xs: list<i64>) -> list<i64> {
+    var next = xs
+    next[0] = 7
+    next = [next[0], 8]
     return next
 }
 
-fn bumped(book: Book, by: f64) -> Book {
-    var next = book
-    next.top.qty += by
+const fn keyed(d: dict<str, i64>) -> dict<str, i64> {
+    var next = d
+    next["b"] = 2
     return next
 }
 
-test nested {
-    assert eval requoted(book: [Book(top: Level(qty: 1.0), name: "a")], qty: [5.0]) == [Book(top: Level(qty: 5.0), name: "a")]
-    assert eval bumped(book: [Book(top: Level(qty: 1.0), name: "a")], by: [2.0]) == [Book(top: Level(qty: 3.0), name: "a")]
+const fn paired(t: tuple<i64, str>) -> tuple<i64, str> {
+    var next = t
+    next[0] = 5
+    return next
+}
+
+fn replaced(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
+    var next = prices
+    next[1] = by
+    return next
+}
+
+test value_candidates {
+    assert changed([1, 2, 3]) == [7, 8]
+    let d: dict<str, i64> = ["a": 1]
+    assert keyed(d)["b"] == 2
+    assert paired((1, "a"))[0] == 5
 }
