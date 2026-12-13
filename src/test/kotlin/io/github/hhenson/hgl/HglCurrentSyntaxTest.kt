@@ -2005,6 +2005,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 let mapped_named = map(f: quotes{path: "venue.b"}, items: symbols)
                 let mapped_qualified = map(market::quotes{path: "venue.b"}, symbols)
                 let mapped_generic = map(recent<f64, 5>{path: "venue.b"}, symbols)
+                let mapped_spaced = map(recent<f64, 5> {path: "venue.b"}, symbols)
+                let mapped_comment = map(recent<f64, 5> /* opt */ {path: "venue.b"}, symbols)
             }
 
             test stubbed {
@@ -2039,6 +2041,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 """quotes{path: "venue.b"}""",
                 """market::quotes{path: "venue.b"}""",
                 """recent<f64, 5>{path: "venue.b"}""",
+                """recent<f64, 5> {path: "venue.b"}""",
+                """recent<f64, 5> /* opt */ {path: "venue.b"}""",
             ),
             interfaceRefs.map { it.text },
         )
@@ -2055,14 +2059,15 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
         """)
 
-        // Malformed interface signatures and gap before `{` on generic interface_reference.
+        // Malformed interface signatures, gap before `<`, and newline before `{` on generic interface_reference.
         rejected("feed bad(x: i64) -> i64")
         rejected("feed bad()")
         rejected("subscribe bad() -> i64")
         rejected("subscribe bad(a: str, b: str) -> i64")
         rejected("request bad(x: i64) -> response<i64, i64>")
         rejected("channel wide(a: i64, b: i64) -> i64")
-        rejected("""fn f() => map(recent<f64, 5> {path: "b"}, symbols)""")
+        rejected("""fn f() => map(recent <f64, 5>{path: "b"}, symbols)""")
+        rejected("fn f() => map(recent<f64, 5>\n{path: \"b\"}, symbols)")
     }
 
     /** LEX-10, SVC-2, SVC-11, SVC-16: contextual service/adaptor words remain ordinary names outside their places. */

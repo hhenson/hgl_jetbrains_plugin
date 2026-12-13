@@ -826,12 +826,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             } else if (kind == HglTypes.GT) {
                 depth--;
                 if (depth == 0) {
+                    cursor.next();
                     if (application == Application.INTERFACE_REFERENCE) {
-                        if (!cursor.followedBy(HglTypes.LBRACE)) return false;
-                        cursor.next();
                         return optionsEndArgument(cursor);
                     }
-                    cursor.next();
                     IElementType next = cursor.type();
                     if (application == Application.REFERENCE) {
                         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();

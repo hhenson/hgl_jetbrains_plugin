@@ -201,6 +201,14 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
             export subscribe latest<T>(key: str) -> T
 
             /**
+            Generic request.
+
+            Args:
+                timeout: Deadline for the reply.
+            */
+            export request ask<T>{timeout: duration = 5s}(req: T) -> response<T, T>
+
+            /**
             Wire channel.
 
             Args:
@@ -237,6 +245,8 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
                 let a = market::ti<caret_feed>cks()
                 let b = market::la<caret_generic>test<f64>{path: "venue.b"}("ABC")
                 let c = map(market::qu<caret_ref>otes{path: "venue.b"}, symbols)
+                let d = map(market::la<caret_spaced>test<f64> {path: "venue.b"}, symbols)
+                let e = map(market::as<caret_req>k<i64> {time<caret_reqopt>out: 1s}, [1])
             }
 
             run client(symbols: [])
@@ -299,6 +309,25 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         val refHover = hoverHtmlAtCaret()
         assertTrue(refHover, refHover.contains("export subscribe quotes(symbol: str) -&gt; f64"))
         assertTrue(refHover, refHover.contains("Live quotes by symbol."))
+
+        configureAt("<caret_spaced>")
+        val spacedTarget = resolveAtCaret().single()
+        assertInstanceOf(spacedTarget, HglInterfaceDecl::class.java)
+        assertEquals("latest", (spacedTarget as HglInterfaceDecl).name)
+        val spacedHover = hoverHtmlAtCaret()
+        assertTrue(spacedHover, spacedHover.contains("Generic stream."))
+
+        configureAt("<caret_req>")
+        val reqTarget = resolveAtCaret().single()
+        assertInstanceOf(reqTarget, HglInterfaceDecl::class.java)
+        assertEquals("ask", (reqTarget as HglInterfaceDecl).name)
+
+        configureAt("<caret_reqopt>")
+        val reqOptTarget = resolveAtCaret().single()
+        assertInstanceOf(reqOptTarget, HglConfigurationParameter::class.java)
+        assertEquals("timeout", (reqOptTarget as HglConfigurationParameter).name)
+        val reqOptHover = hoverHtmlAtCaret()
+        assertTrue(reqOptHover, reqOptHover.contains("Deadline for the reply."))
 
         // Same-module navigation: serves, output assignment, adaptor option, channel member `wire.send`, and test-local adaptor.
         val local = """
