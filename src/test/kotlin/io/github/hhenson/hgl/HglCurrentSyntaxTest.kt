@@ -1970,7 +1970,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
             export feed ticks() -> Tick
             export subscribe quotes(symbol: str) -> f64
-            export subscribe recent<T, const n: i64>(symbol: str) -> list<T, n> requires n > 0
+            export subscribe recent<T, const n: i64>(symbol: str) -> list<T, n> requires n != 0
             export request place{timeout: duration = 5s}(order: atomic<Order>) -> response<atomic<Order>, Ack>
             channel fix_channel(send: Msg) -> Msg
             channel inbound() -> Msg

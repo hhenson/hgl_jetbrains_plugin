@@ -190,22 +190,22 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
             export feed ticks() -> i64
 
             /**
-             * Live quotes by symbol.
-             *
-             * Args:
-             *     symbol: Instrument symbol.
-             */
+            Live quotes by symbol.
+
+            Args:
+                symbol: Instrument symbol.
+            */
             export subscribe quotes(symbol: str) -> f64
 
             /** Generic stream. */
             export subscribe latest<T>(key: str) -> T
 
             /**
-             * Wire channel.
-             *
-             * Args:
-             *     send: Outbound message.
-             */
+            Wire channel.
+
+            Args:
+                send: Outbound message.
+            */
             export channel wire(send: i64) -> i64
 
             /** FIX adaptor. */
@@ -216,11 +216,11 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
             }
 
             /**
-             * Native FIX socket.
-             *
-             * Args:
-             *     host: Remote hostname.
-             */
+            Native FIX socket.
+
+            Args:
+                host: Remote hostname.
+            */
             export native adaptor fix_socket{host: str, port: i64 = 9876} serves wire
             """.trimIndent(),
         )
