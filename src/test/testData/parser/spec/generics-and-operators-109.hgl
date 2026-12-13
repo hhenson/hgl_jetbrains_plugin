@@ -1,55 +1,25 @@
-module examples.law_predicates
+module examples.function_pack_keys
 
-operator plus<T>(a: T, b: T) -> T properties<i64> { associative, commutative }
+const fn total(scale: f64, values: ...f64) -> f64 => scale
 
-impl const fn plus(a: i64, b: i64) -> i64 => a + b
+const fn tagged<...Fields>(named: ...{Fields}) -> i64 => 2
 
-impl const fn plus(a: f64, b: f64) -> f64 => a + b
-
-operator joined<T>(a: T, b: T) -> T properties<str> { associative }
-
-impl const fn joined(a: str, b: str) -> str => a + b
-
-const fn add(a: i64, b: i64) -> i64 => a + b
-
-const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
-    requires associative(f) => f(a, f(b, c))
-
-const fn swapped<T>(f: const fn(T, T) -> T, a: T, b: T) -> T
-    requires commutative(f) => f(b, a)
-
-operator paired<T>(f: const fn(T, T) -> T, a: T) -> T
-
-impl const fn paired<T>(f: const fn(T, T) -> T, a: T) -> T requires associative(f) => f(a, a)
-
-const fn plain() -> i64 {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(add, 1, 2, 3)
+const fn kinds<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) {
+        if arg == "scale" { out += "s" }
+        else if arg == 0 { out += "0" }
+        else if arg != 1 { out += "+" }
+        else { out += "1" }
+    }
+    return out
 }
 
-const fn anonymous() -> i64 {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(fn(a, b) => a + b, 1, 2, 3)
-}
+const fn labelled_by<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires any arg in arg_keys(Ps) { arg == "label" } => true
 
-const fn real() -> f64 {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(plus, 1.0, 2.0, 3.0)
-}
-
-const fn text() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return swapped(joined, "a", "b")
-}
-
-const fn unadmitted() -> i64 {
-    # expect-error(operator, "operator.no_candidate")
-    return paired(add, 1)
-}
-
-test law_predicates {
-    assert regrouped(plus, 1, 2, 3) == 6
-    assert swapped(plus, 1, 2) == 3
-    assert regrouped(joined, "a", "b", "c") == "abc"
-    assert paired(plus, 2) == 4
+test function_pack_keys {
+    assert kinds(total, 2.0, 3.0, 4.0, 5.0) == "s01+"
+    assert kinds(total, 2.0) == "s"
+    assert labelled_by(tagged, label: "a")
 }

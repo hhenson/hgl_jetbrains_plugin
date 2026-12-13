@@ -1,41 +1,50 @@
-module examples.generic_references
+module examples.field_types_view
 
-struct Quote { bid: f64 }
-
-fn pick<T>(flag: bool, ref low: T, ref high: T) -> ref T {
-    when modified(flag) {
-        if flag { return high }
-        return low
-    }
+struct Row {
+    id: i64
+    name: str
 }
 
-fn follow<T>(value: T) -> T {
-    when { return value }
+struct Empty {
 }
 
-fn picked(flag: bool, bid: f64, ask: f64) -> f64 {
-    let chosen = follow(pick(flag, bid, ask))
-    return chosen
+struct Mixed {
+    id: i64
+    at: f64
 }
 
-fn first_of<T>(items: list<T, 3>) -> T {
-    let first = items[0]
-    return first
+operator leaf<T>(value: T) -> str
+
+impl const fn leaf(value: i64) -> str => "i64"
+impl const fn leaf(value: str) -> str => "str"
+
+const fn shown<S>(value: S) -> str
+    requires S in struct && each T in field_types(S) { leaf(T) -> str } => "all leaves"
+
+const fn loose<S>(value: S) -> str
+    requires S == Mixed || each T in field_types(S) { leaf(T) -> str } => "admitted"
+
+const fn has_text<S>(value: S) -> str
+    requires any T in field_types(S) { T == str } => "has text"
+
+test fields {
+    assert shown(Row(id: 1, name: "a")) == "all leaves"
+    assert shown(Empty()) == "all leaves"
+    assert loose(Mixed(id: 1, at: 1.0)) == "admitted"
+    assert has_text(Row(id: 1, name: "a")) == "has text"
 }
 
-fn best(quote: Quote) -> f64 {
-    let bid = follow(quote.bid)
-    return bid
+test a_field_without {
+    # expect-error(constraint, "requires.unmet")
+    assert shown(Mixed(id: 1, at: 1.0)) == "all leaves"
 }
 
-fn mixed(flag: bool, bid: f64, count: i64) -> f64 {
-    # expect-error(type, "type.mismatch")
-    let chosen = follow(pick(flag, bid, count))
-    return chosen
+test any_over_none {
+    # expect-error(constraint, "requires.unmet")
+    assert has_text(Empty()) == "has text"
 }
 
-test generic_references {
-    assert eval picked(flag: [true], bid: [1.0], ask: [2.0]) == [2.0]
-    assert eval first_of(items: [[1.0, 2.0, 3.0]]) == [1.0]
-    assert eval best(quote: [Quote(bid: 3.0)]) == [3.0]
+test no_struct {
+    # expect-error(constraint, "requires.unmet")
+    assert shown(7) == "all leaves"
 }

@@ -61,7 +61,7 @@ object HglScope {
             val declared: List<HglNamedElement> = when (scope) {
                 is HglBlock -> blockDeclarations(scope, useOffset)
                 is HglForStmt -> if (PsiTreeUtil.isAncestor(scope.block, from, false)) scope.forBindingList else emptyList()
-                is HglLoopEntries -> if (PsiTreeUtil.isAncestor(scope.expr, from, false)) listOfNotNull(scope.forBinding) else emptyList()
+                is HglLoopEntries -> if (PsiTreeUtil.isAncestor(scope.expr, from, false)) scope.forBindingList else emptyList()
                 is HglConstraintEach -> if (PsiTreeUtil.isAncestor(scope.constraint, from, false)) listOfNotNull(scope.forBinding) else emptyList()
                 is HglFnExpr -> if (child == scope.expr || child == scope.block) scope.anonymousParameterList else emptyList()
                 is HglFunctionDecl -> signatureDeclarations(from, child, scope.functionSignature, scope.genericParameters, scope.configurationParameters)

@@ -1,27 +1,12 @@
-module examples.field_types_repeat
-
-struct Node {
-    value: i64
-    next: Node?
+struct Pair<A, B> {
+    first: A
+    second: B
 }
 
-struct Odd {
-    flag: bool
-    next: Odd?
-}
+const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
 
-operator leaf<T>(value: T) -> str
-
-impl const fn leaf(value: i64) -> str => "i64"
-impl const fn leaf<T>(value: T?) -> str requires leaf(T) -> str => "nullable"
-impl const fn leaf<S>(value: S) -> str
-    requires S in struct && each T in field_types(S) { leaf(T) -> str } => "struct"
-
-test holds_itself {
-    assert leaf(Node(value: 1, next: null)) == "struct"
-}
-
-test other_field_fails {
-    # expect-error(operator, "operator.no_candidate")
-    assert leaf(Odd(flag: true, next: null)) == "struct"
+const fn boxed<...Ts>(value: tuple<...Ts>) -> bool {
+    let pair: Pair<...Ts>? = null
+    let flagged: tuple<bool, ...Ts>? = null
+    return true
 }

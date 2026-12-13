@@ -1,24 +1,13 @@
-module examples.selection_option_condition
+operator same<L, R>(lhs: L, rhs: R) -> i64
+impl const fn same<T>(lhs: T, rhs: T) -> i64 => 1
+impl const fn same<L, R>(lhs: L, rhs: R) -> i64 requires L != R => 2
 
-operator opt<T>(v: T) -> str
-
-impl const fn opt<const fast: bool = false>(v: i64) -> str requires fast == true => "i64"
-impl const fn opt(v: f64) -> str => "f64"
-
-operator cap<T>(v: T) -> str
-
-impl const fn cap<const strict: bool = false>(v: i64) -> str requires strict == true => "i64"
-impl const fn cap(v: i64?) -> str => "i64?"
-
-test option_given {
-    assert opt{fast: true}(1) == "i64"
+const fn literals(unsized: list<i64>, short: list<i64, 1>) -> i64 {
+    return same(short, [9]) + same([9], short) + same(unsized, short)   # 2 + 2 + 2
 }
 
-test nullable_is_no_f64 {
-    assert cap(1) == "i64?"
-}
+operator shaped<T>(items: T) -> str
+impl const fn shaped(items: list<i64>) -> str => "unsized"
+impl const fn shaped(items: list<i64, 2>) -> str => "sized"
 
-test option_left_out {
-    # expect-error(operator, "operator.no_candidate")
-    assert opt(1) == "f64"
-}
+const fn declared() -> str => shaped([1, 2])   # "sized", by R6 (condition 10)

@@ -1,18 +1,41 @@
-module examples.specificity_components
+module examples.generic_references
 
-operator paired<A, B>(a: A, b: B) -> str
+struct Quote { bid: f64 }
 
-impl const fn paired<A, B>(a: A, b: B) -> str => "any"
+fn pick<T>(flag: bool, ref low: T, ref high: T) -> ref T {
+    when modified(flag) {
+        if flag { return high }
+        return low
+    }
+}
 
-impl const fn paired<B>(a: i64, b: B) -> str => "first i64"
+fn follow<T>(value: T) -> T {
+    when { return value }
+}
 
-impl const fn paired<T, const N: i64>(a: i64, b: list<T, N>) -> str => "sized"
+fn picked(flag: bool, bid: f64, ask: f64) -> f64 {
+    let chosen = follow(pick(flag, bid, ask))
+    return chosen
+}
 
-impl const fn paired(a: i64, b: list<i64, 2>) -> str => "exact"
+fn first_of<T>(items: list<T, 3>) -> T {
+    let first = items[0]
+    return first
+}
 
-test specificity_components {
-    assert paired("a", "b") == "any"
-    assert paired(1, "b") == "first i64"
-    assert paired(1, ["a", "b"]) == "sized"
-    assert paired(1, [1, 2]) == "exact"
+fn best(quote: Quote) -> f64 {
+    let bid = follow(quote.bid)
+    return bid
+}
+
+fn mixed(flag: bool, bid: f64, count: i64) -> f64 {
+    # expect-error(type, "type.mismatch")
+    let chosen = follow(pick(flag, bid, count))
+    return chosen
+}
+
+test generic_references {
+    assert eval picked(flag: [true], bid: [1.0], ask: [2.0]) == [2.0]
+    assert eval first_of(items: [[1.0, 2.0, 3.0]]) == [1.0]
+    assert eval best(quote: [Quote(bid: 3.0)]) == [3.0]
 }

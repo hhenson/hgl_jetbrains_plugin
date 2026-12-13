@@ -1,36 +1,65 @@
-module examples.source
+module examples.loop_holds
 
-export fn two_values() -> i64 {
-    yield 1s: 7
-    yield 1s: 9
+struct Quote {
+    label: str
+    bid: i64
 }
 
-export fn greeting(const every: duration = 1s) -> str {
-    inject logger
-    start { log_info(logger, "greeting starts") }
-    {
-        yield every: "hello"
-        yield every: "world"
+const fn grown() -> list<i64> {
+    var items: list<i64> = [1, 2]
+    for item in items {
+        append(items, item)
     }
-    stop { log_info(logger, "greeting ends") }
+    return items
 }
 
-export fn counter(const every: duration = 1s, const limit: i64 = 3) -> i64 {
-    inject logger
-    cache count: i64 = 0
-    while count < limit {
-        count += 1
-        yield every: count
+const fn summed() -> i64 {
+    var items: list<i64> = [1, 2, 3]
+    var total = 0
+    for item in items {
+        items[2] = 100
+        total += item
     }
-    stop { log_info(logger, convert<str>(count)) }
+    return total
 }
 
-export fn replay(const values: list<f64>, const every: duration = 1s) -> f64 {
-    inject logger
-    start { log_info(logger, "replay starts") }
-    for value in values {
-        let doubled = value * 2.0
-        yield every: doubled
+const fn first_bid() -> i64 {
+    var quote = Quote(label: "first", bid: 7)
+    var bid = 0
+    for name, value in quote {
+        quote.bid = 99
+        if name == "bid" { bid = value }
     }
-    stop { log_info(logger, "replay ends") }
+    return bid
+}
+
+const fn made_once() -> i64 {
+    var calls = 0
+    for item in ({
+        calls += 1
+        [1, 2, 3]
+    }) { }
+    return calls
+}
+
+fn seen_passes(value: i64) -> i64 {
+    state seen: list<i64> = [1, 2]
+    when modified(value) {
+        var passes = 0
+        for item in seen {
+            append(seen, item)
+            passes += 1
+        }
+        return passes
+    }
+}
+
+fn added(value: i64) -> i64 {
+    var items: list<i64> = [1, 2]
+    var total = value
+    for item in items {
+        append(items, item)
+        total = total + item
+    }
+    return total
 }

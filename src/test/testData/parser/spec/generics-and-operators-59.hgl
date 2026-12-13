@@ -1,25 +1,35 @@
-module examples.generic_unrolled
+module examples.generic_instance_result
 
-fn tagged<R, ...Ps, ...As, const key: str = "key">(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without key},
-) -> R {
-    let given = {for arg in arg_keys(Ps):
-        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
-    return f(...given)
+operator fetch<T, R>(value: T) -> R
+
+impl const fn fetch<T>(value: T) -> i64 => 5
+impl const fn fetch(value: i64) -> str => "other"
+
+const fn inferred<T>(value: T) -> i64 {
+    let answer = fetch(value)
+    return answer
 }
 
-fn labelled(key: str, price: f64) -> str => key
+const fn asked<T>(value: T) -> i64 {
+    let answer: i64 = fetch(value)
+    return answer
+}
 
-fn numbered(key: i64, price: f64) -> f64 => price
+operator items_of<T, C>(value: T) -> C
 
-fn two(price: f64) -> str => tagged(labelled, price)
+impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
+impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
 
-fn three(price: f64) -> f64 {
+const fn first_of<T>(value: T) -> i64 => items_of(value)[0]
+
+test own_result {
+    assert inferred("s") == 5
+    assert asked(3) == 5
+    assert first_of(5) == 5
+    assert first_of("s") == 1
+}
+
+test result_does_not_fit {
     # expect-error(type, "type.mismatch")
-    return tagged(numbered, price)
-}
-
-test passes {
-    assert eval two(price: [1.5]) == ["fixed"]
+    assert inferred(3) == 5
 }

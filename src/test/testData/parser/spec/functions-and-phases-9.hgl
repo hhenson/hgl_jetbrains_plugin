@@ -1,1 +1,31 @@
-const fn indexed(const items: list<str>, index: i64) -> str => take(items[index])
+module examples.function_generic
+
+const fn apply(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+
+const fn apply_to<V>(f: const fn(V) -> V, x: V) -> V => f(x)
+
+const fn widened(f: const fn(i64) -> f64, x: i64) -> f64 => f(x)
+
+const fn anything<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 => 1
+
+const fn inspect<...Ps>(f: const fn(...{Ps}) -> f64) -> i64 => 1
+
+const fn scale<T>(x: T) -> T requires T in {i64, f64} { return x + x }
+
+const fn undecided() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return anything(scale)
+}
+
+const fn unselected() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return inspect(convert)
+}
+
+test function_generic {
+    assert apply(scale<i64>, 2) == 4
+    assert apply(scale, 3) == 6
+    assert apply_to(scale, 3.5) == 7.0
+    assert widened(convert<f64>, 8) == 8.0
+    assert anything(scale<i64>) == 1
+}

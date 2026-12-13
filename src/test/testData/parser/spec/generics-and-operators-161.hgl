@@ -1,15 +1,17 @@
-operator pick<T>(value: i64, extra: T) -> str
+operator keyed<K, R, ...Ps, ...As>(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f},
+) -> dict<K, R>
+    requires any arg in arg_keys(As) { As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
 
-impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
+operator fold<V, const associative: bool = associative(f)>(
+    f: fn(V, V) -> V,
+    items: list<V>,
+) -> V
 
-impl fn pick(value: i64, extra: str = "x") -> str => "str"
-
-fn picked(value: i64) -> str => pick(value)
-
-operator gather<T>(items: ...T) -> str
-
-impl const fn gather(items: ...i64) -> str => "ints"
-
-impl fn gather(items: ...str) -> str => "strs"
-
-fn gathered() -> str => gather()
+impl const fn fold<V, const associative: bool = associative(f)>(
+    f: const fn(V, V) -> V,
+    items: list<V>,
+) -> V requires associative { return items[0] }

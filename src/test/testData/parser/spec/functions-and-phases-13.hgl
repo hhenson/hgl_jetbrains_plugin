@@ -1,0 +1,23 @@
+module examples.pack_made
+
+fn tagged<R, ...Ps, ...As, const key: str = "key">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key},
+) -> R {
+    let given = {for arg in arg_keys(Ps):
+        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
+    return f(...given)
+}
+
+fn weighted(price: f64, weight: f64 = 1.0) -> f64 => price * weight
+
+fn labelled(key: str, price: f64) -> str => key
+
+fn two(price: f64) -> str => tagged(labelled, price)
+
+fn four(price: f64) -> f64 => tagged(weighted, price)
+
+test pack_made {
+    assert eval two(price: [1.5]) == ["fixed"]
+    assert eval four(price: [1.5]) == [1.5]
+}

@@ -1,38 +1,41 @@
-const fn rounded{places: i64 = 2}(value: f64) -> f64
-    expect places >= 0 raises "numeric.out_of_range"
-    expect places <= 15 raises "numeric.out_of_range"
-{
-    return value
+module examples.pack_without
+
+const fn labelled(key: str, price: f64, weight: f64 = 1.0) -> str => key
+
+const fn rest<R, ...Ps, ...As, const skip: str = "key">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without skip},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
 }
 
-fn clipped(price: f64, floor: f64, const scale: f64 = 1.0) -> f64
-    expect scale > 0.0 raises "numeric.out_of_range"
-    expect floor >= 0.0 raises "order.floor"
-    expect price >= 0.0 raises "order.price"
-{
-    when modified(price) {
-        if price < floor { return floor * scale }
-        return price * scale
-    }
+const fn fewer<R, ...Ps, ...As, const skip: set<str>>(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without skip},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
 }
 
-fn floored(price: f64, floor: f64?) -> f64
-    expect floor != null raises "order.floor"
-{
-    when modified(price) && valid(price) { return price }
+const fn pair<R, ...Ps, ...As, const one: str, const two: str>(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without one, two},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
 }
 
-const fn stepped(step: i64) -> result<i64, error>
-    expect step > 0 raises "numeric.out_of_range"
-{
-    return ok(step)
+const fn named_key() -> str {
+    # expect-error(name, "argument.unknown")
+    return rest(labelled, key: "a", price: 2.5)
 }
 
-native const fn allowed(lot: i64) -> bool
-
-const fn sized(lot: i64) -> i64
-    expect lot > 0 raises "numeric.out_of_range"
-    expect allowed(lot) raises "order.lot"
-{
-    return lot
+test pack_without {
+    assert rest(labelled, 2.5) == "price "
+    assert rest(labelled, "a", 2.5) == "price weight "
+    assert rest{skip: "price"}(labelled, "a") == "key "
+    assert rest{skip: "other"}(labelled, "a", 2.5) == "key price "
+    assert fewer{skip: ["key", "weight"]}(labelled, 2.5) == "price "
+    assert pair{one: "key", two: "price"}(labelled, 3.0) == "weight "
 }

@@ -1,24 +1,23 @@
-module examples.candidate_function_kind
+module examples.candidate_defaults
 
-operator applied<V>(f: fn(V) -> V, x: V) -> V
+operator scale(value: f64, by: f64 = 2.0) -> f64
 
-impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
-impl fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x) + 100
+impl const fn scale(value: f64, by: f64 = 3.0) -> f64 => value * by
 
-const fn inc(x: i64) -> i64 => x + 1
+operator grow(value: f64, by: f64 = 2.0) -> f64
 
-fn step(x: i64) -> i64 => x + 2
+impl const fn grow(value: f64, by: f64) -> f64 => value * by
 
-fn stepped(count: i64) -> i64 => applied(step, count)
+operator choose<T>(value: T, zero: T? = null) -> T
 
-const fn in_value(n: i64) -> i64 => applied(inc, n)
+impl const fn choose<T>(value: T, zero: T? = null) -> T => value
+impl const fn choose(value: i64, zero: i64) -> i64 => zero
 
-test kinds {
-    assert eval stepped(count: [1]) == [103]
-    assert in_value(1) == 2
+test own_default {
+    assert scale(1.0) == 3.0
+    assert choose(1) == 1
 }
 
-test temporal_function_in_value_code {
-    # expect-error(function-kind, "call.role")
-    assert applied(step, 1) == 3
+test operator_default {
+    assert grow(1.0) == 2.0
 }

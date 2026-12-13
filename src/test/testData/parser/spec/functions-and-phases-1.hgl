@@ -1,1 +1,42 @@
-native const fn inspect<...Vs, ...Ks>(values: ...Vs, inputs: ...{endpoint<Ks>})
+module examples.borrowed_packs
+
+native const fn count_ready<...As, ...Ks>(
+    const label: str, args: ...endpoint<As>, kwargs: ...{endpoint<Ks>},
+) -> i64
+
+native const fn inspect<...Vs, ...Ks>(values: ...Vs, inputs: ...{endpoint<Ks>}) -> i64
+
+native const fn ready(args: ...endpoint<f64>) -> i64
+
+fn count_inputs<...As, ...Ks>(args: ...As, kwargs: ...{Ks}) -> i64 {
+    when valid([]) {
+        return count_ready("quote", ...args, ...kwargs)
+    }
+}
+
+fn quote(price: f64, open_size: i64) -> i64 =>
+    count_inputs(price, size: open_size, side: "bid")
+
+fn early(trigger: i64, x: i64) -> i64 {
+    when modified(trigger) && valid([]) { return inspect(7, reading: x) }
+}
+
+fn none(x: f64) -> i64 {
+    when modified(x) { return count_ready("empty") + ready() }
+}
+
+fn literal(x: i64) -> i64 {
+    # expect-error(phase, "endpoint.argument")
+    when modified(x) { return inspect(7, reading: 3) }
+}
+
+fn mixed(x: f64, y: i64) -> i64 {
+    # expect-error(type, "type.mismatch")
+    when modified(x) { return ready(x, y) }
+}
+
+# expect-error(type, "endpoint.position")
+const fn held(x: endpoint<i64>) -> i64 => 0
+
+# expect-error(type, "endpoint.position")
+native const fn lent(x: i64) -> endpoint<i64>

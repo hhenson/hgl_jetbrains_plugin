@@ -1,22 +1,14 @@
-module examples.generic_instance_report
+module examples.generic_delta
 
-operator shown<T, R>(value: T) -> R
-
-impl const fn shown<T>(value: T) -> str => "value"
-impl const fn shown(value: i64) -> i64 => value
-
-const fn label<T>(value: T) -> str {
-    let text = shown(value)
-    return text
+fn watch<T>(x: T) -> bool {
+    when modified(x) {
+        let d: result<delta<T>, error> = delta_value(x)
+        return true
+    }
 }
 
-const fn relabel<T>(value: T) -> str => label(value)
+fn counted(count: i64) -> bool => watch(count)
 
-test through_two {
-    assert relabel(true) == "value"
-}
-
-test rejects_outside {
-    # expect-error(type, "type.mismatch")
-    assert relabel(7) == "value"
+test delta_of_instance {
+    assert eval counted(count: [1, 2]) == [true, true]
 }

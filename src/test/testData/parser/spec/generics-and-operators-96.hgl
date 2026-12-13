@@ -1,32 +1,33 @@
-module examples.constraint_bindings
+module examples.generic_argument_type_spelling
 
-const fn bound<T>() -> T requires T == i64 && T in {i64, f64} => 7
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
 
-const fn loose<T>() -> i64 requires T == i64 || T == f64 && T == f64 => 7
+const fn empty<T>() -> list<T> => []
 
-const fn doubled<T>() -> i64 requires !!(T == i64) => 7
+const fn free<X>() -> i64 => 1
 
-const fn sized<const n: i64 = 3>() -> i64 requires n == 3 || n == 4 => n
-
-const fn unbound() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return loose()
+const fn local_value() -> i64 {
+    let Type = 2
+    let kinds: list<Type> = empty<Type>()
+    # expect-error(type, "generic.argument_constant")
+    return free<Type>()
 }
 
-const fn negated() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return doubled()
+const fn no_value() -> f64 {
+    # expect-error(type, "generic.argument_kind")
+    return sized<f64, Type>(1.0)[0]
 }
 
-const fn written() -> f64 {
-    # expect-error(constraint, "requires.unmet")
-    return bound<f64>()
+test with_constant {
+    const Type: i64 = 2
+    assert sized<f64, Type>(1.0)[1] == 1.0
+    let kinds: list<Type> = empty<Type>()
+    assert kinds == []
+    assert free<Type>() == 1
 }
 
-test constraint_bindings {
-    let seven = bound()
-    assert seven == 7
-    assert loose<i64>() == 7
-    assert doubled<i64>() == 7
-    assert sized() == 3
+test without_value {
+    let kinds: list<Type> = empty<Type>()
+    assert kinds == []
+    assert free<Type>() == 1
 }

@@ -1941,4 +1941,26 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("const fn wrong<T>(x: T) -> T\n    expect x > 0 raises \"numeric.out_of_range\"\n    requires T == i64\n{ return x }")
     }
 
+    fun testListLoopAcceptsTwoNamesWhilePackLoopKeepsOne() {
+        val file = accepted("""
+            module demo.loops
+            const fn doubled_dict(prices: dict<str, f64>) -> list<f64> =>
+                [for key, price in prices: price * 2.0]
+            const fn multiline(prices: dict<str, f64>) -> list<f64> =>
+                [for key,
+                    price in prices: price * 2.0]
+            fn packed<R, ...Ps>(f: fn(...{Ps}) -> R, args: ...{Ps}) -> R {
+                let given = {for arg in arg_keys(Ps): args[arg]}
+                return f(...given)
+            }
+            const fn block_with_for(entries: dict<str, i64>) -> i64 {
+                return { for key, value in entries { value } }
+            }
+        """)
+        val loops = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglLoopEntries::class.java)
+        assertEquals(listOf(2, 2, 1), loops.map { it.forBindingList.size })
+        rejected("const fn bad(entries: dict<str, i64>) => {for key, value in entries: value}")
+        rejected("const fn three(entries: dict<str, i64>) => [for a, b, c in entries: c]")
+    }
+
 }

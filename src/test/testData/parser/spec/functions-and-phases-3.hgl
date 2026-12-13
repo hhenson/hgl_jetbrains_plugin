@@ -1,49 +1,29 @@
-module examples.pack_forms
+module examples.pack_for_keys
 
-const fn squares(n: i64) -> list<i64> => [for i in 0..<n: i * i]
+const fn total(scale: f64, values: ...f64) -> f64 => scale
 
-const fn below(n: i64) -> i64 {
-    var sum = 0
-    for i in 0..<n { sum += i }
-    return sum
-}
+const fn tagged<...Fields>(first: i64, named: ...{Fields}) -> i64 => first
 
-fn doubled(prices: list<f64, 3>) -> list<f64, 3> => [for i in 0..<3: prices[i] * 2.0]
-
-fn scaled(price: f64, factor: f64) -> f64 => price * factor
-
-fn passed_on<R, ...Ps, ...As>(f: fn(...{Ps}) -> R, args: ...{As for f}) -> R
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] }
-{
-    let given = {for arg in arg_keys(Ps): args[arg]}
-    return f(...given)
-}
-
-fn tagged<R, ...Ps, ...As, const key: str = "key">(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without key},
-) -> R {
-    let given = {for arg in arg_keys(Ps):
-        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
-    return f(...given)
-}
-
-fn weighted(price: f64, weight: f64 = 1.0) -> f64 => price * weight
-
-fn labelled(key: str, price: f64) -> str => key
-
-fn total(scale: f64, values: ...f64) -> f64 {
-    when {
-        var sum = 0.0
-        for value in values { sum += value }
-        return sum * scale
+const fn keys_of<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(As) {
+        if arg == 0 { out += "0 " } else if arg == 1 { out += "1 " } else { out += arg + " " }
     }
+    return out
 }
 
-fn one(price: f64, factor: f64) -> f64 => passed_on(scaled, price, factor)
+const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
 
-fn two(price: f64) -> str => tagged(labelled, price)
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return fits(total, 2.0, "a")
+}
 
-fn four(price: f64) -> f64 => tagged(weighted, price)
-
-fn three(a: f64, b: f64) -> f64 => passed_on(total, 2.0, a, b)
+test pack_for_keys {
+    assert keys_of(total, 2.0, 3.0, 4.0) == "scale 0 1 "
+    assert keys_of(total, 2.0) == "scale "
+    assert keys_of(tagged, 1, label: "a", size: 2) == "first label size "
+    assert fits(total, 2.0, 3.0, 4.0)
+    assert fits(tagged, 1, label: "a")
+}

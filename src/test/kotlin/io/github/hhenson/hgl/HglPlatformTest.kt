@@ -158,6 +158,42 @@ class HglPlatformTest : HglEditorFixture() {
         assertTrue(target("fn loop(items: list<i64>) => [for k in items: <caret>k]") is io.github.hhenson.hgl.psi.HglForBinding)
         assertTrue(target("fn loop(k: list<i64>) => [for k in <caret>k: k]") is HglParameter)
         assertTrue(target("operator f<...Ps>(x: ...{Ps}) requires any k in arg_keys(Ps) { Ps[<caret>k] == i64 }") is io.github.hhenson.hgl.psi.HglForBinding)
+        assertTrue(target("fn packed<R, ...Ps>(f: fn(...{Ps}) -> R, args: ...{Ps}) -> R => f(...{for arg in arg_keys(Ps): args[<caret>arg]})") is io.github.hhenson.hgl.psi.HglForBinding)
+
+        val keyTarget = target("const fn doubled_dict(prices: dict<str, f64>) -> list<f64> =>\n    [for key, price in prices: <caret>key]")
+        val priceTarget = target("const fn doubled_dict(prices: dict<str, f64>) -> list<f64> =>\n    [for key, price in prices: <caret>price * 2.0]")
+        assertTrue(keyTarget is io.github.hhenson.hgl.psi.HglForBinding)
+        assertTrue(priceTarget is io.github.hhenson.hgl.psi.HglForBinding)
+        assertEquals("key", (keyTarget as HglNamedElement).name)
+        assertEquals("price", (priceTarget as HglNamedElement).name)
+        assertEquals("loop binding", io.github.hhenson.hgl.structure.HglPresentation.kindOf(keyTarget))
+        assertEquals("loop binding", io.github.hhenson.hgl.structure.HglPresentation.kindOf(priceTarget))
+        assertTrue(target("const fn shadowed(key: dict<str, f64>, price: f64) -> list<f64> =>\n    [for key, price in <caret>key: price * 2.0]") is HglParameter)
+    }
+
+    fun testTwoNameListLoopHighlightingAndRename() {
+        val code = """
+            module loops
+            const fn doubled_dict(prices: dict<str, f64>) -> list<str> =>
+                [for key, price in prices: convert<str>(<caret>key) + convert<str>(price)]
+        """.trimIndent()
+        myFixture.configureByText("loops.hgl", code)
+        val highlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        fun coloursAt(offset: Int, length: Int) = highlights
+            .filter { it.startOffset == offset && it.endOffset == offset + length }
+            .mapNotNull { it.forcedTextAttributesKey }
+        val clean = code.replace("<caret>", "")
+        val keyDecl = clean.indexOf("key,")
+        val priceDecl = clean.indexOf("price in")
+        val keyUse = clean.lastIndexOf("key)")
+        val priceUse = clean.lastIndexOf("price)")
+        assertContainsElements(coloursAt(keyDecl, 3), HglColors.LOCAL_VARIABLE)
+        assertContainsElements(coloursAt(priceDecl, 5), HglColors.LOCAL_VARIABLE)
+        assertContainsElements(coloursAt(keyUse, 3), HglColors.LOCAL_VARIABLE)
+        assertContainsElements(coloursAt(priceUse, 5), HglColors.LOCAL_VARIABLE)
+
+        myFixture.renameElementAtCaret("entry_key")
+        assertTrue(myFixture.file.text.contains("[for entry_key, price in prices: convert<str>(entry_key) + convert<str>(price)]"))
     }
 
     fun testParameterResolves() {

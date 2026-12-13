@@ -1,17 +1,12 @@
-module examples.assignment_compound
+struct Row { qty: i64 }
 
-const fn bumped(xs: list<f64>) -> list<f64> {
-    var next = xs
-    next[0] += 1.5
-    return next
-}
+impl const fn getitem_(container: list<Row>, key: i64) -> Row => Row(qty: 0)   # rejects where declared
+impl const fn getitem_(container: list<Row>, key: str) -> Row => Row(qty: 0)   # rejects where declared
+impl const fn getitem_<T>(container: list<T>, key: i64) -> T => container[0]   # rejects where declared
 
-fn stepped(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
-    var next = prices
-    next[0] += by
-    return next
-}
+impl const fn getitem_<C>(container: C, key: i64) -> i64 => 0                  # accepted
 
-test compound {
-    assert bumped([1.0, 2.0]) == [2.5, 2.0]
-}
+const fn first(rows: list<Row>) -> Row => rows[0]                # core's candidate
+const fn named(rows: list<Row>) -> Row => getitem_(rows, 0)      # core's candidate
+const fn count(counts: dict<i64, i64>) -> i64 => counts[0]       # core's candidate, the key 0
+const fn point(track: Track) -> f64 => track[0]                  # the candidate for `Track`

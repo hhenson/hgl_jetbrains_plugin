@@ -1,1 +1,57 @@
-const fn shifted(n: i64) -> i64 => apply(fn(x) => x + n, 7)
+module examples.pack_given
+
+struct Point {
+    x: f64
+    y: f64
+}
+
+const fn scaled(price: f64, factor: f64) -> f64 => price * factor
+
+const fn total(scale: f64, values: ...f64) -> f64 {
+    var sum = 0.0
+    for value in values { sum += value }
+    return sum * scale
+}
+
+const fn passed_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] }
+{
+    let given = {for arg in arg_keys(Ps): args[arg]}
+    return f(...given)
+}
+
+const fn tripled<...Fields>(named: ...{Fields}) -> f64 => scaled(...named, factor: 3.0)
+
+const fn doubled_sum<...Ts>(items: ...Ts) -> f64 => total(2.0, ...items)
+
+const fn made<...Fields>(fields: ...{Fields}) -> Point => Point(...fields)
+
+const fn placed<...Ts>(items: ...Ts) -> Point => Point(...items)
+
+const fn twice_given() -> f64 {
+    # expect-error(name, "argument.duplicate")
+    return tripled(price: 2.0, factor: 4.0)
+}
+
+const fn left_out() -> f64 {
+    # expect-error(type, "argument.missing")
+    return tripled()
+}
+
+const fn unknown() -> f64 {
+    # expect-error(name, "argument.unknown")
+    return tripled(price: 2.0, rate: 1.0)
+}
+
+const fn by_position() -> Point {
+    # expect-error(type, "argument.unexpected")
+    return placed(1.0, 2.0)
+}
+
+test pack_given {
+    assert tripled(price: 2.0) == 6.0
+    assert doubled_sum(1.0, 3.0) == 8.0
+    assert doubled_sum() == 0.0
+    assert passed_on(total, 2.0, 1.0, 3.0) == 8.0
+    assert made(x: 1.0, y: 2.0) == Point(x: 1.0, y: 2.0)
+}

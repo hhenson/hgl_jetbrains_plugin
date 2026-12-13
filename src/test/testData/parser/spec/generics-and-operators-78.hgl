@@ -1,15 +1,10 @@
-module examples.field_types_form
+module examples.pack_any_binds
 
-struct Row {
-    id: i64
-    name: str
-}
+const fn first_key<K, ...Ts>(items: ...Ts) -> K
+    requires any T in types(Ts) { T == list<K> } => items[0][0]
 
-const fn whole<S>(value: S) -> bool requires each T in field_types(S) { T in {i64, str} } => true
-
-# expect-error(name, "name.unknown")
-const fn missing<S>(value: S) -> bool requires each T in field_types(Missing) { T == i64 } => true
-
-test form {
-    assert whole(Row(id: 1, name: "a"))
+test binds {
+    let names: list<str> = ["a"]
+    let sizes: list<i64> = [7]
+    assert first_key(names, sizes) == "a"
 }

@@ -1,0 +1,3 @@
+module examples.shared_part part curves
+
+export const FLAT: f64 = 0.0

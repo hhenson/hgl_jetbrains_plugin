@@ -1,9 +1,7 @@
-export enum Zero { ieee, nan, error }
+fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
 
-operator ratio<L, R, O>(lhs: L, rhs: R) -> O
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
 
-native impl fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
-    requires zero in {.ieee, .nan}
+impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
 
-native impl fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> result<f64, error>
-    requires zero == .error
+impl fn visit(f: fn(i64), a: i64) => f(a)

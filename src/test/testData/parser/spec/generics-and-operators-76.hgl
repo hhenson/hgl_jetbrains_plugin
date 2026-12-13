@@ -1,26 +1,21 @@
-module examples.pack_cardinality
+module examples.pack_views
 
-const fn pair<...Ts{2}>(items: ...Ts) -> i64 => 2
+const fn count_all<...Ts>(items: ...Ts) -> i64 requires each T in types(Ts) { T in {i64, f64} } => 1
 
-const fn some(items: ...i64{1:*}) -> i64 => items[0]
+const fn has_text<...Ts>(items: ...Ts) -> i64 requires any T in types(Ts) { T == str } => 2
 
-const fn few(items: ...i64{1:2}) -> i64 => items[0]
-
-const fn any_number(items: ...i64) -> i64 => 0
-
-test admitted {
-    assert pair(1, "a") == 2
-    assert some(7, 8, 9) == 7
-    assert few(7, 8) == 7
-    assert any_number() == 0
+test views {
+    assert count_all(1, 2.0) == 1
+    assert count_all() == 1
+    assert has_text(1, "a") == 2
 }
 
-test too_few {
-    # expect-error(type, "pack.cardinality")
-    assert pair(1) == 2
+test each_fails {
+    # expect-error(constraint, "requires.unmet")
+    assert count_all(1, "a") == 1
 }
 
-test too_many {
-    # expect-error(type, "pack.cardinality")
-    assert few(1, 2, 3) == 1
+test any_over_none {
+    # expect-error(constraint, "requires.unmet")
+    assert has_text() == 2
 }

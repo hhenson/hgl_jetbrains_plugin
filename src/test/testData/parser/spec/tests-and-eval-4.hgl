@@ -1,16 +1,10 @@
-module examples.eval_placement
+module examples.test_value_code
 
 fn pass(value: i64) -> i64 => value
 
-const fn outside() -> i64 {
-    let seen = eval pass(value: [7])
-    return 7
-}
+const fn twice(value: i64) -> i64 => value * 2
 
-test outer {
-    const fn helper() -> i64 {
-        let seen = eval pass(value: [7])
-        return 7
-    }
-    assert helper() == 7
+test t {
+    let a = pass(1)
+    let b = twice(a)
 }

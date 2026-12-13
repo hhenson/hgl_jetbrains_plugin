@@ -1,2 +1,33 @@
-const fn const(value: i64) -> i64 => value
-const fn example() -> i64 => const(7)
+module examples.pack_values
+
+const fn scaled(price: f64, factor: f64) -> f64 => price * factor
+
+const fn passed_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] }
+{
+    let given = {for arg in arg_keys(Ps): args[arg]}
+    return f(...given)
+}
+
+const fn price_of<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> f64 =>
+    args["price"]
+
+const fn rate_of<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> f64 =>
+    args["rate"]
+
+const fn no_rate() -> f64 {
+    # expect-error(type, "pack.name")
+    return rate_of(scaled, 2.0, 4.0)
+}
+
+const fn stored<...Fields>(named: ...{Fields}) -> i64 {
+    # expect-error(type, "type.mismatch")
+    var held = named
+    return 1
+}
+
+test pack_values {
+    assert passed_on(scaled, 2.0, 4.0) == 8.0
+    assert passed_on(scaled, factor: 4.0, price: 2.5) == 10.0
+    assert price_of(scaled, 2.0, 4.0) == 2.0
+}

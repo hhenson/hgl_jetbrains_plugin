@@ -1,0 +1,22 @@
+module examples.type_text
+
+enum TextMode { on, off }
+
+struct Tagged<const Kind: Type> { value: i64 }
+
+struct Timed<const span: duration> { value: i64 }
+
+struct Scaled<const ratio: f64> { value: i64 }
+
+struct Moded<const mode: TextMode> { value: i64 }
+
+test type_text {
+    assert convert<str>(type(Tagged<type(1)>(value: 1))) == "Tagged<i64>"
+    assert convert<str>(type(Timed<5m>(value: 1))) == "Timed<5m>"
+    assert convert<str>(type(Scaled<1>(value: 1))) == "Scaled<1.0>"
+    assert convert<str>(type(Moded<TextMode.on>(value: 1))) == "Moded<TextMode.on>"
+
+    let integer: Type = type(1)
+    let keys: set<Type> = [integer, type(2), type(1.0)]
+    assert keys == [type(1), type(1.0)]
+}

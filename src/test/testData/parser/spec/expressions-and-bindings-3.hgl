@@ -1,9 +1,2 @@
-module examples.bindings
-
-const fn doubled(value: i64) -> i64 {
-    var total: i64 = value
-    total += value
-    return total
-}
-
-test arithmetic { assert doubled(3) == 6 }
+operator make_set_<T>(members: ...T) -> set<T>
+operator make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V>

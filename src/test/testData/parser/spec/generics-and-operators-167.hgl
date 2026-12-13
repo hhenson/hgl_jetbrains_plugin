@@ -1,8 +1,27 @@
-operator parse<R, T>(value: T) -> R
-impl const fn parse(value: str) -> result<i64, error> => convert<i64>(value)
+module examples.candidate_parameter_types
 
-const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
-const fn outcome<T>(x: T) -> result<i64, error>
-    requires parse(T) -> result<i64, error> => parse(x)
+operator joined<...As>(args: ...As) -> str
 
-const fn direct(x: str) -> i64 => parse<i64>(x)
+impl const fn joined<...As>(args: ...As) -> str => "value"
+
+impl fn joined<...As>(args: ...As) -> str => "graph"
+
+operator rendered<...As>(args: ...As) -> str
+
+impl const fn rendered<...As>(args: ...As) -> str => "value"
+
+impl fn rendered<...As>{const require_valid: bool = true}(args: ...As) -> str => "graph"
+
+fn wired_joined(count: i64) -> str => joined(count, "a")
+
+fn scalar_joined() -> str => joined(1, "a")
+
+fn wired_rendered(count: i64) -> str => rendered(count, "a")
+
+test phase_preference {
+    assert joined(1, "a") == "value"
+    assert rendered(1, "a") == "value"
+    assert eval wired_joined(count: [1]) == ["graph"]
+    assert eval scalar_joined() == ["value"]
+    assert eval wired_rendered(count: [1]) == ["graph"]
+}

@@ -1,18 +1,23 @@
-operator fetch<T, R>(value: T) -> R
+module examples.composition_write_candidates
 
-impl const fn fetch<T>(value: T) -> i64 => 5
-
-impl const fn fetch(value: i64) -> str => "other"
-
-const fn inferred<T>(value: T) -> i64 {
-    let answer = fetch(value)
-    return answer
+fn marked(book: dict<str, f64>, symbol: str, price: f64) -> dict<str, f64> {
+    var next = book
+    next[symbol] = price
+    return next
 }
 
-operator items_of<T, C>(value: T) -> C
+fn placed(row: list<f64>, at: i64, price: f64) -> list<f64> {
+    var next = row
+    next[at] = price
+    return next
+}
 
-impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
+fn weighted(price: f64) -> f64 {
+    var weights = [1.0, 2.0]
+    weights[0] = 3.0
+    return price * weights[0]
+}
 
-impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
-
-const fn first_of<T>(value: T) -> i64 => items_of(value)[0]
+test value_place {
+    assert eval weighted(price: [2.0]) == [6.0]
+}

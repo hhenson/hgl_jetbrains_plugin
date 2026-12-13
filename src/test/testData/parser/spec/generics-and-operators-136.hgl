@@ -1,0 +1,22 @@
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+fn rebid(quote: atomic<Quote>, price: f64) -> atomic<Quote> {
+    var next = quote
+    next.bid = price                                            # a node: the payload, its `bid` from `price`
+    return next
+}
+
+fn marked(book: dict<str, f64>, symbol: str, price: f64) -> dict<str, f64> {
+    var next = book
+    next[symbol] = price                                        # setitem_: `next` is rebound
+    return next
+}
+
+fn placed(row: list<f64>, at: i64, price: f64) -> list<f64> {
+    var next = row
+    setitem_{outside: .skip}(next, at, price)                   # `next[at] = price`, under the option
+    return next
+}

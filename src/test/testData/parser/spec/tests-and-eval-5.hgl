@@ -1,6 +1,16 @@
-module examples.rejection
+module examples.eval_placement
 
-# expect-error(type, "rolling_window.size_kind")
-fn invalid(value: rolling_window<f64, 5m, 3>) { when {} }
+fn pass(value: i64) -> i64 => value
 
-test survives { assert true }
+const fn outside() -> i64 {
+    let seen = eval pass(value: [7])
+    return 7
+}
+
+test outer {
+    const fn helper() -> i64 {
+        let seen = eval pass(value: [7])
+        return 7
+    }
+    assert helper() == 7
+}
