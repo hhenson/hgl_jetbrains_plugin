@@ -103,8 +103,8 @@ abstract class HglStatementSurrounder(
         val manager = PsiDocumentManager.getInstance(project)
         manager.commitDocument(document)
         val start = elements.first().textRange.startOffset
-        val end = elements.last().textRange.endOffset
         val file = elements.first().containingFile
+        val end = withTrailingComments(file, elements.last().textRange.endOffset)
         val chars = document.charsSequence
         val body = chars.subSequence(start, end).toString()
 
@@ -112,7 +112,7 @@ abstract class HglStatementSurrounder(
         val breakBefore = chars.subSequence(lineStart, start).isNotBlank()
         var from = start
         if (breakBefore) while (chars[from - 1] == ' ' || chars[from - 1] == '\t') from--
-        val breakAfter = trailingCode(file, document.getLineEndOffset(document.getLineNumber(end)), end)
+        val breakAfter = trailingCode(chars, document.getLineEndOffset(document.getLineNumber(end)), end)
 
         var to = end
         if (breakAfter) while (chars[to] == ' ' || chars[to] == '\t') to++
@@ -133,14 +133,28 @@ abstract class HglStatementSurrounder(
         return result
     }
 
-    /** Code after the selection on its last line, other than a comment that stays with it. */
-    private fun trailingCode(file: PsiFile, lineEnd: Int, end: Int): Boolean {
+    /**
+     * The end of the comments that share the statement's last line. They move into the body with
+     * the statement; a comment on a later line stays where it is.
+     */
+    private fun withTrailingComments(file: PsiFile, end: Int): Int {
         val chars = file.viewProvider.contents
         var offset = end
+        while (true) {
+            var next = offset
+            while (next < chars.length && (chars[next] == ' ' || chars[next] == '\t')) next++
+            if (next >= chars.length || chars[next] == '\n' || chars[next] == '\r') return offset
+            val leaf = file.findElementAt(next) ?: return offset
+            if (leaf.node.elementType !in HglTokenSets.COMMENTS) return offset
+            offset = leaf.textRange.endOffset
+        }
+    }
+
+    /** Whether code follows [end] on its line. Same-line comments are already inside the selection. */
+    private fun trailingCode(chars: CharSequence, lineEnd: Int, end: Int): Boolean {
+        var offset = end
         while (offset < lineEnd && (chars[offset] == ' ' || chars[offset] == '\t')) offset++
-        if (offset >= lineEnd) return false
-        val leaf = file.findElementAt(offset) ?: return false
-        return leaf.node.elementType !in HglTokenSets.COMMENTS
+        return offset < lineEnd
     }
 }
 

@@ -56,9 +56,9 @@ internal fun docSections(text: String, openingLineIsSummary: Boolean = false): L
     val lines = text.lines()
     val fences = fencedLines(text)
     fun headingAt(index: Int): String? {
-        if (index in fences) return null
+        if (index in fences || (index == 0 && openingLineIsSummary)) return null
         val line = lines[index].trimEnd(' ', '\t')
-        if (line in docHeadings && !(index == 0 && openingLineIsSummary)) return line
+        if (line in docHeadings) return line
         if (!line.endsWith(':') || line.first() in " \t") return null
         var next = index + 1
         while (next < lines.size && lines[next].docBlank()) next++
@@ -67,9 +67,13 @@ internal fun docSections(text: String, openingLineIsSummary: Boolean = false): L
     var i = 0
     while (i < lines.size) {
         val heading = headingAt(i)
-        val recognized = heading in docHeadings && !(i == 0 && openingLineIsSummary)
         if (heading != null) i++
         val body = mutableListOf<String>()
+        // A colon-ended summary stays prose. Dedent its contents so that their Markdown blocks still render.
+        if (i == 0 && openingLineIsSummary && lines[0].trimEnd(' ', '\t').endsWith(':')) {
+            body += lines[i++]
+            while (i < lines.size && (lines[i].docBlank() || lines[i].startsWith("    "))) body += lines[i++].removePrefix("    ")
+        }
         while (i < lines.size) {
             val line = lines[i]
             if (headingAt(i) != null) break
@@ -78,7 +82,7 @@ internal fun docSections(text: String, openingLineIsSummary: Boolean = false): L
             i++
         }
         val content = body.dropWhile { it.docBlank() }.dropLastWhile { it.docBlank() }
-        if (heading != null || content.isNotEmpty()) sections += HglDocSection(heading, content, recognized)
+        if (heading != null || content.isNotEmpty()) sections += HglDocSection(heading, content)
     }
     return sections
 }

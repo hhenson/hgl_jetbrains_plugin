@@ -7,11 +7,13 @@ import com.intellij.execution.configurations.RuntimeConfigurationError
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
+import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.application.smartReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.annotations.TestOnly
 import java.io.IOException
 import java.nio.file.FileVisitOption
 import java.nio.file.FileVisitResult
@@ -58,6 +61,9 @@ internal class HglProjectTargets(private val project: Project, private val corou
     @Volatile private var catalog = Catalog(emptySet(), emptyMap())
 
     override fun dispose() {}
+
+    @get:TestOnly
+    val isCurrent get() = catalogVersion == changes.value
 
     fun start() {
         if (started) return
@@ -176,10 +182,23 @@ internal class HglProjectTargets(private val project: Project, private val corou
         // Run can be clicked immediately after Save or before project startup completes.
         val paths = if (catalogVersion == changes.value) catalog.modules[name].orEmpty() else {
             val expected = HglModuleIndex.Companion.Header(name, application = false)
-            filesUnder(roots).filter { header(it) == expected }.sorted().map(Path::toString)
+            // With no configured roots, select from the same project scope as the catalog.
+            val files = roots.ifEmpty { listOf(Path.of(requireNotNull(project.basePath))) }
+            val parts = filesUnder(files).filter { header(it) == expected }
+            (if (roots.isEmpty()) inProjectScope(parts) else parts).sorted().map(Path::toString)
         }
         if (paths.isEmpty()) throw RuntimeConfigurationError("Module $name is absent from the HGL source roots.")
         return paths
+    }
+
+    /** A file the IDE has not seen yet takes the answer of its nearest known folder. */
+    private fun inProjectScope(files: List<Path>): List<Path> = runReadActionBlocking {
+        val scope = GlobalSearchScope.projectScope(project)
+        val fileSystem = LocalFileSystem.getInstance()
+        files.filter { file ->
+            val known = generateSequence(file) { it.parent }.firstNotNullOfOrNull(fileSystem::findFileByNioFile)
+            known != null && scope.contains(known)
+        }
     }
 
     private fun install(next: Catalog) {

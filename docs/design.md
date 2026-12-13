@@ -117,8 +117,10 @@ declared at module scope, including those in importing modules. Named
 constructor arguments select the struct's field record. The editor recognizes `Options:`, `Rules:` and `Status:` in
 both source comments and exported documentation. Parameter descriptions keep
 their Markdown after the common continuation indent is removed. A heading beside
-the opening comment delimiter is prose. The export records this distinction in
-the section’s `recognized` field.
+the opening comment delimiter is prose. Source documentation keeps that line in
+the summary and removes the four-space indent from any contents below a
+colon-ended one, so their Markdown blocks render. The export records it as a
+section whose `recognized` field is false.
 
 ## Compiler diagnostics on save
 
@@ -216,7 +218,13 @@ owns selection and outcomes.
 HGL tests use the platform test results tree. The converter reads the
 compiler's stdout case headers and indented details. Executable and rejection
 cases retain their compiler identities. A “not run” outcome appears as
-skipped. Compiler invocation failures appear as runner errors. A failed case's
+skipped. Compiler invocation failures appear as runner errors. When the
+compiler's stderr renders an error before any case runs, the runner error takes
+the primary `┌─ path:line:column` location of the first rendered error and
+opens it like a case failure. The scan reads stderr line by line, so output
+before or after the error cannot hide it, and it stops at that error's end: an
+error without a location, or one followed by another diagnostic, leaves the
+runner error without a source action. A failed case's
 positioned assertion or unexpected-rejection diagnostic supplies the IDE source
 action; an unmet expectation supplies its line when no positioned diagnostic
 exists. Navigation preserves the written path through linked source roots and
@@ -525,7 +533,8 @@ selects that construct's unit. The platform's line mover never runs on HGL. Line
 The IDE discovers applications in the source roots and test modules in the
 test roots (source roots by default). With no configured roots it uses indexed
 HGL sources under the project directory. Saving a source file updates its header. A path or source-root
-change rebuilds the catalog. Generated Run/Debug configurations live in the
+change rebuilds the catalog. A module suite run before the catalog catches up reads current headers
+from disk within the same roots or project scope, so excluded parts stay out. Generated Run/Debug configurations live in the
 IDE workspace. Removing a declaration retires its generated entry.
 
 A module selection passes one `--test-path` per module part. A project
