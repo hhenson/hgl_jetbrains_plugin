@@ -13,6 +13,7 @@ import com.intellij.openapi.externalSystem.service.project.manage.ExternalProjec
 import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.progress.EmptyProgressIndicator
+import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
 import io.github.hhenson.hgl.documentation.HglGenerateDocs
 import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildAction
@@ -308,7 +309,7 @@ class HglCompilerRunTest : HglEditorFixture() {
     fun testGenerateDocsHandlesUnmarkedLegacyAndNewSites() {
         val root = FileUtil.createTempDirectory("hgl docs", null, true)
         val source = root.resolve("guide.hgl")
-        source.writeText("module guide\nexport const fn greeting() -> str => \"Hello\"\n")
+        source.writeText("module guide\n/** Welcomes the reader. */\nexport const fn greeting() -> str => \"Hello\"\n")
         val existing = root.resolve("legacy").apply { mkdir() }
         existing.resolve("index.html").writeText("old site")
         existing.resolve("documentation.json").writeText("old model")
@@ -338,7 +339,10 @@ class HglCompilerRunTest : HglEditorFixture() {
         output.resolve("notes.txt").writeText("keep")
         assertEquals(index, HglGenerateDocs.generate(project, null, EmptyProgressIndicator()).toFile())
         assertTrue(index.isFile)
-        assertTrue(output.resolve("documentation.json").readText().contains("greeting"))
+        myFixture.configureByText("consumer.hgl", "module consumer\nuse guide::{greeting}\nconst fn read() => gre<caret>eting()")
+        val targets = HglDocumentationTargetProvider().documentationTargets(myFixture.file, myFixture.caretOffset)
+        val hint = targets.single().computeDocumentationHint()!!
+        assertTrue(hint, "Welcomes the reader." in hint)
         assertEquals("keep", output.resolve("notes.txt").readText())
     }
 
