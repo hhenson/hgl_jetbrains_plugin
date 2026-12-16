@@ -1,5 +1,6 @@
 package io.github.hhenson.hgl
 
+import com.google.gson.JsonParser
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -262,12 +263,34 @@ class HglDocModelTest : HglEditorFixture() {
         assertEmpty(targets(consumer + "const fn show() => lib::Clo<caret>sed()"))
     }
 
+    fun testV2ExportWithoutErrorCodes() = checkV2Export(withErrorCodes = false)
+
+    fun testV2ExportWithErrorCodes() = checkV2Export(withErrorCodes = true)
+
+    private fun checkV2Export(withErrorCodes: Boolean) {
+        val export = JsonParser.parseString(model).asJsonObject
+        export.addProperty("schemaVersion", 2)
+        if (withErrorCodes) {
+            val module = export.getAsJsonArray("modules").single { it.asJsonObject["name"].asString == "examples.apidoc" }
+            module.asJsonObject.add("errorCodes", JsonParser.parseString("""
+                [{"code":"order.refused","documentation":null,
+                  "source":{"module":"examples.apidoc","part":null,"file":"codes.hgl","line":4,"column":5}}]
+            """))
+        }
+        myFixture.addFileToProject("documentation.json", export.toString())
+        val target = targets("module consumer\nuse examples.apidoc as api\nfn g() => api::shif<caret>ted(2)").single()
+        val hint = target.computeDocumentationHint()!!
+        assertTrue(hint, "A public operator's own documentation." in hint)
+    }
+
     fun testModelChangesInvalidateOldTargetsAndUnknownVersionsAreIgnored() {
         val json = myFixture.addFileToProject("documentation.json", model)
         val code = "module consumer\nuse examples.apidoc as api\nfn g() => api::shif<caret>ted(2)"
         val pointer = targets(code).single().createPointer()
         val doc = PsiDocumentManager.getInstance(project).getDocument(json)!!
-        WriteCommandAction.runWriteCommandAction(project) { doc.setText("""{"schemaVersion":2,"modules":[]}""") }
+        val unknown = JsonParser.parseString(model).asJsonObject
+        unknown.addProperty("schemaVersion", 3)
+        WriteCommandAction.runWriteCommandAction(project) { doc.setText(unknown.toString()) }
         PsiDocumentManager.getInstance(project).commitDocument(doc)
         assertNull(pointer.dereference())
         assertEmpty(targets(code))
