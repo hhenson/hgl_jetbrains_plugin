@@ -92,7 +92,7 @@ its compiler export when source is unavailable.
 For native properties, the receiver’s declared type supplies the owner.
 An injected capability denotes its Core type even if a local type has the same
 name. Property completion and navigation use indexed source. Quick Documentation
-also reads native property records in the version 1 export.
+also reads native property records in the compiler export.
 
 Source comments can link to a public declaration or member through a visible
 file import (for example, `prices::Quote.bid`). A parameter that hides the
@@ -104,8 +104,10 @@ separate targets. The IDE handles unsaved edits directly. A future tooltip
 with inferred types or the selected overload would need a compiler query
 mapping a source position to its resolved declaration and instantiated type.
 
-An optional version 1 compiler export supplies documentation for modules
-without indexed source. The plugin caches the model against its JSON file.
+An optional compiler export supplies documentation for modules without indexed
+source. The plugin accepts schema versions 1 and 2 and rejects other versions.
+It ignores the optional module-level `errorCodes` field in version 2.
+The plugin caches the model against its JSON file.
 Canonical names group overloads. Kind and source location distinguish them.
 A bundled `<core>/` location is a display name. Exported comments use their
 own module for links. The model does not record imports or call-site bindings.

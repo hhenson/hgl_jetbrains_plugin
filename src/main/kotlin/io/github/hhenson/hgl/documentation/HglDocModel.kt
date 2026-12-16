@@ -33,7 +33,7 @@ internal class HglDocModel(private val byName: Map<String, List<ExportedDoc>>) {
 
     companion object {
         private val empty = HglDocModel(emptyMap())
-        private val key = Key.create<CachedValue<HglDocModel>>("hgl.documentation.v1")
+        private val key = Key.create<CachedValue<HglDocModel>>("hgl.documentation")
 
         fun forFile(file: HglFile): HglDocModel {
             val project = file.project
@@ -65,7 +65,7 @@ internal class HglDocModel(private val byName: Map<String, List<ExportedDoc>>) {
             try {
                 val root = JsonParser.parseString(text).asJsonObject
                 val version = root.get("schemaVersion")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
-                if (version?.isNumber != true || version.asString != "1") return empty
+                if (version?.isNumber != true || version.asString !in listOf("1", "2")) return empty
                 val records = root.objects("modules").flatMap { module -> module.objects("declarations").map { record(it) } }
                 return HglDocModel(records.flatMap { listOf(it) + it.members }.groupBy { it.canonicalName })
             } catch (_: JsonParseException) {
