@@ -105,8 +105,9 @@ with inferred types or the selected overload would need a compiler query
 mapping a source position to its resolved declaration and instantiated type.
 
 An optional compiler export supplies documentation for modules without indexed
-source. The plugin accepts schema versions 1 and 2 and rejects other versions.
-It ignores the optional module-level `errorCodes` field in version 2.
+source. The plugin accepts schema versions 1, 2 and 3 and rejects other versions.
+It ignores the module-level `errorCodes` field of version 2 and the
+declaration-level `expects` lines of version 3.
 The plugin caches the model against its JSON file.
 Canonical names group overloads. Kind and source location distinguish them.
 A bundled `<core>/` location is a display name. Exported comments use their

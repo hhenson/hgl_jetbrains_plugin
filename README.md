@@ -132,7 +132,7 @@ To run one documentation example, paste its printed name, such as
 `demo::Box.value#example-1`, into an **HGL Test** run configuration with
 the project’s source roots.
 
-For modules outside the project, use a version 1 or 2 `documentation.json` export.
+For modules outside the project, use a version 1, 2 or 3 `documentation.json` export.
 New projects read it from the configured documentation directory. Use **Documentation model override** in the HGL build settings for another file. Generate it with the compiler’s JSON format:
 
 ```sh
