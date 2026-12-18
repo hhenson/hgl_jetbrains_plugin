@@ -168,9 +168,52 @@ fails, the action stops before writing the IDE’s JSON model.
 Build runs `hgl build --target hgraph --compile-commands --out <buildDir> -- <roots>` in
 the project directory for Release. Debug adds `--debug` and writes to
 `<buildDir>/debug`. On success the plugin refreshes the generated files under `buildDir`.
-Clean and Rebuild (HGL 0.2.10+) passes `--clean` on the same compiler invocation for the
+Clean and Rebuild passes `--clean` on the same compiler invocation for the
 selected profile. The compiler owns cleanup and the workspace lock. Both
 actions reuse the standard compilation database refresh on success.
+
+Each build is a Build tool window entry that streams the compiler's stdout and
+stderr as they arrive. The compiler is silent while Ninja and the C++ compiler run,
+so every second the IDE polls the compiler's process tree. After 10 quiet seconds,
+then every 30, it reports the elapsed time and the tools running. A compiler that
+has written nothing, run no tool and used no CPU for the last 60 seconds is
+reported as possibly waiting for another build's lock. Where the OS gives no CPU
+time, no stall is reported. Cancel and the view's Stop kill the compiler's whole
+process tree, so no orphaned tool keeps the lock. A failure's summary names the
+exit code and what to update; the output it streamed is not repeated. Run and
+Test write the same reports to their console as system text, from the time the
+process starts. Their Stop interrupts the compiler, then kills what is left of
+its process tree after 5 seconds. The kill reads the tree again, from the
+compiler and every process saved when Stop began, so tools started meanwhile end
+too. `HglProcessWatchTest` checks these rules on a scripted clock.
+`HglCompilerProcessTest` drives fake compilers through FIFOs and waits for their
+output, progress and exit events. They run until killed, so it runs only in the
+compiler-backed tier (`HGL_TEST_CLI`).
+
+The IDE resolves the configured compiler once, to the first executable file on
+`PATH`, and runs that file for both `hgl --version` and the build, run or test.
+On Windows the lookup reads `Path` in any case and tries `PATHEXT`. A missing
+executable names the `PATH` searched. Before a build the IDE runs
+`hgl --version` and logs the path and version. A version that was read is kept
+for each compiler file; a timeout or failure is asked again. Cancel kills the
+probe, and no compiler starts after it. Run and Test start the probe with the
+process and Stop kills it. A failure waits at most 0.5 s for the probe; a later
+answer, or a probe that cannot run, becomes an "HGL compiler version"
+notification. `gradle.properties` records the minimum and tested compiler
+releases and the hgl_core revisions of `spec/hgl_core` and of the tested
+compiler. `tools/test_readme_release.py` keeps the releases equal to the README
+and the revisions equal to the submodule pins. A compiler below the minimum
+fails the build before it starts. A build, run or test that fails with another
+release appends a note naming the plugin, both compiler and hgraph versions,
+the hgl_core revisions, and what to update. `hgl --version` names a release
+only, and builds of one release can bundle different hgl_core revisions, so the
+IDE names the plugin's pin and the tested compiler build's (release, commit from
+`tools/test-compiler.pin`, hgl_core) and says the configured compiler's is not
+reported. When the pins differ and the release does not mismatch, a Core skew
+note, about the tested build, is the only note; a release mismatch already
+carries both revisions. The Build view shows the note once, as
+text before the compiler runs; a failure's summary holds the exit code and any
+new guidance, and the notification holds the compiler's output and the note.
 The optional CLion Compilation Database integration links that file to the current
 project and refreshes the model when the database changes. Moving the build directory
 repoints the database link created by HGL. RustRover reports the generated file path.
