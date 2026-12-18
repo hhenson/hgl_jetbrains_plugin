@@ -2,8 +2,8 @@ package io.github.hhenson.hgl.run
 
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.execution.process.CapturingProcessHandler
+import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.util.SystemInfo
 import java.io.File
 import java.util.Properties
@@ -22,8 +22,12 @@ internal data class HglRelease(val parts: List<Int>) : Comparable<HglRelease> {
     override fun toString() = parts.joinToString(".")
 
     companion object {
-        fun parse(text: String): HglRelease? =
-            Regex("""\d+(?:\.\d+)+""").matchEntire(text.trim())?.value?.split('.')?.map(String::toInt)?.let(::HglRelease)
+        /** The release [text] names, or null when it is not one or a part does not fit an Int. */
+        fun parse(text: String): HglRelease? {
+            val match = Regex("""\d+(?:\.\d+)+""").matchEntire(text.trim()) ?: return null
+            val parts = match.value.split('.').map { it.toIntOrNull() ?: return null }
+            return HglRelease(parts)
+        }
     }
 }
 
@@ -70,10 +74,12 @@ internal data class HglCompilerVersion(val path: String, val release: HglRelease
         }
 
         /**
-         * Runs `hgl --version` with [command]'s executable and environment, once for each compiler file.
-         * Throws an [ExecutionException] that says where the IDE looked when the executable is missing.
+         * Runs `hgl --version` with [command]'s executable and environment. A version that was read is
+         * kept for each compiler file; a timeout or failure is asked again next time. [indicator]'s
+         * Cancel stops the probe. Throws an [ExecutionException] that says where the IDE looked when the
+         * executable is missing.
          */
-        fun of(command: GeneralCommandLine): HglCompilerVersion {
+        fun of(command: GeneralCommandLine, indicator: ProgressIndicator? = null): HglCompilerVersion {
             val file = locate(command)
             val key = file.path
             val stamp = file.lastModified() xor file.length()
@@ -81,26 +87,34 @@ internal data class HglCompilerVersion(val path: String, val release: HglRelease
             val probe = GeneralCommandLine(file.path).withParameters("--version").withWorkDirectory(command.workDirectory)
                 .withEnvironment(command.environment).withParentEnvironmentType(command.parentEnvironmentType)
             val output = try {
-                CapturingProcessHandler(probe).runProcess(PROBE_TIMEOUT_MS)
+                val handler = CapturingProcessHandler(probe)
+                if (indicator != null) handler.runProcessWithProgressIndicator(indicator, PROBE_TIMEOUT_MS)
+                else handler.runProcess(PROBE_TIMEOUT_MS)
             } catch (error: ExecutionException) {
                 throw ExecutionException("Cannot start the HGL compiler ${file.path}: ${error.message}", error)
             }
             val version = if (output.isTimeout) {
                 HglCompilerVersion(file.path, null, null, "no answer within ${PROBE_TIMEOUT_MS / 1000} s")
             } else parse(file.path, output.stdout + "\n" + output.stderr)
-            cache[key] = stamp to version
+            if (!output.isTimeout && !output.isCancelled && output.exitCode == 0 && version.release != null) {
+                cache[key] = stamp to version
+            }
             return version
         }
 
         /** The compiler file [command] starts, by the same PATH the process gets. */
         fun locate(command: GeneralCommandLine): File {
             val name = command.exePath
-            val path = command.effectiveEnvironment["PATH"].orEmpty()
+            val environment = command.effectiveEnvironment
+            // Windows names its variables in any case, as Path or PATH.
+            fun variable(key: String) = environment[key]
+                ?: environment.entries.firstOrNull { SystemInfo.isWindows && it.key.equals(key, ignoreCase = true) }?.value
+            val path = variable("PATH").orEmpty()
             val given = File(name)
             val file = when {
                 given.isAbsolute -> given
                 name.contains('/') || name.contains(File.separatorChar) -> File(command.workDirectory ?: File("."), name)
-                else -> PathEnvironmentVariableUtil.findInPath(name, path, null)
+                else -> findInPath(name, path, if (SystemInfo.isWindows) variable("PATHEXT") ?: DEFAULT_PATHEXT else null)
             }
             if (file == null || !file.isFile) {
                 val where = if (file == null) "on PATH ($path)" else "at ${file.path}"
@@ -108,6 +122,23 @@ internal data class HglCompilerVersion(val path: String, val release: HglRelease
             }
             if (!file.canExecute()) throw ExecutionException("The HGL compiler ${file.path} is not executable. $INSTALL_COMPILER")
             return file
+        }
+
+        private const val DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD"
+
+        /**
+         * The first file named [name] in the [path] directories. With [extensions] (Windows' PATHEXT),
+         * a name without one of them is also tried with each, as Windows starts it.
+         */
+        internal fun findInPath(name: String, path: String, extensions: String?): File? {
+            val suffixes = extensions?.split(';')?.map(String::trim)?.filter(String::isNotEmpty)
+                ?.takeUnless { list -> list.any { name.endsWith(it, ignoreCase = true) } }
+            val separator = if (extensions != null) ';' else File.pathSeparatorChar
+            for (directory in path.split(separator).filter(String::isNotBlank)) {
+                val candidates = listOf(name) + suffixes.orEmpty().flatMap { listOf(name + it.lowercase(), name + it) }
+                candidates.map { File(directory, it) }.firstOrNull { it.isFile }?.let { return it }
+            }
+            return null
         }
 
         internal const val PROBE_TIMEOUT_MS = 15_000

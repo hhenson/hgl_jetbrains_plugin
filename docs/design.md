@@ -175,15 +175,22 @@ actions reuse the standard compilation database refresh on success.
 Each build is a Build tool window entry that streams the compiler's stdout and
 stderr as they arrive. The compiler is silent while Ninja and the C++ compiler run,
 so every second the IDE polls the compiler's process tree. After 10 quiet seconds,
-then every 30, it reports the elapsed time and the tools running. A compiler that runs no tool
-and uses no CPU for 60 seconds is reported as possibly waiting for another
-build's lock. Cancel and the view's Stop kill the compiler's whole process tree,
+then every 30, it reports the elapsed time and the tools running. A compiler that writes
+nothing, runs no tool and uses no CPU for 60 seconds is reported as possibly
+waiting for another build's lock. Where the OS gives no CPU time, no stall is
+reported. Cancel and the view's Stop kill the compiler's whole process tree,
 so no orphaned tool keeps the lock. Run and Test write the same reports to their
-console as system text. Their Stop interrupts the compiler, then kills what is
-left of its process tree after 5 seconds.
+console as system text, from the time the process starts. Their Stop interrupts
+the compiler, then kills what is left of its process tree after 5 seconds,
+including tools started meanwhile. `HglProcessWatchTest` checks these rules on
+a scripted clock. `HglCompilerProcessTest` runs endless fake compilers in real
+time, so it runs only in the compiler-backed tier (`HGL_TEST_CLI`).
 
-Before a build the IDE runs `hgl --version`, once for each compiler file, and
-logs the path and version. `gradle.properties` records the minimum
+Before a build the IDE runs `hgl --version` and logs the path and version. A
+version that was read is kept for each compiler file; a timeout or failure is
+asked again. Cancel stops the probe, and no compiler starts after it. On
+Windows the lookup reads `Path` in any case and tries `PATHEXT`. Run and Test
+start the probe with the process, and a failure waits at most 0.5 s for it. `gradle.properties` records the minimum
 and tested compiler releases, and `tools/test_readme_release.py` keeps them
 equal to the README. A compiler below the minimum fails the build before it
 starts. A build, run or test that fails with another release appends a note

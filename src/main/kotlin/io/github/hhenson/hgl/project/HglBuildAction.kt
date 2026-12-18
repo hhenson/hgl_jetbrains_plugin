@@ -139,6 +139,7 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
         internal fun build(
             project: Project, selected: String?, indicator: ProgressIndicator,
             debug: Boolean = false, clean: Boolean = false, output: HglBuildOutput = HglBuildOutput.NONE,
+            timing: HglProcessWatch.Timing = HglProcessWatch.Timing.DEFAULT,
         ): VirtualFile {
             val root = Path.of(requireNotNull(project.basePath))
             val settings = project.buildSettings()
@@ -156,15 +157,18 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
                 .withParameters(sources)
             indicator.checkCanceled()
             output.progress(command.commandLineString)
-            val version = HglCompilerVersion.of(command)
+            val version = HglCompilerVersion.of(command, indicator)
+            indicator.checkCanceled()
             output.progress("Compiler: ${version.path}, ${version.described}")
             val mismatch = version.mismatch()
             if (mismatch != null) {
                 if (!version.isSupported) throw ExecutionException(mismatch)
                 output.text("$mismatch\n", true)
             }
+            // Nothing is started, and no --clean removes files, once Cancel was pressed.
+            indicator.checkCanceled()
             val result = try {
-                run(command, indicator, output)
+                run(command, indicator, output, timing)
             } finally {
                 // A failed or cancelled clean can also remove previously indexed files.
                 if (clean) refreshWorkspace(out)
@@ -191,10 +195,12 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
         private const val CANCEL_WAIT_MS = 10_000L
 
         /** Runs the compiler, streaming its output and progress; Cancel kills it with its build tools. */
-        private fun run(command: GeneralCommandLine, indicator: ProgressIndicator, output: HglBuildOutput): ProcessOutput {
+        private fun run(
+            command: GeneralCommandLine, indicator: ProgressIndicator, output: HglBuildOutput, timing: HglProcessWatch.Timing,
+        ): ProcessOutput {
             val result = ProcessOutput()
             val handler = OSProcessHandler(command)
-            val watch = HglProcessWatch(handler.process)
+            val watch = HglProcessWatch.of(handler.process, timing)
             handler.addProcessListener(object : CapturingProcessAdapter(result) {
                 override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
                     if (outputType == ProcessOutputType.SYSTEM) return
@@ -208,9 +214,11 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
             while (!handler.waitFor(POLL_MS)) {
                 if (indicator.isCanceled) {
                     // Kill the compiler's whole process tree, so no build tool keeps the build lock.
-                    val tree = handler.process.toHandle().let { it.descendants().toList() + it }
+                    val process = handler.process
+                    val tree = process.toHandle().let { it.descendants().toList() + it }
                     handler.destroyProcess()
-                    tree.filter(ProcessHandle::isAlive).forEach { it.destroyForcibly() }
+                    (tree + process.toHandle().descendants().toList()).distinct()
+                        .filter(ProcessHandle::isAlive).forEach { it.destroyForcibly() }
                     handler.waitFor(CANCEL_WAIT_MS)
                     throw ProcessCanceledException()
                 }

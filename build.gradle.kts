@@ -176,8 +176,9 @@ tasks.withType<Test>().configureEach {
     if (runsCompilerTests) {
         outputs.upToDateWhen { false }
     } else {
+        // HglCompilerProcessTest also waits on real time, with endless fake compilers.
         exclude("**/HglCompilerRunTest.class", "**/HglCheckOnSaveTest.class",
-            "**/HglDebugApplicationTest.class", "**/HglDebugTestSuiteTest.class")
+            "**/HglDebugApplicationTest.class", "**/HglDebugTestSuiteTest.class", "**/HglCompilerProcessTest.class")
     }
     // Compiler tests also build native fixtures and run them under LLDB.
     timeout = Duration.ofMinutes(if (runsCompilerTests) 10 else 5)
