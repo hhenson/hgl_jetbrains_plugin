@@ -172,14 +172,17 @@ class HglCompilerFeedbackTest : HglFakeCompilerFixture() {
     private val pins = HglPins(core = "2f1df0a633608abb50b955323090d9834938ba95", testedRelease = HglRelease(listOf(2026, 12, 3)),
         testedCommit = "480102a3367ea6571e01cf2f44638ab769ae3036", testedCore = "8817cc670aba4a7930d8765315ffa8b512088792")
 
+    /** The shipped release pins with the example's Core pins, so a new tested release leaves release selection intact. */
+    private val shipped get() = HglPins.CURRENT.copy(core = pins.core, testedCore = pins.testedCore)
+
     fun testCoreRevisionsNameThePinsAndNeverAttributeThemToTheConfiguredCompiler() {
         // Two builds of one release report the same version, so a version cannot say which hgl_core it bundles.
         val reported = "hgl 2026.12.3 (hgraph 0.9.35)"
         val revisions = HglCompilerVersion.parse("/opt/hgl", reported).coreRevisions(pins)
         assertEquals("Core: the plugin pins hgl_core 2f1df0a; the tested compiler (hgl 2026.12.3, build 480102a) bundles " +
             "hgl_core 8817cc6. hgl 2026.12.3 (hgraph 0.9.35) does not report the hgl_core it bundles.", revisions)
-        // The compiler that reports the tested release is not claimed to bundle the tested build's hgl_core.
-        assertNull(HglCompilerVersion.parse("/opt/hgl", reported).mismatch(pins))
+        // The compiler that reports the shipped tested release is not claimed to bundle the tested build's hgl_core.
+        assertNull(HglCompilerVersion.parse("/opt/hgl", "hgl ${HglCompatibility.tested}").mismatch(shipped))
         assertFalse(revisions, "/opt/hgl bundles" in revisions || "hgl 2026.12.3 (hgraph 0.9.35) bundles" in revisions)
         val newer = HglCompilerVersion.parse("/opt/hgl", "hgl 2099.1.1 (hgraph 9.9.9)").mismatch(pins)!!
         assertTrue(newer, "does not report the hgl_core it bundles" in newer && "tested compiler (hgl 2026.12.3, build 480102a)" in newer)
@@ -192,15 +195,19 @@ class HglCompilerFeedbackTest : HglFakeCompilerFixture() {
                 "build 480102a) bundles hgl_core 8817cc6."))
             assertTrue(skew, "does not report" in skew && "If this is the tested build" in skew)
         }
-        val aligned = pins.copy(testedCore = pins.core)
-        assertNull(HglCompilerVersion.parse("/opt/hgl", "hgl 2026.12.3").coreSkew(aligned))
-        // The note a tested release gets is the skew; a release mismatch carries the revisions instead, once.
-        val tested = HglCompilerVersion.parse("/opt/hgl", "hgl 2026.12.3")
-        assertEquals(tested.coreSkew(pins), tested.compatibilityNote(pins))
-        val older = HglCompilerVersion.parse("/opt/hgl", "hgl 2026.11.1")
-        assertEquals(older.mismatch(pins), older.compatibilityNote(pins))
-        assertEquals(1, Regex("Core:").findAll(older.compatibilityNote(pins)!!).count())
-        assertNull(HglCompilerVersion.parse("/opt/hgl", "hgl 2026.12.3").compatibilityNote(aligned))
+        // Release selection uses the shipped tested release; only the Core pins vary.
+        val aligned = shipped.copy(testedCore = shipped.core)
+        val tested = HglCompilerVersion.parse("/opt/hgl", "hgl ${HglCompatibility.tested}")
+        assertNull(tested.coreSkew(aligned))
+        assertNull(tested.compatibilityNote(aligned))
+        // The tested release's note is the skew; a release mismatch carries the revisions instead, once, and no skew note.
+        assertEquals(tested.coreSkew(shipped), tested.compatibilityNote(shipped))
+        for (reported in listOf("hgl 2026.11.1", "hgl 2099.1.1")) {
+            val other = HglCompilerVersion.parse("/opt/hgl", reported)
+            assertEquals(other.mismatch(shipped), other.compatibilityNote(shipped))
+            assertEquals(1, Regex("Core:").findAll(other.compatibilityNote(shipped)!!).count())
+            assertFalse(other.compatibilityNote(shipped)!!, "Core skew" in other.compatibilityNote(shipped)!!)
+        }
     }
 
     fun testShippedPinsAreKnown() {

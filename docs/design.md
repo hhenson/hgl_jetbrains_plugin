@@ -209,8 +209,9 @@ the hgl_core revisions, and what to update. `hgl --version` names a release
 only, and builds of one release can bundle different hgl_core revisions, so the
 IDE names the plugin's pin and the tested compiler build's (release, commit from
 `tools/test-compiler.pin`, hgl_core) and says the configured compiler's is not
-reported. When the two pins differ, a Core skew note, about the tested build and
-independent of the release, follows. The Build view shows the note once, as
+reported. When the pins differ and the release does not mismatch, a Core skew
+note, about the tested build, is the only note; a release mismatch already
+carries both revisions. The Build view shows the note once, as
 text before the compiler runs; a failure's summary holds the exit code and any
 new guidance, and the notification holds the compiler's output and the note.
 The optional CLion Compilation Database integration links that file to the current
