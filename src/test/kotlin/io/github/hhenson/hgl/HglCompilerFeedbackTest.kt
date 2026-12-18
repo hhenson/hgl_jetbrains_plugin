@@ -29,6 +29,7 @@ import io.github.hhenson.hgl.run.HglCompatibility
 import io.github.hhenson.hgl.run.HglCompilerVersion
 import io.github.hhenson.hgl.run.HglProcessWatch
 import io.github.hhenson.hgl.run.HglRelease
+import io.github.hhenson.hgl.run.appendHomebrewBin
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Future
@@ -205,6 +206,23 @@ class HglCompilerFeedbackTest : HglEditorFixture() {
         val output = events.filterIsInstance<OutputBuildEvent>().joinToString("") { it.message }
         assertTrue(output, "error: boom" in output && "still running" in output)
         assertInstanceOf(events.filterIsInstance<FinishBuildEvent>().single().result, FailureResult::class.java)
+    }
+
+    fun testDesktopPathWithoutHomebrewFindsTheCompilerThere() {
+        if (SystemInfo.isWindows) return
+        // A Finder-launched IDE has no shell PATH; the command builder appends Homebrew's bin.
+        val brew = base.resolve("brew-bin").apply { mkdirs() }
+        val empty = base.resolve("empty-bin").apply { mkdirs() }
+        brew.resolve("hgl").apply { writeText("#!/bin/sh\necho '$tested'\n"); setExecutable(true) }
+        val bare = GeneralCommandLine("hgl").withEnvironment("PATH", empty.path)
+        val message = try {
+            HglCompilerVersion.locate(bare)
+            error("hgl should not be found")
+        } catch (error: ExecutionException) { error.message.orEmpty() }
+        assertTrue(message, "was not found on PATH (${empty.path})" in message)
+        val desktop = GeneralCommandLine("hgl").withEnvironment("PATH", empty.path).apply { appendHomebrewBin(brew.path) }
+        assertEquals(brew.resolve("hgl"), HglCompilerVersion.locate(desktop))
+        assertEquals(HglRelease.parse("${HglCompatibility.tested}"), HglCompilerVersion.of(desktop).release)
     }
 
     fun testVersionParsing() {
