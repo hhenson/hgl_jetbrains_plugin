@@ -66,6 +66,8 @@ val compilerVersions = tasks.register("compilerVersions") {
         "testedHgraph" to providers.gradleProperty("testedHgraph").get(),
         "core" to providers.gradleProperty("core").get(),
         "testedCore" to providers.gradleProperty("testedCore").get(),
+        // The compiler build the tests pin; the one whose hgl_core is testedCore.
+        "testedCommit" to file("tools/test-compiler.pin").readText().trim(),
     )
     val output = layout.buildDirectory.dir("generated/compilerVersions")
     inputs.properties(values)

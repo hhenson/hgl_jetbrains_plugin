@@ -167,14 +167,11 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
             // Launch the file the probe ran, not whatever PATH finds next.
             command.exePath = version.path
             output.progress("Compiler: ${version.path}, ${version.described}")
-            output.progress(version.coreRevisions())
-            val mismatch = version.mismatch()
-            if (mismatch != null) {
-                if (!version.isSupported) throw ExecutionException(mismatch)
-                output.text("$mismatch\n", true)
-            }
-            val core = version.coreMismatch()
-            if (core != null && mismatch == null) output.text("$core\n", true)
+            // The compatibility note goes to the view once, here; a failure's summary does not repeat it.
+            val note = version.compatibilityNote()
+            if (note == null) output.progress(version.coreRevisions())
+            else if (version.isSupported) output.text("$note\n", true)
+            else throw ExecutionException(note)
             // Nothing is started, and no --clean removes files, once Cancel was pressed.
             indicator.checkCanceled()
             val result = try {
@@ -194,9 +191,9 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
                     else -> null
                 }
                 val exited = "hgl build exited with code ${result.exitCode}."
-                val notes = listOfNotNull(mismatch, if (mismatch == null) core else null)
-                val message = listOfNotNull(guidance?.let { "$it\n$detail" } ?: detail.ifEmpty { exited }).plus(notes)
-                throw HglBuildFailure(message.joinToString("\n\n"), listOfNotNull(guidance ?: exited).plus(notes).joinToString("\n\n"))
+                // The view streamed the compiler's output and the note; the notification gets both again.
+                val message = listOfNotNull(guidance?.let { "$it\n$detail" } ?: detail.ifEmpty { exited }, note)
+                throw HglBuildFailure(message.joinToString("\n\n"), listOfNotNull(exited, guidance).joinToString("\n"))
             }
             val path = out.resolve("compile_commands.json")
             if (!Files.isRegularFile(path)) throw ExecutionException("hgl build succeeded but did not produce $path")

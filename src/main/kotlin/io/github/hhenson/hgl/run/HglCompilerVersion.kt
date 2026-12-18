@@ -45,40 +45,49 @@ internal object HglCompatibility {
     val testedHgraph: String = values.getProperty("testedHgraph", "unknown")
     /** The hgl_core revision the plugin's editor support is checked against (spec/hgl_core). */
     val core: String = values.getProperty("core", "unknown")
-    /** The hgl_core revision the tested compiler release bundles. */
+    /** The hgl_core revision the tested compiler build bundles. */
     val testedCore: String = values.getProperty("testedCore", "unknown")
+    /** The compiler commit (tools/test-compiler.pin) that is the tested build of [tested]. */
+    val testedCommit: String = values.getProperty("testedCommit", "unknown")
+}
+
+/** The revisions a Core message names: the plugin's hgl_core, and the tested compiler build's release, commit and hgl_core. */
+internal data class HglPins(val core: String, val testedRelease: HglRelease, val testedCommit: String, val testedCore: String) {
+    companion object {
+        val CURRENT get() = HglPins(HglCompatibility.core, HglCompatibility.tested, HglCompatibility.testedCommit, HglCompatibility.testedCore)
+    }
 }
 
 /** What `hgl --version` said, e.g. `hgl 2026.12.5 (hgraph 0.9.36)`. */
 internal data class HglCompilerVersion(val path: String, val release: HglRelease?, val hgraph: String?, val reported: String) {
     val described get() = release?.let { "hgl $it" + (hgraph?.let { h -> " (hgraph $h)" } ?: "") } ?: "an unrecognised version"
 
-    /** The hgl_core this compiler bundles, where the plugin knows it: that of the tested release. */
-    val core get() = if (release == HglCompatibility.tested) HglCompatibility.testedCore else null
-
-    /** The plugin's and this compiler's hgl_core revisions, or why the compiler's is unknown. */
-    fun coreRevisions(): String {
-        val plugin = "the plugin's editor support follows hgl_core ${HglCompatibility.core.take(7)}"
-        val compiler = core?.let { "$described bundles hgl_core ${it.take(7)}" }
-            ?: ("$described does not report the hgl_core it bundles (hgl ${HglCompatibility.tested} bundles " +
-                "${HglCompatibility.testedCore.take(7)})")
-        return "Core: $plugin; $compiler."
-    }
+    /**
+     * The plugin's hgl_core and the tested compiler build's, and that this compiler's is not reported:
+     * `hgl --version` names a release, and builds of one release can bundle different hgl_core revisions.
+     */
+    fun coreRevisions(pins: HglPins = HglPins.CURRENT): String =
+        "Core: the plugin pins hgl_core ${pins.core.take(7)}; the tested compiler (hgl ${pins.testedRelease}, build " +
+            "${pins.testedCommit.take(7)}) bundles hgl_core ${pins.testedCore.take(7)}. $described does not report the hgl_core it bundles."
 
     /**
-     * Names a known hgl_core difference between the plugin and this compiler, and what to update; null
-     * when they agree or the compiler's revision is unknown. It is independent of the release mismatch.
+     * Names a difference between the plugin's hgl_core and the tested compiler build's; null when they
+     * agree. It does not depend on this compiler's release, whose own hgl_core is unknown.
      */
-    fun coreMismatch(): String? {
-        val compiler = core ?: return null
-        if (compiler == HglCompatibility.core) return null
-        return "Core mismatch: ${coreRevisions().removePrefix("Core: ")} The compiler checks programs against " +
-            "${compiler.take(7)}; the editor's syntax checks follow ${HglCompatibility.core.take(7)}. Where they disagree, " +
-            "the compiler is right. A plugin release that pins hgl_core ${compiler.take(7)} aligns them."
+    fun coreSkew(pins: HglPins = HglPins.CURRENT): String? {
+        if (pins.core == pins.testedCore) return null
+        return "Core skew: the plugin pins hgl_core ${pins.core.take(7)}, but the tested compiler (hgl ${pins.testedRelease}, " +
+            "build ${pins.testedCommit.take(7)}) bundles hgl_core ${pins.testedCore.take(7)}. The editor's syntax checks follow " +
+            "${pins.core.take(7)}; the compiler checks programs against its own hgl_core, which $described does not report. " +
+            "Where they disagree, the compiler is right. If this is the tested build, a plugin release that pins " +
+            "hgl_core ${pins.testedCore.take(7)} aligns them."
     }
 
     /** Names the parts and versions that disagree, Core included, and what to update; null when the compiler is the tested release. */
-    fun mismatch(): String? = releaseMismatch()?.let { "$it ${coreRevisions()}" }
+    fun mismatch(pins: HglPins = HglPins.CURRENT): String? = releaseMismatch()?.let { "$it ${coreRevisions(pins)}" }
+
+    /** What to tell of this compiler's compatibility, once: a version mismatch, else a Core skew; null when there is none. */
+    fun compatibilityNote(pins: HglPins = HglPins.CURRENT): String? = mismatch(pins) ?: coreSkew(pins)
 
     private fun releaseMismatch(): String? {
         val tested = "hgl ${HglCompatibility.tested} (hgraph ${HglCompatibility.testedHgraph})"

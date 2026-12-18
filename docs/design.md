@@ -205,10 +205,14 @@ compiler. `tools/test_readme_release.py` keeps the releases equal to the README
 and the revisions equal to the submodule pins. A compiler below the minimum
 fails the build before it starts. A build, run or test that fails with another
 release appends a note naming the plugin, both compiler and hgraph versions,
-the hgl_core revisions, and what to update. A compiler that does not report its
-hgl_core is named as such. With the tested release, a different hgl_core is
-logged on its own, and a failed run or test notes it, as the editor's checks may then
-differ from the compiler's.
+the hgl_core revisions, and what to update. `hgl --version` names a release
+only, and builds of one release can bundle different hgl_core revisions, so the
+IDE names the plugin's pin and the tested compiler build's (release, commit from
+`tools/test-compiler.pin`, hgl_core) and says the configured compiler's is not
+reported. When the two pins differ, a Core skew note, about the tested build and
+independent of the release, follows. The Build view shows the note once, as
+text before the compiler runs; a failure's summary holds the exit code and any
+new guidance, and the notification holds the compiler's output and the note.
 The optional CLion Compilation Database integration links that file to the current
 project and refreshes the model when the database changes. Moving the build directory
 repoints the database link created by HGL. RustRover reports the generated file path.

@@ -119,11 +119,12 @@ internal class HglProcessWatch(
          * Reports progress for a Run or Test console as system text, and names the parts and versions
          * when a compiler that disagrees with this plugin fails. Reports and the version probe start with
          * the process; Stop cancels the probe. A probe that answers after the failure is reported in a
-         * notification for [project], as is one that cannot run.
+         * notification for [project], as is one that cannot run. [onProbe] hears how the probe ended, so a
+         * test can tell a cancelled probe from one that ran out of time.
          */
         fun attach(
             handler: ProcessHandler, process: Process, command: GeneralCommandLine, project: Project?,
-            timing: Timing = Timing.DEFAULT, graceMs: Long = STOP_GRACE_MS,
+            timing: Timing = Timing.DEFAULT, graceMs: Long = STOP_GRACE_MS, onProbe: (Result<HglCompilerVersion>) -> Unit = {},
         ) {
             val watch = of(process, timing)
             val lock = Any()
@@ -138,6 +139,7 @@ internal class HglProcessWatch(
                         if (probing.get()) Result.failure(ProcessCanceledException())
                         else runCatching { HglCompilerVersion.of(command) { probing.get() } }
                     }, AppExecutorUtil.getAppExecutorService())
+                version?.thenAccept(onProbe)
                 task = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay({
                     if (!process.isAlive || handler.isProcessTerminating || handler.isProcessTerminated) {
                         synchronized(lock) { task?.cancel(false) }
@@ -185,7 +187,7 @@ internal class HglProcessWatch(
 
         /** What a failed run says of the compiler's version: a mismatch, a known Core skew, or why it could not be read. */
         private fun note(answer: Result<HglCompilerVersion>): String? = answer.fold(
-            onSuccess = { it.mismatch() ?: it.coreMismatch() },
+            onSuccess = { it.compatibilityNote() },
             onFailure = { if (it is ProcessCanceledException) null else "The compiler's version could not be read: ${it.message}" },
         )
 

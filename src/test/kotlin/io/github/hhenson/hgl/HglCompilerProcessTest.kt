@@ -14,10 +14,12 @@ import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.SystemInfo
 import io.github.hhenson.hgl.project.HglBuildAction
 import io.github.hhenson.hgl.project.HglBuildFailure
+import io.github.hhenson.hgl.project.HglBuildOutput
 import io.github.hhenson.hgl.run.HglCompatibility
 import io.github.hhenson.hgl.run.HglCompilerVersion
 import io.github.hhenson.hgl.run.HglProcessWatch
 import java.io.File
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -57,7 +59,7 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         return file
     }
 
-    private fun startBuild(indicator: ProgressIndicatorBase, output: Recorder, clean: Boolean = false): Future<Throwable?> =
+    private fun startBuild(indicator: ProgressIndicatorBase, output: HglBuildOutput, clean: Boolean = false): Future<Throwable?> =
         ApplicationManager.getApplication().executeOnPooledThread<Throwable?> {
             try {
                 HglBuildAction.build(project, null, indicator, clean = clean, output = output, timing = eager)
@@ -76,6 +78,13 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
 
     private fun awaitExit(pid: Long) {
         ProcessHandle.of(pid).ifPresent { it.onExit().get() }
+    }
+
+    private fun buildFailure(output: Recorder): HglBuildFailure = try {
+        HglBuildAction.build(project, null, ProgressIndicatorBase().apply { start() }, output = output)
+        error("The build should have failed")
+    } catch (error: HglBuildFailure) {
+        error
     }
 
     private fun console(handler: KillableColoredProcessHandler): Pair<Recorder, Recorder> {
@@ -103,7 +112,7 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         // The Build view streamed the compiler's output; its summary does not repeat it.
         assertTrue(failure.summary, "exited with code 3" in failure.summary)
         assertFalse(failure.summary, "the hgraph SDK is missing" in failure.summary)
-        assertTrue(output.text, "Compiler: " in output.text && tested in output.text && "Core: " in output.text)
+        assertTrue(output.text, "Compiler: " in output.text && tested in output.text && "hgl_core" in output.text)
     }
 
     fun testCancelDuringTheVersionProbeStartsNoBuild() {
@@ -117,6 +126,25 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         assertEquals("started", probing.readText().trim())
         indicator.cancel()
         assertInstanceOf(build.get(), ProcessCanceledException::class.java)
+        assertFalse(base.resolve("ran").exists())
+    }
+
+    fun testCancelAfterTheVersionProbeStartsNoBuild() {
+        if (SystemInfo.isWindows) return
+        compiler(tested, "touch ran")
+        val indicator = ProgressIndicatorBase().apply { start() }
+        val recorder = Recorder()
+        // Cancel from the progress line that follows a successful probe: only the checks after the probe can stop the build.
+        val output = object : HglBuildOutput {
+            override fun text(text: String, stderr: Boolean) = recorder.text(text, stderr)
+            override fun progress(message: String) {
+                recorder.progress(message)
+                if (message.startsWith("Compiler: ")) indicator.cancel()
+            }
+        }
+        val build = startBuild(indicator, output, clean = true)
+        assertInstanceOf(build.get(), ProcessCanceledException::class.java)
+        assertTrue(recorder.text, "Compiler: " in recorder.text)
         assertFalse(base.resolve("ran").exists())
     }
 
@@ -168,24 +196,46 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         assertFalse(base.resolve("ran").exists())
     }
 
-    fun testNewerCompilerFailureNamesTheVersions() {
+    fun testNewerCompilerFailureNamesTheVersionsOnce() {
         if (SystemInfo.isWindows) return
         val driver = compiler("hgl 2099.1.1 (hgraph 9.9.9)", "echo \"error: unexpected argument '--frobnicate' found\" >&2\nexit 2")
         val output = Recorder()
-        val message = failure(output)
+        val failure = buildFailure(output)
+        val message = failure.message.orEmpty()
         assertTrue(message, "unexpected argument '--frobnicate'" in message)
         assertTrue(message, "${driver.path} is hgl 2099.1.1 (hgraph 9.9.9), newer than tested" in message)
-        assertTrue(output.text, "newer than tested" in output.text)
+        // The view shows the note once, before the compiler's output; the summary holds the exit code only.
+        assertEquals(output.text, 1, Regex("newer than tested").findAll(output.text).count())
+        assertEquals(output.text, 1, Regex("Core:").findAll(output.text).count())
+        assertTrue(output.text, output.text.indexOf("newer than tested") < output.text.indexOf("unexpected argument '--frobnicate'"))
+        assertEquals("hgl build exited with code 2.", failure.summary)
+        // The notification carries the output and the note.
+        assertEquals(message, 1, Regex("newer than tested").findAll(message).count())
     }
 
-    fun testTestedCompilerBuildNamesAKnownCoreSkew() {
+    fun testGuidanceFailureSummaryKeepsTheExitCode() {
+        if (SystemInfo.isWindows) return
+        compiler(tested, "echo \"error: unexpected argument '--compile-commands' found\" >&2\nexit 2")
+        val failure = buildFailure(Recorder())
+        assertTrue(failure.summary, failure.summary.startsWith("hgl build exited with code 2.\n") &&
+            "must support hgl build --compile-commands" in failure.summary)
+        assertFalse(failure.summary, "unexpected argument" in failure.summary)
+    }
+
+    fun testTestedCompilerBuildNamesAKnownCoreSkewOnce() {
         if (SystemInfo.isWindows || HglCompatibility.core == HglCompatibility.testedCore) return
         compiler(tested, "echo 'error: type mismatch' >&2\nexit 1")
         val output = Recorder()
-        val message = failure(output)
+        val failure = buildFailure(output)
+        val message = failure.message.orEmpty()
         assertFalse(message, "Version mismatch" in message)
-        assertTrue(message, "Core mismatch" in message)
-        assertTrue(output.text, "Core mismatch" in output.text)
+        val core = "bundles hgl_core ${HglCompatibility.testedCore.take(7)}"
+        // Once in the view, once in the notification, and not again in the summary.
+        assertEquals(output.text, 1, Regex("Core skew").findAll(output.text).count())
+        assertEquals(output.text, 1, Regex(Regex.escape(core)).findAll(output.text).count())
+        assertTrue(output.text, "which hgl ${HglCompatibility.tested} (hgraph ${HglCompatibility.testedHgraph}) does not report" in output.text)
+        assertEquals(message, 1, Regex("Core skew").findAll(message).count())
+        assertEquals("hgl build exited with code 1.", failure.summary)
     }
 
     fun testOnlyAVersionThatWasReadIsKept() {
@@ -240,7 +290,7 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         val (_, system) = console(handler)
         HglProcessWatch.attach(handler, handler.process, command, project)
         handler.startNotify()
-        system.await { "Core mismatch" in it }
+        system.await { "Core skew" in it }
         assertFalse(system.text, "Version mismatch" in system.text)
     }
 
@@ -255,12 +305,15 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         val command = GeneralCommandLine(driver.path, "run").withWorkDirectory(base)
         val handler = KillableColoredProcessHandler(command)
         val (stdout, system) = console(handler)
-        HglProcessWatch.attach(handler, handler.process, command, project, eager, graceMs = 200)
+        val probed = CompletableFuture<Result<HglCompilerVersion>>()
+        HglProcessWatch.attach(handler, handler.process, command, project, eager, graceMs = 200, onProbe = { probed.complete(it) })
         handler.startNotify()
         // Opening the FIFO waits for the probe to write to it.
         val probe = probing.readText().trim().toLong().also { started.add(it) }
         stdout.await { "run" in it }
         handler.destroyProcess()
+        // The probe ends because Stop cancelled it, not because its own time ran out (that is a version with no answer).
+        assertInstanceOf(probed.get().exceptionOrNull(), ProcessCanceledException::class.java)
         awaitExit(probe)
         handler.waitFor()
         assertFalse(system.text, "version could not be read" in system.text)

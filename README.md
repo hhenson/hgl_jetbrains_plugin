@@ -102,8 +102,9 @@ prints nothing while it compiles C++, so the IDE reports the elapsed time and
 the build tools running; the first build can take several minutes. Stop or
 Cancel ends the compiler and its build tools. When a build, run or test fails
 and the compiler is not the release this plugin was tested with, the message
-names both versions, the hgl_core revisions and what to update. The build log
-also names a known hgl_core difference between the plugin and the compiler.
+names both versions, the hgl_core revisions and what to update. `hgl --version`
+does not report a compiler's hgl_core, so the IDE names the plugin's pin and the
+tested compiler build's, and the build log notes when they differ.
 
 Choose **Clean and Rebuild Release** or **Clean and Rebuild Debug** in the same
 menu to remove stale generated files and rebuild that profile. Build and these
