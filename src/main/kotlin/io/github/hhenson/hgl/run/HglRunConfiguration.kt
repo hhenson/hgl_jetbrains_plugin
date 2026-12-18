@@ -119,7 +119,12 @@ internal fun hglRunState(
         if (isTest) SMTestRunnerConnectionUtil.createConsole(HglTestConsole(configuration, executor))
         else super.createConsole(executor)
 
-    override fun startProcess() = KillableColoredProcessHandler(commandLine()).also {
-        ProcessTerminatedListener.attach(it, configuration.project)
+    override fun startProcess(): KillableColoredProcessHandler {
+        val command = commandLine()
+        HglCompilerVersion.locate(command)
+        return KillableColoredProcessHandler(command).also {
+            ProcessTerminatedListener.attach(it, configuration.project)
+            HglProcessWatch.attach(it, it.process, command)
+        }
     }
 }

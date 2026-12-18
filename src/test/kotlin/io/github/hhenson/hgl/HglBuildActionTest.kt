@@ -23,6 +23,7 @@ import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildAction
 import io.github.hhenson.hgl.project.HglBuildFile
 import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
+import io.github.hhenson.hgl.run.HglCompatibility
 import java.io.File
 
 class HglBuildActionTest : HglEditorFixture() {
@@ -45,9 +46,13 @@ class HglBuildActionTest : HglEditorFixture() {
         val database = output.resolve("compile_commands.json")
         val driver = base.resolve(if (SystemInfo.isWindows) "driver.cmd" else "driver")
         val capture = base.resolve("arguments.txt")
+        // Each driver answers the IDE's version probe as the tested compiler does.
+        val version = "hgl ${HglCompatibility.tested} (hgraph ${HglCompatibility.testedHgraph})"
+        val windows = "@echo off\r\nif \"%~1\"==\"--version\" (echo $version& exit /b 0)\r\n"
+        val unix = "#!/bin/sh\nif [ \"\$1\" = --version ]; then echo '$version'; exit 0; fi\n"
         val script = if (SystemInfo.isWindows) {
-            "@echo off\r\n:args\r\nif \"%~1\"==\"\" goto done\r\necho %~1>>arguments.txt\r\nshift\r\ngoto args\r\n:done\r\n"
-        } else "#!/bin/sh\nprintf '%s\\n' \"\$@\" > arguments.txt\n"
+            "$windows:args\r\nif \"%~1\"==\"\" goto done\r\necho %~1>>arguments.txt\r\nshift\r\ngoto args\r\n:done\r\n"
+        } else "${unix}printf '%s\\n' \"\$@\" > arguments.txt\n"
         driver.writeText(script)
         driver.setExecutable(true)
         val settings = HglBuild(compiler = driver.path, sourceRoots = listOf("src one", "src two"), buildDir = output.name)
@@ -74,14 +79,17 @@ class HglBuildActionTest : HglEditorFixture() {
         val message = failure()
         assertTrue(message, message.contains("The configured compiler must support hgl build --compile-commands"))
         assertTrue(message, message.contains(diagnostic))
-        driver.writeText(if (SystemInfo.isWindows) "@echo off\r\necho unexpected argument '--clean' found 1>&2\r\nexit /b 2\r\n"
-            else "#!/bin/sh\necho \"unexpected argument '--clean' found\" >&2\nexit 2\n")
-        assertTrue(failure(clean = true).contains("Clean and Rebuild requires HGL 0.2.10 or later"))
+        driver.writeText(if (SystemInfo.isWindows) "${windows}echo unexpected argument '--clean' found 1>&2\r\nexit /b 2\r\n"
+            else "${unix}echo \"unexpected argument '--clean' found\" >&2\nexit 2\n")
+        val cleanFailure = failure(clean = true)
+        assertTrue(cleanFailure, cleanFailure.contains("Clean and Rebuild requires HGL 0.2.10 or later"))
         assertEquals("int updated_module;", generated.readText())
 
-        driver.writeText(if (SystemInfo.isWindows) "@echo off\r\ndel \"native output\\module.cpp\"\r\nexit /b 1\r\n"
-            else "#!/bin/sh\nrm 'native output/module.cpp'\nexit 1\n")
-        assertTrue(failure(clean = true).contains("exited with code 1"))
+        driver.writeText(if (SystemInfo.isWindows) "${windows}del \"native output\\module.cpp\"\r\nexit /b 1\r\n"
+            else "${unix}rm 'native output/module.cpp'\nexit 1\n")
+        val failedClean = failure(clean = true)
+        assertTrue(failedClean, failedClean.contains("exited with code 1"))
+        assertFalse(failedClean, failedClean.contains("Version mismatch"))
         assertNull(first.parent.findChild("module.cpp"))
     }
 

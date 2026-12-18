@@ -1,5 +1,7 @@
 """Keep the README's pins table, the release notes' "Tested with" entries and the
 pinned compiler in step with gradle.properties, spec/ and tools/test-compiler.pin.
+gradle.properties' compiler versions, which the IDE names in a version mismatch, must
+match the README too.
 
 The compiler release and hgraph SDK version come from the pinned compiler's
 Cargo.toml and HGRAPH_TAG, read with `git show` from a compiler clone that holds
@@ -22,8 +24,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools" / "integration"))
-from release_guard import (head, missing_from_record, plugin_version, recorded_versions,
-                           released_versions, reuse_problems, tag_versions)
+from release_guard import (head, missing_from_record, plugin_property, plugin_version,
+                           recorded_versions, released_versions, reuse_problems, tag_versions)
 
 SHA = r"[0-9a-f]{40}"
 
@@ -104,6 +106,21 @@ def problems(readme, notes, version, spec, core, pin, release=None, sdk=None):
     return found
 
 
+def compatibility_problems(readme, minimum, tested, hgraph):
+    """Where gradle.properties' compiler versions disagree with the README; empty when current."""
+    found = []
+    _, release, sdk = readme_compiler(readme)
+    if tested != release:
+        found.append(f"gradle.properties testedCompiler is {tested}; README has {release}")
+    if hgraph != sdk:
+        found.append(f"gradle.properties testedHgraph is {hgraph}; README has {sdk}")
+    stated = re.search(r"use compiler (\S+) or later", readme)
+    if stated is None or stated.group(1) != minimum:
+        found.append(f"gradle.properties minimumCompiler is {minimum}; README says "
+                     f"{stated.group(1) if stated else 'no minimum'}")
+    return found
+
+
 def pinned_compiler_facts(pin):
     """(release, sdk) of the compiler at `pin`, or None without a clone that holds it."""
     for clone in (os.environ.get("HGL_TEST_COMPILER_DIR"), ROOT / "build/test-compiler"):
@@ -130,6 +147,8 @@ README = f"""Install `build/distributions/hgl-jetbrains-plugin-2026.12.1.zip`.
 | hgl_core | `{"b" * 40}` |
 | hgl-compiler (`tools/test-compiler.pin`) | `{"c" * 40}`, release 2026.12.2 |
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.35 |
+
+Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
 """
 NOTES = f"""## Editing
 
@@ -181,6 +200,22 @@ class DriftGuardTest(unittest.TestCase):
         self.assertNotEqual(self.check(sdk="0.9.36"), [])
 
 
+class CompatibilityGuardTest(unittest.TestCase):
+    def check(self, readme=README, **override):
+        return compatibility_problems(readme, **{**dict(minimum="2026.12.2", tested="2026.12.2",
+                                                         hgraph="0.9.35"), **override})
+
+    def test_current_versions_pass(self):
+        self.assertEqual(self.check(), [])
+
+    def test_stale_versions_fail(self):
+        for name, override in {"tested": dict(tested="2026.12.3"), "hgraph": dict(hgraph="0.9.36"),
+                               "minimum": dict(minimum="2026.12.1")}.items():
+            with self.subTest(name):
+                self.assertNotEqual(self.check(**override), [])
+        self.assertNotEqual(self.check(README.replace("use compiler", "use any compiler")), [])
+
+
 class ReadmeReleaseTest(unittest.TestCase):
     """The repository's own README and notes."""
 
@@ -195,6 +230,11 @@ class ReadmeReleaseTest(unittest.TestCase):
         self.assertEqual(
             problems(read("README.md"), notes.read_text(), version,
                      submodule_pin("hgl_spec"), submodule_pin("hgl_core"), pin, release, sdk), [])
+
+    def test_compiler_versions_match_the_readme(self):
+        self.assertEqual(compatibility_problems(
+            read("README.md"), plugin_property("minimumCompiler"), plugin_property("testedCompiler"),
+            plugin_property("testedHgraph")), [])
 
     def test_plugin_version_is_not_already_released(self):
         self.assertEqual(

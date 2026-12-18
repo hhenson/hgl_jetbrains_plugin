@@ -64,7 +64,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-2026.12.5.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.6.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 
@@ -96,6 +96,13 @@ compiler with `hgl build --compile-commands`. CLion loads the generated C++
 and its compiler flags into the open project. Build again after changing the
 HGL sources to refresh the C++ model. RustRover reports the location of
 `compile_commands.json` in the configured build directory.
+
+The Build tool window shows the compiler's output as it arrives. The compiler
+prints nothing while it compiles C++, so the IDE reports the elapsed time and
+the build tools running; the first build can take several minutes. Stop or
+Cancel ends the compiler and its build tools. When a build, run or test fails
+and the compiler is not the release this plugin was tested with, the message
+names both versions and what to update.
 
 Choose **Clean and Rebuild Release** or **Clean and Rebuild Debug** in the same
 menu to remove stale generated files and rebuild that profile. These actions
