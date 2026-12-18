@@ -183,9 +183,9 @@ internal class HglProcessWatch(
             if (handler.isStartNotified) start()
         }
 
-        /** What a failed run says of the compiler's version: a mismatch, or why it could not be read. */
+        /** What a failed run says of the compiler's version: a mismatch, a known Core skew, or why it could not be read. */
         private fun note(answer: Result<HglCompilerVersion>): String? = answer.fold(
-            onSuccess = { it.mismatch() },
+            onSuccess = { it.mismatch() ?: it.coreMismatch() },
             onFailure = { if (it is ProcessCanceledException) null else "The compiler's version could not be read: ${it.message}" },
         )
 

@@ -231,6 +231,41 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         system.await { "hgl 2099.1.1 (hgraph 9.9.9), newer than tested" in it }
     }
 
+    fun testFailedRunWithTheTestedCompilerNamesAKnownCoreSkew() {
+        if (SystemInfo.isWindows || HglCompatibility.core == HglCompatibility.testedCore) return
+        val driver = compiler(tested, "echo 'error: type mismatch' >&2\nexit 1")
+        val command = GeneralCommandLine(driver.path, "run").withWorkDirectory(base)
+        assertNotNull(HglCompilerVersion.of(command).release)
+        val handler = KillableColoredProcessHandler(command)
+        val (_, system) = console(handler)
+        HglProcessWatch.attach(handler, handler.process, command, project)
+        handler.startNotify()
+        system.await { "Core mismatch" in it }
+        assertFalse(system.text, "Version mismatch" in system.text)
+    }
+
+    fun testStopCancelsTheVersionProbeOfARun() {
+        if (SystemInfo.isWindows) return
+        val probing = fifo("probing.fifo")
+        fifo("probe.fifo")
+        fifo("hold.fifo")
+        // The probe prints its pid, then waits on a FIFO nobody writes; the run waits on another.
+        val driver = script("if [ \"\$1\" = --version ]; then echo \"\$\$\" > probing.fifo; read go < probe.fifo; echo '$tested'; exit 0; fi\n" +
+            "echo run\nread go < hold.fifo")
+        val command = GeneralCommandLine(driver.path, "run").withWorkDirectory(base)
+        val handler = KillableColoredProcessHandler(command)
+        val (stdout, system) = console(handler)
+        HglProcessWatch.attach(handler, handler.process, command, project, eager, graceMs = 200)
+        handler.startNotify()
+        // Opening the FIFO waits for the probe to write to it.
+        val probe = probing.readText().trim().toLong().also { started.add(it) }
+        stdout.await { "run" in it }
+        handler.destroyProcess()
+        awaitExit(probe)
+        handler.waitFor()
+        assertFalse(system.text, "version could not be read" in system.text)
+    }
+
     fun testSlowProbeAfterAFailedRunIsANotification() {
         if (SystemInfo.isWindows) return
         val probe = fifo("probe.fifo")
