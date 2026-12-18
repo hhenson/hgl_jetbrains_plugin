@@ -3,6 +3,9 @@ package io.github.hhenson.hgl
 import io.github.hhenson.hgl.run.HglProcessWatch
 import io.github.hhenson.hgl.run.HglProcessWatch.Sample
 import java.time.Duration
+import java.util.Optional
+import java.util.concurrent.CompletableFuture
+import java.util.stream.Stream
 import java.util.concurrent.TimeUnit
 import junit.framework.TestCase
 
@@ -53,9 +56,9 @@ class HglProcessWatchTest : TestCase() {
         // The CPU figure stays at 50 ms from here: the compiler waits.
         assertNull(at(39))
         val running = at(40)!!
-        assertFalse(running, "without output" in running)
+        assertFalse(running, "no output" in running)
         val stalled = at(70)!!
-        assertTrue(stalled, stalled.startsWith("hgl has run for 1 min 10 s without output, CPU use or a build tool."))
+        assertTrue(stalled, stalled.startsWith("hgl has had no output, CPU use or build tool for 1 min 0 s (running 1 min 10 s)."))
         assertTrue(stalled, "lock" in stalled)
     }
 
@@ -66,7 +69,7 @@ class HglProcessWatchTest : TestCase() {
         now = TimeUnit.SECONDS.toNanos(30)
         watch.output()
         val report = at(60)!!
-        assertFalse(report, "without output" in report)
+        assertFalse(report, "no output" in report)
     }
 
     fun testCpuOrAToolIsWork() {
@@ -76,7 +79,7 @@ class HglProcessWatchTest : TestCase() {
         working(60)
         at(40)
         val busy = at(70)!!
-        assertFalse(busy, "without output" in busy)
+        assertFalse(busy, "no output" in busy)
         working(60, "ld")
         assertEquals("hgl is still running (1 min 40 s): ld.", at(100))
     }
@@ -87,7 +90,60 @@ class HglProcessWatchTest : TestCase() {
         at(10)
         at(40)
         val report = at(70)!!
-        assertFalse(report, "without output" in report)
+        assertFalse(report, "no output" in report)
+    }
+
+    fun testIdleTimeCountsFromTheLastWork() {
+        watch
+        working(50, "c++")
+        at(10)
+        at(40)
+        at(70)
+        // The last tool ended by 100 s; the idle time counts from 70 s, not from the start.
+        working(50)
+        val running = at(100)!!
+        assertFalse(running, "no output" in running)
+        assertNull(at(129))
+        val stalled = at(130)!!
+        assertTrue(stalled, stalled.startsWith("hgl has had no output, CPU use or build tool for 1 min 0 s (running 2 min 10 s)."))
+    }
+
+    /** A process tree the test changes by hand. */
+    private class FakeProcess(private val id: Long) : ProcessHandle {
+        var alive = true
+        val children = mutableListOf<FakeProcess>()
+        override fun pid() = id
+        override fun parent(): Optional<ProcessHandle> = Optional.empty()
+        override fun children(): Stream<ProcessHandle> = children.filter { it.alive }.stream().map { it }
+        override fun descendants(): Stream<ProcessHandle> =
+            children.filter { it.alive }.flatMap { listOf<ProcessHandle>(it) + it.descendants().toList() }.stream()
+        override fun info(): ProcessHandle.Info = throw UnsupportedOperationException()
+        override fun onExit(): CompletableFuture<ProcessHandle> = CompletableFuture()
+        override fun supportsNormalTermination() = true
+        override fun destroy() = destroyForcibly()
+        override fun destroyForcibly(): Boolean { alive = false; return true }
+        override fun isAlive() = alive
+        override fun compareTo(other: ProcessHandle) = id.compareTo(other.pid())
+    }
+
+    fun testKillReachesWorkersStartedAfterTheCompilerEnded() {
+        val hgl = FakeProcess(1)
+        val ninja = FakeProcess(2).also { hgl.children.add(it) }
+        val saved = hgl.descendants().toList()
+        // Stop interrupts hgl, which ends; ninja survives and starts a compile job.
+        hgl.alive = false
+        hgl.children.clear()
+        val job = FakeProcess(3).also { ninja.children.add(it) }
+        val kill = HglProcessWatch.treeToKill(hgl, saved)
+        assertTrue(kill.containsAll(listOf(ninja, job)))
+        kill.filter(ProcessHandle::isAlive).forEach { it.destroyForcibly() }
+        assertFalse(ninja.alive || job.alive)
+    }
+
+    fun testKillReachesChildrenTheCompilerStartedDuringTheGrace() {
+        val hgl = FakeProcess(1)
+        val late = FakeProcess(4).also { hgl.children.add(it) }
+        assertTrue(HglProcessWatch.treeToKill(hgl, emptyList()).containsAll(listOf(hgl, late)))
     }
 
     fun testDescribe() {

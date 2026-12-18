@@ -7,6 +7,7 @@ import com.intellij.build.events.FinishBuildEvent
 import com.intellij.build.events.OutputBuildEvent
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.openapi.application.invokeAndWaitIfNeeded
 import com.intellij.openapi.components.service
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.util.ProgressIndicatorBase
@@ -34,23 +35,33 @@ abstract class HglFakeCompilerFixture : HglEditorFixture() {
     protected val tested get() = "hgl ${HglCompatibility.tested} (hgraph ${HglCompatibility.testedHgraph})"
     private var drivers = 0
 
+    /** What a build wrote; a test thread can wait for it, as the build writes it. */
     internal class Recorder : HglBuildOutput {
-        private val parts = CopyOnWriteArrayList<String>()
-        val text get() = parts.joinToString("")
-        override fun text(text: String, stderr: Boolean) { parts.add(text) }
-        override fun progress(message: String) { parts.add("$message\n") }
+        private val parts = StringBuilder()
+        private val lock = Object()
+        val text get() = synchronized(lock) { parts.toString() }
+        fun add(text: String) = synchronized(lock) { parts.append(text); lock.notifyAll() }
+        override fun text(text: String, stderr: Boolean) = add(text)
+        override fun progress(message: String) = add("$message\n")
+
+        /** Blocks until the text so far satisfies [ready]; call it off the EDT. */
+        fun await(ready: (String) -> Boolean) = synchronized(lock) { while (!ready(parts.toString())) lock.wait() }
     }
 
     /** A compiler that answers `--version` with [version] and runs [body] for anything else. */
-    protected fun compiler(version: String, body: String): File {
+    protected fun compiler(version: String, body: String): File =
+        script("if [ \"\$1\" = --version ]; then echo '$version'; exit 0; fi\n$body")
+
+    /** A compiler that runs [body] for every call, `--version` included. */
+    protected fun script(body: String): File {
         val driver = base.resolve("hgl-driver-${drivers++}")
-        driver.writeText("#!/bin/sh\nif [ \"\$1\" = --version ]; then echo '$version'; exit 0; fi\n$body\n")
+        driver.writeText("#!/bin/sh\n$body\n")
         driver.setExecutable(true)
         use(driver.path)
         return driver
     }
 
-    protected fun use(compiler: String) {
+    protected fun use(compiler: String) = invokeAndWaitIfNeeded {
         val settings = project.service<HglBuildFile>()
         settings.save(HglBuild(compiler = compiler, sourceRoots = listOf("src")), settings.read())
     }
@@ -64,21 +75,10 @@ abstract class HglFakeCompilerFixture : HglEditorFixture() {
 }
 
 /**
- * Build with compilers that fail at once, are missing or disagree with the plugin's versions (#249).
- * Every compiler here ends by itself; HglCompilerProcessTest runs the ones that do not.
+ * Build failures, version messages and compiler lookup that start no compiler process (#249).
+ * HglCompilerProcessTest runs the cases that need one.
  */
 class HglCompilerFeedbackTest : HglFakeCompilerFixture() {
-    fun testFailingCompilerShowsItsFailureAsItHappens() {
-        if (SystemInfo.isWindows) return
-        compiler(tested, "echo 'compiling 2 modules'\necho 'error: the hgraph SDK is missing' >&2\nexit 3")
-        val output = Recorder()
-        val message = failure(output)
-        assertTrue(message, "error: the hgraph SDK is missing" in message)
-        assertFalse(message, "Version mismatch" in message)
-        assertTrue(output.text, "Compiler: " in output.text && tested in output.text)
-        assertTrue(output.text, "compiling 2 modules" in output.text && "error: the hgraph SDK is missing" in output.text)
-    }
-
     fun testCancelledBuildStartsNoCompiler() {
         if (SystemInfo.isWindows) return
         compiler(tested, "touch ran")
@@ -98,53 +98,12 @@ class HglCompilerFeedbackTest : HglFakeCompilerFixture() {
         assertTrue(message, "Settings | Build, Execution, Deployment | HGL" in message)
     }
 
-    fun testOlderCompilerNamesTheVersionsAndStopsBeforeBuilding() {
-        if (SystemInfo.isWindows) return
-        assertFalse("unknown" == HglCompatibility.plugin)
-        val driver = compiler("hgl 2026.11.1 (hgraph 0.9.30)", "touch ran")
-        val message = failure()
-        for (part in listOf("Version mismatch", "HGL plugin ${HglCompatibility.plugin}",
-            "needs hgl ${HglCompatibility.minimum} or later", "tested with $tested",
-            "${driver.path} is hgl 2026.11.1 (hgraph 0.9.30)", "Update the compiler")) {
-            assertTrue("$part\n$message", part in message)
-        }
-        assertFalse(base.resolve("ran").exists())
-    }
-
-    fun testNewerCompilerFailureNamesTheVersions() {
-        if (SystemInfo.isWindows) return
-        val driver = compiler("hgl 2099.1.1 (hgraph 9.9.9)", "echo \"error: unexpected argument '--frobnicate' found\" >&2\nexit 2")
-        val output = Recorder()
-        val message = failure(output)
-        assertTrue(message, "unexpected argument '--frobnicate'" in message)
-        for (part in listOf("HGL plugin ${HglCompatibility.plugin}", "tested with $tested",
-            "${driver.path} is hgl 2099.1.1 (hgraph 9.9.9), newer than tested", "update the HGL plugin")) {
-            assertTrue("$part\n$message", part in message)
-        }
-        assertTrue(output.text, "newer than tested" in output.text)
-    }
-
-    fun testOnlyAVersionThatWasReadIsKept() {
-        if (SystemInfo.isWindows) return
-        // The same file answers once it is ready, as a compiler does after a slow first start.
-        val driver = base.resolve("hgl-warming").apply {
-            writeText("#!/bin/sh\nif [ -e ready ]; then echo '$tested'; else echo 'starting' >&2; exit 1; fi\n")
-            setExecutable(true)
-        }
-        val command = GeneralCommandLine(driver.path).withWorkDirectory(base)
-        assertNull(HglCompilerVersion.of(command).release)
-        base.resolve("ready").writeText("")
-        assertEquals(HglCompatibility.tested, HglCompilerVersion.of(command).release)
-        base.resolve("ready").delete()
-        assertEquals(HglCompatibility.tested, HglCompilerVersion.of(command).release)
-    }
-
     fun testDesktopPathWithoutHomebrewFindsTheCompilerThere() {
         if (SystemInfo.isWindows) return
         // A Finder-launched IDE has no shell PATH; the command builder appends Homebrew's bin.
         val brew = base.resolve("brew-bin").apply { mkdirs() }
         val empty = base.resolve("empty-bin").apply { mkdirs() }
-        brew.resolve("hgl").apply { writeText("#!/bin/sh\necho '$tested'\n"); setExecutable(true) }
+        brew.resolve("hgl").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
         val bare = GeneralCommandLine("hgl").withEnvironment("PATH", empty.path)
         val message = try {
             HglCompilerVersion.locate(bare)
@@ -153,13 +112,23 @@ class HglCompilerFeedbackTest : HglFakeCompilerFixture() {
         assertTrue(message, "was not found on PATH (${empty.path})" in message)
         val desktop = GeneralCommandLine("hgl").withEnvironment("PATH", empty.path).apply { appendHomebrewBin(brew.path) }
         assertEquals(brew.resolve("hgl"), HglCompilerVersion.locate(desktop))
-        assertEquals(HglCompatibility.tested, HglCompilerVersion.of(desktop).release)
+    }
+
+    fun testLookupSkipsAFileThatCannotRun() {
+        if (SystemInfo.isWindows) return
+        val first = base.resolve("stale-bin").apply { mkdirs() }
+        val second = base.resolve("good-bin").apply { mkdirs() }
+        first.resolve("hgl").writeText("not a program")
+        val good = second.resolve("hgl").apply { writeText("#!/bin/sh\n"); setExecutable(true) }
+        assertEquals(good, HglCompilerVersion.findInPath("hgl", "${first.path}${File.pathSeparator}${second.path}", null))
+        val command = GeneralCommandLine("hgl").withEnvironment("PATH", "${first.path}${File.pathSeparator}${second.path}")
+        assertEquals(good, HglCompilerVersion.locate(command))
     }
 
     fun testWindowsLookupAddsExecutableExtensions() {
         val first = base.resolve("win-first").apply { mkdirs() }
         val second = base.resolve("win-second").apply { mkdirs() }
-        val exe = second.resolve("hgl.exe").apply { writeText("") }
+        val exe = second.resolve("hgl.exe").apply { writeText(""); setExecutable(true) }
         val path = "${first.path};${second.path}"
         assertEquals(exe, HglCompilerVersion.findInPath("hgl", path, ".COM;.EXE;.BAT;.CMD"))
         assertEquals(exe, HglCompilerVersion.findInPath("hgl.exe", path, ".COM;.EXE"))
@@ -177,10 +146,40 @@ class HglCompilerFeedbackTest : HglFakeCompilerFixture() {
         val view = HglBuildView(project, "Build HGL project", base.path, ProgressIndicatorBase().apply { start() })
         view.text("error: boom\n", true)
         view.progress("hgl is still running (10 s)")
-        view.failed("error: boom")
+        view.failed("hgl build exited with code 1.")
         val output = events.filterIsInstance<OutputBuildEvent>().joinToString("") { it.message }
-        assertTrue(output, "error: boom" in output && "still running" in output)
+        assertTrue(output, "error: boom" in output && "still running" in output && "exited with code 1" in output)
+        assertEquals(output, 1, Regex("error: boom").findAll(output).count())
         assertInstanceOf(events.filterIsInstance<FinishBuildEvent>().single().result, FailureResult::class.java)
+    }
+
+    fun testOlderNewerAndUnknownVersionsNameThePartsAndCore() {
+        val core = HglCompatibility.core.take(7)
+        val older = HglCompilerVersion.parse("/opt/hgl", "hgl 2026.11.1 (hgraph 0.9.30)").mismatch()!!
+        for (part in listOf("Version mismatch", "HGL plugin ${HglCompatibility.plugin}", "needs hgl ${HglCompatibility.minimum} or later",
+            "tested with $tested", "/opt/hgl is hgl 2026.11.1 (hgraph 0.9.30)", "Update the compiler",
+            "editor support follows hgl_core $core", "hgl 2026.11.1 (hgraph 0.9.30) does not report the hgl_core it bundles",
+            "hgl ${HglCompatibility.tested} bundles ${HglCompatibility.testedCore.take(7)}")) {
+            assertTrue("$part\n$older", part in older)
+        }
+        val newer = HglCompilerVersion.parse("/opt/hgl", "hgl 2099.1.1 (hgraph 9.9.9)").mismatch()!!
+        assertTrue(newer, "newer than tested" in newer && "update the HGL plugin" in newer && "hgl_core $core" in newer)
+        assertFalse(HglCompilerVersion.parse("/opt/hgl", "hgl 2026.11.1").isSupported)
+    }
+
+    fun testCoreSkewIsReportedForTheTestedRelease() {
+        val version = HglCompilerVersion.parse("/opt/hgl", tested)
+        assertNull(version.mismatch())
+        assertEquals(HglCompatibility.testedCore, version.core)
+        val revisions = version.coreRevisions()
+        assertTrue(revisions, "hgl_core ${HglCompatibility.core.take(7)}" in revisions &&
+            "bundles hgl_core ${HglCompatibility.testedCore.take(7)}" in revisions)
+        val skew = version.coreMismatch()
+        if (HglCompatibility.core == HglCompatibility.testedCore) assertNull(skew) else {
+            assertTrue(skew!!, skew.startsWith("Core mismatch:") && "pins hgl_core ${HglCompatibility.testedCore.take(7)}" in skew)
+        }
+        // Another release's Core is unknown, so no skew is claimed for it.
+        assertNull(HglCompilerVersion.parse("/opt/hgl", "hgl 2099.1.1").coreMismatch())
     }
 
     fun testVersionParsing() {

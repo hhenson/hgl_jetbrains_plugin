@@ -121,10 +121,11 @@ internal fun hglRunState(
 
     override fun startProcess(): KillableColoredProcessHandler {
         val command = commandLine()
-        HglCompilerVersion.locate(command)
+        // Launch the file the version probe runs, not whatever PATH finds next.
+        command.exePath = HglCompilerVersion.locate(command).path
         return KillableColoredProcessHandler(command).also {
             ProcessTerminatedListener.attach(it, configuration.project)
-            HglProcessWatch.attach(it, it.process, command)
+            HglProcessWatch.attach(it, it.process, command, configuration.project)
         }
     }
 }

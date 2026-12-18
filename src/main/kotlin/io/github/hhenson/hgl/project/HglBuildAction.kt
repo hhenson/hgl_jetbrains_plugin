@@ -29,6 +29,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import io.github.hhenson.hgl.HglFileType
+import io.github.hhenson.hgl.run.HglCompatibility
 import io.github.hhenson.hgl.run.HglCompilerVersion
 import io.github.hhenson.hgl.run.HglProcessWatch
 import io.github.hhenson.hgl.run.buildSettings
@@ -53,6 +54,9 @@ internal interface HglBuildOutput {
         }
     }
 }
+
+/** A failed build: [message] with the compiler's output, [summary] without the output the view already streamed. */
+internal class HglBuildFailure(message: String, val summary: String) : ExecutionException(message)
 
 /** One build in the Build tool window. */
 internal class HglBuildView(project: Project, title: String, directory: String, indicator: ProgressIndicator) : HglBuildOutput {
@@ -125,7 +129,8 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
             override fun onCancel() { view?.cancelled() }
             override fun onThrowable(error: Throwable) {
                 val message = error.localizedMessage.orEmpty().ifBlank { error.toString() }
-                view?.failed(message)
+                // The view already streamed the compiler's own output.
+                view?.failed((error as? HglBuildFailure)?.summary ?: message)
                 group().createNotification("HGL build failed", message, NotificationType.ERROR).notify(project)
             }
             override fun onFinished() { project.putUserData(running, null) }
@@ -157,14 +162,19 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
                 .withParameters(sources)
             indicator.checkCanceled()
             output.progress(command.commandLineString)
-            val version = HglCompilerVersion.of(command, indicator)
+            val version = HglCompilerVersion.of(command) { indicator.isCanceled }
             indicator.checkCanceled()
+            // Launch the file the probe ran, not whatever PATH finds next.
+            command.exePath = version.path
             output.progress("Compiler: ${version.path}, ${version.described}")
+            output.progress(version.coreRevisions())
             val mismatch = version.mismatch()
             if (mismatch != null) {
                 if (!version.isSupported) throw ExecutionException(mismatch)
                 output.text("$mismatch\n", true)
             }
+            val core = version.coreMismatch()
+            if (core != null && mismatch == null) output.text("$core\n", true)
             // Nothing is started, and no --clean removes files, once Cancel was pressed.
             indicator.checkCanceled()
             val result = try {
@@ -176,14 +186,17 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
             indicator.checkCanceled()
             if (result.exitCode != 0) {
                 val detail = result.stderr.ifBlank { result.stdout }.trim()
-                val message = when {
+                val guidance = when {
                     clean && "unexpected argument '--clean'" in detail ->
-                        "Clean and Rebuild requires HGL 0.2.10 or later (hgl build --clean).\n$detail"
+                        "Clean and Rebuild requires hgl build --clean (hgl ${HglCompatibility.minimum} or later)."
                     "unrecognized subcommand 'build'" in detail || "unexpected argument '--compile-commands'" in detail ->
-                        "The configured compiler must support hgl build --compile-commands.\n$detail"
-                    else -> detail.ifEmpty { "hgl build exited with code ${result.exitCode}." }
+                        "The configured compiler must support hgl build --compile-commands (hgl ${HglCompatibility.minimum} or later)."
+                    else -> null
                 }
-                throw ExecutionException(listOfNotNull(message, mismatch).joinToString("\n\n"))
+                val exited = "hgl build exited with code ${result.exitCode}."
+                val notes = listOfNotNull(mismatch, if (mismatch == null) core else null)
+                val message = listOfNotNull(guidance?.let { "$it\n$detail" } ?: detail.ifEmpty { exited }).plus(notes)
+                throw HglBuildFailure(message.joinToString("\n\n"), listOfNotNull(guidance ?: exited).plus(notes).joinToString("\n\n"))
             }
             val path = out.resolve("compile_commands.json")
             if (!Files.isRegularFile(path)) throw ExecutionException("hgl build succeeded but did not produce $path")

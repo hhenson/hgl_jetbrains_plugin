@@ -48,7 +48,9 @@ class HglBuildActionTest : HglEditorFixture() {
         val capture = base.resolve("arguments.txt")
         // Each driver answers the IDE's version probe as the tested compiler does.
         val version = "hgl ${HglCompatibility.tested} (hgraph ${HglCompatibility.testedHgraph})"
-        val windows = "@echo off\r\nif \"%~1\"==\"--version\" (echo $version& exit /b 0)\r\n"
+        // cmd.exe ends an if-block at an unescaped ")", so the version's parentheses are escaped.
+        val escaped = version.replace("(", "^(").replace(")", "^)")
+        val windows = "@echo off\r\nif \"%~1\"==\"--version\" (echo $escaped& exit /b 0)\r\n"
         val unix = "#!/bin/sh\nif [ \"\$1\" = --version ]; then echo '$version'; exit 0; fi\n"
         val script = if (SystemInfo.isWindows) {
             "$windows:args\r\nif \"%~1\"==\"\" goto done\r\necho %~1>>arguments.txt\r\nshift\r\ngoto args\r\n:done\r\n"
@@ -82,7 +84,7 @@ class HglBuildActionTest : HglEditorFixture() {
         driver.writeText(if (SystemInfo.isWindows) "${windows}echo unexpected argument '--clean' found 1>&2\r\nexit /b 2\r\n"
             else "${unix}echo \"unexpected argument '--clean' found\" >&2\nexit 2\n")
         val cleanFailure = failure(clean = true)
-        assertTrue(cleanFailure, cleanFailure.contains("Clean and Rebuild requires HGL 0.2.10 or later"))
+        assertTrue(cleanFailure, cleanFailure.contains("Clean and Rebuild requires hgl build --clean (hgl ${HglCompatibility.minimum} or later)"))
         assertEquals("int updated_module;", generated.readText())
 
         driver.writeText(if (SystemInfo.isWindows) "${windows}del \"native output\\module.cpp\"\r\nexit /b 1\r\n"

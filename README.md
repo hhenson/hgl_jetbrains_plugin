@@ -102,11 +102,12 @@ prints nothing while it compiles C++, so the IDE reports the elapsed time and
 the build tools running; the first build can take several minutes. Stop or
 Cancel ends the compiler and its build tools. When a build, run or test fails
 and the compiler is not the release this plugin was tested with, the message
-names both versions and what to update.
+names both versions, the hgl_core revisions and what to update. The build log
+also names a known hgl_core difference between the plugin and the compiler.
 
 Choose **Clean and Rebuild Release** or **Clean and Rebuild Debug** in the same
-menu to remove stale generated files and rebuild that profile. These actions
-require HGL 0.2.10 or later. HGL 0.2.9 supports ordinary builds.
+menu to remove stale generated files and rebuild that profile. Build and these
+actions require compiler 2026.12.2 or later.
 
 Click **Generate HGL Documentation** on the main toolbar or in **Build**.
 Choose **Open documentation** in the completion notification to read the site.

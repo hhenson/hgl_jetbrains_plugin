@@ -64,6 +64,8 @@ val compilerVersions = tasks.register("compilerVersions") {
         "minimum" to providers.gradleProperty("minimumCompiler").get(),
         "tested" to providers.gradleProperty("testedCompiler").get(),
         "testedHgraph" to providers.gradleProperty("testedHgraph").get(),
+        "core" to providers.gradleProperty("core").get(),
+        "testedCore" to providers.gradleProperty("testedCore").get(),
     )
     val output = layout.buildDirectory.dir("generated/compilerVersions")
     inputs.properties(values)

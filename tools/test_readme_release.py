@@ -1,7 +1,7 @@
 """Keep the README's pins table, the release notes' "Tested with" entries and the
 pinned compiler in step with gradle.properties, spec/ and tools/test-compiler.pin.
-gradle.properties' compiler versions, which the IDE names in a version mismatch, must
-match the README too.
+gradle.properties' compiler versions and hgl_core revisions, which the IDE names in a
+version mismatch, must match the README, spec/hgl_core and the pinned compiler too.
 
 The compiler release and hgraph SDK version come from the pinned compiler's
 Cargo.toml and HGRAPH_TAG, read with `git show` from a compiler clone that holds
@@ -121,6 +121,30 @@ def compatibility_problems(readme, minimum, tested, hgraph):
     return found
 
 
+def core_problems(core, tested_core, pinned_core, compiler_core=None):
+    """Where gradle.properties' hgl_core revisions disagree with the pins; empty when current."""
+    found = []
+    if core != pinned_core:
+        found.append(f"gradle.properties core is {core}; spec/hgl_core is {pinned_core}")
+    if compiler_core is not None and tested_core != compiler_core:
+        found.append(f"gradle.properties testedCore is {tested_core}; the pinned compiler bundles {compiler_core}")
+    return found
+
+
+def pinned_compiler_core(pin):
+    """The hgl_core gitlink of the compiler at `pin`, or None without a clone that holds it."""
+    for clone in (os.environ.get("HGL_TEST_COMPILER_DIR"), ROOT / "build/test-compiler"):
+        if not clone:
+            continue
+        try:
+            out = subprocess.check_output(["git", "-C", str(clone), "ls-tree", pin, "spec/hgl_core"],
+                                          text=True, stderr=subprocess.DEVNULL)
+            return out.split()[2]
+        except (subprocess.CalledProcessError, OSError, IndexError):
+            continue
+    return None
+
+
 def pinned_compiler_facts(pin):
     """(release, sdk) of the compiler at `pin`, or None without a clone that holds it."""
     for clone in (os.environ.get("HGL_TEST_COMPILER_DIR"), ROOT / "build/test-compiler"):
@@ -216,6 +240,16 @@ class CompatibilityGuardTest(unittest.TestCase):
         self.assertNotEqual(self.check(README.replace("use compiler", "use any compiler")), [])
 
 
+class CoreGuardTest(unittest.TestCase):
+    def test_current_revisions_pass(self):
+        self.assertEqual(core_problems("a" * 40, "b" * 40, "a" * 40, "b" * 40), [])
+        self.assertEqual(core_problems("a" * 40, "b" * 40, "a" * 40), [])
+
+    def test_stale_revisions_fail(self):
+        self.assertNotEqual(core_problems("a" * 40, "b" * 40, "c" * 40), [])
+        self.assertNotEqual(core_problems("a" * 40, "b" * 40, "a" * 40, "c" * 40), [])
+
+
 class ReadmeReleaseTest(unittest.TestCase):
     """The repository's own README and notes."""
 
@@ -235,6 +269,11 @@ class ReadmeReleaseTest(unittest.TestCase):
         self.assertEqual(compatibility_problems(
             read("README.md"), plugin_property("minimumCompiler"), plugin_property("testedCompiler"),
             plugin_property("testedHgraph")), [])
+
+    def test_core_revisions_match_the_pins(self):
+        self.assertEqual(core_problems(
+            plugin_property("core"), plugin_property("testedCore"), submodule_pin("hgl_core"),
+            pinned_compiler_core(compiler_pin())), [])
 
     def test_plugin_version_is_not_already_released(self):
         self.assertEqual(

@@ -5,6 +5,10 @@ import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessOutputType
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import com.intellij.util.concurrency.AppExecutorUtil
 import java.time.Duration
@@ -12,6 +16,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Says what a quiet compiler is doing, so Build, Run and Test never only spin. The compiler prints
@@ -55,9 +60,10 @@ internal class HglProcessWatch(
         if (now - maxOf(lastOutput, lastReport) < if (first) timing.first else timing.repeat) return null
         lastReport = now
         val elapsed = describe(now - started)
-        if (now - maxOf(activeAt, lastOutput) >= timing.stall) {
-            return "hgl has run for $elapsed without output, CPU use or a build tool. It may be waiting for another " +
-                "HGL build or run of this project, which holds its build directory's lock. Stop that one, or stop this one."
+        val idle = now - maxOf(activeAt, lastOutput)
+        if (idle >= timing.stall) {
+            return "hgl has had no output, CPU use or build tool for ${describe(idle)} (running $elapsed). It may be waiting " +
+                "for another HGL build or run of this project, which holds its build directory's lock. Stop that one, or stop this one."
         }
         val tools = current.tools.filter { it.isNotBlank() }.groupingBy { it }.eachCount()
             .entries.joinToString(", ") { (name, count) -> if (count > 1) "$name ×$count" else name }
@@ -97,30 +103,41 @@ internal class HglProcessWatch(
          */
         fun killTree(process: Process, graceMs: Long) {
             val handle = process.toHandle()
-            val before = handle.descendants().toList()
-            val kill = {
-                (before + handle.descendants().toList() + handle).distinct()
-                    .filter(ProcessHandle::isAlive).forEach { it.destroyForcibly() }
-            }
+            val saved = handle.descendants().toList()
+            val kill = { treeToKill(handle, saved).filter(ProcessHandle::isAlive).forEach { it.destroyForcibly() } }
             if (graceMs <= 0) kill() else AppExecutorUtil.getAppScheduledExecutorService().schedule(kill, graceMs, TimeUnit.MILLISECONDS)
         }
 
         /**
+         * [root], the processes [saved] when the stop began, and what each of them and [root] runs now:
+         * a tool that outlived the compiler can have started a worker the root no longer reaches.
+         */
+        internal fun treeToKill(root: ProcessHandle, saved: List<ProcessHandle>): List<ProcessHandle> =
+            (saved + (saved + root).filter(ProcessHandle::isAlive).flatMap { it.descendants().toList() } + root).distinct()
+
+        /**
          * Reports progress for a Run or Test console as system text, and names the parts and versions
-         * when a compiler that disagrees with this plugin fails. Reports start with the process.
+         * when a compiler that disagrees with this plugin fails. Reports and the version probe start with
+         * the process; Stop cancels the probe. A probe that answers after the failure is reported in a
+         * notification for [project], as is one that cannot run.
          */
         fun attach(
-            handler: ProcessHandler, process: Process, command: GeneralCommandLine,
+            handler: ProcessHandler, process: Process, command: GeneralCommandLine, project: Project?,
             timing: Timing = Timing.DEFAULT, graceMs: Long = STOP_GRACE_MS,
         ) {
             val watch = of(process, timing)
             val lock = Any()
+            // Stop cancels the probe.
+            val probing = AtomicBoolean()
             var task: ScheduledFuture<*>? = null
-            var version: CompletableFuture<HglCompilerVersion?>? = null
+            var version: CompletableFuture<Result<HglCompilerVersion>>? = null
             fun start() = synchronized(lock) {
                 if (task != null) return@synchronized
-                version = CompletableFuture.supplyAsync({ runCatching { HglCompilerVersion.of(command) }.getOrNull() },
-                    AppExecutorUtil.getAppExecutorService())
+                version = HglCompilerVersion.cached(command)?.let { CompletableFuture.completedFuture(Result.success(it)) }
+                    ?: CompletableFuture.supplyAsync({
+                        if (probing.get()) Result.failure(ProcessCanceledException())
+                        else runCatching { HglCompilerVersion.of(command) { probing.get() } }
+                    }, AppExecutorUtil.getAppExecutorService())
                 task = AppExecutorUtil.getAppScheduledExecutorService().scheduleWithFixedDelay({
                     if (!process.isAlive || handler.isProcessTerminating || handler.isProcessTerminated) {
                         synchronized(lock) { task?.cancel(false) }
@@ -139,19 +156,43 @@ internal class HglProcessWatch(
 
                 override fun processWillTerminate(event: ProcessEvent, willBeDestroyed: Boolean) {
                     synchronized(lock) { task?.cancel(false) }
-                    // Stop first asks the compiler to end; it then waits for its build tools.
-                    if (willBeDestroyed) killTree(process, graceMs)
+                    // The platform reports a process that ended by itself as one to be destroyed too; only a live one is a Stop.
+                    if (willBeDestroyed && process.isAlive) {
+                        // Stop owns the probe too; it first asks the compiler to end, which then waits for its build tools.
+                        probing.set(true)
+                        killTree(process, graceMs)
+                    }
                 }
 
                 override fun processTerminated(event: ProcessEvent) {
                     val probe = synchronized(lock) { task?.cancel(false); version }
-                    if (event.exitCode == 0 || handler.getUserData(ProcessHandler.TERMINATION_REQUESTED) == true) return
-                    // The probe started with the process; a slow one is not waited for.
-                    val reported = try { probe?.get(NOTE_WAIT_MS, TimeUnit.MILLISECONDS) } catch (_: TimeoutException) { null }
-                    reported?.mismatch()?.let { handler.notifyTextAvailable("\n$it\n", ProcessOutputType.SYSTEM) }
+                    if (event.exitCode == 0 || handler.getUserData(ProcessHandler.TERMINATION_REQUESTED) == true) {
+                        probing.set(true)
+                        return
+                    }
+                    probe ?: return
+                    // A probe that answers at once goes to the console; a slower one, to a notification.
+                    val answer = try { probe.get(NOTE_WAIT_MS, TimeUnit.MILLISECONDS) } catch (_: TimeoutException) { null }
+                    if (answer != null) {
+                        note(answer)?.let { handler.notifyTextAvailable("\n$it\n", ProcessOutputType.SYSTEM) }
+                    } else {
+                        probe.thenAccept { late -> note(late)?.let { notify(project, it) } }
+                    }
                 }
             })
             if (handler.isStartNotified) start()
+        }
+
+        /** What a failed run says of the compiler's version: a mismatch, or why it could not be read. */
+        private fun note(answer: Result<HglCompilerVersion>): String? = answer.fold(
+            onSuccess = { it.mismatch() },
+            onFailure = { if (it is ProcessCanceledException) null else "The compiler's version could not be read: ${it.message}" },
+        )
+
+        private fun notify(project: Project?, text: String) {
+            if (project == null || project.isDisposed) return
+            NotificationGroupManager.getInstance().getNotificationGroup("HGL compiler")
+                .createNotification("HGL compiler version", text, NotificationType.WARNING).notify(project)
         }
     }
 }
