@@ -98,7 +98,12 @@
         <fileBasedIndex implementation="io.github.hhenson.hgl.reference.HglSymbolIndex"/>
         <gotoSymbolContributor implementation="io.github.hhenson.hgl.reference.HglGoToSymbolContributor"/>
         <indexPatternBuilder implementation="io.github.hhenson.hgl.editor.HglIndexPatternBuilder"/>
+        <projectViewNodeDecorator implementation="io.github.hhenson.hgl.project.HglSourceRootDecorator"/>
     </extensions>
+    <applicationListeners>
+        <listener class="io.github.hhenson.hgl.project.HglBuildFileListener"
+                  topic="com.intellij.openapi.vfs.newvfs.BulkFileListener"/>
+    </applicationListeners>
     <actions>
         <action id="HGL.RunTests" class="io.github.hhenson.hgl.run.HglRunTestsAction"
                 text="Run HGL Tests" description="Run ordinary tests in this HGL file or folder" icon="AllIcons.RunConfigurations.TestState.Run">
@@ -114,6 +119,15 @@
                 text="Configure HGL Test Roots…" description="Choose source dependencies and test locations">
             <add-to-group group-id="ProjectViewPopupMenu" anchor="after" relative-to-action="HGL.RunIntegrationTests"/>
             <add-to-group group-id="EditorTabPopupMenu" anchor="after" relative-to-action="HGL.RunIntegrationTests"/>
+        </action>
+        <action id="HGL.MarkSourceRoot" class="io.github.hhenson.hgl.project.HglMarkSourceRootAction"
+                text="HGL Source Root" description="Add this folder to the HGL source roots in hgl.json"
+                icon="/icons/hglSourceRoot.svg">
+            <add-to-group group-id="MarkRootGroup" anchor="last"/>
+        </action>
+        <action id="HGL.UnmarkSourceRoot" class="io.github.hhenson.hgl.project.HglUnmarkSourceRootAction"
+                text="Unmark HGL Source Root" description="Remove this folder from the HGL source roots in hgl.json">
+            <add-to-group group-id="MarkRootGroup" anchor="last"/>
         </action>
         <group id="HGL.BuildModes" text="Build HGL Project" popup="true" icon="AllIcons.Actions.Compile">
             <action id="HGL.Build" class="io.github.hhenson.hgl.project.HglBuildAction"

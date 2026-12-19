@@ -116,4 +116,23 @@ class HglProjectTargetsTest : HglEditorFixture() {
         PlatformTestUtil.waitWithEventsDispatching("Targets were not refreshed", { targets.isCurrent }, 10)
         assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
     }
+
+    fun testModuleSuiteBeforeRefreshKeepsPartFiles() {
+        val base = Path.of(project.basePath!!)
+        fun write(path: String, text: String): Path {
+            val file = base.resolve(path)
+            Files.createDirectories(file.parent)
+            return Files.writeString(file, text)
+        }
+        val whole = write("parts/rates.hgl", "module rates\ntest one { assert true }")
+        val part = write("parts/more/rates_prices.hgl", "module rates part prices\ntest two { assert true }")
+        val only = write("parts/solo/solo.hgl", "module solo part alone\ntest three { assert true }")
+        // A catalog that has not been started is behind the files, the state before startup or just after a save,
+        // so the fallback scan answers.
+        val targets = HglProjectTargets(project, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()))
+        assertFalse(targets.isCurrent)
+        val roots = listOf(base.resolve("parts"))
+        assertEquals(listOf(whole.toString(), part.toString()).sorted(), targets.moduleSources("rates", roots))
+        assertEquals(listOf(only.toString()), targets.moduleSources("solo", roots))
+    }
 }

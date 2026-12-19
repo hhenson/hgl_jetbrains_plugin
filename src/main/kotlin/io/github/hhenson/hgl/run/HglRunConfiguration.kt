@@ -18,6 +18,7 @@ import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.openapi.util.NotNullLazyValue
 import io.github.hhenson.hgl.HglIcons
+import io.github.hhenson.hgl.project.HglBuild
 import java.nio.file.Path
 import javax.swing.JTextField
 
@@ -50,6 +51,7 @@ class HglRunOptions : RunConfigurationOptions() {
     var discoveredId by string("")
     var selector by string("")
     var sourcePath by string("")
+    var extraRoot by string("")
 }
 
 class HglRunConfiguration(project: Project, private val runType: HglRunType) :
@@ -65,15 +67,44 @@ class HglRunConfiguration(project: Project, private val runType: HglRunType) :
         get() = runOptions.sourcePath.orEmpty()
         set(value) { runOptions.sourcePath = value }
 
+    /** The folder this run adds to the configured roots because they do not reach its file; empty for none. */
+    var extraRoot: String
+        get() = runOptions.extraRoot.orEmpty()
+        set(value) { runOptions.extraRoot = value }
+
     override fun getConfigurationEditor() = object : SettingsEditor<HglRunConfiguration>() {
         private val selectorField = JTextField()
+        private val extraRootField = JTextField()
         override fun createEditor() = panel {
             row(runType.selectorLabel) { cell(selectorField).align(AlignX.FILL) }
+            row("Extra source root:") {
+                cell(extraRootField).align(AlignX.FILL).comment("Passed with the HGL source roots when they do not reach the file. Empty for none.")
+            }
             if (runType is HglTestType) row { link("Configure HGL Test Roots…") { HglTestRootsDialog.open(project) } }
         }
-        override fun resetEditorFrom(configuration: HglRunConfiguration) { selectorField.text = configuration.selector }
-        override fun applyEditorTo(configuration: HglRunConfiguration) { configuration.selector = selectorField.text.trim() }
+        override fun resetEditorFrom(configuration: HglRunConfiguration) {
+            selectorField.text = configuration.selector
+            extraRootField.text = configuration.extraRoot
+        }
+        override fun applyEditorTo(configuration: HglRunConfiguration) {
+            configuration.selector = selectorField.text.trim()
+            configuration.extraRoot = extraRootField.text.trim()
+        }
     }
+
+    private fun configuredRoots(settings: HglBuild) = if (runType is HglTestType) settings.programRootsForTests else settings.sourceRoots
+
+    private fun rootPlan(settings: HglBuild) = HglRunRoots.plan(project, configuredRoots(settings), sourcePath, extraRoot)
+
+    /** Keeps the folder the run needs when the roots miss its file, so a re-run passes the same one. */
+    internal fun recordExtraRoot() {
+        val settings = try { project.buildSettings() } catch (_: IllegalArgumentException) { return }
+        extraRoot = ""
+        extraRoot = (rootPlan(settings) as? HglRootPlan.Added)?.root.orEmpty()
+    }
+
+    /** The folder this run adds to the configured roots, for the notification. */
+    internal fun addedRoot(): String? = (try { rootPlan(project.buildSettings()) } catch (_: IllegalArgumentException) { null } as? HglRootPlan.Added)?.root
 
     override fun checkConfiguration() {
         if (!selector.matches(runType.selectorPattern)) throw RuntimeConfigurationError("Invalid ${runType.selectorLabel.lowercase()}.")
@@ -85,13 +116,15 @@ class HglRunConfiguration(project: Project, private val runType: HglRunType) :
         if (sourcePath.isBlank() && roots.isEmpty()) {
             throw RuntimeConfigurationError("Run from a declaration or set source roots in Settings | Build, Execution, Deployment | HGL.")
         }
+        (rootPlan(settings) as? HglRootPlan.Refused)?.let { throw RuntimeConfigurationError(it.message) }
     }
 
     internal fun commandLine(debugBuild: Path? = null): GeneralCommandLine {
         checkConfiguration()
         val settings = project.buildSettings()
-        val roots = if (runType is HglTestType) settings.testInputs(Path.of(requireNotNull(project.basePath)), sourcePath)
-            else settings.sourceRoots
+        val extra = (rootPlan(settings) as? HglRootPlan.Added)?.root
+        val roots = if (runType is HglTestType) settings.testInputs(Path.of(requireNotNull(project.basePath)), sourcePath, extra)
+            else settings.sourceRoots + listOfNotNull(extra)
         val command = hglCommandLine(settings.compiler)
             .withParameters(runType.command)
             .withParameters(selector, "--target", "hgraph")
@@ -108,11 +141,11 @@ class HglRunConfiguration(project: Project, private val runType: HglRunType) :
     }
 
     override fun getState(executor: Executor, environment: ExecutionEnvironment) =
-        hglRunState(this, environment, isTest = runType is HglTestType) { commandLine() }
+        hglRunState(this, environment, isTest = runType is HglTestType, addedRoot = ::addedRoot) { commandLine() }
 }
 
 internal fun hglRunState(
-    configuration: RunConfiguration, environment: ExecutionEnvironment, isTest: Boolean,
+    configuration: RunConfiguration, environment: ExecutionEnvironment, isTest: Boolean, addedRoot: () -> String?,
     commandLine: () -> GeneralCommandLine,
 ) = object : CommandLineState(environment) {
     override fun createConsole(executor: Executor) =
@@ -121,6 +154,7 @@ internal fun hglRunState(
 
     override fun startProcess(): KillableColoredProcessHandler {
         val command = commandLine()
+        addedRoot()?.let { HglExtraRootNotice.show(configuration.project, it) }
         // Launch the file the version probe runs, not whatever PATH finds next.
         command.exePath = HglCompilerVersion.locate(command).path
         return KillableColoredProcessHandler(command).also {

@@ -51,14 +51,24 @@ class HglModuleIndex : ScalarIndexExtension<String>() {
         /** Index importable module headers, including parts. */
         fun moduleNameOf(text: CharSequence): String? = headerOf(text)?.takeUnless { it.application }?.name
 
-        internal data class Header(val name: String, val application: Boolean)
+        internal data class Header(val name: String, val application: Boolean, val part: Boolean = false)
 
         internal fun headerOf(text: CharSequence): Header? {
             val lexer = HglLexerAdapter()
             lexer.start(text)
-            fun skipTrivia() {
+            // Returns whether a line break was crossed: a part clause stays on the header's line.
+            fun skipTrivia(): Boolean {
+                var newline = false
                 while (lexer.tokenType == TokenType.WHITE_SPACE || lexer.tokenType == HglTypes.NEWLINE ||
-                    HglTokenSets.COMMENTS.contains(lexer.tokenType)) lexer.advance()
+                    HglTokenSets.COMMENTS.contains(lexer.tokenType)) {
+                    // A block or documentation comment that spans lines breaks the line too, as the parser reads it.
+                    // A backslash continuation is white space with a newline in it, and joins the lines.
+                    val type = lexer.tokenType
+                    if (type == HglTypes.NEWLINE || (type == HglTypes.BLOCK_COMMENT || type == HglTypes.DOC_COMMENT) &&
+                        lexer.tokenText.any { it == '\n' || it == '\r' }) newline = true
+                    lexer.advance()
+                }
+                return newline
             }
             skipTrivia()
             val application = when (lexer.tokenType) {
@@ -73,8 +83,10 @@ class HglModuleIndex : ScalarIndexExtension<String>() {
                 if (lexer.tokenType != HglTypes.IDENTIFIER) return null
                 path.add(lexer.tokenText)
                 lexer.advance()
-                skipTrivia()
-                if (lexer.tokenType != HglTypes.DOT) return Header(path.joinToString("."), application)
+                val newline = skipTrivia()
+                if (lexer.tokenType != HglTypes.DOT) {
+                    return Header(path.joinToString("."), application, !application && !newline && lexer.tokenType == HglTypes.PART_KW)
+                }
                 lexer.advance()
             }
         }

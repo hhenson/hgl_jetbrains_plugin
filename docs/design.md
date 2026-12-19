@@ -253,6 +253,26 @@ A module part contributes to its enclosing module. Naming an integration
 test opts into that case. The compiler still checks declaration and import
 rejection cases in the selected paths.
 
+A run reaches its file through the roots it passes: source roots for an application,
+source and test roots for a test. When none of the roots reaches the declaration's file,
+the run adds the folder its module path is relative to, found by the layout New >
+HGL File writes: the directories under the root, then the file name, joined with dots. A
+part file (`module core part calendar`) sits in its module's directory under any name. An
+application path `demo.main` may also name its module `demo`, so the folder is the nearest
+ancestor of the file that holds it, as in the project starter. The compiler itself finds
+modules by their `module` lines and ignores layout (hgl_compiler `hgl_driver::source`), so
+this folder is the plugin's convention for which tree to load, not a compiler rule. The folder
+must lie in the project. Without one the run is refused by the configuration check, before
+the compiler starts. A folder selection, a module or project suite, and a project with no
+configured roots (the file itself is the program) skip the check. The configuration records
+the folder as `extraRoot`, which a rerun uses while it still holds the file; settings that
+come to reach the file make it unnecessary. A user may also write `extraRoot` for a run that names
+no file, such as a discovered application or a folder suite; it is passed unless a root already
+holds it, and a configuration with one is the user's, not discovery's. It must be a folder in the
+project. Only the folders under the project are matched against the module path. A notification, "examples/ added to this run. Add
+it to the project's HGL source roots?", offers to add it. The HGL Test, HGL Application and
+HGL Test Suite (a single file) configurations and the debug runner behave the same way.
+
 Diagnostics and both run configurations share one compiler command builder.
 It uses the project’s executable setting and the IDE console environment.
 On macOS it appends `/opt/homebrew/bin` to the child’s `PATH` when absent,
@@ -276,6 +296,17 @@ action; an unmet expectation supplies its line when no positioned diagnostic
 exists. Navigation preserves the written path through linked source roots and
 translates the compiler's Unicode-scalar column to a UTF-16 document offset.
 Applications keep their ordinary Run console.
+
+## Source roots in the Project view
+
+Project view > Mark Directory as offers HGL Source Root and, for a marked folder, Unmark
+HGL Source Root. Both edit `build.sourceRoots` in `hgl.json`, the list Run, Build and the
+check on save read, through the shared settings file (so other fields survive, and a project
+with no `hgl.json` gets one). The platform's Sources Root is a module content-entry type of the JVM
+plugins. CLion's Mark Directory as is its C++ model (`Cidr.MarkRootGroup`), and a custom root
+type would be a second list that the compiler invocations never read, so HGL keeps one list
+and adds its actions to the platform's `MarkRootGroup`. A project view decorator gives a folder equal to a configured root its own icon,
+and a file listener on `hgl.json` redraws the view when any editor creates, changes, renames or moves it. Marking or unmarking several folders is one edit. The folder search reads an open file's unsaved text, since a run starts before the save.
 
 ## Console links
 

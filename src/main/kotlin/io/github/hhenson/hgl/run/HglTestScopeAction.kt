@@ -76,6 +76,7 @@ abstract class HglTestScopeAction(private val integrationOnly: Boolean) : HglTes
             val configuration = it.configuration as HglScopedTestConfiguration
             configuration.testPath = path
             configuration.integrationOnly = integrationOnly
+            configuration.recordExtraRoot()
             manager.setTemporaryConfiguration(it)
         }
     }
