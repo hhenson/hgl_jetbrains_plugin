@@ -173,6 +173,14 @@ Clean and Rebuild passes `--clean` on the same compiler invocation for the
 selected profile. The compiler owns cleanup and the workspace lock. Both
 actions reuse the standard compilation database refresh on success.
 
+The compiler has no notion of test sources: `hgl build`, `check` and `test` take roots, and
+a directory brings every `.hgl` file below it, including `# expect-error` rejection
+cases, whose errors are intended. Build therefore compiles `build.sourceRoots` minus the
+`build.testRoots` below them. It names each such root's other `.hgl` files and
+directories, keeping relative paths relative, and reports the test roots it left out.
+A source root that is a test root or lies inside one was named on purpose and stays.
+Test trees run through HGL Test, which shows each rejection case as passed or failed.
+
 Each build is a Build tool window entry that streams the compiler's stdout and
 stderr as they arrive. The compiler is silent while Ninja and the C++ compiler run,
 so every second the IDE polls the compiler's process tree. After 10 quiet seconds,

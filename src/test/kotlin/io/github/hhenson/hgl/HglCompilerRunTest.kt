@@ -449,6 +449,45 @@ class HglCompilerRunTest : HglEditorFixture() {
         assertEquals(output.stdout + output.stderr, 0, output.exitCode)
     }
 
+    fun testBuildCompilesLibrarySourcesAndHglTestRunsTheRejectedCasesBelowThem() {
+        val base = File(project.basePath!!)
+        fun source(path: String, text: String) = base.resolve(path).apply {
+            parentFile.mkdirs()
+            writeText(text.trimIndent())
+        }
+        source("core/hgl/lib.hgl", "module lib\nexport const fn one() -> i64 => 1")
+        // A rejected case reports its expected error when it is built, and passes when it is tested (#256).
+        source("core/tests/rejected/bad.hgl", """
+            module bad
+            # expect-error(type, "type.mismatch")
+            const fn wrong() -> i64 => true
+        """)
+        val compiler = requireNotNull(System.getenv("HGL_TEST_CLI"))
+        val shared = project.service<HglBuildFile>()
+        shared.save(HglBuild(compiler = compiler, sourceRoots = listOf("core"), testRoots = listOf("core/tests"),
+            buildDir = "native output"), null)
+        val database = HglBuildAction.build(project, null, EmptyProgressIndicator())
+        assertTrue(database.toNioPath().toFile().isFile)
+        // Without the split the same source root fails on the case's expected error.
+        val whole = shared.read()!!
+        shared.save(whole.copy(testRoots = emptyList()), whole)
+        val failure = try {
+            HglBuildAction.build(project, null, EmptyProgressIndicator())
+            error("Build should have reported the rejected case")
+        } catch (e: ExecutionException) { e.message.orEmpty() }
+        assertTrue(failure, "type.mismatch" in failure)
+        shared.save(whole, shared.read())
+
+        val folder = VfsUtil.findFileByIoFile(base.resolve("core/tests"), true)!!
+        val output = runInConsole(HglRunTestsAction().settingsFor(project, folder).configuration) { view, _ ->
+            val root = view.resultsViewer.testsRootNode
+            PlatformTestUtil.waitWithEventsDispatching("missing rejection result", { root.isFinal && root.children.isNotEmpty() }, 10)
+            assertTrue(root.children.all { it.isPassed })
+        }
+        assertEquals(output.stdout + output.stderr, 0, output.exitCode)
+        assertTrue(output.stdout, "rejection cases: 1 passed, 0 failed" in output.stdout)
+    }
+
     fun testScopedActionsUseDependenciesAndSeparateOrdinaryAndIntegrationCases() {
         val base = File(project.basePath!!)
         fun source(path: String, text: String) = base.resolve(path).apply {
