@@ -148,16 +148,8 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
         ): VirtualFile {
             val root = Path.of(requireNotNull(project.basePath))
             val settings = project.buildSettings()
-            if (settings.sourceRoots.isEmpty() && selected == null) {
-                throw ExecutionException("Set HGL source roots or select an HGL file to build.")
-            }
-            // Tests are not built: a rejection case reports its expected errors, and a tree of them
-            // adds warnings written on purpose. HGL Test runs them and reports each case.
-            val inputs = if (settings.sourceRoots.isEmpty()) HglBuildInputs(listOfNotNull(selected), emptyList())
-                else settings.buildInputs(root)
-            if (inputs.paths.isEmpty()) {
-                throw ExecutionException("Nothing to build: the test roots ${inputs.leftOut.joinToString(", ")} hold every HGL source. Run them with HGL Test.")
-            }
+            val sources = settings.sourceRoots.ifEmpty { listOfNotNull(selected) }
+            if (sources.isEmpty()) throw ExecutionException("Set HGL source roots or select an HGL file to build.")
             val buildDir = root.resolve(settings.buildDir.ifBlank { HglBuild().buildDir }).normalize()
             val out = if (debug) buildDir.resolve("debug") else buildDir
             val command = hglCommandLine(settings.compiler).withWorkDirectory(root.toFile())
@@ -167,12 +159,9 @@ open class HglBuildAction(private val debug: Boolean = false, private val clean:
                     if (clean) addParameter("--clean")
                 }
                 .withParameters("--compile-commands", "--out", out.toString(), "--")
-                .withParameters(inputs.paths)
+                .withParameters(sources)
             indicator.checkCanceled()
             output.progress(command.commandLineString)
-            if (inputs.leftOut.isNotEmpty()) {
-                output.progress("Test roots left out of the build: ${inputs.leftOut.joinToString(", ")}. Run them with HGL Test.")
-            }
             val version = HglCompilerVersion.of(command) { indicator.isCanceled }
             indicator.checkCanceled()
             // Launch the file the probe ran, not whatever PATH finds next.

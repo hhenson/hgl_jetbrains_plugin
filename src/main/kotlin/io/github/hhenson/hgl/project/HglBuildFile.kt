@@ -11,14 +11,10 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
-import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 internal const val DEFAULT_DOCS_DIR = "docs"
-
-/** What Build passes to the compiler: [paths], and the configured test roots left out of them. */
-internal data class HglBuildInputs(val paths: List<String>, val leftOut: List<String>)
 
 internal data class HglBuild(
     val compiler: String = "hgl",
@@ -31,42 +27,6 @@ internal data class HglBuild(
     // Empty test roots retain inline test discovery in the production sources.
     val caseRoots get() = testRoots.ifEmpty { sourceRoots }
     val programRootsForTests get() = (sourceRoots + testRoots).distinct()
-
-    /**
-     * The inputs of Build. The compiler has no notion of test sources: `hgl build` takes roots, and a
-     * directory brings every `.hgl` file below it, rejection cases included. So a test root below a source
-     * root is left out by naming that root's other directories and `.hgl` files instead. A source root
-     * that is a test root, or lies inside one, was named on purpose and stays. Relative paths stay relative.
-     */
-    fun buildInputs(base: Path): HglBuildInputs {
-        val tests = testRoots.map { it to base.resolve(it).normalize() }
-        val leftOut = linkedSetOf<String>()
-        val paths = mutableListOf<String>()
-        for (root in sourceRoots) {
-            val absolute = base.resolve(root).normalize()
-            val inside = tests.filter { (_, test) -> test != absolute && test.startsWith(absolute) }
-            if (inside.isEmpty() || !Files.isDirectory(absolute)) {
-                paths += root
-                continue
-            }
-            leftOut += inside.map { it.first }
-            expand(absolute, Path.of(root), inside.map { it.second }, paths)
-        }
-        return HglBuildInputs(paths.distinct(), leftOut.toList())
-    }
-
-    private fun expand(directory: Path, spelled: Path, tests: List<Path>, into: MutableList<String>) {
-        val children = Files.newDirectoryStream(directory).use { it.sorted() }
-        for (child in children) {
-            if (tests.any(child::startsWith)) continue
-            val name = spelled.resolve(child.fileName).normalize()
-            when {
-                Files.isDirectory(child) ->
-                    if (tests.any { it.startsWith(child) }) expand(child, name, tests, into) else into += name.toString()
-                child.fileName.toString().endsWith(".hgl") -> into += name.toString()
-            }
-        }
-    }
 
     fun testInputs(base: Path, selected: String?): List<String> {
         val roots = programRootsForTests.distinctBy { base.resolve(it).normalize() }

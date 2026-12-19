@@ -35,10 +35,10 @@ internal class HglRootFields(private val project: Project, private val selected:
     fun rows(panel: Panel) = with(panel) {
         if (selected != null) row("Selection:") { label(relative(selected)) }
         row("Source roots:") {
-            pathsField(::sources, "Choose HGL Source Roots", "Add to sources", "Files and folders to compile, including libraries your tests import. Build leaves out test roots below them.")
+            pathsField(::sources, "Choose HGL Source Roots", "Add to sources", "Files and folders to compile, including libraries your tests import.")
         }
         row("Test roots:") {
-            pathsField(::tests, "Choose HGL Test Roots", "Add to tests", "Where to find test cases, rejection cases included. Build skips them; HGL Test runs them. Leave empty for tests written alongside source code.")
+            pathsField(::tests, "Choose HGL Test Roots", "Add to tests", "Where to find test cases. Leave empty for tests written alongside source code.")
         }
     }
 

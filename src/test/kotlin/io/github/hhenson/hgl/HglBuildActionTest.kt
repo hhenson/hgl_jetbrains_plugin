@@ -22,7 +22,6 @@ import com.jetbrains.cidr.cpp.external.system.model.ExternalModule
 import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildAction
 import io.github.hhenson.hgl.project.HglBuildFile
-import io.github.hhenson.hgl.project.HglBuildOutput
 import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
 import io.github.hhenson.hgl.run.HglCompatibility
 import java.io.File
@@ -94,48 +93,6 @@ class HglBuildActionTest : HglEditorFixture() {
         assertTrue(failedClean, failedClean.contains("exited with code 1"))
         assertFalse(failedClean, failedClean.contains("Version mismatch"))
         assertNull(first.parent.findChild("module.cpp"))
-    }
-
-    fun testBuildNamesLibrarySourcesAndLeavesOutTheTestRootsBelowThem() {
-        val base = File(project.basePath!!)
-        val output = base.resolve("native output").apply { mkdirs() }
-        output.resolve("compile_commands.json").writeText("[]")
-        base.resolve("arguments.txt").delete()
-        val driver = base.resolve(if (SystemInfo.isWindows) "driver.cmd" else "driver")
-        val version = "hgl ${HglCompatibility.tested} (hgraph ${HglCompatibility.testedHgraph})"
-        driver.writeText(
-            if (SystemInfo.isWindows) {
-                val escaped = version.replace("(", "^(").replace(")", "^)")
-                "@echo off\r\nif \"%~1\"==\"--version\" (echo $escaped& exit /b 0)\r\n" +
-                    ":args\r\nif \"%~1\"==\"\" goto done\r\necho %~1>>arguments.txt\r\nshift\r\ngoto args\r\n:done\r\n"
-            } else "#!/bin/sh\nif [ \"\$1\" = --version ]; then echo '$version'; exit 0; fi\nprintf '%s\\n' \"\$@\" > arguments.txt\n")
-        driver.setExecutable(true)
-        for (file in listOf("core/hgl/ops.hgl", "core/hgl/nested/more.hgl", "core/tests/rejected/bad.hgl", "core/tests/accepted/ok.hgl")) {
-            base.resolve(file).apply { parentFile.mkdirs(); writeText("module m\n") }
-        }
-        project.service<HglBuildFile>().save(HglBuild(compiler = driver.path, sourceRoots = listOf("core"),
-            testRoots = listOf("core/tests"), buildDir = output.name), null)
-        val progress = mutableListOf<String>()
-        val recorder = object : HglBuildOutput {
-            override fun text(text: String, stderr: Boolean) {}
-            override fun progress(message: String) { progress += message }
-        }
-        HglBuildAction.build(project, null, EmptyProgressIndicator(), output = recorder)
-        assertEquals(listOf("build", "--target", "hgraph", "--compile-commands", "--out", output.path, "--", "core/hgl"),
-            base.resolve("arguments.txt").readLines())
-        assertTrue(progress.toString(), "Test roots left out of the build: core/tests. Run them with HGL Test." in progress)
-        // The test tree is still the compiler's input for HGL Test.
-        assertEquals(listOf("core", "core/tests"), project.service<HglBuildFile>().read()!!.programRootsForTests)
-
-        val library = base.resolve("only").apply { resolve("tests").mkdirs() }
-        library.resolve("tests/case.hgl").writeText("module only\n")
-        project.service<HglBuildFile>().save(HglBuild(compiler = driver.path, sourceRoots = listOf("only"),
-            testRoots = listOf("only/tests"), buildDir = output.name), project.service<HglBuildFile>().read())
-        val failure = try {
-            HglBuildAction.build(project, null, EmptyProgressIndicator())
-            error("Build should have found nothing to build")
-        } catch (e: ExecutionException) { e.message.orEmpty() }
-        assertTrue(failure, failure.startsWith("Nothing to build") && "only/tests" in failure && "HGL Test" in failure)
     }
 
     fun testNativeDatabaseIsImportedIntoCurrentProject() {
