@@ -7,12 +7,23 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.build.BuildTextConsoleView
+import com.intellij.execution.executors.DefaultRunExecutor
+import com.intellij.execution.filters.HyperlinkInfo
+import com.intellij.execution.impl.ConsoleViewImpl
+import com.intellij.execution.impl.EditorHyperlinkSupport
+import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
+import com.intellij.openapi.application.impl.NonBlockingReadActionImpl
+import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.SystemInfo
+import com.intellij.execution.filters.TextConsoleBuilderFactory
+import io.github.hhenson.hgl.run.HglTestConsole
 import io.github.hhenson.hgl.run.HglConsoleFilter
 import io.github.hhenson.hgl.run.HglConsoleFilterProvider
 import io.github.hhenson.hgl.run.HglConsolePaths
 import io.github.hhenson.hgl.run.HglSourceLink
 import io.github.hhenson.hgl.run.HglWrittenLocation
-import io.github.hhenson.hgl.run.findWrittenLocation
+import io.github.hhenson.hgl.run.writtenLocations
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -91,9 +102,9 @@ class HglConsoleLinksTest : HglEditorFixture() {
     fun testPathRunsToTheLastTwoNumbers() {
         assertEquals(
             HglWrittenLocation("""C:\proj\src\a.hgl""", 3, 4, 5, 26),
-            findWrittenLocation("""  ┌─ C:\proj\src\a.hgl:3:4"""),
+            writtenLocations("""  ┌─ C:\proj\src\a.hgl:3:4""").first(),
         )
-        assertEquals(HglWrittenLocation("v1:2/a.hgl", 30, 4, 5, 20), findWrittenLocation("  ┌─ v1:2/a.hgl:30:4\n"))
+        assertEquals(HglWrittenLocation("v1:2/a.hgl", 30, 4, 5, 20), writtenLocations("  ┌─ v1:2/a.hgl:30:4\n").first())
     }
 
     fun testPathOutsideTheProjectIsPlainTextWithoutAnError() {
@@ -134,6 +145,56 @@ class HglConsoleLinksTest : HglEditorFixture() {
         assertTrue(links("$written:31:5: the assertion does not hold\n").isEmpty())
     }
 
+    fun testDetailPathHoldingAPositionAndMessagesHoldingOneStillLink() {
+        // A linked source root can be named like a position, as in HglCompilerRunTest.
+        if (SystemInfo.isWindows) return
+        val file = source("console links/linked:12:34: sources/checks.hgl")
+        val written = "console links/linked:12:34: sources/checks.hgl"
+        assertLink("    $written:5:6: the assertion does not hold\n", "$written:5:6", file, 5, 6)
+        assertLink("    reported type/x.y at $written:5:6, not expected: bad\n", "$written:5:6", file, 5, 6)
+        val plain = source("console links/cases/plain.hgl")
+        val name = "console links/cases/plain.hgl"
+        assertLink("    reported type/x.y at $name:2:1, not expected: saw a.hgl:1:2, not expected\n", "$name:2:1", plain, 2, 1)
+        assertLink("    $name:2:1: saw a.hgl:1:2: here\n", "$name:2:1", plain, 2, 1)
+    }
+
+    fun testRunTestAndBuildConsolesAttachTheFilter() {
+        val file = source("console links/consoles.hgl")
+        val text = "  ┌─ console links/consoles.hgl:3:4\n"
+        myFixture.configureByText("suite.hgl", "module suite\ntest <caret>selected { assert true }")
+        val configuration = runConfigurationAt(myFixture.file.findElementAt(myFixture.caretOffset)!!)
+        val test = SMTestRunnerConnectionUtil.createConsole(HglTestConsole(configuration, DefaultRunExecutor.getRunExecutorInstance()))
+        val run = TextConsoleBuilderFactory.getInstance().createBuilder(project).console
+        val build = BuildTextConsoleView(project, false, emptyList())
+        val consoles = mapOf(
+            "run" to run,
+            "test" to test.console,
+            // The console the Build tool window shows the compiler's output in, made as BuildView makes it for a descriptor
+            // that, like HglBuildView's, names no filter of its own.
+            "build" to build,
+        )
+        try {
+            for ((name, console) in consoles) {
+                console as ConsoleViewImpl
+                // The editor, and with it the filtering, starts with the component.
+                console.component
+                // The platform computes the extension filters in the background after a console is made.
+                console.initPredefinedFiltersForTests()
+                NonBlockingReadActionImpl.waitForAsyncTaskCompletion()
+                PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+                console.print(text, ConsoleViewContentType.ERROR_OUTPUT)
+                console.flushDeferredText()
+                console.waitAllRequests()
+                PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+                assertEquals(name, listOf<HyperlinkInfo>(HglSourceLink(file, 3, 4)), console.editor!!.markupModel.allHighlighters.mapNotNull(EditorHyperlinkSupport::getHyperlinkInfo))
+            }
+        } finally {
+            Disposer.dispose(run)
+            Disposer.dispose(build)
+            Disposer.dispose(test)
+        }
+    }
+
     fun testSeverityWordOfAHeadingIsStyled() {
         fun styled(line: String) = apply(filter(), line).singleOrNull()
         val error = styled("error[type/type.mismatch]: an `assert` takes a `bool`\n")!!
@@ -141,11 +202,13 @@ class HglConsoleLinksTest : HglEditorFixture() {
         assertEquals("error[type/type.mismatch]".length + 40, error.highlightEndOffset)
         assertNull(error.hyperlinkInfo)
         assertEquals(ConsoleViewContentType.ERROR_OUTPUT.attributes, error.highlightAttributes)
+        val kind = styled("error[function-kind/call.role]: a call has no role\n")!!
+        assertEquals("error[function-kind/call.role]".length + 40, kind.highlightEndOffset)
         val warning = styled("warning[operator.sequence_reading]: reads a sequence\n")!!
         assertEquals("warning[operator.sequence_reading]".length + 40, warning.highlightEndOffset)
         assertEquals(ConsoleViewContentType.LOG_WARNING_OUTPUT.attributes, warning.highlightAttributes)
         for (other in listOf(
-            "error[E0308]: mismatched types\n", "error: could not compile\n", "warning: unused variable\n", "  error[type/x]: indented\n",
+            "error[E0308]: mismatched types\n", "warning[foo] bar\n", "error[a/b] foo\n", "error[a/b]\n", "error: could not compile\n", "warning: unused variable\n", "  error[type/x]: indented\n",
             "note: something\n",
         )) {
             assertNull(other, styled(other))

@@ -9,6 +9,7 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
@@ -21,32 +22,44 @@ import java.nio.file.Path
  */
 private val diagnosticLocation = Regex("""^\s*┌─ (.+):(\d+):(\d+)\s*$""")
 
-/** `hgl test` prints these four-space details under a case: an unmet or unexpected diagnostic, then a runtime failure. */
-private val reportedLocation = Regex("""^ {4}reported \S+ at (.+):(\d+):(\d+), not expected""")
+/**
+ * `hgl test` prints these four-space details under a case: an unmet or unexpected diagnostic, then a runtime
+ * failure. Their path is followed by text, so a path or message may hold a `:1:2` too; the filter tries each
+ * place a position could end the path, left to right, and links the first that names a file.
+ */
+private val reportedPrefix = Regex("""^ {4}reported \S+ at """)
+private val reportedSuffix = Regex(""":(\d+):(\d+), not expected""")
 private val expectedLocation = Regex("""^ {4}expected \S+ on line (\d+) of (.+): not reported\s*$""")
-private val positionedLocation = Regex("""^ {4}(.+?):(\d+):(\d+): """)
+private val positionedSuffix = Regex(""":(\d+):(\d+): """)
+private const val DETAIL_INDENT = 4
 
 /** An error is `category/code`, a warning its code, so another tool's `error[E0308]` keeps its own look. */
-private val errorHeading = Regex("""^error\[[a-z][a-z0-9_]*/[A-Za-z0-9_.-]+]""")
-private val warningHeading = Regex("""^warning\[[a-z][A-Za-z0-9_.-]*]""")
+private val errorHeading = Regex("""^error\[[a-z][a-z0-9_-]*/[A-Za-z0-9_.-]+](?=:)""")
+private val warningHeading = Regex("""^warning\[[a-z][A-Za-z0-9_.-]*](?=:)""")
 
 /** A written path with its one-based line and column, and the span `path:line:column` covers in the console line. */
 internal data class HglWrittenLocation(val path: String, val line: Int, val column: Int, val start: Int, val end: Int)
 
-internal fun findWrittenLocation(line: String): HglWrittenLocation? {
-    // A number too large for a line or column is no position: leave the text alone.
-    fun MatchResult.location(path: Int, row: Int, column: Int?, last: Int): HglWrittenLocation? {
-        val first = groups[path]!!
-        return HglWrittenLocation(
-            first.value, groupValues[row].toIntOrNull() ?: return null, column?.let { groupValues[it].toIntOrNull() ?: return null } ?: 1,
-            first.range.first, groups[last]!!.range.last + 1,
-        )
+/** The places in [line] a compiler location may be, best first. A number too large for a line or column is no position. */
+internal fun writtenLocations(line: String): Sequence<HglWrittenLocation> {
+    fun location(path: String, start: Int, row: String, column: String?, end: Int): HglWrittenLocation? {
+        if (path.isEmpty()) return null
+        return HglWrittenLocation(path, row.toIntOrNull() ?: return null, column?.let { it.toIntOrNull() ?: return null } ?: 1, start, end)
     }
-    diagnosticLocation.find(line)?.let { return it.location(1, 2, 3, 3) }
-    reportedLocation.find(line)?.let { return it.location(1, 2, 3, 3) }
+    fun after(from: Int, suffix: Regex) = suffix.findAll(line, from).mapNotNull {
+        location(line.substring(from, it.range.first), from, it.groupValues[1], it.groupValues[2], it.groups[2]!!.range.last + 1)
+    }
+    diagnosticLocation.find(line)?.let {
+        val path = it.groups[1]!!
+        return sequenceOf(location(path.value, path.range.first, it.groupValues[2], it.groupValues[3], it.groups[3]!!.range.last + 1)).filterNotNull()
+    }
+    reportedPrefix.find(line)?.let { return after(it.range.last + 1, reportedSuffix) }
     // "on line N of <path>": the link covers the path, and opens the line.
-    expectedLocation.find(line)?.let { return it.location(2, 1, null, 2) }
-    return positionedLocation.find(line)?.location(1, 2, 3, 3)
+    expectedLocation.find(line)?.let {
+        val path = it.groups[2]!!
+        return sequenceOf(location(path.value, path.range.first, it.groupValues[1], null, path.range.last + 1)).filterNotNull()
+    }
+    return if (line.startsWith(" ".repeat(DETAIL_INDENT))) after(DETAIL_INDENT, positionedSuffix) else emptySequence()
 }
 
 /**
@@ -54,7 +67,9 @@ internal fun findWrittenLocation(line: String): HglWrittenLocation? {
  * path is read from there first and then from each source and test root. Only files inside the project
  * or one of its roots count; anything else stays plain text.
  */
-internal class HglConsolePaths(private val base: Path, private val roots: () -> List<String>) {
+internal class HglConsolePaths(base: Path, private val roots: () -> List<String>) {
+    private val base = base.normalize()
+
     fun resolve(written: String): Path? {
         val path = try {
             Path.of(written)
@@ -101,9 +116,10 @@ internal class HglConsoleFilter(private val paths: HglConsolePaths) : Filter {
         heading(line)?.let { (end, type) ->
             items.add(Filter.ResultItem(offset, offset + end, null, type.attributes))
         }
-        findWrittenLocation(line)?.let { written ->
-            val file = paths.resolve(written.path) ?: return@let
+        for (written in writtenLocations(line)) {
+            val file = paths.resolve(written.path) ?: continue
             items.add(Filter.ResultItem(offset + written.start, offset + written.end, HglSourceLink(file, written.line, written.column)))
+            break
         }
         return if (items.isEmpty()) null else Filter.Result(items)
     }
@@ -126,10 +142,13 @@ internal class HglConsoleFilterProvider : ConsoleFilterProvider {
         } catch (_: InvalidPathException) {
             return Filter.EMPTY_ARRAY
         }
+        // Filters run on a background thread: an unreadable or invalid hgl.json, or a closed project, has no roots.
         val roots = {
             try {
-                project.buildSettings().programRootsForTests
+                if (project.isDisposed) emptyList() else project.buildSettings().programRootsForTests
             } catch (_: IllegalArgumentException) {
+                emptyList()
+            } catch (_: IOException) {
                 emptyList()
             }
         }

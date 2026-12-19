@@ -287,15 +287,17 @@ numbers on a line that ends there. A label in the primary file has no location o
 own in this text, so it has no link; one in another file starts its own `┌─` line and
 links. `hgl test` details link too: `reported … at <path>:<line>:<column>, not
 expected`, `expected … on line N of <path>: not reported` and the four-space
-`<path>:<line>:<column>: <message>` of a runtime failure. The case header's
+`<path>:<line>:<column>: <message>` of a runtime failure. A path or message there may hold a
+`:1:2` of its own, so each place a position could end the path is tried, left to right, until one names a file. The case header's
 `path:line` is not linked: the path and the case name are separated by a space.
 
 Paths resolve against the project directory, where every HGL command runs, then
 against the source and test roots. A file outside both stays plain text, as does
 a line the patterns do not fit. The link opens the line, with the compiler's
 Unicode-scalar column translated to a UTF-16 offset, and stays inside a file that
-has since shrunk. The heading `error[category/code]` or `warning[code]` takes the
-console's error or warning colour. Generate HGL Documentation reports in a
+has since shrunk. The heading `error[category/code]` or `warning[code]`, followed by a colon, takes the
+console's error or warning colour; `HglConsoleLinksTest` builds the real Run, Test and Build
+consoles to show each attaches the filter. Generate HGL Documentation reports in a
 notification and has no console to link.
 
 ## Grammar and PSI
