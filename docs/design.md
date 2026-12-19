@@ -559,22 +559,28 @@ documentation attachment):
   microseconds (LEX-13), and tenor counts (LEX-28). Calendar, clock and offset
   fields (LEX-11, LEX-19), and the form of a zone name (LEX-12). A literal the
   lexer rejects as malformed has that error only.
-- 2^63 is an integer only as the direct operand of a unary minus (LEX-7):
-  `-9223372036854775808` is accepted, while `-(9223372036854775808)` and
-  `-9223372036854775808.abs()` are rejected.
+- 2^63 is an integer only as the direct operand of a unary minus without
+  configuration (LEX-7): `-9223372036854775808` is accepted, while
+  `-(9223372036854775808)`, `-9223372036854775808.abs()` and
+  `-{mode: 1} 9223372036854775808` are rejected.
 - A `"""` that nothing closes is a text block to the end of the file (LEX-25):
-  one string token in the tree, with its error on the opening line. The lexer
-  still reads an empty string and an unclosed one, so highlighting and the
-  quote handler (see Quotes) do not read the rest of the file as a string.
+  one string token in the tree, with its error on the opening line. The
+  whitespace and comments at the end are its text, so none of them documents
+  anything. The lexer still reads an empty string and an unclosed one, so
+  highlighting and the quote handler (see Quotes) do not read the rest of the
+  file as a string.
 - A documentation comment documents the declaration that starts at the first
-  source after it, with only spaces, tabs and line breaks between (SDOC-1).
+  source after it, with only spaces, tabs and line breaks between (SDOC-1). A
+  line continuation (LEX-26), which the lexer reads as whitespace, is not one
+  of them.
   `HglSourceChecks.DOCUMENTABLE` lists those declarations as the compiler's
   tree builder takes them. An `application` line is not among them. Quick
   Documentation attaches by the same list. A comment that documents nothing
   takes its error at that first source: a statement, a closing brace, another
   comment (a repeated documentation comment's error stands at the second), or
-  the end of the file. The parser decides only on reaching that source, and
-  an error cannot be placed back before the line breaks it has read. The
+  the end of the file. After a line continuation the error is at the next
+  source. The parser decides only on reaching that source, and an error
+  cannot be placed back before the line breaks it has read. The
   compiler reports at the comment itself, one line earlier for a one-line
   comment. The corpus test applies an annotation before any documentation
   comment to the line after it (`expectedParseCodes`), the editor's line. A

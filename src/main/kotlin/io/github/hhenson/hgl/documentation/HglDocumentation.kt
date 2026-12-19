@@ -59,7 +59,8 @@ class HglDocumentationTargetProvider : DocumentationTargetProvider, PsiDocumenta
             return argumentTargets(label)
         }
         val declaration = generateSequence(leaf) { it.parent }.firstOrNull {
-            it is HglNamedElement || it is HglFunctionTypeParameter || it is HglModuleDecl || it is HglApplicationDecl
+            it is HglNamedElement || it is HglFunctionTypeParameter || it is HglModuleDecl || it is HglApplicationDecl ||
+                it is HglErrorCode
         } ?: return emptyList()
         val name = when (declaration) {
             is HglNamedElement -> declaration.nameIdentifier
@@ -141,7 +142,7 @@ object HglDocumentation {
         is HglLocalDecl -> element.type ?: element.ident
         is HglStateDecl -> element.type ?: element.ident
         is HglCacheDecl -> element.type ?: element.ident
-        is HglModuleDecl, is HglApplicationDecl, is HglEnumMember, is HglNativeProperty,
+        is HglModuleDecl, is HglApplicationDecl, is HglErrorCode, is HglEnumMember, is HglNativeProperty,
         is HglParameter, is HglConfigurationParameter, is HglGenericParameter,
         is HglAnonymousParameter, is HglForBinding, is HglFunctionTypeParameter -> element
         else -> null

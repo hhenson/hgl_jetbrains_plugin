@@ -743,11 +743,14 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (b.getTokenType() != HglTypes.MINUS && b.getTokenType() != HglTypes.BANG) return false;
         boolean minus = b.getTokenType() == HglTypes.MINUS;
         b.advanceLexer();
-        operatorOptions(b, level + 1);
+        boolean configured = operatorOptions(b, level + 1);
         HglParser.nls(b, level + 1);
         if (b.getTokenType() == HglTypes.FN_KW) reportError(b, "a function is not an operand: parenthesize it");
-        // LEX-7: 2^63 is an integer only as a minus's own operand (HglSourceChecks).
-        boolean operand = minus ? HglSourceChecks.negatedOperand(b, level + 1, 5) : HglParser.expr(b, level + 1, 5);
+        // LEX-7: 2^63 is an integer only as the own operand of a minus without configuration
+        // (HglSourceChecks).
+        boolean operand = minus && !configured
+            ? HglSourceChecks.negatedOperand(b, level + 1, 5)
+            : HglParser.expr(b, level + 1, 5);
         if (!operand) reportError(b, "operand expected");
         return true;
     }

@@ -86,6 +86,20 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
         assertEquals(listOf("\"\"", "\""), strings)
     }
 
+    /** The whitespace and comments after an unclosed text block are its text: no comment in it documents anything. */
+    fun testUnclosedTextBlockTakesTheCommentsAtTheEnd() {
+        for (end in listOf("\n/** doc */", "\n/** doc */\n# comment\n", "\n/** one */\n/** two */\n  ")) {
+            val text = "module m\nconst A: T = \"\"\"\n    alpha" + end
+            val found = errors(text)
+            assertEquals(found.toString(), listOf(2), found.map { it.first })
+            assertTrue(found.single().second.contains("LEX-25"))
+            val psi = createPsiFile("block.hgl", text)
+            val block = PsiTreeUtil.collectElementsOfType(psi, com.intellij.psi.PsiElement::class.java)
+                .single { it.node.elementType == HglTypes.STRING_LITERAL }
+            assertEquals(text.substring(text.indexOf("\"\"\"")), block.text)
+        }
+    }
+
     fun testIntegerRange() {
         assertAccepted("9223372036854775807", "0x7FFF_FFFF_FFFF_FFFF", "0b1", "-9223372036854775808", "- 9223372036854775808",
             "-0x8000_0000_0000_0000", "-0b1000000000000000000000000000000000000000000000000000000000000000", "-(9223372036854775807)")
@@ -94,6 +108,9 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
         // 2^63 is an integer only as the minus's own operand.
         assertRejected("LEX-7", "0x8000_0000_0000_0000", "-(9223372036854775808)", "1 - 9223372036854775808",
             "-9223372036854775808.abs()", "[9223372036854775808]")
+        // A configured minus is a call of the operator, and 2^63 its operand (constant.rs, symbols.rs).
+        assertAccepted("-{mode: 1} 9223372036854775807")
+        assertRejected("LEX-7", "-{mode: 1} 9223372036854775808")
         val enumeration = "module m\nenum Side {\n    lowest = -9223372036854775808,\n    highest = 9223372036854775808\n}"
         assertEquals(listOf(4), errorLines(enumeration))
     }
@@ -215,6 +232,22 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
         val offsets = PsiTreeUtil.collectElementsOfType(psi, PsiErrorElement::class.java).map { it.textOffset }.sorted()
         assertTrue(offsets.contains(text.indexOf("# An ordinary comment.")))
         assertTrue(offsets.contains(text.indexOf("/** The field's. */")))
+    }
+
+    /** SDOC-1: a line continuation is not whitespace between a documentation comment and its declaration. */
+    fun testLineContinuationDetachesDocumentation() {
+        for (text in listOf("module m\n/** doc */\n\\\nfn f() => 1", "module m\n/** doc */ \\\nfn f() => 1")) {
+            val found = errors(text)
+            assertEquals(found.toString(), 1, found.size)
+            assertTrue(found.single().second, found.single().second.contains("line continuation"))
+            val psi = createPsiFile("doc.hgl", text)
+            val error = PsiTreeUtil.findChildOfType(psi, PsiErrorElement::class.java)!!
+            assertEquals(text.indexOf("fn"), error.textOffset)
+            val function = PsiTreeUtil.findChildOfType(psi, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)!!
+            assertNull(io.github.hhenson.hgl.documentation.HglDocumentation.attached(function))
+        }
+        // A continuation elsewhere leaves the comment attached.
+        assertEquals(emptyList<Int>(), errorLines("module m\nconst A: i64 = 1 + \\\n    2\n/** doc */\nfn f() => 1"))
     }
 
     /** A documented declaration keeps its comment when the one before it is rejected. */

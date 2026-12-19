@@ -176,6 +176,18 @@ class HglCodeDocumentationTest : HglEditorFixture() {
         }
     }
 
+    /** SDOC-1: an error code takes a documentation comment; an application declaration takes none. */
+    fun testErrorCodesAreDocumentedAndApplicationsAreNot() {
+        val code = hint("module docs\nerrors {\n    /** The order came late. */\n    \"order.<caret>late\",\n    \"order.lost\",\n}")
+        assertTrue(code, code.contains("<pre>&quot;order.late&quot;</pre>") || code.contains("<pre>\"order.late\"</pre>"))
+        assertTrue(code, code.contains("The order came late."))
+        val undocumented = hint("module docs\nerrors {\n    /** The order came late. */\n    \"order.late\",\n    \"order.<caret>lost\",\n}")
+        assertFalse(undocumented, undocumented.contains("The order came late."))
+        val application = hint("/** Not the application's. */\napplication de<caret>mo")
+        assertTrue(application, application.contains("<pre>application demo</pre>"))
+        assertFalse(application, application.contains("Not the application's."))
+    }
+
     fun testCoreValueDebugPrintDocumentsItsPositionalAndNamedPacks() {
         val core = java.io.File("src/test/testData/parser/core/hgl_core_diagnostics.hgl")
         myFixture.addFileToProject("diagnostics.hgl", core.readText())

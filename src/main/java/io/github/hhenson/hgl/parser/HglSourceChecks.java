@@ -4,6 +4,7 @@ import com.intellij.lang.LighterASTNode;
 import com.intellij.lang.PsiBuilder;
 import com.intellij.lang.PsiParser;
 import com.intellij.lang.WhitespacesAndCommentsBinder;
+import com.intellij.lang.WhitespacesBinders;
 import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.openapi.util.Key;
 import com.intellij.psi.TokenType;
@@ -34,6 +35,7 @@ public final class HglSourceChecks {
 
     static final String UNATTACHED = "documentation comment documents no declaration: `/** ... */` stands directly before a declaration, with only whitespace between (SDOC-1)";
     static final String COMMENT_BETWEEN = "documentation comment documents no declaration: only whitespace may stand between it and its declaration, and this comment follows it (SDOC-1)";
+    static final String CONTINUATION_BETWEEN = "documentation comment documents no declaration: only whitespace may stand between it and its declaration, and this line continuation follows it (SDOC-1)";
     static final String REPEATED = "documentation comment repeated: a declaration has one, and the one before this documents nothing (SDOC-1)";
     static final String UNCLOSED_TEXT_BLOCK = "text block has no closing `\"\"\"`: it runs to the end of the file (LEX-2, LEX-25)";
 
@@ -41,8 +43,9 @@ public final class HglSourceChecks {
     private static final Key<ArrayDeque<Item>> DOCUMENTED = Key.create("hgl.documented");
     /** The raw index of a 2^63 literal that is read as the operand of a unary minus. */
     private static final Key<Integer> NEGATED_AT = Key.create("hgl.negated.at");
+    /** Set once an unclosed text block has read the rest of the file. */
+    private static final Key<Boolean> UNCLOSED_AT_END = Key.create("hgl.unclosed.at.end");
 
-    private static final TokenSet BLANK = TokenSet.create(TokenType.WHITE_SPACE, HglTypes.NEWLINE);
     private static final TokenSet TRIVIA = TokenSet.orSet(TokenSet.create(TokenType.WHITE_SPACE), HglTokenSets.COMMENTS);
     private static final TokenSet LITERALS = TokenSet.create(
             HglTypes.STRING_LITERAL, HglTypes.INT_LITERAL, HglTypes.FLOAT_LITERAL, HglTypes.TEMPORAL_LITERAL);
@@ -71,6 +74,9 @@ public final class HglSourceChecks {
                 PsiBuilder.Marker block = mark();
                 while (getTokenType() != null) super.advanceLexer();
                 block.collapse(HglTypes.STRING_LITERAL);
+                // The block takes the whitespace and comments the lexer finds at its end: they are its text.
+                block.setCustomEdgeTokenBinders(null, WhitespacesBinders.GREEDY_RIGHT_BINDER);
+                putUserData(UNCLOSED_AT_END, true);
                 return;
             }
             if (LITERALS.contains(type)) {
@@ -120,26 +126,47 @@ public final class HglSourceChecks {
         }
     }
 
-    /** The comments directly before the current token that stand first after a documentation comment. */
+    /**
+     * The comments and line continuations directly before the current token that stand first after
+     * a documentation comment.
+     */
     private static void commentsAfterDocumentation(PsiBuilder b) {
         int first = 0;
         while (TRIVIA.contains(b.rawLookup(first - 1))) first--;
         for (int at = first; at < 0; at++) {
-            IElementType comment = b.rawLookup(at);
-            if (HglTokenSets.COMMENTS.contains(comment) && documentationAt(b, at - 1)) {
-                reportBefore(b, -at, comment == HglTypes.DOC_COMMENT ? REPEATED : COMMENT_BETWEEN);
+            IElementType trivia = b.rawLookup(at);
+            if (blank(b, at) || !documentationAt(b, at - 1)) continue;
+            if (trivia == TokenType.WHITE_SPACE) {
+                // A line continuation is not source: the error stands at the source after it.
+                reportAt(b, CONTINUATION_BETWEEN);
+            } else {
+                reportBefore(b, -at, trivia == HglTypes.DOC_COMMENT ? REPEATED : COMMENT_BETWEEN);
             }
         }
     }
 
     /** Whether a documentation comment ends at raw offset {@code at}, after spaces, tabs and line breaks. */
     private static boolean documentationAt(PsiBuilder b, int at) {
-        while (BLANK.contains(b.rawLookup(at))) at--;
+        while (blank(b, at)) at--;
         return b.rawLookup(at) == HglTypes.DOC_COMMENT;
+    }
+
+    /**
+     * Whether the raw token at {@code at} is spaces, tabs or a line break, as the compiler's tree
+     * builder takes them: a line continuation, which the lexer reads as whitespace, is not (LEX-26).
+     */
+    private static boolean blank(PsiBuilder b, int at) {
+        IElementType type = b.rawLookup(at);
+        if (type == HglTypes.NEWLINE) return true;
+        if (type != TokenType.WHITE_SPACE) return false;
+        int start = b.rawTokenTypeStart(at);
+        return start >= b.getOriginalText().length() || b.getOriginalText().charAt(start) != '\\';
     }
 
     /** At the end of the file, the documentation comments that nothing follows. */
     static void documentationAtEnd(PsiBuilder b) {
+        // The comments after an unclosed text block are its text.
+        if (Boolean.TRUE.equals(b.getUserData(UNCLOSED_AT_END))) return;
         commentsAfterDocumentation(b);
         if (documentationAt(b, -1)) reportAt(b, UNATTACHED);
     }
