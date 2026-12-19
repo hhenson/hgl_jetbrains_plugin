@@ -180,14 +180,14 @@
 // Compilation unit
 // ---------------------------------------------------------------------------
 
-hglFile ::= nls module_line? top_item*
+hglFile ::= nls module_line? top_item* <<documentationAtEnd>>
 
-private module_line ::= (module_decl | application_decl) &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
+private module_line ::= <<documented module_head>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>>) {pin=1}
 private top_item ::= !<<eof>> <<startFileItem>> (NEWLINE | declaration_item)
 private declaration_item ::= !NEWLINE declaration_body {pin=1 recoverWhile=line_recover}
 // Each declaration is a binding scope for its parameters (GEN-14 shadowing, HglParserUtil.knownGeneric).
 // A constant binds once its declaration is kept free of syntax errors (HglParserUtil.declarationScope).
-private declaration_body ::= <<declarationScope declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>> | <<namedDeclarationAhead>>) {pin=1}
+private declaration_body ::= <<declarationScope documented_declaration>> &(NEWLINE | <<eof>> | <<afterCommentBreakOnLine>> | <<namedDeclarationAhead>>) {pin=1}
 // Recovery stops at the line end, a declaration start, or a comment break reached
 // after recovery has advanced, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
@@ -201,9 +201,16 @@ private body_gap ::= continuation_gap &LBRACE
 private continuation_gap ::= nls <<continuesLine>>
 private comma_sep ::= nls COMMA nls
 private trailing_comma ::= nls COMMA
+// SDOC-1: a documentation comment before an item documents it when the item is a declaration (HglSourceChecks).
+private meta documented ::= open_documented (<<p>> close_documented | abandon_documented)
+private open_documented ::= <<openDocumented>>
+private close_documented ::= <<closeDocumented>>
+private abandon_documented ::= <<abandonDocumented>>
 private meta list_of ::= <<p>> (comma_sep <<p>>)* trailing_comma?
 private grouped_expr ::= <<inGroup expr>>
 
+private module_head ::= module_decl | application_decl
+private documented_declaration ::= <<documented declaration>>
 module_decl ::= MODULE_KW module_path (PART_KW ident)? {pin=1}
 application_decl ::= <<kw "APPLICATION_KW">> module_path {pin=1}
 module_path ::= path_segment (nls DOT nls path_segment)*
@@ -229,7 +236,8 @@ private declaration ::= use_decl
               | run_statement
               | store_call
 
-error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of error_code>> nls RBRACE {pin=1}
+error_codes_decl ::= <<kwBeforeLBrace "ERRORS_KW">> LBRACE nls <<list_of documented_error_code>> nls RBRACE {pin=1}
+private documented_error_code ::= <<documented error_code>>
 error_code ::= STRING_LITERAL
 
 // The name binds when its declaration ends without a syntax error (HglParserUtil.declarationScope).
@@ -272,7 +280,7 @@ struct_parents ::= COLON nls <<list_of type>> {pin=1}
 struct_body ::= body_gap LBRACE struct_body_item* RBRACE {pin=2}
 private struct_body_item ::= !RBRACE (NEWLINE | struct_member_item)
 private struct_member_item ::= !(NEWLINE | RBRACE) struct_member_body {pin=1 recoverWhile=struct_member_recover}
-private struct_member_body ::= struct_member &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>) {pin=1}
+private struct_member_body ::= <<documented struct_member>> &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>) {pin=1}
 private struct_member_recover ::= !<<afterCommentBreakOnLine>> statement_recover
 struct_member ::= member_name (COLON nls type (EQ nls expr)? | EQ nls expr) {pin=1}
 
@@ -323,14 +331,15 @@ private test_context_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (test_member_
 private test_member_item ::= !(NEWLINE | RBRACE) test_member_body {pin=1 recoverWhile=block_line_recover}
 // Each context member is its own binding scope; the hooks keep the declaration's accessors, and
 // the frame closes whether or not a declaration matched.
-private test_member_body ::= <<openMemberScope>> ((function_decl | struct_decl | enum_decl | test_decl) <<closeMemberScope>> | <<abandonMemberScope>>) &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>) {pin=2}
+private test_member_body ::= <<openMemberScope>> (<<documented test_member_declaration>> <<closeMemberScope>> | <<abandonMemberScope>>) &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>) {pin=2}
+private test_member_declaration ::= function_decl | struct_decl | enum_decl | test_decl
 test_decl ::= TEST_KW ident body_gap test_block | integration_test_head ident body_gap <<integrationBlock test_block>> {pin=2}
 // A named test is one binding scope (TST-1): its constants end with it.
 test_block ::= LBRACE <<testScope test_block_items>> RBRACE {pin=1 elementType=block}
 private test_block_items ::= nls (test_declaration nls)* (test_bind_item nls)* block_item*
 // The boundary is inside the declaration's scope: a declaration it rolls back binds nothing.
 private test_declaration ::= !EXPORT_KW <<declarationScope test_declaration_item>>
-private test_declaration_item ::= test_declaration_body &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>> | <<namedDeclarationAhead>>)
+private test_declaration_item ::= <<documented test_declaration_body>> &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>> | <<namedDeclarationAhead>>)
 private test_declaration_body ::= function_decl | constant_decl | struct_decl | enum_decl | operator_decl | adaptor_decl
 private test_bind_item ::= <<openBlockItem>> (test_bind <<closeBlockItem>> | <<abandonBlockItem>>)
 private test_bind ::= <<isBindStart>> bind_statement &(NEWLINE | RBRACE | <<afterCommentBreakOnLine>>) {pin=1 recoverWhile=block_line_recover}
@@ -617,10 +626,12 @@ function_reference ::= <<functionReferenceAhead>> qualified_name generic_argumen
 named_argument ::= member_name COLON nls argument_value {pin=1}
 
 // TYPE-7, CTRL-6, NATIVE-1, EXPR-10 and ERR-8.
-enum_decl ::= EXPORT_KW? ENUM_KW ident body_gap LBRACE nls <<list_of enum_member>>? nls RBRACE {pin=2}
+enum_decl ::= EXPORT_KW? ENUM_KW ident body_gap LBRACE nls <<list_of documented_enum_member>>? nls RBRACE {pin=2}
+private documented_enum_member ::= <<documented enum_member>>
 enum_member ::= member_name (EQ nls size_expression)?
 native_type_decl ::= EXPORT_KW? <<kw "NATIVE_KW">> <<kw "TYPE_KW">> ident native_type_body? {pin=3}
-native_type_body ::= body_gap LBRACE nls (native_property ((NEWLINE+ | <<afterCommentBreakOnLine>>) native_property)* nls)? RBRACE {pin=2}
+native_type_body ::= body_gap LBRACE nls (documented_native_property ((NEWLINE+ | <<afterCommentBreakOnLine>>) documented_native_property)* nls)? RBRACE {pin=2}
+private documented_native_property ::= <<documented native_property>>
 native_property ::= member_name COLON nls type {pin=2}
 // After a symbol, {name,} is a set operand. A named configuration starts with a colon entry.
 private symbol_options ::= &(LBRACE nls member_name COLON) operator_configuration
