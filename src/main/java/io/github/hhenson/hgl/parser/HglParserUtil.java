@@ -529,16 +529,19 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         }
         b.getTokenType();
         starts.push(b.rawTokenIndex());
+        HglSourceChecks.openItem(b, false);
         return true;
     }
 
     public static boolean closeBlockItem(PsiBuilder b, int level) {
         b.getUserData(BLOCK_ITEM_STARTS).pop();
+        HglSourceChecks.closeItem(b, true);
         return true;
     }
 
     public static boolean abandonBlockItem(PsiBuilder b, int level) {
-        closeBlockItem(b, level);
+        b.getUserData(BLOCK_ITEM_STARTS).pop();
+        HglSourceChecks.closeItem(b, false);
         return false;
     }
 
@@ -716,19 +719,19 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /** SDOC-1: an item where a declaration may start; a documentation comment before it waits for what it reads. */
     public static boolean openDocumented(PsiBuilder b, int level) {
-        HglSourceChecks.openDocumented(b);
+        HglSourceChecks.openItem(b, true);
         return true;
     }
 
     /** The item was read: a documentation comment before it documents it if it is a declaration. */
     public static boolean closeDocumented(PsiBuilder b, int level) {
-        HglSourceChecks.closeDocumented(b, true);
+        HglSourceChecks.closeItem(b, true);
         return true;
     }
 
     /** No item was read; fail so the enclosing rule goes on. */
     public static boolean abandonDocumented(PsiBuilder b, int level) {
-        HglSourceChecks.closeDocumented(b, false);
+        HglSourceChecks.closeItem(b, false);
         return false;
     }
 

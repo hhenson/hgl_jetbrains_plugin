@@ -576,18 +576,25 @@ documentation attachment):
   `HglSourceChecks.DOCUMENTABLE` lists those declarations as the compiler's
   tree builder takes them. An `application` line is not among them. Quick
   Documentation attaches by the same list. A comment that documents nothing
-  takes its error at that first source: a statement, a closing brace, another
-  comment (a repeated documentation comment's error stands at the second), or
-  the end of the file. After a line continuation the error is at the next
-  source. The parser decides only on reaching that source, and an error
-  cannot be placed back before the line breaks it has read. The
-  compiler reports at the comment itself, one line earlier for a one-line
-  comment. The corpus test applies an annotation before any documentation
-  comment to the line after it (`expectedParseCodes`), the editor's line. A
-  documentation comment still counts as a line break (LEX-21).
+  takes its error at the first source after it: a statement, a closing brace,
+  another comment or line continuation (a repeated documentation comment's
+  error stands at the second), or the end of the file. A declaration or block
+  item read after such a comment places the error before the item's node, once
+  the item has read a token, so it stays outside that node and goes with the
+  item when the parse goes back. Elsewhere, in a declaration's header, the
+  error goes into the node that is open. An error at a statement or brace is
+  decided only on reaching it, and cannot be placed back before the line
+  breaks already read. The compiler reports at
+  the comment itself, one line earlier for a one-line comment. The corpus test
+  applies an annotation before any documentation comment to the line after it
+  (`expectedParseCodes`), the editor's line. A documentation comment still
+  counts as a line break (LEX-21).
 
 These errors leave the declaration's form whole: they do not go through
 Grammar-Kit's frames, so a constant still binds (`HglParserUtil.reportError`).
+The detached parses that read declarations for generic names (GEN-14,
+`HglGenericDeclarations`) make none, so such a constant also shadows a generic
+name for the lines above it, a sibling part and an import.
 Each error is an empty error element. Whether a zone exists in the selected
 provider's catalog, and whether an offset agrees with the zone, is a run-time
 provider check (LEX-12) that the editor does not make.

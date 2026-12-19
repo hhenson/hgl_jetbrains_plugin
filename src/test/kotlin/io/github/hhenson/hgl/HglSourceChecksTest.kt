@@ -242,12 +242,35 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
             assertTrue(found.single().second, found.single().second.contains("line continuation"))
             val psi = createPsiFile("doc.hgl", text)
             val error = PsiTreeUtil.findChildOfType(psi, PsiErrorElement::class.java)!!
-            assertEquals(text.indexOf("fn"), error.textOffset)
+            assertEquals(text.indexOf('\\'), error.textOffset)
             val function = PsiTreeUtil.findChildOfType(psi, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)!!
             assertNull(io.github.hhenson.hgl.documentation.HglDocumentation.attached(function))
         }
         // A continuation elsewhere leaves the comment attached.
         assertEquals(emptyList<Int>(), errorLines("module m\nconst A: i64 = 1 + \\\n    2\n/** doc */\nfn f() => 1"))
+    }
+
+    /**
+     * The error for a comment after a documentation comment stands at that comment, outside the
+     * declaration or statement that follows it on the same line.
+     */
+    fun testCommentAfterDocumentationOnTheDeclarationsLine() {
+        for ((text, comment) in listOf(
+            "module m\n/** First. */ /** Second. */ const C: i64 = 1" to "/** Second. */",
+            "module m\n/** First. */\n/**\n * Second.\n */ fn f() -> i64 => 1" to "/**\n * Second.",
+            "module m\nfn f() {\n    /** First. */\n    /*\n     * Note.\n     */ let x = 1\n}" to "/*\n     * Note.",
+            "module m\nenum E { /** First. */ /** Second. */ a }" to "/** Second. */",
+            "/** First. */ /** Second. */ module m" to "/** Second. */",
+        )) {
+            val psi = createPsiFile("doc.hgl", text)
+            val error = PsiTreeUtil.collectElementsOfType(psi, PsiErrorElement::class.java).single()
+            assertTrue(error.errorDescription, error.errorDescription.contains("SDOC-1"))
+            assertEquals(text, text.indexOf(comment), error.textOffset)
+            // Directly before the comment, beside it in the tree, not inside what follows it.
+            val next = PsiTreeUtil.nextLeaf(error)!!
+            assertTrue(text, next is com.intellij.psi.PsiComment)
+            assertSame(text, next.parent, error.parent)
+        }
     }
 
     /** A documented declaration keeps its comment when the one before it is rejected. */
@@ -276,7 +299,7 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
         val calls = Regex("""\.error(Before)?\(""").findAll(source).map { it.range.first }.toList()
         val at = source.indexOf("private static void reportAt(PsiBuilder b, String message)")
         val before = source.indexOf("private static void reportBefore(PsiBuilder b, int back, String message)")
-        val late = source.indexOf("private static void reportBefore(PsiBuilder.Marker at, String message)")
+        val late = source.indexOf("private static void reportBefore(PsiBuilder b, PsiBuilder.Marker at, int back, String message)")
         assertTrue(at >= 0 && before >= 0 && late >= 0)
         assertEquals(listOf(source.indexOf(".error(message)", at), source.indexOf(".error(message)", before),
             source.indexOf(".errorBefore(message", late)), calls)

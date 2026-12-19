@@ -13,6 +13,8 @@ import com.intellij.psi.tree.TokenSet;
 import io.github.hhenson.hgl.psi.HglTokenSets;
 import io.github.hhenson.hgl.psi.HglTypes;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The source rejections the compiler's lexer and tree builder make from the text alone, reported
@@ -23,6 +25,8 @@ import java.util.ArrayDeque;
  * <p>These errors do not go through {@code HglParserUtil.reportError}: they leave the
  * declaration's form whole, so its names still bind (ScopeFramesTest), and Grammar-Kit's own
  * reports are unchanged. Every error here is made by {@link #reportAt} or {@link #reportBefore}.
+ * A detached parse ({@code HglGenericDeclarations.detached}) reads the declarations alone and
+ * makes none: a constant with an error in its value still shadows a generic name there.
  */
 public final class HglSourceChecks {
 
@@ -39,7 +43,7 @@ public final class HglSourceChecks {
     static final String REPEATED = "documentation comment repeated: a declaration has one, and the one before this documents nothing (SDOC-1)";
     static final String UNCLOSED_TEXT_BLOCK = "text block has no closing `\"\"\"`: it runs to the end of the file (LEX-2, LEX-25)";
 
-    /** The items {@code documented} is reading, innermost first. */
+    /** The items {@code documented} and the block items are reading, innermost first. */
     private static final Key<ArrayDeque<Item>> DOCUMENTED = Key.create("hgl.documented");
     /** The raw index of a 2^63 literal that is read as the operand of a unary minus. */
     private static final Key<Integer> NEGATED_AT = Key.create("hgl.negated.at");
@@ -66,7 +70,7 @@ public final class HglSourceChecks {
                 super.advanceLexer();
                 return;
             }
-            documentationBefore(this, type);
+            unattachedBefore(this, type);
             if (type == HglTypes.STRING_LITERAL && unpairedTextBlock(this)) {
                 // LEX-25: the compiler reads the block to the end of the file, as one string. The lexer
                 // reads an empty string and an unclosed one, which HglQuoteHandler relies on while typing.
@@ -113,36 +117,44 @@ public final class HglSourceChecks {
     // ---- Documentation comments (SDOC-1) ---------------------------------------
 
     /**
-     * Reports the documentation comments that the token about to be consumed shows document
-     * nothing. A comment documents the declaration that starts at the first source after it, with
-     * only spaces, tabs and line breaks between. Where that source is another comment the error
-     * stands before it; where it is this token, the token's error, unless {@code documented} is
-     * reading a declaration here and decides.
+     * Reports what the token about to be consumed shows documents nothing. A documentation comment
+     * documents the declaration that starts at the first source after it, with only spaces, tabs
+     * and line breaks between. The comments and continuations after one take their errors here
+     * unless an item read from this token reports them ({@link #closeItem}); a documentation comment
+     * directly before the token takes the token's error, unless {@code documented} is reading a
+     * declaration here and decides.
      */
-    private static void documentationBefore(PsiBuilder b, IElementType type) {
-        commentsAfterDocumentation(b);
-        if (type != HglTypes.NEWLINE && documentationAt(b, -1) && !documentedAt(b, b.rawTokenIndex())) {
+    private static void unattachedBefore(PsiBuilder b, IElementType type) {
+        int at = b.rawTokenIndex();
+        if (!reportedAt(b, at)) {
+            for (Problem problem : commentsAfterDocumentation(b)) reportBefore(b, problem.back(), problem.message());
+        }
+        if (type != HglTypes.NEWLINE && documentationAt(b, -1) && !documentedAt(b, at)) {
             reportAt(b, UNATTACHED);
         }
     }
 
+    /** A comment or line continuation {@code back} tokens before the current one, and its error. */
+    private record Problem(int back, String message) {
+    }
+
     /**
      * The comments and line continuations directly before the current token that stand first after
-     * a documentation comment.
+     * a documentation comment, which therefore documents nothing. Each error stands before its
+     * comment or continuation.
      */
-    private static void commentsAfterDocumentation(PsiBuilder b) {
+    private static List<Problem> commentsAfterDocumentation(PsiBuilder b) {
+        List<Problem> problems = new ArrayList<>();
         int first = 0;
         while (TRIVIA.contains(b.rawLookup(first - 1))) first--;
         for (int at = first; at < 0; at++) {
             IElementType trivia = b.rawLookup(at);
             if (blank(b, at) || !documentationAt(b, at - 1)) continue;
-            if (trivia == TokenType.WHITE_SPACE) {
-                // A line continuation is not source: the error stands at the source after it.
-                reportAt(b, CONTINUATION_BETWEEN);
-            } else {
-                reportBefore(b, -at, trivia == HglTypes.DOC_COMMENT ? REPEATED : COMMENT_BETWEEN);
-            }
+            String message = trivia == HglTypes.DOC_COMMENT ? REPEATED
+                    : trivia == TokenType.WHITE_SPACE ? CONTINUATION_BETWEEN : COMMENT_BETWEEN;
+            problems.add(new Problem(-at, message));
         }
+        return problems;
     }
 
     /** Whether a documentation comment ends at raw offset {@code at}, after spaces, tabs and line breaks. */
@@ -167,45 +179,72 @@ public final class HglSourceChecks {
     static void documentationAtEnd(PsiBuilder b) {
         // The comments after an unclosed text block are its text.
         if (Boolean.TRUE.equals(b.getUserData(UNCLOSED_AT_END))) return;
-        commentsAfterDocumentation(b);
+        for (Problem problem : commentsAfterDocumentation(b)) reportBefore(b, problem.back(), problem.message());
         if (documentationAt(b, -1)) reportAt(b, UNATTACHED);
     }
 
-    /** An item that {@code documented} reads, from its first token. */
-    private record Item(int at, int start, PsiBuilder.Marker mark) {
+    /**
+     * An item read from raw token {@code at}: a declaration where one may start ({@code documented}
+     * in the grammar), or a block item. {@code mark} stands before the item's node, where its errors
+     * are placed; there is one when there is something to report: the comments before it that
+     * follow a documentation comment, or, for a declaration, a documentation comment before it.
+     */
+    private record Item(int at, int start, boolean declaration, boolean documentation, List<Problem> problems,
+            PsiBuilder.Marker mark) {
     }
 
     /**
-     * Starts an item where a declaration may start (the grammar's {@code documented}). A
-     * documentation comment before it documents what is read there if that is a declaration;
-     * anything else, a statement, an import or a test context, takes the error.
+     * Starts an item. A documentation comment before a declaration item documents what is read
+     * there if that is a declaration; anything else, a statement, an import or a test context, takes
+     * the error.
      */
-    static void openDocumented(PsiBuilder b) {
+    static void openItem(PsiBuilder b, boolean declaration) {
         ArrayDeque<Item> items = b.getUserData(DOCUMENTED);
         if (items == null) {
             items = new ArrayDeque<>();
             b.putUserData(DOCUMENTED, items);
         }
-        boolean documentation = b.getTokenType() != null && documentationAt(b, -1);
-        items.push(new Item(b.rawTokenIndex(), b.getCurrentOffset(), documentation ? b.mark() : null));
+        boolean token = b.getTokenType() != null;
+        int at = b.rawTokenIndex();
+        // An item already open at this token reports its comments, outside this one.
+        List<Problem> problems = token && !reportedAt(b, at) ? commentsAfterDocumentation(b) : List.of();
+        boolean documentation = token && declaration && documentationAt(b, -1);
+        PsiBuilder.Marker mark = documentation || !problems.isEmpty() ? b.mark() : null;
+        items.push(new Item(at, b.getCurrentOffset(), declaration, documentation, problems, mark));
     }
 
-    /** Ends the item {@link #openDocumented} started; {@code read} says whether it was read. */
-    static void closeDocumented(PsiBuilder b, boolean read) {
+    /**
+     * Ends the item {@link #openItem} started; {@code read} says whether it was read. Its errors are
+     * reported once it has read a token: until then the parse may go back before it.
+     */
+    static void closeItem(PsiBuilder b, boolean read) {
         Item item = b.getUserData(DOCUMENTED).pop();
         if (item.mark() == null) return;
-        if (read && b.rawTokenIndex() > item.at() && !startsAt(b.getLatestDoneMarker(), item.start(), DOCUMENTABLE)) {
-            reportBefore(item.mark(), UNATTACHED);
+        if (b.rawTokenIndex() > item.at()) {
+            for (Problem problem : item.problems()) reportBefore(b, item.mark(), problem.back(), problem.message());
+            if (read && item.documentation() && !startsAt(b.getLatestDoneMarker(), item.start(), DOCUMENTABLE)) {
+                reportBefore(b, item.mark(), 0, UNATTACHED);
+            }
         }
         item.mark().drop();
     }
 
-    /** Whether {@code documented} is reading an item from raw token {@code at}. */
+    /** Whether a declaration item is being read from raw token {@code at}. */
     private static boolean documentedAt(PsiBuilder b, int at) {
         ArrayDeque<Item> items = b.getUserData(DOCUMENTED);
         if (items == null) return false;
         for (Item item : items) {
-            if (item.at() == at) return true;
+            if (item.at() == at && item.declaration()) return true;
+        }
+        return false;
+    }
+
+    /** Whether an item being read from raw token {@code at} reports the comments before it. */
+    private static boolean reportedAt(PsiBuilder b, int at) {
+        ArrayDeque<Item> items = b.getUserData(DOCUMENTED);
+        if (items == null) return false;
+        for (Item item : items) {
+            if (item.at() == at && !item.problems().isEmpty()) return true;
         }
         return false;
     }
@@ -230,7 +269,7 @@ public final class HglSourceChecks {
             b.putUserData(NEGATED_AT, outer);
         }
         if (result && !startsAt(b.getLatestDoneMarker(), start, TokenSet.create(HglTypes.LITERAL_EXPR))) {
-            reportBefore(mark, leastMagnitude(text));
+            reportBefore(b, mark, 0, leastMagnitude(text));
         }
         mark.drop();
         return result;
@@ -242,21 +281,36 @@ public final class HglSourceChecks {
 
     // ---- Reports ---------------------------------------------------------------
 
+    /** Whether this parse reports: a detached parse reads declarations only (HglGenericDeclarations). */
+    private static boolean reporting(PsiBuilder b) {
+        return !Boolean.TRUE.equals(b.getUserData(HglGenericDeclarations.detached));
+    }
+
     /** An error at the current token. */
     private static void reportAt(PsiBuilder b, String message) {
-        b.mark().error(message);
+        if (reporting(b)) b.mark().error(message);
     }
 
     /** An error at the current token, placed before the trivia token {@code back} tokens before it. */
     private static void reportBefore(PsiBuilder b, int back, String message) {
+        if (!reporting(b)) return;
         PsiBuilder.Marker error = b.mark();
         error.error(message);
         WhitespacesAndCommentsBinder binder = (tokens, atStreamEdge, getter) -> Math.max(0, tokens.size() - back);
         error.setCustomEdgeTokenBinders(binder, binder);
     }
 
-    /** An error where {@code at} starts, once what follows it has been read. */
-    private static void reportBefore(PsiBuilder.Marker at, String message) {
-        at.precede().errorBefore(message, at);
+    /**
+     * An error where {@code at} starts, once what follows it has been read, placed before the trivia
+     * token {@code back} tokens before it.
+     */
+    private static void reportBefore(PsiBuilder b, PsiBuilder.Marker at, int back, String message) {
+        if (!reporting(b)) return;
+        PsiBuilder.Marker error = at.precede();
+        error.errorBefore(message, at);
+        if (back > 0) {
+            WhitespacesAndCommentsBinder binder = (tokens, atStreamEdge, getter) -> Math.max(0, tokens.size() - back);
+            error.setCustomEdgeTokenBinders(binder, binder);
+        }
     }
 }

@@ -165,6 +165,28 @@ class HglGenericResolutionTest : HglEditorFixture() {
         assertComparisons(body(source("module caller\nuse lib::{f}")))
     }
 
+    /**
+     * A constant with a source-check error in its value or documentation still binds its name, so
+     * it shadows a generic one from a later line, a sibling part or an import (HglSourceChecks).
+     */
+    fun testConstantsWithSourceCheckErrorsStillShadow() {
+        myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
+        for ((i, constant) in listOf(
+            "const f: i64 = 99999999999999999999",
+            "const f: str = \"\\q\"",
+            "const f: i64 = 9223372036854775808",
+            "/** doc */ \\\nconst f: i64 = 1",
+        ).withIndex()) {
+            myFixture.addFileToProject("part$i.hgl", "module part$i part numbers\n$constant")
+            assertComparisons(body(source("module part$i\nuse lib::{f}")))
+            myFixture.addFileToProject("numbers$i.hgl", "module numbers$i\n${constant.replace("const", "export const")}")
+            assertComparisons(body(source("module imports$i\nuse numbers$i::{f}")))
+            val file = myFixture.configureByText("caller.hgl", source("module later$i\nuse lib::{f}") + "\n" + constant)
+            assertFalse(constant, PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())
+            assertComparisons(PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single { it.name == "probe" }.block!!)
+        }
+    }
+
     fun testQualifiedGenericAndMalformedApplication() {
         myFixture.addFileToProject("lib.hgl", "module lib part funcs\nexport $generic")
         val header = "module caller\nuse lib as api"
