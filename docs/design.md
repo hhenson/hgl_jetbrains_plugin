@@ -585,9 +585,10 @@ string (see Quotes). An entry that tolerates no error fails the test.
 Recovery after an error continues across a line break that the next line's
 leading binary operator continues (LEX-5). A blank line after a binary operator
 ends the statement, and the right operand is not a bare anonymous function
-(FN-10). A `{` that stands for a condition after `if`, or for a function body
-after a blank line, or a cardinality written apart from its pack's type, is one
-error group, so what follows is read as it would be after a correct form. The
+(FN-10). A bare anonymous function under a prefix operator is one error at the
+`fn`, and the function is still read whole. A `{` that stands for a condition
+after `if`, or for a function body after a blank line, or a cardinality written
+apart from its pack's type or from a generic pack's name, is one error group, so what follows is read as it would be after a correct form. The
 `<` of a container type touches its name (LEX-27). A byte order mark at the
 start of a file is ignored (LEX-16). A configuration parameter may carry `ref`
 or `var`; the compiler rejects the mark (FN-18).

@@ -343,7 +343,8 @@ timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_L
 
 generic_parameters ::= <<adjacent>> LT nls <<list_of generic_parameter>> nls GT {pin=2}
 generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls grouped_type (EQ nls <<inGroup size_expression>>)?
-                    | ELLIPSIS ident <<boundType>> pack_cardinality? | ident <<boundType>>
+                    | ELLIPSIS ident <<boundType>> (pack_cardinality | <<braceGroupAsError "the cardinality touches the pack's name">>)?
+                    | ident <<boundType>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
 // FN-18: a `ref` or `var` mark on a configuration parameter reads as a parameter; the compiler rejects it

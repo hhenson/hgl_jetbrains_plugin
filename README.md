@@ -48,7 +48,7 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.36 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
-The plugin was tested with 2026.12.6 and accepts any later release. An older compiler stops Build, Run and Test before they start and names the version to install. For a later one, a failure names the tested release.
+The plugin was tested with 2026.12.6; releases from 2026.12.2 on are accepted. Build probes the compiler first and stops before launching one older than 2026.12.2, naming the version to install. Run and Test probe while the compiler runs and report a version problem only if the run fails. A failure under any release other than 2026.12.6 names the tested release.
 
 Run `tools/refresh_test_data.sh` after changing the pins. The parser corpus
 includes complete modules and applications from both specifications, language

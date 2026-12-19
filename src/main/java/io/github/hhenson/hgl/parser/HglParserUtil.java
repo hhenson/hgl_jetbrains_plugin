@@ -715,7 +715,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         operatorOptions(b, level + 1);
         HglParser.nls(b, level + 1);
         if (b.getTokenType() == HglTypes.FN_KW) reportError(b, "a function is not an operand: parenthesize it");
-        else if (!HglParser.expr(b, level + 1, 5)) reportError(b, "operand expected");
+        if (!HglParser.expr(b, level + 1, 5)) reportError(b, "operand expected");
         return true;
     }
 

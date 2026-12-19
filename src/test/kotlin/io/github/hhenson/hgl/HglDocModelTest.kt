@@ -405,6 +405,10 @@ class HglDocModelTest : HglEditorFixture() {
         assertEquals(full, HglDocumentation.html(constant))
         assertTrue(full, full.contains("<p>Examples:</p>") && full.contains("Shown example"))
         assertFalse(full, full.contains("Runnable example"))
+        val brief = docHtml(exported.signature, exported.sections, true) { false }
+        assertEquals(brief, HglDocumentation.html(constant, brief = true))
+        assertTrue(brief, brief.contains("<p>Examples:</p>") && brief.contains("assert false"))
+        assertFalse(brief, brief.contains("Notes:") || brief.contains("Runnable example"))
     }
 
     fun testOptionsRulesAndStatusAreRecognized() {

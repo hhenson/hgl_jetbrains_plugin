@@ -21,6 +21,7 @@ import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglEqualityExpr
 import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglExpressionStmt
+import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglIndexExpr
@@ -1602,6 +1603,31 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     /** LEX-27: the `<` of the `delta` type touches it, as the `<` of a container type does. */
     fun testDeltaTypeArgumentsTouchTheName() {
         rejected("const fn f(d: delta <i64>) -> i64 => 0")
+    }
+
+    /** FN-10: a bare function under a prefix operator is one error at the `fn`; the function is still read whole. */
+    fun testFunctionUnderPrefixOperatorIsOneError() {
+        for (source in listOf(
+            "module m\nconst fn f() -> i64 {\n    let g = !fn(x: i64) -> bool {\n        x > 1\n    }\n    return 1\n}\nconst fn h() -> i64 => 2\n",
+            "module m\nconst fn f() -> i64 => (-fn(x) => x)\nconst fn h() -> i64 => 2\n",
+        )) {
+            val file = createPsiFile("operand.hgl", source)
+            val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            assertEquals(source, 1, errors.size)
+            assertTrue(source, errors.single().text.isEmpty())
+            assertEquals(source, listOf("f", "h"), PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).map { it.name })
+            assertEquals(source, 1, PsiTreeUtil.findChildrenOfType(file, HglFnExpr::class.java).size)
+        }
+    }
+
+    /** LEX-27: a pack's cardinality touches its name; a spaced group is one error and the signature stays whole. */
+    fun testSpacedGenericPackCardinalityIsOneError() {
+        val file = createPsiFile("pack.hgl", "module m\nconst fn f<...Ts {2}>(x: i64) -> i64 => x\nconst fn h() -> i64 => 2\n")
+        val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+        assertEquals(1, errors.size)
+        assertEquals(listOf("f", "h"), PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).map { it.name })
+        assertTrue(PsiTreeUtil.collectElementsOfType(createPsiFile("ok.hgl", "module m\nconst fn f<...Ts{2}>(x: i64) -> i64 => x\n"),
+            PsiErrorElement::class.java).isEmpty())
     }
 
     private fun rejected(declaration: String) {
