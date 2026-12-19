@@ -449,7 +449,7 @@ class HglCompilerRunTest : HglEditorFixture() {
         assertEquals(output.stdout + output.stderr, 0, output.exitCode)
     }
 
-    fun testFolderAndProjectRunsReportRejectedCasesAsPassedOrFailed() {
+    fun testFolderRunReportsRejectedCasesAsPassedOrFailed() {
         val base = File(project.basePath!!)
         fun source(path: String, text: String) = base.resolve(path).apply {
             parentFile.mkdirs()
@@ -473,8 +473,12 @@ class HglCompilerRunTest : HglEditorFixture() {
         val output = runInConsole(HglRunTestsAction().settingsFor(project, folder).configuration) { view, _ ->
             val root = view.resultsViewer.testsRootNode
             PlatformTestUtil.waitWithEventsDispatching("missing rejection results", { root.isFinal && root.children.size == 2 }, 10)
-            assertEquals(1, root.children.count { it.isPassed })
-            assertEquals(1, root.children.count { it.isDefect })
+            val cases = root.children.associateBy { it.name }
+            val met = cases.entries.single { it.key.endsWith("core/tests/rejected/good.hgl:3 const fn wrong") }.value
+            val unmet = cases.entries.single { it.key.endsWith("core/tests/rejected/unmet.hgl:3 const fn right") }.value
+            assertTrue(met.isPassed)
+            assertTrue(unmet.isDefect)
+            assertTrue(unmet.errorMessage.orEmpty(), "type/type.mismatch" in unmet.errorMessage.orEmpty())
         }
         assertEquals(output.stdout + output.stderr, 1, output.exitCode)
         assertTrue(output.stdout, "rejection cases: 1 passed, 1 failed" in output.stdout)
