@@ -1,0 +1,24 @@
+<list>
+  <!-- Expected error annotation (TST-12): a pragma, set apart from the grey comments. -->
+  <option name="HGL_EXPECT_ERROR">
+    <value>
+      <option name="FOREGROUND" value="9c5b00"/>
+    </value>
+  </option>
+  <option name="HGL_EXPECT_ERROR_KEYWORD">
+    <value>
+      <option name="FOREGROUND" value="9c5b00"/>
+      <option name="FONT_TYPE" value="1"/>
+    </value>
+  </option>
+  <option name="HGL_EXPECT_ERROR_CATEGORY">
+    <value>
+      <option name="FOREGROUND" value="0033b3"/>
+    </value>
+  </option>
+  <option name="HGL_EXPECT_ERROR_CODE">
+    <value>
+      <option name="FOREGROUND" value="067d17"/>
+    </value>
+  </option>
+</list>

@@ -25,6 +25,11 @@ import static io.github.hhenson.hgl.psi.HglTypes.*;
 NEWLINE = \r\n | \r | \n
 WHITE_SPACE = [ \t]+
 LINE_COMMENT = "#" [^\r\n]*
+// TST-12: `expect_error` is the characters of one line comment. Any category
+// word lexes; the annotator checks it against the diagnostic catalog. A line
+// that has no such form stays a line comment, by the longer match.
+GAP = [ \t]*
+EXPECT_ERROR = "#" {GAP} "expect-error" "(" {GAP} [A-Za-z_] [A-Za-z0-9_\-]* {GAP} "," {GAP} \" ( [^\"\\\r\n] | \\ [^\r\n] )* \" {GAP} ")" {GAP}
 BLOCK_COMMENT = "/*" ( [^*] | \*+ [^*/] )* \*+ "/"
 UNTERMINATED_BLOCK_COMMENT = "/*" ( [^*] | \*+ [^*/] )* \**
 
@@ -91,6 +96,7 @@ TEMPORAL_BEFORE_COLON = "@" ( {DATE} | {CLOCK_SECONDS} | {CLOCK} {ZONE} )
   "\\" [ \t]* {NEWLINE} { return WHITE_SPACE; }
   {WHITE_SPACE}                  { return WHITE_SPACE; }
   {NEWLINE}                      { return NEWLINE; }
+  {EXPECT_ERROR}                 { return EXPECT_ERROR; }
   {LINE_COMMENT}                 { return LINE_COMMENT; }
   {BLOCK_COMMENT}                { return yytext().toString().startsWith("/**") && yylength() >= 5 ? DOC_COMMENT : BLOCK_COMMENT; }
   {UNTERMINATED_BLOCK_COMMENT}   { return BLOCK_COMMENT; }

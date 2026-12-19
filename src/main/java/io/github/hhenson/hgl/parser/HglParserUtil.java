@@ -90,7 +90,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             HglTypes.NULL_KW, HglTypes.LPAREN, HglTypes.LBRACKET, HglTypes.LBRACE);
 
     private static final TokenSet TRIVIA = TokenSet.create(
-            TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
+            TokenType.WHITE_SPACE, HglTypes.LINE_COMMENT, HglTypes.EXPECT_ERROR, HglTypes.BLOCK_COMMENT, HglTypes.DOC_COMMENT);
 
     private static final TokenSet CONSTRAINT_TYPE_START = TokenSet.create(
             HglTypes.IDENTIFIER, HglTypes.TENOR_KW, HglTypes.BYTES_KW, HglTypes.ANY_KW,
