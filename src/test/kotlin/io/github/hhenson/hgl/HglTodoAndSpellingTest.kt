@@ -85,7 +85,8 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
             # TODO: a comment
             """.trimIndent(),
         )
-        assertEquals(listOf("TODO"), found)
+        // Only the comment's item: a TODO item runs to the end of its line.
+        assertEquals(listOf("TODO: a comment"), found)
     }
 
     fun testTodoInsideStringIsNotFound() {
