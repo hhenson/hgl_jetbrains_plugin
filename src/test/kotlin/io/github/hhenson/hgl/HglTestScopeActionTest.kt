@@ -100,4 +100,30 @@ class HglTestScopeActionTest : HglEditorFixture() {
         restored.testPath = "missing.hgl"
         assertThrows(RuntimeConfigurationError::class.java) { restored.commandLine() }
     }
+
+    fun testFolderOfRejectedCasesInsideASourceRootRunsThroughHglTest() {
+        val base = File(project.basePath!!)
+        val rejected = base.resolve("core/tests/conformance/language/rejected/captures.hgl").apply {
+            parentFile.mkdirs()
+            writeText("module captures\n# expect-error(name, \"name.captured\")\nconst fn f() => missing\n")
+        }
+        project.service<HglBuildFile>().save(HglBuild(sourceRoots = listOf("core")), null)
+        val normal = action("HGL.RunTests")
+        val folder = VfsUtil.findFileByIoFile(rejected.parentFile, true)!!
+        fun arguments(file: VirtualFile, debug: Boolean = false): List<String> {
+            val configuration = normal.settingsFor(project, file).configuration as HglScopedTestConfiguration
+            return (if (debug) configuration.commandLine(java.nio.file.Path.of("session")) else configuration.commandLine())
+                .parametersList.list
+        }
+        val prefix = listOf("test", "--target", "hgraph", "--test-path")
+        assertEquals(prefix + listOf("core/tests/conformance/language/rejected", "--keep", "build", "--", "core"), arguments(folder))
+        assertEquals(prefix + listOf("core/tests/conformance/language/rejected/captures.hgl", "--keep", "build", "--", "core"),
+            arguments(VfsUtil.findFileByIoFile(rejected, true)!!))
+        assertEquals(prefix + listOf("core/tests/conformance/language/rejected", "--debug-build", "session", "--", "core"),
+            arguments(folder, debug = true))
+        // Test roots cover the same tree: both roots reach the compiler and the folder selects the cases.
+        project.service<HglBuildFile>().let { it.save(HglBuild(sourceRoots = listOf("core/hgl"), testRoots = listOf("core/tests")), it.read()) }
+        assertEquals(prefix + listOf("core/tests/conformance/language/rejected", "--keep", "build", "--", "core/hgl", "core/tests"),
+            arguments(folder))
+    }
 }

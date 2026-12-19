@@ -449,6 +449,41 @@ class HglCompilerRunTest : HglEditorFixture() {
         assertEquals(output.stdout + output.stderr, 0, output.exitCode)
     }
 
+    fun testFolderRunReportsRejectedCasesAsPassedOrFailed() {
+        val base = File(project.basePath!!)
+        fun source(path: String, text: String) = base.resolve(path).apply {
+            parentFile.mkdirs()
+            writeText(text.trimIndent())
+        }
+        source("core/hgl/lib.hgl", "module lib\nexport const fn one() -> i64 => 1")
+        // The source root holds a rejected case, as hgl_core's conformance tree does (#256).
+        source("core/tests/rejected/good.hgl", """
+            module good
+            # expect-error(type, "type.mismatch")
+            const fn wrong() -> i64 => true
+        """)
+        source("core/tests/rejected/unmet.hgl", """
+            module unmet
+            # expect-error(type, "type.mismatch")
+            const fn right() -> i64 => 1
+        """)
+        val compiler = requireNotNull(System.getenv("HGL_TEST_CLI"))
+        project.service<HglBuildFile>().save(HglBuild(compiler = compiler, sourceRoots = listOf("core")), null)
+        val folder = VfsUtil.findFileByIoFile(base.resolve("core/tests"), true)!!
+        val output = runInConsole(HglRunTestsAction().settingsFor(project, folder).configuration) { view, _ ->
+            val root = view.resultsViewer.testsRootNode
+            PlatformTestUtil.waitWithEventsDispatching("missing rejection results", { root.isFinal && root.children.size == 2 }, 10)
+            val cases = root.children.associateBy { it.name }
+            val met = cases.entries.single { it.key.endsWith("core/tests/rejected/good.hgl:3 const fn wrong") }.value
+            val unmet = cases.entries.single { it.key.endsWith("core/tests/rejected/unmet.hgl:3 const fn right") }.value
+            assertTrue(met.isPassed)
+            assertTrue(unmet.isDefect)
+            assertTrue(unmet.errorMessage.orEmpty(), "type/type.mismatch" in unmet.errorMessage.orEmpty())
+        }
+        assertEquals(output.stdout + output.stderr, 1, output.exitCode)
+        assertTrue(output.stdout, "rejection cases: 1 passed, 1 failed" in output.stdout)
+    }
+
     fun testScopedActionsUseDependenciesAndSeparateOrdinaryAndIntegrationCases() {
         val base = File(project.basePath!!)
         fun source(path: String, text: String) = base.resolve(path).apply {
