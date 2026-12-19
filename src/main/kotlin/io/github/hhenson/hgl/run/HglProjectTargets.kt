@@ -104,6 +104,8 @@ internal class HglProjectTargets(private val project: Project, private val corou
             var installed = false
             changes.collect { revision ->
                 delay(150)
+                // A project closed in the meantime has no run configurations to keep.
+                if (project.isDisposed) return@collect
                 val (full, paths) = synchronized(edited) {
                     (rescan to edited.toList()).also { rescan = false; edited.clear() }
                 }
@@ -127,7 +129,7 @@ internal class HglProjectTargets(private val project: Project, private val corou
                     if (changed) snapshot(appRoots, caseRoots) else null
                 }
                 if (next != null && (!installed || next != catalog)) {
-                    withContext(Dispatchers.EDT) { install(next) }
+                    withContext(Dispatchers.EDT) { if (!project.isDisposed) install(next) }
                     installed = true
                 }
                 catalogVersion = revision

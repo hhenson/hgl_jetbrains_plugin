@@ -150,6 +150,31 @@ class HglLexerTest : LexerTestCase() {
         }
     }
 
+    /** LEX-25: an escape inside a text block is skipped whole, so `\"""` is text and does not close it. */
+    fun testEscapedTripleQuoteInsideATextBlockIsText() {
+        // `"""\n \""" x\n"""` is one token, 0..15.
+        assertTokenRanges("\"\"\"\n \\\"\"\" x\n\"\"\"", listOf(Triple(HglTypes.STRING_LITERAL, 0, 15)))
+        // An escaped backslash does not escape the quote after it: `\\"""` closes the block.
+        assertTokenRanges("\"\"\"\n \\\\\"\"\" x", listOf(
+            Triple(HglTypes.STRING_LITERAL, 0, 10),
+            Triple(com.intellij.psi.TokenType.WHITE_SPACE, 10, 11),
+            Triple(HglTypes.IDENTIFIER, 11, 12),
+        ))
+        // A quote before an escape, and two quotes before one, are text too: `"\""` and `""\""`.
+        assertTokenRanges("\"\"\"\n \"\\\"\"\" x\n\"\"\"", listOf(Triple(HglTypes.STRING_LITERAL, 0, 16)))
+        // Only an escaped quote follows: nothing closes the block, which the lexer reads as an empty
+        // string and an unclosed one (HglQuoteHandler).
+        assertTokenRanges("\"\"\"\n \\\"\"\"", listOf(
+            Triple(HglTypes.STRING_LITERAL, 0, 2),
+            Triple(HglTypes.STRING_LITERAL, 2, 3),
+            Triple(HglTypes.NEWLINE, 3, 4),
+            Triple(com.intellij.psi.TokenType.WHITE_SPACE, 4, 5),
+            Triple(com.intellij.psi.TokenType.BAD_CHARACTER, 5, 6),
+            Triple(HglTypes.STRING_LITERAL, 6, 8),
+            Triple(HglTypes.STRING_LITERAL, 8, 9),
+        ))
+    }
+
     /**
      * LEX-18: a malformed `@[` attempt seeks its `]` only on its own physical line, and a zone
      * annotation never spans a break, for a line feed, a carriage return and a CRLF pair.

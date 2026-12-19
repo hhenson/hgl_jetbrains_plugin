@@ -65,6 +65,41 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
         assertEquals(listOf(2), errorLines("module m\nconst A: T = \"\"\"\n    one\\\n    \"\"\"\nconst B: T = 1"))
     }
 
+    /** LEX-25: an escaped `\"""` is text in a text block; the block closes at the next `"""`. */
+    fun testEscapedTripleQuoteInATextBlock() {
+        val block = "module m\nconst A: T = \"\"\"\n    say \\\"\"\" and \\\\\n    \"\"\"\nconst B: T = 1"
+        assertEquals(emptyList<Int>(), errorLines(block))
+        val psi = createPsiFile("block.hgl", block)
+        val strings = PsiTreeUtil.collectElementsOfType(psi, com.intellij.psi.PsiElement::class.java)
+            .filter { it.node.elementType == HglTypes.STRING_LITERAL }
+        assertEquals(listOf(block.substring(block.indexOf("\"\"\""), block.indexOf("\nconst B"))), strings.map { it.text })
+        // Nothing but the escaped quotes closes it: the block runs to the end of the file.
+        val unclosed = errors("module m\nconst A: T = \"\"\"\n    say \\\"\"\"\nconst B: T = 1")
+        assertEquals(unclosed.toString(), listOf(2), unclosed.map { it.first })
+        assertTrue(unclosed.single().second.contains("LEX-25"))
+    }
+
+    /** LEX-2: a block comment the file ends inside, at the top level, is a parse error at its opening. */
+    fun testUnclosedBlockCommentAtTheEndOfTheFile() {
+        for (comment in listOf("/* never closed", "/* never closed\nstill open\n", "/**", "/*", "/*/", "/** doc *", "/* a **")) {
+            val text = "module m\nconst A: T = 1\n\n$comment"
+            val found = errors(text)
+            assertTrue("$comment: $found", found.any { it.first == 4 && it.second.contains("LEX-2") })
+            val offsets = PsiTreeUtil.collectElementsOfType(createPsiFile("comment.hgl", text), PsiErrorElement::class.java)
+                .filter { it.errorDescription.contains("LEX-2") }.map { it.textOffset }
+            assertEquals(comment, listOf(text.indexOf(comment)), offsets)
+        }
+        // Closed comments, including the shortest, are not errors, and a comment before the end is closed.
+        for (comment in listOf("/**/", "/* a */", "/***/", "/* a **/", "/* */ # x")) {
+            val found = errors("module m\nconst A: T = 1\n\n$comment")
+            assertEquals("$comment: $found", emptyList<Pair<Int, String>>(), found.filter { it.second.contains("LEX-2") })
+        }
+        assertEquals(emptyList<Int>(), errorLines("module m\n/* a */\nconst A: T = 1\n/* b */\n"))
+        // The comments after an unclosed text block are its text, an open one too.
+        val block = errors("module m\nconst A: T = \"\"\"\n    alpha\n/* never closed")
+        assertEquals(block.toString(), listOf(2), block.map { it.first })
+    }
+
     /** LEX-25: a block the file ends inside runs to the end of the file, as one string; its lines are not read. */
     fun testUnclosedTextBlockRunsToTheEndOfTheFile() {
         val text = "module m\nconst A: T = \"\"\"\n    alpha (\n    fn {\nconst B: T = 1"

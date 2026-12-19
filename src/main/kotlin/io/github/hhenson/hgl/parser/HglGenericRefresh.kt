@@ -44,6 +44,7 @@ internal class HglGenericRefresh(private val project: Project) : Disposable {
     }
 
     private fun schedule() {
+        if (project.isDisposed) return
         ReadAction.nonBlocking<List<Runnable>> {
             synchronized(callers) { callers.toList() }.mapNotNull(HglGenericDeclarations::reparseIfChanged)
         }.inSmartMode(project).withDocumentsCommitted(project).coalesceBy(this).expireWith(this)
