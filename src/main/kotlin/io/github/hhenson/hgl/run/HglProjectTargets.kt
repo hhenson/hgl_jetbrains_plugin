@@ -254,11 +254,11 @@ internal class HglProjectTargets(private val project: Project, private val corou
         if (settings.isShared) return null
         val (key, id) = when (val config = settings.configuration) {
             is HglRunConfiguration -> {
-                if (config.type !is HglApplicationType || config.sourcePath != ".") return null
+                if (config.type !is HglApplicationType || config.sourcePath != "." || config.extraRoot.isNotEmpty()) return null
                 "application:${config.selector}" to config.discoveredId
             }
             is HglScopedTestConfiguration -> {
-                if (config.testPath != "." || config.allModules != config.moduleName.isEmpty()) return null
+                if (config.testPath != "." || config.allModules != config.moduleName.isEmpty() || config.extraRoot.isNotEmpty()) return null
                 val kind = if (config.integrationOnly) "integration" else "test"
                 "$kind:${config.moduleName}" to config.discoveredId
             }

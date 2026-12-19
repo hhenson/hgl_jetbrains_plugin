@@ -32,21 +32,26 @@ internal sealed interface HglRootPlan {
 internal object HglRunRoots {
     /**
      * Decides how a run reaches [file]. [configured] are the roots the run would pass. [recorded] is the extra
-     * root the configuration kept from an earlier run; it applies while it still holds the file.
-     * Without configured roots the run names the file itself, as before.
+     * root the configuration kept or the user wrote: it must be a folder in the project. For a file the roots miss
+     * it applies while it still holds the file; for a run that names no file, a folder or `.` it applies unless a
+     * configured root already holds it. Without configured roots a file is the program itself, as before.
      */
     fun plan(project: Project, configured: List<String>, file: String, recorded: String): HglRootPlan {
         val base = HglSourceRoots.base(project) ?: return HglRootPlan.Covered
-        if (file.isBlank() || configured.isEmpty()) return HglRootPlan.Covered
-        val path = try { HglSourceRoots.resolve(base, file) } catch (_: InvalidPathException) { return HglRootPlan.Covered }
-        // A folder is its own tree, and a file that is gone fails as before.
-        if (!Files.isRegularFile(path)) return HglRootPlan.Covered
         val roots = try { configured.map { HglSourceRoots.resolve(base, it) } } catch (_: InvalidPathException) { return HglRootPlan.Covered }
-        if (roots.any { path.startsWith(it) }) return HglRootPlan.Covered
         val kept = recorded.takeIf { it.isNotBlank() }?.let {
             try { HglSourceRoots.resolve(base, it) } catch (_: InvalidPathException) { null }
-        }?.takeIf { Files.isDirectory(it) && path.startsWith(it) }
-        val root = kept ?: HglEnclosingRoot.find(base, path)
+        }?.takeIf { Files.isDirectory(it) && it.startsWith(base) }
+        val path = file.takeIf { it.isNotBlank() }?.let {
+            try { HglSourceRoots.resolve(base, it) } catch (_: InvalidPathException) { null }
+        }
+        // A folder is its own tree, and a file that is gone fails as before.
+        if (path == null || !Files.isRegularFile(path)) {
+            if (kept == null || roots.any { kept.startsWith(it) }) return HglRootPlan.Covered
+            return HglRootPlan.Added(HglSourceRoots.spell(base, kept))
+        }
+        if (configured.isEmpty() || roots.any { path.startsWith(it) }) return HglRootPlan.Covered
+        val root = kept?.takeIf { path.startsWith(it) } ?: HglEnclosingRoot.find(base, path)
             ?: return HglRootPlan.Refused(refusal(base, path))
         return HglRootPlan.Added(HglSourceRoots.spell(base, root))
     }
@@ -86,8 +91,8 @@ internal object HglEnclosingRoot {
     private fun layoutRoot(base: Path, file: Path, segments: List<String>, part: Boolean, application: Boolean): Path? {
         val parent = file.parent ?: return null
         val stem = file.fileName.toString().removeSuffix(".${HglFileType.EXTENSION}")
-        val named = if (stem == segments.last()) strip(parent, segments.dropLast(1)) else null
-        if (part) return strip(parent, segments) ?: named
+        val named = if (stem == segments.last()) strip(base, parent, segments.dropLast(1)) else null
+        if (part) return strip(base, parent, segments) ?: named
         if (named != null || !application) return named
         // `application demo.main` in main.hgl beside `module demo`: the root holds the module the path starts with.
         val module = segments.dropLast(1)
@@ -98,9 +103,13 @@ internal object HglEnclosingRoot {
         }
     }
 
-    /** [directory] without the trailing [names], or null when it does not end with them. */
-    private fun strip(directory: Path, names: List<String>): Path? {
-        val own = directory.map { it.toString() }
+    /**
+     * [directory] without the trailing [names], or null when it does not end with them. Only the folders
+     * under [base] are matched, so a project folder named like its module is not taken for the module's.
+     */
+    private fun strip(base: Path, directory: Path, names: List<String>): Path? {
+        if (!directory.startsWith(base)) return null
+        val own = base.relativize(directory).map { it.toString() }.filter { it.isNotEmpty() }
         if (own.size < names.size || own.takeLast(names.size) != names) return null
         var root: Path = directory
         repeat(names.size) { root = root.parent ?: return null }

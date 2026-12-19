@@ -151,6 +151,59 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
         assertEquals("examples", configuration.extraRoot)
     }
 
+    fun testAnExtraRootWrittenByTheUserAppliesToRunsThatNameNoFile() {
+        source("examples/x.hgl", "module x")
+        roots("src")
+        val configuration = runConfigurationAt(leaf(source("src/demo.hgl", "application demo\n"), "application"))
+        // A discovered application names the project, not a file.
+        configuration.sourcePath = "."
+        assertNull(configuration.addedRoot())
+        configuration.extraRoot = "examples"
+        assertEquals("examples", configuration.addedRoot())
+        assertEquals(listOf("--", "src", "examples"), configuration.commandLine().parametersList.list.takeLast(3))
+        configuration.sourcePath = ""
+        assertEquals(listOf("--", "src", "examples"), configuration.commandLine().parametersList.list.takeLast(3))
+        // A root that already holds it, a folder outside the project and a missing folder add nothing.
+        for (ignored in listOf("src", "../", "..", "missing")) {
+            configuration.extraRoot = ignored
+            assertNull(ignored, configuration.addedRoot())
+            assertEquals(ignored, listOf("--", "src"), configuration.commandLine().parametersList.list.takeLast(2))
+        }
+        // A folder suite keeps its folder and takes the extra root as well.
+        val folder = (ActionManager.getInstance().getAction("HGL.RunTests") as HglTestScopeAction)
+            .settingsFor(project, VfsUtil.findFileByIoFile(base.resolve("examples"), true)!!).configuration as HglScopedTestConfiguration
+        folder.extraRoot = "examples"
+        assertEquals(listOf("--", "src", "examples"), folder.commandLine().parametersList.list.takeLast(3))
+        folder.extraRoot = ""
+        assertEquals(listOf("--", "src", "examples"), folder.commandLine().parametersList.list.takeLast(3))
+        // A file the roots miss is not helped by an extra root that does not hold it.
+        val file = source("examples/demo/backtest.hgl", "application demo.backtest\n")
+        val outside = runConfigurationAt(leaf(file, "application"))
+        outside.extraRoot = "scratch"
+        assertEquals("examples", outside.addedRoot())
+        outside.extraRoot = ".."
+        assertEquals("examples", outside.addedRoot())
+    }
+
+    fun testOnlyFoldersUnderTheProjectAreMatchedAgainstTheModulePath() {
+        // The project folder is named like the module, and the compiler's roots start under it.
+        val project = base.toPath().resolve("hello")
+        fun write(path: String, text: String): java.nio.file.Path = project.resolve(path).also {
+            java.nio.file.Files.createDirectories(it.parent); java.nio.file.Files.writeString(it, text)
+        }
+        write("hello.hgl", "module hello")
+        assertEquals(project, HglEnclosingRoot.find(project, write("main.hgl", "application hello.main")))
+        assertEquals(project, HglEnclosingRoot.find(project, write("sub/main.hgl", "application hello.main")))
+        val core = base.toPath().resolve("core")
+        assertEquals(core, HglEnclosingRoot.find(core, core.resolve("core.hgl").also {
+            java.nio.file.Files.createDirectories(it.parent); java.nio.file.Files.writeString(it, "module core part calendar")
+        }))
+        // A wrapped header keeps its part: a backslash continuation joins the lines.
+        assertEquals(project, HglEnclosingRoot.find(project, write("hello/wrapped.hgl", "module hello \\\n    part wrapped")))
+        // A comment that spans lines with a lone CR ends the line.
+        assertNull(HglEnclosingRoot.find(project, write("hello/cr.hgl", "module nothing.here /* a\rb */ part cr")))
+    }
+
     fun testTheNotificationNamesTheFolderAndItsActionAddsItToTheSourceRoots() {
         roots("src")
         val notification: Notification = HglExtraRootNotice.create(project, "examples")

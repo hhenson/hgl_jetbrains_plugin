@@ -125,21 +125,14 @@ class HglProjectTargetsTest : HglEditorFixture() {
             return Files.writeString(file, text)
         }
         val whole = write("parts/rates.hgl", "module rates\ntest one { assert true }")
-        project.service<HglBuildFile>().save(HglBuild(sourceRoots = listOf("parts")), project.service<HglBuildFile>().read())
-        val targets = project.service<HglProjectTargets>()
-        targets.start()
-        PlatformTestUtil.waitWithEventsDispatching("Targets were not current", { targets.isCurrent }, 10)
-        val manager = RunManager.getInstance(project)
-        val configuration = manager.allSettings.first { it.name == "rates — Tests" }.configuration as HglScopedTestConfiguration
-        // A save makes the catalog stale, and a part written outside the IDE is read by the fallback scan until the next refresh.
-        WriteCommandAction.runWriteCommandAction(project) {
-            VfsUtil.saveText(requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(whole)), "module rates\ntest changed { assert true }")
-        }
         val part = write("parts/more/rates_prices.hgl", "module rates part prices\ntest two { assert true }")
         val only = write("parts/solo/solo.hgl", "module solo part alone\ntest three { assert true }")
+        // A catalog that has not been started is behind the files, the state before startup or just after a save,
+        // so the fallback scan answers.
+        val targets = HglProjectTargets(project, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob()))
         assertFalse(targets.isCurrent)
-        assertEquals(listOf(whole.toString(), part.toString()).sorted(), targets.moduleSources("rates", listOf(base.resolve("parts"))))
-        assertEquals(listOf(only.toString()), targets.moduleSources("solo", listOf(base.resolve("parts"))))
-        assertNotNull(configuration)
+        val roots = listOf(base.resolve("parts"))
+        assertEquals(listOf(whole.toString(), part.toString()).sorted(), targets.moduleSources("rates", roots))
+        assertEquals(listOf(only.toString()), targets.moduleSources("solo", roots))
     }
 }

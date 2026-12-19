@@ -150,15 +150,31 @@ class HglSourceRootsTest : HglEditorFixture() {
 
     fun testTheListenerSeesAnHglJsonCreatedRenamedOrMoved() {
         roots("src")
+        val expected = java.nio.file.Path.of(base.path, "hgl.json")
+        val seen = mutableListOf<com.intellij.openapi.vfs.newvfs.events.VFileEvent>()
+        com.intellij.openapi.application.ApplicationManager.getApplication().messageBus.connect(testRootDisposable)
+            .subscribe(com.intellij.openapi.vfs.VirtualFileManager.VFS_CHANGES, object : com.intellij.openapi.vfs.newvfs.BulkFileListener {
+                override fun after(events: List<com.intellij.openapi.vfs.newvfs.events.VFileEvent>) { seen += events }
+            })
+        fun touched(change: () -> Unit): Boolean {
+            seen.clear()
+            com.intellij.openapi.application.runWriteAction(change)
+            return HglBuildFileListener.touches(seen.toList(), expected)
+        }
+        // After a rename or move the event's path is the new one, so only the old path names hgl.json.
+        fun onlyThroughTheOldPath() = seen.none { java.nio.file.Path.of(it.path) == expected }
         val json = buildFile.file()!!
-        val expected = java.nio.file.Path.of(json.path)
-        val listener = HglBuildFileListener.Companion
-        fun touches(vararg events: com.intellij.openapi.vfs.newvfs.events.VFileEvent) = listener.touches(events.toList(), expected)
-        val other = file("elsewhere/readme.hgl")
-        assertFalse(touches(com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent(this, other, 0, 1)))
-        assertTrue(touches(com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent(this, json, 0, 1)))
-        assertTrue(touches(com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent(
-            this, json, VirtualFile.PROP_NAME, "hgl.json", "old.json")))
-        assertTrue(touches(com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent(this, json, directory("moved"))))
+        val root = VfsUtil.findFileByIoFile(base, true)!!
+        assertTrue(touched { json.rename(this, "old.json") })
+        assertTrue(onlyThroughTheOldPath())
+        assertTrue(touched { json.rename(this, "hgl.json") })
+        val moved = directory("moved")
+        assertTrue(touched { json.move(this, moved) })
+        assertTrue(onlyThroughTheOldPath())
+        assertTrue(touched { json.move(this, root) })
+        assertTrue(touched { json.delete(this) })
+        assertTrue(touched { root.createChildData(this, "hgl.json") })
+        assertFalse(touched { root.createChildData(this, "other.json") })
+        assertFalse(touched { directory("moved").findChild("elsewhere")?.delete(this) })
     }
 }

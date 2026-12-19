@@ -254,8 +254,8 @@ test opts into that case. The compiler still checks declaration and import
 rejection cases in the selected paths.
 
 A run reaches its file through the roots it passes: source roots for an application,
-source and test roots for a test. When the declaration's file is none of them under the
-roots, the run adds the folder its module path is relative to, found by the layout New >
+source and test roots for a test. When none of the roots reaches the declaration's file,
+the run adds the folder its module path is relative to, found by the layout New >
 HGL File writes: the directories under the root, then the file name, joined with dots. A
 part file (`module core part calendar`) sits in its module's directory under any name. An
 application path `demo.main` may also name its module `demo`, so the folder is the nearest
@@ -266,7 +266,10 @@ must lie in the project. Without one the run is refused by the configuration che
 the compiler starts. A folder selection, a module or project suite, and a project with no
 configured roots (the file itself is the program) skip the check. The configuration records
 the folder as `extraRoot`, which a rerun uses while it still holds the file; settings that
-come to reach the file make it unnecessary. A notification, "examples/ added to this run. Add
+come to reach the file make it unnecessary. A user may also write `extraRoot` for a run that names
+no file, such as a discovered application or a folder suite; it is passed unless a root already
+holds it, and a configuration with one is the user's, not discovery's. It must be a folder in the
+project. Only the folders under the project are matched against the module path. A notification, "examples/ added to this run. Add
 it to the project's HGL source roots?", offers to add it. The HGL Test, HGL Application and
 HGL Test Suite (a single file) configurations and the debug runner behave the same way.
 

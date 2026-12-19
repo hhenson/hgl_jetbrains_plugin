@@ -10,6 +10,7 @@ import io.github.hhenson.hgl.run.HglTestSettings
 import io.github.hhenson.hgl.run.buildSettings
 import io.github.hhenson.hgl.run.sharedDefaults
 import java.io.IOException
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 /**
@@ -30,12 +31,12 @@ internal object HglSourceRoots {
 
     /** The configured source roots, or none when hgl.json cannot be read. */
     fun configured(project: Project): List<String> =
-        try { project.buildSettings().sourceRoots } catch (_: IllegalArgumentException) { emptyList() }
+        try { project.buildSettings().sourceRoots } catch (_: IllegalArgumentException) { emptyList() } catch (_: IOException) { emptyList() }
 
     fun isMarked(project: Project, directory: Path): Boolean {
         val base = base(project) ?: return false
         val target = directory.normalize()
-        return configured(project).any { resolve(base, it) == target }
+        return configured(project).any { try { resolve(base, it) == target } catch (_: InvalidPathException) { false } }
     }
 
     fun mark(project: Project, directory: Path) = mark(project, listOf(directory))

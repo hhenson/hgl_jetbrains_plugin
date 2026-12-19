@@ -61,8 +61,11 @@ class HglModuleIndex : ScalarIndexExtension<String>() {
                 var newline = false
                 while (lexer.tokenType == TokenType.WHITE_SPACE || lexer.tokenType == HglTypes.NEWLINE ||
                     HglTokenSets.COMMENTS.contains(lexer.tokenType)) {
-                    // A block or documentation comment that spans lines breaks the line too.
-                    if (lexer.tokenType == HglTypes.NEWLINE || lexer.tokenText.contains('\n')) newline = true
+                    // A block or documentation comment that spans lines breaks the line too, as the parser reads it.
+                    // A backslash continuation is white space with a newline in it, and joins the lines.
+                    val type = lexer.tokenType
+                    if (type == HglTypes.NEWLINE || (type == HglTypes.BLOCK_COMMENT || type == HglTypes.DOC_COMMENT) &&
+                        lexer.tokenText.any { it == '\n' || it == '\r' }) newline = true
                     lexer.advance()
                 }
                 return newline

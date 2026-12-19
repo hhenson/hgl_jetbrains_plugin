@@ -28,10 +28,10 @@ internal data class HglBuild(
     val caseRoots get() = testRoots.ifEmpty { sourceRoots }
     val programRootsForTests get() = (sourceRoots + testRoots).distinct()
 
-    /** [extra] is the folder a run adds because the roots miss its selected file; it replaces the file itself. */
+    /** [extra] is the folder a run adds to the roots, because they miss its selected file or the user named it. */
     fun testInputs(base: Path, selected: String?, extra: String? = null): List<String> {
-        val roots = programRootsForTests.distinctBy { base.resolve(it).normalize() }
-        if (extra != null) return roots + extra
+        val own = programRootsForTests.distinctBy { base.resolve(it).normalize() }
+        val roots = if (extra == null) own else own + extra
         if (selected.isNullOrEmpty()) return roots
         val path = base.resolve(selected).normalize()
         val covered = roots.any {
