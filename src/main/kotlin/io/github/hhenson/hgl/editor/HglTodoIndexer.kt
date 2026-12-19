@@ -15,11 +15,14 @@ import io.github.hhenson.hgl.psi.HglTypes
 /** A block or documentation comment that has no closing delimiter yet, as when one is being typed at the end of a file. */
 private val UNFINISHED_COMMENT = HglTokenType("UNFINISHED_COMMENT")
 
-/** Not the expected error annotations: a pragma holds no prose to find a `TODO` in (TST-12). */
-private val INDEXED_COMMENTS = TokenSet.orSet(
-    TokenSet.andNot(HglTokenSets.COMMENTS, TokenSet.create(HglTypes.EXPECT_ERROR)),
-    TokenSet.create(UNFINISHED_COMMENT),
-)
+/**
+ * An expected error annotation (TST-12) is a pragma with no prose to find a `TODO` in. The platform
+ * counts every comment token of the parser definition as a comment, so the indexing lexer reads one
+ * as this type, which is none.
+ */
+private val EXPECTED_ERROR_PRAGMA = HglTokenType("EXPECTED_ERROR_PRAGMA")
+
+private val INDEXED_COMMENTS = TokenSet.orSet(HglTokenSets.COMMENTS, TokenSet.create(UNFINISHED_COMMENT))
 
 /**
  * The lexer reads a block comment with no closing delimiter as the same token as a closed one, and
@@ -28,6 +31,7 @@ private val INDEXED_COMMENTS = TokenSet.orSet(
 private class UnfinishedCommentLexer : DelegateLexer(HglLexerAdapter()) {
     override fun getTokenType(): IElementType? {
         val type = delegate.tokenType
+        if (type == HglTypes.EXPECT_ERROR) return EXPECTED_ERROR_PRAGMA
         if (type != HglTypes.BLOCK_COMMENT && type != HglTypes.DOC_COMMENT) return type
         val text = delegate.tokenText
         return if (text.length >= 4 && text.endsWith("*/")) type else UNFINISHED_COMMENT
