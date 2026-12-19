@@ -44,9 +44,13 @@ abstract class HglSourceRootAction(private val mark: Boolean) : AnAction(), Dumb
 
     override fun update(event: AnActionEvent) {
         val project = event.project
-        val applicable = project != null && applicable(project, selectedDirectories(event)).isNotEmpty()
-        event.presentation.isVisible = applicable
-        event.presentation.isEnabled = applicable && TrustedProjects.isProjectTrusted(project!!)
+        if (project == null || applicable(project, selectedDirectories(event)).isEmpty()) {
+            event.presentation.isVisible = false
+            event.presentation.isEnabled = false
+            return
+        }
+        event.presentation.isVisible = true
+        event.presentation.isEnabled = TrustedProjects.isProjectTrusted(project)
     }
 
     // The directories the action changes: unmarked ones to mark, marked ones to unmark.

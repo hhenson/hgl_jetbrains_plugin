@@ -4,7 +4,7 @@ import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
-import com.intellij.openapi.application.runReadAction
+import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.StringUtil
@@ -77,7 +77,7 @@ internal object HglEnclosingRoot {
 
     /** The editor's text when the file has unsaved edits, since the click that starts a run comes before the save. */
     private fun text(file: Path): CharSequence {
-        val open = runReadAction {
+        val open = runReadActionBlocking {
             LocalFileSystem.getInstance().findFileByNioFile(file)?.let { FileDocumentManager.getInstance().getCachedDocument(it)?.text }
         }
         return open ?: Files.readString(file)
