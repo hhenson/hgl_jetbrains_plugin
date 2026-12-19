@@ -90,7 +90,8 @@ class HglScopedTestConfiguration(project: Project, type: HglScopedTestType) :
             else if (moduleName.isEmpty()) row("File or folder:") { cell(path).resizableColumn().align(AlignX.FILL) }
             else row("Module:") { label(moduleName) }
             row("Run:") { cell(kinds) }
-            row("Extra source root:") {
+            // Module and project suites name no file of their own.
+            if (!allModules && moduleName.isEmpty()) row("Extra source root:") {
                 cell(extraRootField).align(AlignX.FILL).comment("Passed with the HGL source roots when they do not reach the file. Empty for none.")
             }
             row { link("Configure HGL Test Roots…") { HglTestRootsDialog.open(project) } }

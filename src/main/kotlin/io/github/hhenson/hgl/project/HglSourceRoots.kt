@@ -1,11 +1,15 @@
 package io.github.hhenson.hgl.project
 
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.text.StringUtil
 import io.github.hhenson.hgl.diagnostics.HglCheckService
 import io.github.hhenson.hgl.run.HglTestSettings
 import io.github.hhenson.hgl.run.buildSettings
 import io.github.hhenson.hgl.run.sharedDefaults
+import java.io.IOException
 import java.nio.file.Path
 
 /**
@@ -34,15 +38,39 @@ internal object HglSourceRoots {
         return configured(project).any { resolve(base, it) == target }
     }
 
-    fun mark(project: Project, directory: Path) = edit(project) { build, base ->
-        val target = directory.normalize()
-        if (build.sourceRoots.any { resolve(base, it) == target }) build
-        else build.copy(sourceRoots = build.sourceRoots + spell(base, target))
+    fun mark(project: Project, directory: Path) = mark(project, listOf(directory))
+
+    fun unmark(project: Project, directory: Path) = unmark(project, listOf(directory))
+
+    /** One edit of hgl.json, so one write, one undo step and one reset of the check. */
+    fun mark(project: Project, directories: List<Path>) = edit(project) { build, base ->
+        var roots = build.sourceRoots
+        for (target in directories.map(Path::normalize)) {
+            if (roots.none { resolve(base, it) == target }) roots = roots + spell(base, target)
+        }
+        build.copy(sourceRoots = roots)
     }
 
-    fun unmark(project: Project, directory: Path) = edit(project) { build, base ->
-        val target = directory.normalize()
-        build.copy(sourceRoots = build.sourceRoots.filterNot { resolve(base, it) == target })
+    fun unmark(project: Project, directories: List<Path>) = edit(project) { build, base ->
+        val targets = directories.map(Path::normalize).toSet()
+        build.copy(sourceRoots = build.sourceRoots.filterNot { resolve(base, it) in targets })
+    }
+
+    /** Runs [change] and tells the user, in a notification, when hgl.json cannot be read or written. */
+    fun edited(project: Project, change: () -> Unit) {
+        try {
+            change()
+        } catch (error: IllegalArgumentException) {
+            report(project, error)
+        } catch (error: IOException) {
+            report(project, error)
+        }
+    }
+
+    private fun report(project: Project, error: Exception) {
+        val text = error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Cannot save ${HglBuildFile.NAME}."
+        NotificationGroupManager.getInstance().getNotificationGroup("HGL compiler")
+            .createNotification(StringUtil.escapeXmlEntities(text), NotificationType.ERROR).notify(project)
     }
 
     /** Throws IllegalArgumentException with a message for the user when hgl.json cannot be read or saved. */

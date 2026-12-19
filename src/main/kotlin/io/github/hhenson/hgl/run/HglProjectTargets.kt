@@ -181,10 +181,9 @@ internal class HglProjectTargets(private val project: Project, private val corou
     fun moduleSources(name: String, roots: Collection<Path>): List<String> {
         // Run can be clicked immediately after Save or before project startup completes.
         val paths = if (catalogVersion == changes.value) catalog.modules[name].orEmpty() else {
-            val expected = HglModuleIndex.Companion.Header(name, application = false)
             // With no configured roots, select from the same project scope as the catalog.
             val files = roots.ifEmpty { listOf(Path.of(requireNotNull(project.basePath))) }
-            val parts = filesUnder(files).filter { header(it) == expected }
+            val parts = filesUnder(files).filter { file -> header(file)?.let { !it.application && it.name == name } == true }
             (if (roots.isEmpty()) inProjectScope(parts) else parts).sorted().map(Path::toString)
         }
         if (paths.isEmpty()) throw RuntimeConfigurationError("Module $name is absent from the HGL source roots.")

@@ -61,7 +61,8 @@ class HglModuleIndex : ScalarIndexExtension<String>() {
                 var newline = false
                 while (lexer.tokenType == TokenType.WHITE_SPACE || lexer.tokenType == HglTypes.NEWLINE ||
                     HglTokenSets.COMMENTS.contains(lexer.tokenType)) {
-                    if (lexer.tokenType == HglTypes.NEWLINE) newline = true
+                    // A block or documentation comment that spans lines breaks the line too.
+                    if (lexer.tokenType == HglTypes.NEWLINE || lexer.tokenText.contains('\n')) newline = true
                     lexer.advance()
                 }
                 return newline
@@ -81,7 +82,7 @@ class HglModuleIndex : ScalarIndexExtension<String>() {
                 lexer.advance()
                 val newline = skipTrivia()
                 if (lexer.tokenType != HglTypes.DOT) {
-                    return Header(path.joinToString("."), application, !newline && lexer.tokenType == HglTypes.PART_KW)
+                    return Header(path.joinToString("."), application, !application && !newline && lexer.tokenType == HglTypes.PART_KW)
                 }
                 lexer.advance()
             }

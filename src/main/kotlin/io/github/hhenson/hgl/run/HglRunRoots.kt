@@ -4,7 +4,11 @@ import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.application.runReadAction
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import io.github.hhenson.hgl.HglFileType
 import io.github.hhenson.hgl.project.HglSourceRoots
 import io.github.hhenson.hgl.reference.HglModuleIndex
@@ -63,12 +67,20 @@ internal object HglRunRoots {
 internal object HglEnclosingRoot {
     fun find(base: Path, file: Path): Path? {
         val header = try {
-            HglModuleIndex.headerOf(Files.readString(file))
+            HglModuleIndex.headerOf(text(file))
         } catch (_: IOException) {
             null // unreadable or not text: the compiler reports it
         } ?: return null
         val root = layoutRoot(base, file, header.name.split('.'), header.part, header.application) ?: return null
         return root.takeIf { it.startsWith(base) && file.startsWith(it) }
+    }
+
+    /** The editor's text when the file has unsaved edits, since the click that starts a run comes before the save. */
+    private fun text(file: Path): CharSequence {
+        val open = runReadAction {
+            LocalFileSystem.getInstance().findFileByNioFile(file)?.let { FileDocumentManager.getInstance().getCachedDocument(it)?.text }
+        }
+        return open ?: Files.readString(file)
     }
 
     private fun layoutRoot(base: Path, file: Path, segments: List<String>, part: Boolean, application: Boolean): Path? {
@@ -99,7 +111,7 @@ internal object HglEnclosingRoot {
 internal object HglExtraRootNotice {
     /** "examples/ added to this run. Add it to the project's HGL source roots?" */
     fun create(project: Project, root: String): Notification {
-        val label = if (root == ".") "./" else root.trimEnd('/') + "/"
+        val label = StringUtil.escapeXmlEntities(if (root == ".") "./" else root.trimEnd('/') + "/")
         return NotificationGroupManager.getInstance().getNotificationGroup("HGL compiler")
             .createNotification("$label added to this run. Add it to the project's HGL source roots?", NotificationType.INFORMATION)
             .addAction(NotificationAction.createSimpleExpiring("Add to HGL Source Roots") { add(project, root) })
@@ -109,11 +121,6 @@ internal object HglExtraRootNotice {
 
     private fun add(project: Project, root: String) {
         val base = HglSourceRoots.base(project) ?: return
-        try {
-            HglSourceRoots.mark(project, HglSourceRoots.resolve(base, root))
-        } catch (error: IllegalArgumentException) {
-            NotificationGroupManager.getInstance().getNotificationGroup("HGL compiler")
-                .createNotification(error.localizedMessage ?: "Cannot save hgl.json.", NotificationType.ERROR).notify(project)
-        }
+        HglSourceRoots.edited(project) { HglSourceRoots.mark(project, listOf(HglSourceRoots.resolve(base, root))) }
     }
 }

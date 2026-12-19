@@ -16,6 +16,7 @@ import com.intellij.psi.PsiManager
 import com.intellij.testFramework.LightProjectDescriptor
 import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildFile
+import io.github.hhenson.hgl.project.HglBuildFileListener
 import io.github.hhenson.hgl.project.HglSourceRootAction
 import io.github.hhenson.hgl.project.HglSourceRootDecorator
 import io.github.hhenson.hgl.run.buildSettings
@@ -145,5 +146,19 @@ class HglSourceRootsTest : HglEditorFixture() {
         // A folder inside a root is not itself marked, and a file is never decorated.
         roots("src")
         assertNull(iconOf(directory("src/inner")))
+    }
+
+    fun testTheListenerSeesAnHglJsonCreatedRenamedOrMoved() {
+        roots("src")
+        val json = buildFile.file()!!
+        val expected = java.nio.file.Path.of(json.path)
+        val listener = HglBuildFileListener.Companion
+        fun touches(vararg events: com.intellij.openapi.vfs.newvfs.events.VFileEvent) = listener.touches(events.toList(), expected)
+        val other = file("elsewhere/readme.hgl")
+        assertFalse(touches(com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent(this, other, 0, 1)))
+        assertTrue(touches(com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent(this, json, 0, 1)))
+        assertTrue(touches(com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent(
+            this, json, VirtualFile.PROP_NAME, "hgl.json", "old.json")))
+        assertTrue(touches(com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent(this, json, directory("moved"))))
     }
 }

@@ -303,7 +303,7 @@ with no `hgl.json` gets one). The platform's Sources Root is a module content-en
 plugins. CLion's Mark Directory as is its C++ model (`Cidr.MarkRootGroup`), and a custom root
 type would be a second list that the compiler invocations never read, so HGL keeps one list
 and adds its actions to the platform's `MarkRootGroup`. A project view decorator gives a folder equal to a configured root its own icon,
-and a file listener on `hgl.json` redraws the view when any editor changes it.
+and a file listener on `hgl.json` redraws the view when any editor creates, changes, renames or moves it. Marking or unmarking several folders is one edit. The folder search reads an open file's unsaved text, since a run starts before the save.
 
 ## Grammar and PSI
 

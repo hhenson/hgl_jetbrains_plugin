@@ -142,6 +142,15 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
         assertEquals(listOf("--", alone.path), bare.commandLine().parametersList.list.takeLast(2))
     }
 
+    fun testAnUnsavedHeaderIsReadFromTheEditor() {
+        val file = source("examples/demo/live.hgl", "module wrong")
+        roots("src")
+        val document = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(file)!!
+        com.intellij.openapi.application.runWriteAction { document.setText("module demo.live\ntest edited { assert true }") }
+        val configuration = runConfigurationAt(leaf(file, "edited"))
+        assertEquals("examples", configuration.extraRoot)
+    }
+
     fun testTheNotificationNamesTheFolderAndItsActionAddsItToTheSourceRoots() {
         roots("src")
         val notification: Notification = HglExtraRootNotice.create(project, "examples")
@@ -186,6 +195,9 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
         assertEquals("tests", find("tests/conformance/language/accepted/balance.hgl", "module conformance.language.accepted part balance"))
         // The part belongs on the header's line.
         assertNull(find("x/y/z.hgl", "module q.r\npart z"))
+        // A comment that spans lines breaks the line too, and an application takes no part.
+        assertNull(find("x/y/z.hgl", "module q.r /* one\ntwo */ part z"))
+        assertEquals("x", find("x/y/z.hgl", "application y.z part other"))
         assertEquals("x/y", find("x/y/z.hgl", "module z part other"))
         assertEquals("x", find("x/y/z.hgl", "application y.z"))
         assertNull(find("x/y/w.hgl", "module nothing.like.it"))

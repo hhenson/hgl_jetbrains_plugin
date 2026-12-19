@@ -1,8 +1,6 @@
 package io.github.hhenson.hgl.project
 
 import com.intellij.ide.trustedProjects.TrustedProjects
-import com.intellij.notification.NotificationGroupManager
-import com.intellij.notification.NotificationType
 import com.intellij.ide.projectView.ProjectView
 import com.intellij.ide.projectView.ProjectViewNode
 import com.intellij.ide.projectView.ProjectViewNodeDecorator
@@ -12,12 +10,16 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import io.github.hhenson.hgl.HglIcons
+import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
 /** The project's local directories in the selection, or empty when anything else is selected. */
@@ -37,7 +39,7 @@ class HglMarkSourceRootAction : HglSourceRootAction(mark = true)
 /** Mark Directory as > Unmark HGL Source Root removes it again. */
 class HglUnmarkSourceRootAction : HglSourceRootAction(mark = false)
 
-abstract class HglSourceRootAction(private val mark: Boolean) : AnAction() {
+abstract class HglSourceRootAction(private val mark: Boolean) : AnAction(), DumbAware {
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 
     override fun update(event: AnActionEvent) {
@@ -54,13 +56,9 @@ abstract class HglSourceRootAction(private val mark: Boolean) : AnAction() {
     override fun actionPerformed(event: AnActionEvent) {
         val project = event.project ?: return
         if (!TrustedProjects.isProjectTrusted(project)) return
-        try {
-            for (path in applicable(project, selectedDirectories(event))) {
-                if (mark) HglSourceRoots.mark(project, path) else HglSourceRoots.unmark(project, path)
-            }
-        } catch (error: IllegalArgumentException) {
-            NotificationGroupManager.getInstance().getNotificationGroup("HGL compiler")
-                .createNotification(error.localizedMessage ?: "Cannot save hgl.json.", NotificationType.ERROR).notify(project)
+        HglSourceRoots.edited(project) {
+            val paths = applicable(project, selectedDirectories(event))
+            if (mark) HglSourceRoots.mark(project, paths) else HglSourceRoots.unmark(project, paths)
         }
     }
 }
@@ -77,14 +75,25 @@ class HglSourceRootDecorator : ProjectViewNodeDecorator {
 /** The Project view reads hgl.json through the decorator, so it redraws when the file changes, from any editor. */
 class HglBuildFileListener : BulkFileListener {
     override fun after(events: List<VFileEvent>) {
-        val changed = events.map { it.path }.filter { it.endsWith("/${HglBuildFile.NAME}") }
-        if (changed.isEmpty()) return
         for (project in ProjectManager.getInstance().openProjects) {
-            val expected = project.basePath?.let { "$it/${HglBuildFile.NAME}" } ?: continue
-            if (expected !in changed) continue
+            val expected = HglSourceRoots.base(project)?.resolve(HglBuildFile.NAME)?.normalize() ?: continue
+            if (!touches(events, expected)) continue
             ApplicationManager.getApplication().invokeLater {
                 if (!project.isDisposed) ProjectView.getInstance(project).refresh()
             }
         }
+    }
+
+    internal companion object {
+        // A rename or move leaves hgl.json at its old path as well as its new one.
+        private fun paths(event: VFileEvent): List<String> = when (event) {
+            is VFilePropertyChangeEvent -> listOf(event.oldPath, event.newPath)
+            is VFileMoveEvent -> listOf(event.oldPath, event.newPath)
+            else -> listOf(event.path)
+        }
+
+        fun touches(events: List<VFileEvent>, file: Path): Boolean = events.filter { it.fileSystem.protocol == "file" }
+            .flatMap { paths(it) + it.path }
+            .any { try { Path.of(it).normalize() == file } catch (_: InvalidPathException) { false } }
     }
 }
