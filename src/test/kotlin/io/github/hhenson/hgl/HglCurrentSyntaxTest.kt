@@ -51,6 +51,12 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertTrue(errors.joinToString { error -> error.errorDescription }, errors.isEmpty())
     }
 
+    /** [accepted], where a documentation comment that serves as a line break documents nothing (layoutErrors). */
+    private fun acceptedLayout(text: String) = createPsiFile("current.hgl", text.trimIndent()).also {
+        val errors = layoutErrors(it)
+        assertTrue(errors.joinToString { error -> error.errorDescription }, errors.isEmpty())
+    }
+
     fun testCommentBreakSeparatesFileHeaderFromDeclaration() {
         for (header in listOf("module demo", "application demo")) {
             for (comment in listOf("/*", "/**")) {
@@ -78,7 +84,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val second = "fn second() {}"
             val statement = "assert true"
             val gap = " $comment line\nbreak */ "
-            val file = accepted("module demo\ntest sample { $first$gap$second$gap$statement }")
+            val file = acceptedLayout("module demo\ntest sample { $first$gap$second$gap$statement }")
             val block = PsiTreeUtil.findChildOfType(file, HglTestDecl::class.java)?.block!!
             val members = block.children.filter { it is HglFunctionDecl || it is HglAssertStmt }
             assertEquals(listOf(first, second, statement), members.map { it.text })
@@ -99,7 +105,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     fun testStatementRecoveryStopsAtCommentBreak() {
         for (comment in listOf("/*", "/**")) {
             val gap = " $comment line\nbreak */ "
-            val file = accepted("module demo\nfn f() { first()${gap}second() }")
+            val file = acceptedLayout("module demo\nfn f() { first()${gap}second() }")
             val statements = PsiTreeUtil.findChildrenOfType(file, HglExpressionStmt::class.java)
             assertEquals(listOf("first()", "second()"), statements.map { it.text })
             rejected("fn f() { first() $comment same line */ second() }")
@@ -107,7 +113,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             for ((body, diagnosticLength) in listOf("first();${gap}second()" to 0, "first()$gap;\nsecond()" to 1)) {
                 val source = "module demo\nfn f() { $body }"
                 val malformed = createPsiFile("malformed.hgl", source)
-                val errors = PsiTreeUtil.collectElementsOfType(malformed, PsiErrorElement::class.java)
+                val errors = layoutErrors(malformed)
                 val semicolon = source.indexOf(';')
                 assertEquals(source, listOf(TextRange(semicolon, semicolon + diagnosticLength)), errors.map { it.textRange })
                 val function = PsiTreeUtil.findChildOfType(malformed, HglFunctionDecl::class.java)!!
@@ -739,14 +745,14 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
     fun testContextualMembershipRespectsLogicalBreaks() {
         for (gap in listOf("\n", " /* line\nbreak */ ", " /** line\nbreak */ ")) {
-            val file = accepted("module demo\nfn f() { let a = x${gap}in(xs) }")
+            val file = acceptedLayout("module demo\nfn f() { let a = x${gap}in(xs) }")
             val local = PsiTreeUtil.findChildrenOfType(file, HglLocalDecl::class.java).single()
             val statement = PsiTreeUtil.findChildrenOfType(file, HglExpressionStmt::class.java).single()
             assertEquals("x", PsiTreeUtil.getChildOfType(local, HglExpr::class.java)?.text)
             assertEquals("in(xs)", PsiTreeUtil.getChildOfType(statement, HglCallExpr::class.java)?.text)
         }
 
-        val file = accepted("""
+        val file = acceptedLayout("""
             module demo
             fn f() {
                 let inline = x /* same line */ in xs
@@ -1494,7 +1500,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         for (gap in oneBreak) {
             for (text in listOf(constrained(gap, " "), constrained("\n    ", gap))) {
                 val file = createPsiFile("constrained.hgl", text)
-                val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+                val errors = layoutErrors(file)
                 assertTrue(text + errors.joinToString { it.errorDescription }, errors.isEmpty())
                 val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
                 assertNotNull(text, function.requiresClause)
@@ -1505,7 +1511,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             val twoComments = gap.indexOf("/*") != gap.lastIndexOf("/*")
             val detached = constrained(gap, " ") + if (twoComments) "$following\n" else ""
             val detachedFile = createPsiFile("detached_requires.hgl", detached)
-            val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
+            val detachedErrors = layoutErrors(detachedFile).sortedBy { it.textOffset }
             val detachedFunction = PsiTreeUtil.findChildOfType(detachedFile, HglFunctionDecl::class.java)!!
             assertNull(detached, detachedFunction.requiresClause)
             assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, HglRequiresClause::class.java).isEmpty())
@@ -1528,7 +1534,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
             val missing = constrained("\n    ", gap) + if (twoComments) "$following\n" else ""
             val missingFile = createPsiFile("missing_constraint.hgl", missing)
-            val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
+            val missingErrors = layoutErrors(missingFile).sortedBy { it.textOffset }
             val missingFunction = PsiTreeUtil.findChildOfType(missingFile, HglFunctionDecl::class.java)!!
             val missingClause = missingFunction.requiresClause
             assertNotNull(missing, missingClause)
@@ -1559,7 +1565,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
         val detached = brokenBoundary("\n\n", " ")
         val detachedFile = createPsiFile("detached_recovery.hgl", detached)
-        val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
+        val detachedErrors = layoutErrors(detachedFile).sortedBy { it.textOffset }
         assertEquals(detached, 2, detachedErrors.size)
         val detachedBreak = detached.indexOf("\n\n")
         assertEquals(detached, TextRange(detachedBreak, detachedBreak), detachedErrors[0].textRange)
@@ -1574,7 +1580,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
         val pinned = brokenBoundary("\n    ", "\n\n")
         val pinnedFile = createPsiFile("pinned_recovery.hgl", pinned)
-        val pinnedErrors = PsiTreeUtil.collectElementsOfType(pinnedFile, PsiErrorElement::class.java).sortedBy { it.textOffset }
+        val pinnedErrors = layoutErrors(pinnedFile).sortedBy { it.textOffset }
         assertEquals(pinned, 2, pinnedErrors.size)
         val pinnedRequiresEnd = pinned.indexOf("requires") + "requires".length
         assertEquals(pinned, TextRange(pinnedRequiresEnd, pinnedRequiresEnd), pinnedErrors[0].textRange)
@@ -1811,7 +1817,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
     }
 
     fun testExpectClausesOnFunctionsAndImplCandidates() {
-        val file = accepted("""
+        val file = acceptedLayout("""
             module examples.expect_clauses
 
             const fn rounded{places: i64 = 2}(value: f64) -> f64
@@ -1888,7 +1894,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
         """.trimIndent()
         val missingRaises = createPsiFile("missing_raises.hgl", missingRaisesText)
-        val errors = PsiTreeUtil.collectElementsOfType(missingRaises, PsiErrorElement::class.java)
+        val errors = layoutErrors(missingRaises)
         assertSize(1, errors)
         val errorOffset = errors.single().textOffset
         val expectLine = missingRaisesText.lines().indexOfFirst { it.trim() == "expect x > 0" }
@@ -1906,7 +1912,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         for (gap in oneBreak) {
             for (text in listOf(guarded(gap, " "), guarded("\n    ", gap))) {
                 val file = createPsiFile("guarded.hgl", text)
-                val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+                val errors = layoutErrors(file)
                 assertTrue(text + errors.joinToString { it.errorDescription }, errors.isEmpty())
                 val function = PsiTreeUtil.findChildOfType(file, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)!!
                 val clause = function.expectClauseList.single()
@@ -1918,7 +1924,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             // A separated guard is no clause of the signature before it, whose body is missing.
             val detached = guarded(gap, " ")
             val detachedFile = createPsiFile("detached.hgl", detached)
-            val detachedErrors = PsiTreeUtil.collectElementsOfType(detachedFile, PsiErrorElement::class.java)
+            val detachedErrors = layoutErrors(detachedFile)
             assertFalse(detached, detachedErrors.isEmpty())
             assertTrue(detached, PsiTreeUtil.findChildrenOfType(detachedFile, io.github.hhenson.hgl.psi.HglExpectClause::class.java).isEmpty())
             assertTrue(detached, detachedErrors.first().textOffset <= detached.indexOf("expect"))
@@ -1926,7 +1932,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             // A separated condition leaves the clause without one, reported on the `expect` line.
             val missing = guarded("\n    ", gap)
             val missingFile = createPsiFile("missing_condition.hgl", missing)
-            val missingErrors = PsiTreeUtil.collectElementsOfType(missingFile, PsiErrorElement::class.java)
+            val missingErrors = layoutErrors(missingFile)
             assertFalse(missing, missingErrors.isEmpty())
             assertNotNull(missing, PsiTreeUtil.findChildOfType(missingFile, io.github.hhenson.hgl.psi.HglExpectClause::class.java))
             val expectLine = missing.lines().indexOfFirst { it.trimStart().startsWith("expect") }
@@ -1942,7 +1948,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             for (gap in listOf("\n    ", " /* one\nline */ ")) {
                 val text = "module demo\nuse limits as expect\nconst fn named(expect: i64, limits: set<i64>) -> bool\n    expect${gap}$condition raises \"numeric.out_of_range\"\n{\n    return true\n}\n"
                 val file = createPsiFile("named.hgl", text)
-                val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+                val errors = layoutErrors(file)
                 assertTrue(text + errors.joinToString { it.errorDescription }, errors.isEmpty())
                 val clause = PsiTreeUtil.findChildOfType(file, io.github.hhenson.hgl.psi.HglExpectClause::class.java)!!
                 assertEquals(text, condition, clause.expr?.text)
@@ -1958,7 +1964,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         for ((gap, condition) in listOf("\n    ", " /* one\nline */ ").flatMap { gap -> listOf("x > 0", "(x > 0)", "[x] == [0]").map { gap to it } }) {
             val guardText = "module demo\nconst fn editing(x: i64) -> i64\n    expect${gap}expect $condition raises \"numeric.out_of_range\"\n{\n    return x\n}\n"
             val guardFile = createPsiFile("bare_guard.hgl", guardText)
-            val guardErrors = PsiTreeUtil.collectElementsOfType(guardFile, PsiErrorElement::class.java)
+            val guardErrors = layoutErrors(guardFile)
             assertSize(1, guardErrors)
             assertEquals(guardText, 2, com.intellij.openapi.util.text.StringUtil.offsetToLineNumber(guardText, guardErrors.single().textOffset))
             val editing = PsiTreeUtil.findChildOfType(guardFile, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)!!
@@ -1969,7 +1975,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             for (sibling in listOf("fn next() -> i64 { return 1 }", "const fn next() -> i64 { return 1 }")) {
                 val siblingText = "module demo\nconst fn editing(x: i64) -> i64\n    expect${gap}$sibling\n"
                 val siblingFile = createPsiFile("bare_sibling.hgl", siblingText)
-                assertFalse(siblingText, PsiTreeUtil.collectElementsOfType(siblingFile, PsiErrorElement::class.java).isEmpty())
+                assertFalse(siblingText, layoutErrors(siblingFile).isEmpty())
                 val declarations = PsiTreeUtil.findChildrenOfType(siblingFile, io.github.hhenson.hgl.psi.HglFunctionDecl::class.java)
                 assertEquals(siblingText, listOf("editing", "next"), declarations.map { it.name })
                 assertEquals(siblingText, sibling, declarations.last().text)

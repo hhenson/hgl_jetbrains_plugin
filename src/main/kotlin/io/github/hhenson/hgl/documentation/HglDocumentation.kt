@@ -12,6 +12,7 @@ import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.util.parentOfType
 import com.intellij.psi.util.PsiTreeUtil
+import io.github.hhenson.hgl.parser.HglSourceChecks
 import io.github.hhenson.hgl.psi.*
 import io.github.hhenson.hgl.reference.HglQualifiedNameReference
 import io.github.hhenson.hgl.reference.calleeReference
@@ -58,7 +59,8 @@ class HglDocumentationTargetProvider : DocumentationTargetProvider, PsiDocumenta
             return argumentTargets(label)
         }
         val declaration = generateSequence(leaf) { it.parent }.firstOrNull {
-            it is HglNamedElement || it is HglFunctionTypeParameter || it is HglModuleDecl || it is HglApplicationDecl
+            it is HglNamedElement || it is HglFunctionTypeParameter || it is HglModuleDecl || it is HglApplicationDecl ||
+                it is HglErrorCode
         } ?: return emptyList()
         val name = when (declaration) {
             is HglNamedElement -> declaration.nameIdentifier
@@ -108,12 +110,8 @@ object HglDocumentation {
         ?.dropWhile { it.docBlank() }?.dropLastWhile { it.docBlank() }?.joinToString("\n")
 
     private fun attachedLines(element: PsiElement): List<String>? {
-        if (element !is HglFunctionDecl && element !is HglNativeFunctionDecl &&
-            element !is HglOperatorDecl && element !is HglStructDecl &&
-            element !is HglStructMember && element !is HglTestDecl && element !is HglModuleDecl &&
-            element !is HglApplicationDecl && element !is HglEnumDecl && element !is HglEnumMember &&
-            element !is HglConstantDecl && element !is HglNativeTypeDecl && element !is HglNativeProperty &&
-            element !is HglInterfaceDecl && element !is HglAdaptorDecl && element !is HglNativeAdaptorDecl) return null
+        // SDOC-1: the declarations the parser attaches a documentation comment to (HglSourceChecks).
+        if (element.node?.elementType !in HglSourceChecks.DOCUMENTABLE) return null
         var leaf = PsiTreeUtil.prevLeaf(element)
         while (leaf != null && leaf.text.isBlank()) leaf = PsiTreeUtil.prevLeaf(leaf)
         if (leaf?.node?.elementType != HglTypes.DOC_COMMENT) return null
@@ -144,7 +142,7 @@ object HglDocumentation {
         is HglLocalDecl -> element.type ?: element.ident
         is HglStateDecl -> element.type ?: element.ident
         is HglCacheDecl -> element.type ?: element.ident
-        is HglModuleDecl, is HglApplicationDecl, is HglEnumMember, is HglNativeProperty,
+        is HglModuleDecl, is HglApplicationDecl, is HglErrorCode, is HglEnumMember, is HglNativeProperty,
         is HglParameter, is HglConfigurationParameter, is HglGenericParameter,
         is HglAnonymousParameter, is HglForBinding, is HglFunctionTypeParameter -> element
         else -> null

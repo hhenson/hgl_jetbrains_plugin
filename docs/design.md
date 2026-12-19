@@ -545,42 +545,77 @@ The compiler diagnoses reserved type declarations and candidate result guarantee
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
 
+### Source checks
+
+The parser also makes the rejections the compiler's lexer and tree builder
+make from the source text (`HglSourceChecks`). Grammar-Kit's builder checks
+each token as the grammar consumes it. The rules follow the compiler 2026.12.6
+(`hgl_lexer` `literal.rs`, the lexer's string reading, and the tree builder's
+documentation attachment):
+
+- A literal's value (`HglLiteralValues`). Escapes, a string's closing quote
+  and a text block's layout (LEX-2, LEX-15, LEX-24, LEX-25). The i64 and f64
+  domains (LEX-7, LEX-20, LEX-23). Duration units, order and exact
+  microseconds (LEX-13), and tenor counts (LEX-28). Calendar, clock and offset
+  fields (LEX-11, LEX-19), and the form of a zone name (LEX-12). A literal the
+  lexer rejects as malformed has that error only.
+- 2^63 is an integer only as the direct operand of a unary minus without
+  configuration (LEX-7): `-9223372036854775808` is accepted, while
+  `-(9223372036854775808)`, `-9223372036854775808.abs()` and
+  `-{mode: 1} 9223372036854775808` are rejected.
+- A `"""` that nothing closes is a text block to the end of the file (LEX-25):
+  one string token in the tree, with its error on the opening line. The
+  whitespace and comments at the end are its text, so none of them documents
+  anything. The lexer still reads an empty string and an unclosed one, so
+  highlighting and the quote handler (see Quotes) do not read the rest of the
+  file as a string.
+- A documentation comment documents the declaration that starts at the first
+  source after it, with only spaces, tabs and line breaks between (SDOC-1). A
+  line continuation (LEX-26), which the lexer reads as whitespace, is not one
+  of them.
+  `HglSourceChecks.DOCUMENTABLE` lists those declarations as the compiler's
+  tree builder takes them. An `application` line is not among them. Quick
+  Documentation attaches by the same list. A comment that documents nothing
+  takes its error at the first source after it: a statement, a closing brace,
+  another comment or line continuation (a repeated documentation comment's
+  error stands at the second), or the end of the file. A declaration or block
+  item read after such a comment places the error before the item's node, once
+  the item has read a token, so it stays outside that node and goes with the
+  item when the parse goes back. Elsewhere, in a declaration's header, the
+  error goes into the node that is open. An error at a statement or brace is
+  decided only on reaching it, and cannot be placed back before the line
+  breaks already read. The compiler reports at
+  the comment itself, one line earlier for a one-line comment. The corpus test
+  applies an annotation before any documentation comment to the line after it
+  (`expectedParseCodes`), the editor's line. A documentation comment still
+  counts as a line break (LEX-21).
+
+These errors leave the declaration's form whole: they do not go through
+Grammar-Kit's frames, so a constant still binds (`HglParserUtil.reportError`).
+The detached parses that read declarations for generic names (GEN-14,
+`HglGenericDeclarations`) make none, so such a constant also shadows a generic
+name for the lines above it, a sibling part and an import.
+Each error is an empty error element. Whether a zone exists in the selected
+provider's catalog, and whether an offset agrees with the zone, is a run-time
+provider check (LEX-12) that the editor does not make.
+
 ### Parse rejections left to the compiler
 
 `HglExamplesParsingTest` reads every fixture under `src/test/testData/parser`,
 which includes Core's conformance cases. A `# expect-error(parse, "code")`
 annotation requires a parse error on its line, and no other line may have one.
-The editor does not make every rejection the compiler makes: a literal's value,
-an escape, where a string ends and where a documentation comment attaches are
-checked with the compiler's save-time diagnostics. The test names the codes it
-does not require, in `COMPILER_OWNED_PARSE_CODES`, and every other `parse` code
-stays enforced, `syntax.expected_token` and `syntax.unexpected_character`
-among them. A code stays on the list only while a case needs it. The compiler
-rejects each listed case: `hgl test --rejections-only` over Core's `hgl/` and
-`tests/conformance/language/rejected` passes all 625 rejection cases at the
-pinned hgl_core. Issue #260 asks for the editor to flag them.
-
-| Code | Rules | Why the editor leaves it |
-| --- | --- | --- |
-| `date_time.invalid_field` | LEX-11, LEX-19 | A calendar day, hour, minute or offset out of range. The lexer reads the shape; the compiler reads the value. |
-| `date_time.invalid_zone` | LEX-12 | A zone name whose components are not valid. The lexer takes zone characters; the compiler checks the name. |
-| `doc.repeated` | SDOC-1 | A second documentation comment before one declaration. Attachment is the compiler's. |
-| `doc.unattached` | SDOC-1 | A documentation comment that documents nothing. Attachment is the compiler's. |
-| `duration.invalid` | LEX-13, LEX-18 | Units out of order, repeated or with an early fraction. The lexer reads the shape of the run. |
-| `number.float_range` | LEX-7, LEX-20 | A float that rounds to infinity. The value is the compiler's. |
-| `number.integer_range` | LEX-7, LEX-23 | An integer outside the i64 range. The value is the compiler's. |
-| `string.malformed_text_block` | LEX-25 | A `"""` that no line break follows. The lexer reads the block. |
-| `string.unclosed` | LEX-2, LEX-15, LEX-25 | A string with no closing quote on its line, or a text block with none before the end of the file. The lexer reads one string. |
-| `string.unknown_escape` | LEX-2 | A backslash escape the language does not define. Escapes are checked with the string's value. |
+`COMPILER_OWNED_PARSE_CODES` names any code the editor leaves to the compiler's
+save-time diagnostics. It is empty: the editor makes every parse rejection of
+the corpus, and the compiler rejects each of them (`hgl test --rejections-only`
+over Core's `hgl/` and `tests/conformance/language/rejected` passes all 625
+rejection cases at the pinned hgl_core). A code is listed only while a case
+needs it and the reason names what the text cannot show.
 
 `PENDING_FIXTURE_LINES` names fixture lines by their text, where the pinned
 Core text causes an error: `spec_mapping-0.hgl`, the listing in hgl_core's
 `spec/mapping.md`, writes the `impl fn map` candidates for a `T?` parameter
 without the bodies it describes in prose (the compiler's own corpus lists the
-block as pending); and the lines of an unclosed text block in
-`unclosed_text_block.hgl`, which the lexer reads as an empty string and an
-unclosed one so that typing `"""` does not turn the rest of the file into a
-string (see Quotes). An entry that tolerates no error fails the test.
+block as pending). An entry that tolerates no error fails the test.
 
 Recovery after an error continues across a line break that the next line's
 leading binary operator continues (LEX-5). A blank line after a binary operator
@@ -610,7 +645,9 @@ The platform's quote handler pairs `"` over the lexer's string tokens, and
 applies the IDE's quote insertion setting. A quote gets a partner only when it
 begins a string and what follows can follow one. The third quote of `"""` adds a
 content line and a closing line, one step in (LEX-25), unless another unpaired
-`"""` in the file is its partner.
+`"""` in the file is its partner. The handler reads the lexer, which takes an
+unpaired `"""` as an empty string and an unclosed one; the parser reads the
+block to the end of the file (Source checks).
 
 ## Expected error annotations
 
