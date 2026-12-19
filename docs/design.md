@@ -305,6 +305,29 @@ type would be a second list that the compiler invocations never read, so HGL kee
 and adds its actions to the platform's `MarkRootGroup`. A project view decorator gives a folder equal to a configured root its own icon,
 and a file listener on `hgl.json` redraws the view when any editor creates, changes, renames or moves it. Marking or unmarking several folders is one edit. The folder search reads an open file's unsaved text, since a run starts before the save.
 
+## Console links
+
+`HglConsoleFilterProvider` gives the Run, Test and Build consoles one filter. It
+links the location the compiler's renderer writes for each file of a diagnostic,
+`<gutter>┌─ <path>:<line>:<column>` (codespan-reporting 0.13, as in hgl 2026.12.6).
+The gutter is leading space whatever its width, and the path runs to the last two
+numbers on a line that ends there. A label in the primary file has no location of its
+own in this text, so it has no link; one in another file starts its own `┌─` line and
+links. `hgl test` details link too: `reported … at <path>:<line>:<column>, not
+expected`, `expected … on line N of <path>: not reported` and the four-space
+`<path>:<line>:<column>: <message>` of a runtime failure. A path or message there may hold a
+`:1:2` of its own, so each place a position could end the path is tried, left to right, until one names a file. The case header's
+`path:line` is not linked: the path and the case name are separated by a space.
+
+Paths resolve against the project directory, where every HGL command runs, then
+against the source and test roots. A file outside both stays plain text, as does
+a line the patterns do not fit. The link opens the line, with the compiler's
+Unicode-scalar column translated to a UTF-16 offset, and stays inside a file that
+has since shrunk. The heading `error[category/code]` or `warning[code]`, followed by a colon, takes the
+console's error or warning colour; `HglConsoleLinksTest` builds the real Run, Test and Build
+consoles to show each attaches the filter. Generate HGL Documentation reports in a
+notification and has no console to link.
+
 ## Grammar and PSI
 
 The parser distinguishes brace literals from statement blocks by a comma or

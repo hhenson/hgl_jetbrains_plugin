@@ -85,6 +85,7 @@
         <configurationType implementation="io.github.hhenson.hgl.run.HglApplicationType"/>
         <runConfigurationProducer implementation="io.github.hhenson.hgl.run.HglTestProducer"/>
         <runConfigurationProducer implementation="io.github.hhenson.hgl.run.HglApplicationProducer"/>
+        <consoleFilterProvider implementation="io.github.hhenson.hgl.run.HglConsoleFilterProvider"/>
         <runLineMarkerContributor language="HGL" implementationClass="io.github.hhenson.hgl.run.HglRunGutter"/>
         <codeInsight.lineMarkerProvider language="HGL" implementationClass="io.github.hhenson.hgl.reference.HglOperatorGutter"/>
         <definitionsScopedSearch implementation="io.github.hhenson.hgl.reference.HglImplementationSearch"/>
