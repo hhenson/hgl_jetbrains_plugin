@@ -191,6 +191,15 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
         assertNull(find("x/y/w.hgl", "module nothing.like.it"))
         assertNull(find("x/y/empty.hgl", ""))
         assertNull(find("x/y/odd.hgl", "# only a comment"))
-        assertNull(HglEnclosingRoot.find(project, File(base.parentFile, "outside/m.hgl").apply { parentFile.mkdirs(); writeText("module m") }.toPath()))
+        // A folder beyond the project is no root, whatever its layout says. It lives in a directory of its own, under TMPDIR when set.
+        val scratch = System.getenv("TMPDIR")?.takeIf { it.isNotBlank() }?.let { java.nio.file.Files.createDirectories(Path.of(it)) }
+        val beyond = if (scratch != null) java.nio.file.Files.createTempDirectory(scratch, "hgl-outside")
+            else java.nio.file.Files.createTempDirectory("hgl-outside")
+        try {
+            val outside = beyond.resolve("outside/m.hgl").also { java.nio.file.Files.createDirectories(it.parent); java.nio.file.Files.writeString(it, "module m") }
+            assertNull(HglEnclosingRoot.find(project, outside))
+        } finally {
+            beyond.toFile().deleteRecursively()
+        }
     }
 }
