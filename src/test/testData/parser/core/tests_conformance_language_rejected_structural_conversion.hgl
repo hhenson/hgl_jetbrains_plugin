@@ -81,13 +81,14 @@ const fn tuple_with_fallible_marked_text(value: tuple<str, Marked<FallibleTextPa
 }
 
 /**
-An empty tuple admits no format specifier.
+An empty tuple admits no format specifier. Its `format.specifier` code is
+proposed.
 
 Rules:
     FMT-4, FMT-5
 
 Status:
-    agreed
+    proposed
 */
 const fn empty_tuple_with_format_specifier() -> str {
     # expect-error(type, "format.specifier")

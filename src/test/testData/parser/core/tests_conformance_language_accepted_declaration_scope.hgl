@@ -1,0 +1,71 @@
+module conformance.language.accepted part declaration_scope
+
+fn scale_pair(x: i64) -> i64 => x
+const fn scale_pair(x: i64) -> i64 => x * 2
+
+/**
+A temporal and a value function may share a name, and value code takes the
+value definition: `scale_pair(3)` in a test is the `const fn`, 6.
+
+Rules:
+    UNIT-5, FN-4
+
+Status:
+    agreed
+*/
+test a_temporal_and_a_value_function_share_a_name {
+    assert scale_pair(3) == 6
+}
+
+const fn doubled_total() -> i64 => 2 * later_total()
+const fn later_total() -> i64 => later_base + 1
+const later_base: i64 = 4
+
+/**
+Module declarations may be referenced before the line that declares them:
+`doubled_total` calls `later_total`, which reads the constant `later_base`,
+both declared below it, so `doubled_total()` is 10.
+
+Rules:
+    UNIT-6
+
+Status:
+    agreed
+*/
+test module_declarations_may_be_referenced_forward {
+    assert doubled_total() == 10
+}
+
+/**
+A shared test helper may be referenced before the context that declares it:
+`tripled_total` stands in a test context below this test and gives 15.
+
+Rules:
+    UNIT-6, TST-1
+
+Status:
+    agreed
+*/
+test shared_test_helpers_may_be_referenced_forward {
+    assert tripled_total() == 15
+}
+
+test {
+    const fn tripled_total() -> i64 => 3 * later_total()
+}
+
+const fn tally() -> i64 => 4
+
+/**
+A test's name is not a binding: in a test named `tally`, `tally()` calls the
+module's function of that name, 4.
+
+Rules:
+    UNIT-6, UNIT-12
+
+Status:
+    agreed
+*/
+test tally {
+    assert tally() == 4
+}

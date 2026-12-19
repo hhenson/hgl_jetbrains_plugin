@@ -1,0 +1,159 @@
+module conformance.runtime part selection_in_composition
+
+fn r5_record(value: i64) {
+}
+
+# Both overloads of each operator give an `i64`, so the call asks the same outer
+# result of either and both reach R5. The marker, added to the input so that the
+# trace ticks, shows which is selected: 100 for the result-bearing callback
+# overload, 200 for the outputless one.
+operator r5_visit<R>(f: fn(i64) -> R, a: i64) -> i64
+impl fn r5_visit<R>(f: fn(i64) -> R, a: i64) -> i64 => a + 100
+impl fn r5_visit(f: fn(i64), a: i64) -> i64 => a + 200
+
+operator r5_visit_generic<T, R>(f: fn(T) -> R, a: T) -> i64
+impl fn r5_visit_generic<T, R>(f: fn(T) -> R, a: T) -> i64 requires T in {i64} => a + 100
+impl fn r5_visit_generic(f: fn(i64), a: i64) -> i64 => a + 200
+
+fn r5_counted(count: i64) -> i64 => r5_visit(fn(x) => x + 1, count)
+
+fn r5_recorded(count: i64) -> i64 => r5_visit(fn(x) => r5_record(x), count)
+
+fn r5_counted_generic(count: i64) -> i64 => r5_visit_generic(fn(x) => x + 1, count)
+
+fn r5_recorded_generic(count: i64) -> i64 => r5_visit_generic(fn(x) => r5_record(x), count)
+
+operator r8_joined<T>(a: T, b: T) -> str
+impl const fn r8_joined(a: i64, b: i64) -> str => "value"
+impl fn r8_joined(a: i64, b: i64) -> str => "graph"
+
+operator r8_marked<T>(a: T) -> str
+impl const fn r8_marked{upper: bool = false}(a: i64) -> str => "value"
+impl fn r8_marked(a: i64) -> str => "graph"
+
+fn r8_wired(count: i64) -> str => r8_joined(count, 1)
+
+fn r8_scalar() -> str => r8_joined(1, 2)
+
+fn r8_plain_mark(count: i64) -> str => r8_marked(count)
+
+fn r8_upper_mark(count: i64) -> str => r8_marked{upper: true}(count)
+
+/**
+R5 compares a function given as an argument by the result its function type
+gives. `fn(x) => x + 1` gives a value, and both candidates admit the call, so
+the one whose function type has a result outranks the outputless one.
+
+Rules:
+    GEN-5, FN-17
+
+Status:
+    agreed
+*/
+test a_function_that_gives_a_value_selects_the_candidate_with_a_result {
+    assert eval r5_counted(count: [1, 2]) == [101, 102]
+}
+
+/**
+An anonymous function whose body gives no result is admitted by both candidates:
+`R` occurs in `r5_visit` only as the callback's result, so it can bind to none
+(GEN-1b, FN-17). The call then selects the candidate that writes the outputless
+callback signature `fn(i64)`, as GEN-12 prefers it to the variable `R`.
+
+Rules:
+    GEN-5, GEN-6, GEN-12, FN-17
+
+Status:
+    agreed
+*/
+test a_function_that_gives_no_result_selects_the_outputless_candidate {
+    assert eval r5_recorded(count: [1, 2]) == [201, 202]
+}
+
+/**
+R5 compares the function's result before R6. With a generic first candidate
+`r5_visit_generic<T, R>`, `fn(x) => x + 1` still selects it, though the second
+candidate is concrete.
+
+Rules:
+    GEN-5, FN-17, GEN-12
+
+Status:
+    agreed
+*/
+test a_generic_candidate_with_a_result_outranks_a_concrete_one_without {
+    assert eval r5_counted_generic(count: [1, 2]) == [101, 102]
+}
+
+/**
+With a generic first candidate, an anonymous function that gives no result is
+admitted by both candidates: in `r5_visit_generic`, `R` occurs only as the
+callback's result and can bind to none (GEN-1b, FN-17). The call then selects the
+candidate that writes the outputless callback signature `fn(i64)`, as GEN-12
+prefers its concrete types to the generic candidate's variables.
+
+Rules:
+    GEN-5, GEN-6, GEN-12, FN-17
+
+Status:
+    agreed
+*/
+test a_function_that_gives_no_result_selects_the_outputless_candidate_over_a_generic_one {
+    assert eval r5_recorded_generic(count: [1, 2]) == [201, 202]
+}
+
+/**
+R8 selects the temporal candidate in composition where the call has a temporal
+argument, though a value candidate takes the same parameter types.
+
+Rules:
+    GEN-5, FN-4, FN-6
+
+Status:
+    agreed
+*/
+test composition_with_a_temporal_argument_selects_the_temporal_candidate {
+    assert eval r8_wired(count: [1]) == ["graph"]
+}
+
+/**
+R8 selects the value candidate for an all-scalar call in composition.
+
+Rules:
+    GEN-5, FN-4, FN-6
+
+Status:
+    agreed
+*/
+test an_all_scalar_call_in_composition_selects_the_value_candidate {
+    assert eval r8_scalar() == ["value"]
+}
+
+/**
+An option only one candidate declares is no parameter of the operator. Where the
+call gives none, the candidates are of the same parameter types and R8 selects
+the temporal one.
+
+Rules:
+    GEN-5, FN-4, GEN-6
+
+Status:
+    agreed
+*/
+test an_option_left_out_leaves_the_temporal_candidate_selected {
+    assert eval r8_plain_mark(count: [1]) == ["graph"]
+}
+
+/**
+A call that gives an option admits only the candidates that declare it. The value
+candidate alone declares `upper`, so it is selected and lifted.
+
+Rules:
+    GEN-5, FN-4, GEN-6
+
+Status:
+    agreed
+*/
+test an_option_only_the_value_candidate_declares_selects_it_lifted {
+    assert eval r8_upper_mark(count: [1]) == ["value"]
+}

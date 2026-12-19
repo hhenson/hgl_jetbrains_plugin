@@ -24,3 +24,41 @@ test operator_generic_value_default_explicit_and_result_resolution {
     assert b == [20, 21]
     assert c == [30, 31, 32]
 }
+
+const fn window<T, const size: i64 = 3>(value: T) -> list<T, size> =>
+    [for i in 0..<size: value]
+
+/**
+An expected result type resolves a generic value parameter omitted from angle brackets.
+The written type is f64 and the result place supplies size 5.
+
+Rules:
+    GEN-2, GEN-8
+
+Status:
+    agreed
+*/
+test a_written_type_leaves_the_generic_size_to_the_result_place {
+    let values: list<f64, 5> = window<f64>(1.0)
+    assert values == [1.0, 1.0, 1.0, 1.0, 1.0]
+}
+
+const fn slip_stack<const n: i64 = 3>(base: i64) -> list<i64, n> =>
+    [for j in 0..<n: base - j]
+
+/**
+A plain function takes its generic value default when the call leaves it unresolved.
+A typed result place fixes the width before the default is considered.
+
+Rules:
+    GEN-2, GEN-8
+
+Status:
+    agreed
+*/
+test a_plain_function_uses_its_generic_default_after_the_result_place {
+    let gold = slip_stack(30)
+    let green: list<i64, 1> = slip_stack(40)
+    assert gold == [30, 29, 28]
+    assert green == [40]
+}

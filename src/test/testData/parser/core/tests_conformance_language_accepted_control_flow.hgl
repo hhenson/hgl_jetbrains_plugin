@@ -1,0 +1,368 @@
+module conformance.language.accepted part control_flow
+
+enum Lane { slow, fast }
+
+const fn magnitude(value: i64) -> i64 {
+    var outcome = value
+    if value < 0 { outcome = -value }
+    return outcome
+}
+
+/**
+A condition in value code is ordinary local control flow: the branch that
+holds runs, and the statements after the `if` run in either case.
+
+Rules:
+    CTRL-1
+
+Status:
+    agreed
+*/
+test a_value_condition_runs_its_branch_in_place {
+    assert magnitude(-4) == 4
+    assert magnitude(3) == 3
+}
+
+const fn braced_condition(ready: bool) -> i64 {
+    if ({ ready }) { return 1 }
+    return 0
+}
+
+const fn shifted{by: i64}(value: i64) -> i64 => value + by
+
+const fn configured_condition(value: i64) -> i64 {
+    if (shifted{by: 1}(value)) == 2 { return 1 }
+    return 0
+}
+
+const fn operator_configuration_condition(value: f64, by: f64) -> i64 {
+    if value /{zero: .nan} by > 1.0 { return 1 }
+    return 0
+}
+
+const fn bracketed_blocks(first: i64) -> i64 {
+    var total = 0
+    for item in [{ first }, { first + 1 }] { total = total * 10 + item }
+    return total
+}
+
+const fn braced_loop_condition(limit: i64) -> i64 {
+    var count = 0
+    while ({ count < limit }) { count += 1 }
+    return count
+}
+
+const fn braced_selector(value: i64) -> i64 {
+    switch ({ value }) {
+    case 1:
+        return 10
+    default:
+        return 20
+    }
+}
+
+/**
+The first `{` outside parentheses, brackets and a symbol operator's
+configuration opens the body. A condition, sequence or selector that holds
+another brace stands inside them.
+
+Rules:
+    CTRL-9, EXPR-10
+
+Status:
+    agreed
+*/
+test a_brace_inside_parentheses_brackets_or_configuration_opens_no_body {
+    assert braced_condition(true) == 1
+    assert braced_condition(false) == 0
+    assert configured_condition(1) == 1
+    assert configured_condition(2) == 0
+    assert operator_configuration_condition(4.0, 2.0) == 1
+    assert operator_configuration_condition(1.0, 2.0) == 0
+    assert bracketed_blocks(3) == 34
+    assert braced_loop_condition(3) == 3
+    assert braced_selector(1) == 10
+    assert braced_selector(2) == 20
+}
+
+const fn doubled_sum(left: i64, right: i64) -> i64 {
+    let total = left + right
+    total * 2
+}
+
+const fn block_value(seed: i64) -> i64 {
+    let value = {
+        let next = seed + 1
+        next * 3
+    }
+    return value
+}
+
+/**
+A block whose last statement is an expression has that expression's value,
+as a value function's body and as a block bound to a name.
+
+Rules:
+    CTRL-10
+
+Status:
+    agreed
+*/
+test a_block_ending_in_an_expression_has_its_value {
+    assert doubled_sum(2, 3) == 10
+    assert block_value(4) == 15
+}
+
+const fn chosen(open: bool) -> i64 {
+    let value = if open {
+        let base = 3
+        base + 1
+    } else {
+        7
+    }
+    return value
+}
+
+const fn chosen_or_null(open: bool) -> i64? {
+    let value = if open { 1 } else { null }
+    return value
+}
+
+const fn without_else(open: bool) -> i64? {
+    let value = if open { 1 }
+    return value
+}
+
+const fn read_without_else(open: bool) -> i64 {
+    let value: i64 = if open { 1 }
+    return value
+}
+
+/**
+An `if` used as a value has the value of the branch that runs. A `null`
+branch makes it nullable, and with no `else` it is null where the condition
+does not hold.
+
+Rules:
+    CTRL-10
+
+Status:
+    agreed
+*/
+test an_if_used_as_a_value_has_its_branch_value {
+    assert chosen(true) == 4
+    assert chosen(false) == 7
+    assert chosen_or_null(true) == 1
+    assert chosen_or_null(false) == null
+    assert without_else(true) == 1
+    assert without_else(false) == null
+}
+
+/**
+A place that expects `T` reads the value of an `if` with no `else`, and the
+read fails where the condition does not hold.
+
+Rules:
+    CTRL-10, ERR-12
+
+Status:
+    agreed
+*/
+test an_if_without_else_read_as_a_value_fails_for_its_null {
+    assert read_without_else(true) == 1
+    assert raises("value.null") { let value = read_without_else(false) }
+}
+
+const fn nullable_if(open: bool?) -> i64 {
+    if open { return 1 }
+    return 0
+}
+
+const fn nullable_while(open: bool?) -> i64 {
+    var count = 0
+    var again = open
+    while again {
+        count += 1
+        again = false
+    }
+    return count
+}
+
+/**
+A `bool?` condition of an `if` or a `while` in a value function is read, and
+a null fails the read.
+
+Rules:
+    CTRL-10, ERR-12
+
+Status:
+    agreed
+*/
+test a_nullable_condition_is_read {
+    assert nullable_if(true) == 1
+    assert nullable_if(false) == 0
+    assert nullable_while(true) == 1
+    assert nullable_while(false) == 0
+    assert raises("value.null") { let value = nullable_if(null) }
+    assert raises("value.null") { let value = nullable_while(null) }
+}
+
+const fn assigned_by_both_branches(value: i64) -> i64 {
+    var outcome: i64
+    if value < 0 {
+        outcome = -1
+    } else if value == 0 {
+        outcome = 0
+    } else {
+        outcome = 1
+    }
+    return outcome
+}
+
+const fn assigned_where_no_branch_returns(open: bool) -> i64 {
+    var outcome: i64
+    if open {
+        return 1
+    } else {
+        outcome = 2
+    }
+    return outcome
+}
+
+/**
+A `var` declared with no value is assigned after an `if` when every branch
+that does not return assigns it.
+
+Rules:
+    CTRL-11
+
+Status:
+    agreed
+*/
+test every_branch_that_does_not_return_assigns_a_var {
+    assert assigned_by_both_branches(-5) == -1
+    assert assigned_by_both_branches(0) == 0
+    assert assigned_by_both_branches(5) == 1
+    assert assigned_where_no_branch_returns(true) == 1
+    assert assigned_where_no_branch_returns(false) == 2
+}
+
+const fn assigned_with_default(value: i64) -> i64 {
+    var outcome: i64
+    switch value {
+    case 0:
+        outcome = 10
+    case 1:
+        return 11
+    default:
+        outcome = 12
+    }
+    return outcome
+}
+
+const fn assigned_by_enum_coverage(lane: Lane) -> i64 {
+    var outcome: i64
+    switch lane {
+    case Lane.slow:
+        outcome = 1
+    case Lane.fast:
+        outcome = 2
+    }
+    return outcome
+}
+
+/**
+A `var` declared with no value is assigned after a `switch` when every case
+that does not return assigns it and the cases leave no value out, with a
+`default` or by covering an enum.
+
+Rules:
+    CTRL-11, CTRL-6
+
+Status:
+    agreed
+*/
+test every_case_that_does_not_return_assigns_a_var {
+    assert assigned_with_default(0) == 10
+    assert assigned_with_default(1) == 11
+    assert assigned_with_default(2) == 12
+    assert assigned_by_enum_coverage(Lane.slow) == 1
+    assert assigned_by_enum_coverage(Lane.fast) == 2
+}
+
+const fn last_of(items: list<i64>) -> i64? {
+    var last: i64?
+    for item in items { last = item }
+    return last
+}
+
+const fn last_below(limit: i64) -> i64? {
+    var last: i64?
+    var next = 0
+    while next < limit {
+        last = next
+        next += 1
+    }
+    return last
+}
+
+/**
+A `var` whose type is written `T?` is null where it is declared with no
+value, and after a loop holds what the loop last gave it, or null.
+
+Rules:
+    CTRL-11
+
+Status:
+    agreed
+*/
+test a_nullable_var_holds_what_a_loop_last_gave_it {
+    assert last_of([3, 4]) == 4
+    assert last_of([]) == null
+    assert last_below(3) == 2
+    assert last_below(0) == null
+}
+
+const fn loop_grown() -> list<i64> {
+    var items: list<i64> = [1, 2]
+    for item in items {
+        append(items, item)
+    }
+    return items
+}
+
+const fn loop_summed() -> i64 {
+    var items: list<i64> = [1, 2, 3]
+    var total = 0
+    for item in items {
+        items[2] = 100
+        total += item
+    }
+    return total
+}
+
+const fn loop_made_once() -> i64 {
+    var calls = 0
+    for item in ({
+        calls += 1
+        [1, 2, 3]
+    }) { }
+    return calls
+}
+
+/**
+A `for` over a list in a value function evaluates the expression after `in`
+once, before the first pass, and runs its passes over the elements the list
+had then, even when the body appends to or writes into that list.
+
+Rules:
+    CTRL-17
+
+Status:
+    agreed
+*/
+test a_value_loop_over_a_list_holds_its_snapshot {
+    assert loop_grown() == [1, 2, 1, 2]
+    assert loop_summed() == 6
+    assert loop_made_once() == 1
+}

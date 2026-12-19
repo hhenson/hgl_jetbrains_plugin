@@ -89,7 +89,7 @@ The first and last inputs are three hours apart. When the second input is
 one microsecond before the last, the counter still advances on both.
 
 Rules:
-    CRUN-3, CRUN-4, TIME-2
+    CRUN-3, CRUN-4, TIME-2, TST-7
 
 Status:
     agreed

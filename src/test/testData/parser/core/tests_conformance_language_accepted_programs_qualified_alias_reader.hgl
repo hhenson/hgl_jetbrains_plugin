@@ -1,0 +1,22 @@
+module conformance.qualified_alias.reader
+
+use conformance.qualified_alias.library as dep
+
+const fn read_before_local() -> i64 {
+    let before = dep::marker()
+    let dep = 5
+    return before * 10 + dep
+}
+
+/**
+A qualified call before a later local resolves through the import alias.
+
+Rules:
+    UNIT-2, UNIT-10
+
+Status:
+    agreed
+*/
+test a_use_before_a_local_can_qualify_an_import {
+    assert read_before_local() == 25
+}

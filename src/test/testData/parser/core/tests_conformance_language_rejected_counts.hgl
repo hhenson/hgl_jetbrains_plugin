@@ -26,3 +26,21 @@ const fn stock() -> i64 {
     # expect-error(constraint, "requires.unmet")
     return counted_associative(tally, 14, 9)
 }
+
+const fn join_tides(low: i64, high: i64) -> i64 => low + high
+
+/**
+A function argument exposes its declared laws to the requirement. Adding
+integers in `join_tides` declares no law, so the call rejects with
+`requires.unmet`.
+
+Rules:
+    GEN-17, GEN-18, GEN-3
+
+Status:
+    agreed
+*/
+const fn ordinary_addition_declares_no_associative_law() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return counted_associative(join_tides, 3, 4)
+}

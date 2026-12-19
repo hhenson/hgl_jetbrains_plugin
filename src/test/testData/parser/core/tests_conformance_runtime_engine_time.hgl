@@ -1,0 +1,59 @@
+module conformance.runtime part engine_time
+
+# FMT-9: the native formatter reads its lifted node's evaluation time.
+fn seconds(value: i64) -> str => format("{engine_time:%S} {}", value)
+fn instant(value: i64) -> str => format("{engine_time} {}", value)
+fn repeated_seconds(value: i64) -> str => format("{engine_time:%S}/{engine_time:%S} {}", value)
+fn generic<const P: str>(value: i64) -> str => format(P, value)
+fn relay_engine_time(value: i64) -> str => generic<"{engine_time:%H:%M:%S} {}">(value)
+fn named_seconds(value: i64) -> str => format{not_valid: "missing", ticked: "!"}("{engine_time:%S} {price}", price: value)
+
+/**
+`{engine_time}` in a lifted format call is the evaluation time of the cycle
+the text is made in, under the eval's explicit start, and an equal input at
+a later time still publishes.
+
+Rules:
+    FMT-9, TST-3, FN-6
+
+Status:
+    agreed
+*/
+test seconds_follow_ticks {
+    const opening: datetime = @2026-01-02T03:04:05Z
+    assert eval{start: opening, length: 3s} seconds(value: [0s: 7, 2s: 7]) ==
+        [0s: "05 7", 2s: "07 7"]
+}
+
+/**
+`{engine_time}` with no specifier writes the cycle's evaluation time in its
+ISO 8601 form.
+
+Rules:
+    FMT-9, FMT-5, TST-3
+
+Status:
+    agreed
+*/
+test plain_instants_follow_ticks {
+    const opening: datetime = @2026-01-02T03:04:05Z
+    assert eval{start: opening, length: 3s} instant(value: [0s: 1, 2s: 2]) ==
+        [0s: "2026-01-02T03:04:05Z 1", 2s: "2026-01-02T03:04:07Z 2"]
+}
+
+/**
+`{engine_time}` may stand in a format string more than once, in one given
+through a generic value parameter, and beside named arguments and options.
+
+Rules:
+    FMT-9, TST-3
+
+Status:
+    agreed
+*/
+test repeated_and_generic_places {
+    const opening: datetime = @2026-01-02T03:04:05Z
+    assert eval{start: opening} repeated_seconds(value: [8]) == ["05/05 8"]
+    assert eval{start: opening} relay_engine_time(value: [9]) == ["03:04:05 9"]
+    assert eval{start: opening} named_seconds(value: [10]) == ["05 10"]
+}

@@ -1,0 +1,64 @@
+module conformance.runtime part function_parameters
+
+const fn signals_triple(x: i64) -> i64 => x * 3
+
+fn signals_held(v: i64) -> i64 {
+    state last: i64 = 0
+    when {
+        last = last + v
+        return last
+    }
+}
+
+fn signals_plus(v: i64) -> i64 => v + 1
+
+fn signals_relay(f: fn(i64) -> i64, v: i64) -> i64 => f(v)
+
+fn signals_value_given(v: i64) -> i64 => signals_relay(signals_triple, v)
+
+fn signals_anonymous_given(v: i64) -> i64 => signals_relay(fn(p) => signals_held(p) + 1, v)
+
+fn signals_temporal_given(v: i64) -> i64 => signals_relay(signals_plus, v)
+
+/**
+A value function given where `fn(...)` is expected is lifted there: it runs on
+each tick of `v`.
+
+Rules:
+    FN-17, FN-6
+
+Status:
+    agreed
+*/
+test a_value_function_given_to_a_graph_function_type_is_lifted {
+    assert eval signals_value_given(v: [1, 2]) == [3, 6]
+}
+
+/**
+An anonymous function given where `fn(...)` is expected is composed as a
+graph's body is, and may call a temporal function: `signals_held` keeps its
+state across ticks, `1` then `3`, and the body adds one.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test an_anonymous_function_given_to_a_graph_function_type_composes_a_node {
+    assert eval signals_anonymous_given(v: [1, 2]) == [2, 4]
+}
+
+/**
+A temporal function given where `fn(...)` is expected is composed where the
+graph is built.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test a_temporal_function_given_to_a_graph_function_type_is_composed {
+    assert eval signals_temporal_given(v: [1, 2]) == [2, 3]
+}

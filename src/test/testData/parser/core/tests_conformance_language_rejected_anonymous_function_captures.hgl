@@ -1,0 +1,32 @@
+module conformance.language.rejected part anonymous_function_captures
+
+const fn apply_to_three(callback: const fn(i64) -> i64) -> i64 => callback(3)
+
+/**
+An anonymous function cannot read an enclosing `var` local.
+
+Rules:
+    FN-14
+
+Status:
+    agreed
+*/
+const fn capture_var_local() -> i64 {
+    var count = 7
+    # expect-error(name, "name.captured")
+    return apply_to_three(fn(x) => x + count)
+}
+
+/**
+An anonymous function cannot read an enclosing `var` parameter.
+
+Rules:
+    FN-14
+
+Status:
+    agreed
+*/
+const fn capture_var_parameter(var count: i64) -> i64 {
+    # expect-error(name, "name.captured")
+    return apply_to_three(fn(x) => x + count)
+}

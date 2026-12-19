@@ -1,0 +1,119 @@
+module conformance.runtime part unread_null_inputs
+
+# The pack's `errors` block is in the error_codes part.
+
+# ERR-12: even a passive input fails its consumer when it publishes null.
+fn unread(main: i64, other: i64) -> i64 {
+    when modified(main) { return main }
+}
+
+fn node_error_code(main: i64, other: i64?) -> str? =>
+    capture(unread, main, other).error.code
+
+fn node_value(main: i64, other: i64?) -> i64 =>
+    capture(unread, main, other).value
+
+fn unread_through_graph(main: i64, other: i64?) -> i64 => unread(main, other)
+fn graph_error_code(main: i64, other: i64?) -> str? =>
+    capture(unread_through_graph, main, other).error.code
+
+/**
+An input no handler reads fails its consumer in a cycle that publishes it as
+null, also where a graph passes it on. The captured value keeps what it held.
+
+Rules:
+    ERR-7, ERR-12
+
+Status:
+    agreed
+*/
+test unpublished_and_retained {
+    assert eval node_error_code(main: [_, _, 3, 4, 5], other: [1, null, _, null, 2]) ==
+        [_, "value.null", _, "value.null", _]
+    assert eval node_value(main: [1, _, 3, 4, _, 6], other: [1, null, _, null, 2, _]) ==
+        [1, _, 3, _, _, 6]
+    assert eval graph_error_code(main: [_], other: [null]) == ["value.null"]
+}
+
+const fn lifted(main: i64, other: i64) -> i64 => main + other
+const fn lifted_default(main: i64, other: i64 = 7) -> i64 => main + other
+
+fn lifted_error_code(main: i64, other: i64?) -> str? =>
+    capture(lifted, main, other).error.code
+
+fn default_error_code(main: i64, other: i64?) -> str? =>
+    capture(lifted_default, main, other).error.code
+
+fn default_value(main: i64, other: i64?) -> i64 =>
+    capture(lifted_default, main, other).value
+
+/**
+A lifted call fails on a published null before it has any other input, a
+parameter with a default included. A silent input takes the default.
+
+Rules:
+    ERR-7, ERR-12, FN-11
+
+Status:
+    agreed
+*/
+test lifted_null_before_admission {
+    assert eval lifted_error_code(main: [_], other: [null]) == ["value.null"]
+    assert eval default_error_code(main: [_], other: [null]) == ["value.null"]
+    assert eval default_value(main: [1, 2, 3], other: [_, null, 8]) == [8, _, 11]
+}
+
+fn node_pack(items: ...i64{2}) -> i64 { when { return 7 } }
+const fn lifted_pack(items: ...i64{2}) -> i64 => 7
+
+fn node_pack_error_code(main: i64, other: i64?) -> str? =>
+    capture(node_pack, main, other).error.code
+
+fn lifted_pack_error_code(main: i64, other: i64?) -> str? =>
+    capture(lifted_pack, main, other).error.code
+
+/**
+A published null fails the consumer of a pack entry it never reads, a node or
+a lifted call.
+
+Rules:
+    ERR-7, ERR-12
+
+Status:
+    agreed
+*/
+test unread_pack_entries {
+    assert eval node_pack_error_code(main: [_, 2, _], other: [null, 3, null]) ==
+        ["value.null", _, "value.null"]
+    assert eval lifted_pack_error_code(main: [_], other: [null]) == ["value.null"]
+}
+
+# ERR-15: a failed result keeps its error, even when a successful
+# nullable payload would itself need a read.
+fn maybe_other(tick: i64) -> result<i64?, error> {
+    when {
+        if tick < 0 { return err(error(message: "other failed", code: "other.failed")) }
+        if tick == 0 { return ok(null) }
+        return ok(tick)
+    }
+}
+
+fn chained_error_code(main: i64, tick: i64) -> str? {
+    let held = maybe_other(tick)
+    return capture(unread, main, held).error.code
+}
+
+/**
+A failed result given to a nullable input keeps its own error, and a success
+that holds null fails the read.
+
+Rules:
+    ERR-12, ERR-15, ERR-16
+
+Status:
+    agreed
+*/
+test result_then_nullable {
+    assert eval chained_error_code(main: [_, _, _, _], tick: [0, -1, _, 3]) ==
+        ["value.null", "other.failed", _, _]
+}

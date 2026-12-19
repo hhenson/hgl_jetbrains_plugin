@@ -587,6 +587,76 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         }
     }
 
+    /**
+     * A brace group stands where a header's condition or a body belongs: take it whole as one error, so
+     * what follows it is read as it would be after a condition or a body (LEX-5, FN-10 rejections).
+     */
+    public static boolean braceGroupAsError(PsiBuilder b, int level, String message) {
+        if (b.getTokenType() != HglTypes.LBRACE) return false;
+        PsiBuilder.Marker error = b.mark();
+        int depth = 0;
+        do {
+            IElementType token = b.getTokenType();
+            if (token == HglTypes.LBRACE) depth++;
+            else if (token == HglTypes.RBRACE) depth--;
+            b.advanceLexer();
+        } while (depth > 0 && !b.eof());
+        reportErrorOver(b, error, message);
+        return true;
+    }
+
+    /**
+     * A header's brace group followed by the body's own brace across one line break, as in
+     * {@code if { ready } { return 1 }}: the group is the error, the body after it stays whole. A lone
+     * group is an incomplete header's body and is left to the parser, so editing never swallows it.
+     */
+    public static boolean braceGroupBeforeBody(PsiBuilder b, int level, String message) {
+        if (b.getTokenType() != HglTypes.LBRACE) return false;
+        int depth = 0;
+        int i = 0;
+        for (; ; i++) {
+            IElementType token = b.rawLookup(i);
+            if (token == null) return false;
+            if (token == HglTypes.LBRACE) depth++;
+            else if (token == HglTypes.RBRACE && --depth == 0) break;
+        }
+        int breaks = 0;
+        for (i++; ; i++) {
+            IElementType token = b.rawLookup(i);
+            if (token == HglTypes.NEWLINE) {
+                if (++breaks > 1) return false;
+            } else if (token == HglTypes.LBRACE) {
+                return braceGroupAsError(b, level, message);
+            } else if (token == null || !TRIVIA.contains(token)) {
+                return false;
+            }
+        }
+    }
+
+    /** LEX-5: a body one blank line after its header is no body; the group it opens is the error. */
+    public static boolean detachedBody(PsiBuilder b, int level) {
+        return braceGroupAsError(b, level, "function body expected on the line after its header");
+    }
+
+    /** FN-10: an anonymous function is a whole value, never an operand of an operator. */
+    public static boolean notBareFunction(PsiBuilder b, int level) {
+        return b.getTokenType() != HglTypes.FN_KW;
+    }
+
+    /**
+     * At a line break that ends the statement being skipped by error recovery. The next line's leading
+     * binary operator continues the statement (LEX-5), so a break before one does not end it.
+     */
+    public static boolean lineEnds(PsiBuilder b, int level) {
+        if (b.getTokenType() != HglTypes.NEWLINE) return false;
+        for (int i = 1; ; i++) {
+            IElementType token = b.rawLookup(i);
+            if (token == null || token == HglTypes.NEWLINE) return true;
+            if (token == TokenType.WHITE_SPACE) continue;
+            return !(BINARY_OPERATORS.contains(token) || token == HglTypes.GT);
+        }
+    }
+
     /** CTRL-9: outside a group, a header's first non-operator brace opens the body. */
     public static boolean braceInsideExpression(PsiBuilder b, int level) {
         Integer start = b.getUserData(HEADER_START);
@@ -644,6 +714,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         b.advanceLexer();
         operatorOptions(b, level + 1);
         HglParser.nls(b, level + 1);
+        if (b.getTokenType() == HglTypes.FN_KW) reportError(b, "a function is not an operand: parenthesize it");
         if (!HglParser.expr(b, level + 1, 5)) reportError(b, "operand expected");
         return true;
     }
@@ -656,6 +727,13 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      */
     private static void reportError(PsiBuilder b, String message) {
         b.error(message);
+        Frame frame = ErrorState.get(b).currentFrame;
+        if (frame != null) frame.errorReportedAt = Math.max(frame.errorReportedAt, b.rawTokenIndex());
+    }
+
+    /** {@link #reportError} for the tokens a marker spans, which the error then covers. */
+    private static void reportErrorOver(PsiBuilder b, PsiBuilder.Marker over, String message) {
+        over.error(message);
         Frame frame = ErrorState.get(b).currentFrame;
         if (frame != null) frame.errorReportedAt = Math.max(frame.errorReportedAt, b.rawTokenIndex());
     }

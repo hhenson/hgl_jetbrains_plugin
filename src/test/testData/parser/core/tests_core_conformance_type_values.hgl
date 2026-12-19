@@ -21,7 +21,7 @@ Status:
 test canonical_type_spelling {
     let fixed: list<i64, 2> = [1, 2]
     let optional: i64? = null
-    let dictionary: dict<str, f64> = ["a": 1.0]
+    let dictionary: dict<str, f64> = {"a": 1.0}
     assert canonical_type_text(fixed) == "list<i64, 2>"
     assert unsized_type_text(fixed) == "list<i64>"
     assert canonical_type_text(optional) == "i64?"
@@ -42,11 +42,11 @@ Status:
 */
 test type_identity_and_keys {
     let integer: Type = type(1)
-    let types: set<Type> = [integer, type(2), type(1.0)]
-    let names: dict<Type, str> = [type(1): "integer", type(1.0): "real"]
+    let types: set<Type> = {integer, type(2), type(1.0)}
+    let names: dict<Type, str> = {type(1): "integer", type(1.0): "real"}
     assert integer == type(2)
     assert integer != type(1.0)
-    assert types == [type(1), type(1.0)]
+    assert types == {type(1), type(1.0)}
     assert names[integer] == "integer"
     assert names[type(1.0)] == "real"
 }
@@ -74,14 +74,14 @@ test cold_type_defaults {
 }
 
 /**
-An ordinary struct may store a Type value even though it has no temporal form.
-This uses the proposed Type-containing value rule.
+An ordinary struct may store a Type value in a field.
+The field's default is a type query, and reading the field gives that type.
 
 Rules:
-    TYPE-18, TYPE-16, FMT-5
+    TYPE-18, FMT-5
 
 Status:
-    proposed
+    agreed
 */
 test ordinary_type_field {
     assert convert<str>(TypeDescriptor().kind) == "i64"

@@ -104,7 +104,7 @@ the window is valid and not all valid: the helper is not invoked, and no 0
 is published. From the second reading the totals are 3 and 6.
 
 Rules:
-    FN-11, FN-12, TYPE-11, END-9
+    FN-11, FN-12, TYPE-11, END-9, LIFT-12
 
 Status:
     agreed
@@ -350,7 +350,170 @@ Status:
     agreed
 */
 test a_recording_of_a_window_holds_its_arrivals_and_replays_the_same_window {
-    assert eval collect_any(reading: [1, 2]) == [1, 2]
+    let recording = eval collect_any(reading: [1, 2])
+    assert recording == [1, 2]
     assert eval observe_held(reading: [1, 2]) == [[1], [1, 2], _, _, [2], []]
-    assert eval held_at_tick(readings: [1, 2]) == [[1], [1, 2], _, _, [2], []]
+    assert eval held_at_tick(readings: recording) == [[1], [1, 2], _, _, [2], []]
+}
+
+fn branch_window_arrival(readings: rolling_window<i64, 3>) -> str {
+    when modified(readings) { return value_or_code(delta_value(readings)) }
+}
+
+fn checked_arrival_on_branch_entry(open: bool, readings: rolling_window<i64, 3>) -> str {
+    if open { branch_window_arrival(readings) }
+}
+
+/**
+A tick-count window has no arrival delta when a branch starts between arrivals.
+In a result place the read gives value.unset_read. A later arrival has a delta.
+
+Rules:
+    CTRL-2, TYPE-11, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_window_delta_in_a_result_is_unset {
+    assert eval checked_arrival_on_branch_entry(
+        open:     [false, _, _, true, _],
+        readings: [1,     2, 3, _,    4],
+    ) ==          [_,     _, _, "value.unset_read", "4"]
+}
+
+fn nullable_branch_window_arrival(readings: rolling_window<i64, 3>) -> i64? {
+    when modified(readings) { return delta_value(readings) }
+}
+
+fn nullable_arrival_on_branch_entry(open: bool, readings: rolling_window<i64, 3>) -> i64? {
+    if open { nullable_branch_window_arrival(readings) }
+}
+
+/**
+A nullable delta read of a tick-count window gives null at branch entry between arrivals.
+A later arrival publishes its value as the delta.
+
+Rules:
+    CTRL-2, TYPE-11, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_window_delta_in_a_nullable_place_is_null {
+    assert eval nullable_arrival_on_branch_entry(
+        open:     [false, _, _, true, _],
+        readings: [1,     2, 3, _,    4],
+    ) ==          [_,     _, _, null, 4]
+}
+
+fn plain_branch_window_arrival(readings: rolling_window<i64, 3>) -> i64 {
+    when modified(readings) { return delta_value(readings) }
+}
+
+fn plain_arrival_on_branch_entry(open: bool, readings: rolling_window<i64, 3>) -> i64 {
+    if open { plain_branch_window_arrival(readings) }
+}
+
+/**
+A plain delta read of a tick-count window fails at branch entry between arrivals.
+
+Rules:
+    CTRL-2, TYPE-11, ERR-14
+
+Status:
+    agreed
+*/
+test a_plain_branch_window_delta_read_fails {
+    assert raises("value.unset_read") {
+        eval plain_arrival_on_branch_entry(
+            open:     [false, _, _, true],
+            readings: [1,     2, 3, _],
+        )
+    }
+}
+
+fn read_branch_window(readings: rolling_window<i64, 3>) -> list<i64> {
+    when modified(readings) { return readings }
+}
+
+fn window_value_on_branch_entry(open: bool, readings: rolling_window<i64, 3>) -> list<i64> {
+    if open { read_branch_window(readings) }
+}
+
+/**
+A value read at branch entry between arrivals returns all the window holds.
+The next arrival pushes out the oldest value.
+
+Rules:
+    CTRL-2, TYPE-11, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_window_value_read_gives_the_whole_window {
+    assert eval window_value_on_branch_entry(
+        open:     [false, _, _, true,      _],
+        readings: [1,     2, 3, _,         4],
+    ) ==          [_,     _, _, [1, 2, 3], [2, 3, 4]]
+}
+
+fn nullable_arrival<T>(value: T) -> delta<T>? {
+    when modified(value) { return delta_value(value) }
+}
+fn observe_arrival(reading: i64) -> i64? => nullable_arrival(collect_recent(reading))
+/**
+A specialized generic nullable delta observes window arrival and expiry-only cycles.
+
+Rules:
+    ERR-14, ERR-15, GEN-7, TYPE-11
+
+Status:
+    agreed
+*/
+test generic_nullable_duration_delta {
+    assert eval{length: 6us} observe_arrival(reading: [1, 2, _, _, _, 3]) ==
+        [1, 2, _, _, null, 3]
+}
+
+/**
+A branch samples the whole window, including the arrival at entry. The
+checked and nullable reads see no delta until the next arrival.
+
+Rules:
+    CTRL-2, TYPE-11, ERR-14
+
+Status:
+    agreed
+*/
+test an_arrival_at_branch_entry_is_in_the_window_but_has_no_delta {
+    assert eval checked_arrival_on_branch_entry(
+        open:     [false, _, true, _],
+        readings: [1, 2, 3, 4],
+    ) == [_, _, "value.unset_read", "4"]
+    assert eval nullable_arrival_on_branch_entry(
+        open:     [false, _, true, _],
+        readings: [1, 2, 3, 4],
+    ) == [_, _, null, 4]
+    assert eval window_value_on_branch_entry(
+        open:     [false, _, true, _],
+        readings: [1, 2, 3, 4],
+    ) == [_, _, [1, 2, 3], [2, 3, 4]]
+}
+
+/**
+A plain window delta read fails even if a value arrives as the branch starts.
+
+Rules:
+    CTRL-2, TYPE-11, ERR-14
+
+Status:
+    agreed
+*/
+test a_plain_branch_window_delta_read_fails_even_on_an_arrival {
+    assert raises("value.unset_read") {
+        eval plain_arrival_on_branch_entry(
+            open:     [false, _, true],
+            readings: [1, 2, 3],
+        )
+    }
 }

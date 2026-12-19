@@ -1,0 +1,29 @@
+module conformance.language.accepted part configuration_parameters
+
+const fn rounded{places: i64 = 2}(value: f64) -> f64 {
+    var scale = 1.0
+    for step in [1, 2, 3, 4, 5, 6] {
+        if step <= places { scale = scale * 10.0 }
+    }
+    return convert<f64>(convert<i64>(value * scale)) / scale
+}
+
+const fn two_places() -> f64 => rounded(3.14159)
+
+const fn three_places() -> f64 => rounded{places: 3}(3.14159)
+
+/**
+A configuration parameter with a default takes it when a call omits its
+braces, and a named argument in the braces gives it another value: `rounded`
+keeps two places by default and three when `places` is 3.
+
+Rules:
+    FN-18
+
+Status:
+    agreed
+*/
+test a_configuration_parameter_takes_its_default_or_a_brace_argument {
+    assert two_places() == 3.14
+    assert three_places() == 3.141
+}

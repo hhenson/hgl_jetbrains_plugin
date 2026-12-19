@@ -74,7 +74,7 @@ Read both results only after the second run has stopped. Each run keeps
 its own values and publication times.
 
 Rules:
-    CRUN-1, CRUN-8, CEVAL-5
+    RUN-4, CRUN-1, CRUN-8, CEVAL-5
 
 Status:
     agreed

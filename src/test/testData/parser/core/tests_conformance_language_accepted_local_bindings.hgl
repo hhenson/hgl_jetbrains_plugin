@@ -1,0 +1,90 @@
+module conformance.language.accepted part local_bindings
+
+const outer_scale: i64 = 2
+const clock: i64 = 5
+
+const fn scale_before_let() -> i64 {
+    let before = outer_scale
+    let outer_scale = 3
+    return before * 10 + outer_scale
+}
+
+const fn scale_before_var() -> i64 {
+    let before = outer_scale
+    var outer_scale = 3
+    return before * 10 + outer_scale
+}
+
+/**
+A use before a later let or var reads the module binding.
+Each use below the declaration reads the local binding.
+
+Rules:
+    UNIT-10
+
+Status:
+    agreed
+*/
+test a_use_before_let_or_var_reads_the_module_constant {
+    assert scale_before_let() == 23
+    assert scale_before_var() == 23
+}
+
+/**
+A state initializer above a later state reads the module constant.
+The second initializer also reads the constant. In the hook the local is a bool.
+
+Rules:
+    UNIT-10
+
+Status:
+    agreed
+*/
+test a_use_before_state_reads_the_module_constant {
+    fn scale_before_state(tick: i64) -> i64 {
+        state before: i64 = outer_scale
+        state outer_scale: bool = outer_scale == 2
+        when modified(tick) {
+            if outer_scale { return before }
+            return 0
+        }
+    }
+}
+
+/**
+A cache initializer above a later cache reads the module constant.
+The second initializer also reads the constant. In the hook the local is a bool.
+
+Rules:
+    UNIT-10
+
+Status:
+    agreed
+*/
+test a_use_before_cache_reads_the_module_constant {
+    fn scale_before_cache(tick: i64) -> i64 {
+        cache before: i64 = outer_scale
+        cache outer_scale: bool = before == outer_scale
+        when modified(tick) {
+            if outer_scale { return before }
+            return 0
+        }
+    }
+}
+
+/**
+A state initializer above a clock injection reads the module constant.
+
+Rules:
+    UNIT-10
+
+Status:
+    agreed
+*/
+test a_use_before_inject_reads_the_module_constant {
+    fn clock_before_inject(tick: i64) -> i64 {
+        state before: i64 = clock
+        inject clock
+        when modified(tick) { return before }
+    }
+}

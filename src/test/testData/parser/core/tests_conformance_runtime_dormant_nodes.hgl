@@ -1,0 +1,21 @@
+module conformance.runtime part dormant_nodes
+
+@suppress_warning("node.no_activation")
+fn dormant_echo(value: i64) -> i64 {
+    when modified([]) { return value }
+}
+
+/**
+`@suppress_warning("node.no_activation")` acknowledges a dormant node, and the
+program is accepted. The node injects neither `scheduler` nor `alarm`, so
+nothing wakes it: its input is passive and it publishes nothing.
+
+Rules:
+    ERR-10, ERR-1, TIME-3
+
+Status:
+    agreed
+*/
+test a_suppressed_dormant_node_runs_and_publishes_nothing {
+    assert eval dormant_echo(value: [1, 2, 3]) == []
+}

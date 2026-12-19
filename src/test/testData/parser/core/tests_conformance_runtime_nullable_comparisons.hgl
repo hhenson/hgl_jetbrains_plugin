@@ -1,0 +1,68 @@
+module conformance.runtime part nullable_comparisons
+
+# TYPE-14 and TYPE-15: test the value that arrives on the connection.
+fn is_null_graph(value: i64?) -> bool => value == null
+fn is_present_graph(value: i64?) -> bool => null != value
+
+/**
+Nullable connections compare equal to null only when a null value arrives.
+
+Rules:
+    TYPE-14, TYPE-15
+
+Status:
+    agreed
+*/
+test null_and_number {
+    assert eval is_null_graph(value: [null, 7]) == [true, false]
+    assert eval is_present_graph(value: [null, 7]) == [false, true]
+}
+
+/**
+A silent nullable input publishes no comparison result.
+
+Rules:
+    TYPE-14, TYPE-15
+
+Status:
+    agreed
+*/
+test silent_cycles_publish_nothing {
+    assert eval is_null_graph(value: [_, null, 7, _, null]) ==
+        [_, true, false, _, true]
+    assert eval is_present_graph(value: [_, null, 7, _, null]) ==
+        [_, false, true, _, false]
+}
+
+# TYPE-14, TYPE-15 and OPS-2: `==` and `!=` of two connections of one
+# nullable type compare them whole, the lifted `eq_<T>` and `ne_<T>`.
+fn same(a: i64?, b: i64?) -> bool => a == b
+fn other(a: i64?, b: i64?) -> bool => a != b
+
+/**
+Equality and inequality compare two nullable connections as whole values.
+
+Rules:
+    OPS-2, TYPE-14, TYPE-15
+
+Status:
+    agreed
+*/
+test nullable_is_whole {
+    assert eval same(a: [1, null, null], b: [1, _, null]) == [true, false, true]
+    assert eval other(a: [1, null, null], b: [1, _, null]) == [false, true, false]
+}
+
+/**
+A silent nullable operand reads as null when another input wakes the comparison.
+
+Rules:
+    OPS-2, TYPE-14, TYPE-15
+
+Status:
+    agreed
+*/
+test a_silent_cycle_reads_null {
+    assert eval same(a: [_, 1, null], b: [1, _, _]) == [false, true, false]
+    assert eval other(a: [_, 1, null], b: [1, _, _]) == [true, false, true]
+}

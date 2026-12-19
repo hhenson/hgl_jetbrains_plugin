@@ -60,3 +60,314 @@ Status:
 test debug_print_writes_in_a_handler {
     assert eval diagnostic_counted(value: [10, 40]) == [1, 2]
 }
+
+fn diagnostic_quote(bid: i64, ask: i64) -> i64 {
+    debug_print("quote {} / {}", bid, ask)
+    return bid + ask
+}
+
+/**
+In a graph, a call writes a line in each cycle in which an argument
+ticks. The process writes `quote 1 / <not valid>` and then `quote 1 / 2`
+in the first and second cycles. A cycle in which neither ticks writes
+nothing. The trace holds the sum, which the call does not change.
+
+Rules:
+    DBG-1, DBG-2, DBG-5, DBG-7, DBG-9
+
+Status:
+    agreed
+*/
+test debug_print_writes_a_line_when_an_argument_ticks {
+    assert eval diagnostic_quote(bid: [1, _, _], ask: [_, 2, _]) == [_, 3, _]
+}
+
+# Guard for DBG-9: a graph call over a dictionary and a date, types
+# `format`'s graph candidates do not take, selects the value candidate,
+# lifted, and checks with the file. It has no eval: the target does not run
+# a lifted value `debug_print` yet (hgl-compiler#1570).
+fn diagnostic_book(book: dict<str, f64>, day: date) -> dict<str, f64> {
+    debug_print("book {} on {}", book, day)
+    return book
+}
+
+fn diagnostic_once(value: i64) -> i64 {
+    debug_print("started")
+    return value
+}
+
+/**
+A call with no arguments writes its line once, when the graph starts, and
+not again when the input ticks. The process writes `started` once.
+
+Rules:
+    DBG-1, DBG-2, DBG-9
+
+Status:
+    agreed
+*/
+test debug_print_without_arguments_writes_once_at_start {
+    assert eval diagnostic_once(value: [1, 2]) == [1, 2]
+}
+
+fn diagnostic_required(bid: i64, ask: i64) -> i64 {
+    debug_print{require_valid: true}("quote {} / {}", bid, ask)
+    return bid + ask
+}
+
+/**
+With `{require_valid: true}` no line is written until every argument is
+valid. The process writes only `quote 1 / 2`, in the second cycle.
+
+Rules:
+    DBG-5, DBG-9, FMT-8
+
+Status:
+    agreed
+*/
+test debug_print_require_valid_waits_for_every_argument {
+    assert eval diagnostic_required(bid: [1, _, _], ask: [_, 2, _]) == [_, 3, _]
+}
+
+fn diagnostic_marked(bid: i64, ask: i64) -> i64 {
+    debug_print("{*} / {*ask}", bid, ask: ask)
+    return bid + ask
+}
+
+/**
+A marked place is written with `*` before its value where its argument
+ticked in the cycle. The process writes `*1 / <not valid>`, `1 / *2` and
+`*3 / 2`.
+
+Rules:
+    DBG-2, DBG-5, DBG-6, DBG-9, FMT-9
+
+Status:
+    agreed
+*/
+test debug_print_marks_the_arguments_that_ticked {
+    assert eval diagnostic_marked(bid: [1, _, 3], ask: [_, 2, _]) == [_, 3, 5]
+}
+
+fn diagnostic_sampled(value: i64) -> i64 {
+    debug_print{sample: 2}("value {}", value)
+    return value
+}
+
+/**
+`sample` writes one line in every that many. With `{sample: 2}` the
+process writes `value 2` and `value 4`, the second and the fourth.
+
+Rules:
+    DBG-4, DBG-9, FMT-8
+
+Status:
+    agreed
+*/
+test debug_print_sample_writes_one_line_in_every_n {
+    assert eval diagnostic_sampled(value: [1, 2, 3, 4]) == [1, 2, 3, 4]
+}
+
+fn diagnostic_on_beat(price: i64, beat: bool) -> i64 {
+    debug_print{trigger: beat}("at {*}", price)
+    return price
+}
+
+/**
+With a trigger, a line is written in each cycle in which the trigger
+ticks and in no other. The process writes `at *2` and `at 3`; the ticks
+of `price` alone in the first and third cycles write nothing.
+
+Rules:
+    DBG-8, DBG-9, FMT-8, FMT-9
+
+Status:
+    agreed
+*/
+test debug_print_trigger_writes_when_the_trigger_ticks {
+    assert eval diagnostic_on_beat(price: [1, 2, 3, _], beat: [_, true, _, true]) == [1, 2, 3, _]
+}
+
+fn diagnostic_beat(beat: bool) -> bool {
+    debug_print{trigger: beat}("beat")
+    return beat
+}
+
+/**
+A triggered call with no arguments writes a line at each tick of the
+trigger, and none when the graph starts. The process writes `beat` twice.
+
+Rules:
+    DBG-8, DBG-9
+
+Status:
+    agreed
+*/
+test debug_print_trigger_without_arguments_writes_at_each_tick {
+    assert eval diagnostic_beat(beat: [_, true, _, false]) == [_, true, _, false]
+}
+
+fn diagnostic_double(value: i64) -> i64 {
+    when {
+        debug_print("first {}", value)
+        return value * 2
+    }
+}
+
+fn diagnostic_add_one(value: i64) -> i64 {
+    when {
+        debug_print("second {}", value)
+        return value + 1
+    }
+}
+
+fn diagnostic_chain(value: i64) -> i64 {
+    return diagnostic_add_one(value: diagnostic_double(value: value))
+}
+
+fn diagnostic_quiet_chain(value: i64) -> i64 {
+    return value * 2 + 1
+}
+
+/**
+Lines from two dependent handlers stand in dependency order. The process
+writes `first 4`, `second 8`, `first 9` and `second 18`, in that order.
+The trace matches a control that prints nothing.
+
+Rules:
+    DBG-3, DBG-7
+
+Status:
+    agreed
+*/
+test debug_print_lines_follow_dependency_order {
+    assert eval diagnostic_chain(value: [4, _, 9]) == [9, _, 19]
+    assert eval diagnostic_quiet_chain(value: [4, _, 9]) == [9, _, 19]
+}
+
+const fn diagnostic_successor(value: i64) -> i64 {
+    debug_print("value {}", value)
+    return value + 1
+}
+
+fn diagnostic_around(value: i64) -> i64 {
+    when {
+        debug_print("before {}", value)
+        let next = diagnostic_successor(value)
+        debug_print("after {}", next)
+        return next
+    }
+}
+
+/**
+A value helper called in a handler writes its line where it is called.
+The process writes `before 4`, `value 4`, `after 5`, `before 9`,
+`value 9` and `after 10`, in that order.
+
+Rules:
+    DBG-3, DBG-7
+
+Status:
+    agreed
+*/
+test debug_print_in_a_called_value_function_writes_in_place {
+    assert eval diagnostic_around(value: [4, _, 9]) == [5, _, 10]
+}
+
+fn diagnostic_sampled_beat(price: i64, beat: bool) -> i64 {
+    debug_print{trigger: beat, sample: 2, require_valid: true}("sample {*}", price)
+    return price
+}
+
+/**
+`trigger`, `sample` and `require_valid` combine. The trigger tick in the
+first cycle, before `price` is valid, writes nothing and does not count
+toward the sample, and neither do the cycles in which only `price` ticks.
+The valid trigger ticks in the second, fourth, fifth and seventh cycles
+count one to four, so the process writes `sample 8` in the fourth cycle and
+`sample 11` in the seventh. Neither is marked: `price` did not tick in
+those cycles. The trace holds `price` as given. Core's tests cannot read
+the process stream, so the lines are asserted through `format` with the
+same options, whose text `debug_print` writes (DBG-9): it ticks only in
+the fourth and seventh cycles, unmarked. `run_output.json` holds the
+process's own lines for `scripts/check_run_output.py`.
+
+Rules:
+    DBG-4, DBG-5, DBG-6, DBG-8, DBG-9, FMT-8
+
+Status:
+    agreed
+*/
+test debug_print_trigger_sample_and_require_valid_combine {
+    fn line(price: i64, beat: bool) -> str =>
+        format{trigger: beat, sample: 2, require_valid: true}("sample {*}", price)
+
+    assert eval diagnostic_sampled_beat(
+        price: [_, 7, 8, _, 10, 11, _],
+        beat: [true, true, _, true, true, _, true],
+    ) == [_, 7, 8, _, 10, 11, _]
+    assert eval line(
+        price: [_, 7, 8, _, 10, 11, _],
+        beat: [true, true, _, true, true, _, true],
+    ) == [_, _, _, "sample 8", _, _, "sample 11"]
+}
+
+fn diagnostic_ungated_beat(price: i64, beat: bool) -> i64 {
+    debug_print{trigger: beat}("ungated {}", price)
+    return price
+}
+
+/**
+Without `require_valid` a trigger tick before the argument is valid writes
+the line with `<not valid>`, and a later one writes the held value. With
+`price` `[_, 7, _]` and `beat` `[true, _, false]` the process writes
+`ungated <not valid>` in the first cycle and `ungated 7` in the third. The
+tick of `price` alone in the second cycle writes nothing. The trace holds
+`price` as given. The lines are asserted through `format` with the same
+options and `require_valid: false`, `debug_print`'s default, as in the
+case above; `run_output.json` holds the process's own lines.
+
+Rules:
+    DBG-5, DBG-8, DBG-9, FMT-7
+
+Status:
+    agreed
+*/
+test debug_print_trigger_writes_invalid_marker_then_held_value {
+    fn line(price: i64, beat: bool) -> str =>
+        format{trigger: beat, require_valid: false}("ungated {}", price)
+
+    assert eval diagnostic_ungated_beat(
+        price: [_, 7, _],
+        beat: [true, _, false],
+    ) == [_, 7, _]
+    assert eval line(
+        price: [_, 7, _],
+        beat: [true, _, false],
+    ) == ["ungated <not valid>", _, "ungated 7"]
+}
+
+fn diagnostic_sample_zero(value: i64) -> i64 {
+    debug_print{sample: 0}("value {}", value)
+    return value
+}
+
+/**
+A `sample` below 1 fails the simulation as it starts with
+`numeric.out_of_range`, as `format`'s does, and no line is written. The
+test observes the failure of the call and of `format` with the same
+option, which precedes every cycle. `run_output.json` asserts that the
+process writes no line.
+
+Rules:
+    DBG-4, DBG-9, FMT-8
+
+Status:
+    agreed
+*/
+test debug_print_sample_below_one_fails_at_start {
+    fn line(value: i64) -> str => format{sample: 0}("value {}", value)
+
+    assert raises("numeric.out_of_range") { eval diagnostic_sample_zero(value: [1, 2]) }
+    assert raises("numeric.out_of_range") { eval line(value: [1, 2]) }
+}

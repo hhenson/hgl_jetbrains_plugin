@@ -1,0 +1,100 @@
+module conformance.runtime part zero_length_lists
+
+fn count_none(value: list<i64, 0>) -> i64 {
+    when modified(value) { return 1 }
+}
+
+/**
+The first whole value given to a zero-length list ticks and wakes its reader.
+The second empty value, after an idle cycle, leaves the valid list silent.
+
+Rules:
+    TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test the_first_empty_fixed_list_input_wakes_its_reader {
+    assert eval count_none(value: [[], _, []]) == [1, _, _]
+}
+
+fn mark_empty_list(x: i64) -> list<i64, 0> {
+    when modified(x) { return [] }
+}
+
+/**
+Publishing a whole zero-length list ticks only when it makes the list valid.
+The producer returns an empty list on all three input ticks.
+
+Rules:
+    TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test a_whole_empty_fixed_list_publishes_once {
+    assert eval mark_empty_list(x: [1, 2, 3]) == [[], _, _]
+}
+
+fn mark_empty_list_delta(x: i64) -> list<i64, 0> {
+    when modified(x) { return delta<list<i64, 0>>() }
+}
+
+fn count_empty_list_delta(x: i64) -> i64 => count_none(mark_empty_list_delta(x))
+
+/**
+An empty delta first makes a zero-length list valid and wakes its reader.
+The producer returns an empty delta on all three input ticks. The list and
+its reader both tick only on the first cycle.
+
+Rules:
+    TIME-7, TIME-9, TYPE-16
+
+Status:
+    agreed
+*/
+test an_empty_fixed_list_delta_publishes_and_wakes_its_reader_once {
+    assert eval mark_empty_list_delta(x: [1, 2, 3]) == [[], _, _]
+    assert eval count_empty_list_delta(x: [1, 2, 3]) == [1, _, _]
+}
+
+fn left_of_empty_list(pair: tuple<i64, list<i64, 0>>) -> i64 {
+    when all_valid(pair) { return pair[0] }
+}
+
+/**
+A published zero-length list satisfies its parent tuple's `all_valid` guard.
+The first tuple publishes both children. After an idle cycle the new scalar
+value can be read while the empty child stays valid.
+
+Rules:
+    TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test a_published_empty_fixed_list_satisfies_its_parents_all_valid {
+    assert eval left_of_empty_list(pair: [(7, []), _, (8, [])]) == [7, _, 8]
+}
+
+/**
+An empty fixed-list child stays valid while only its tuple sibling changes.
+The first delta supplies only the scalar, so the guard stays silent. The next
+publishes the empty child; later scalar-only deltas pass the guard without
+publishing that child again.
+
+Rules:
+    TIME-7, TIME-9, END-7
+
+Status:
+    agreed
+*/
+test scalar_only_tuple_deltas_preserve_an_empty_fixed_list_child {
+    assert eval left_of_empty_list(pair: [
+        (7, null),
+        (8, []),
+        (9, null),
+        _,
+        (10, null),
+    ]) == [_, 8, 9, _, 10]
+}

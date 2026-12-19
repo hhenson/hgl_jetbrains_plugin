@@ -1,0 +1,125 @@
+module conformance.runtime part range_loops
+
+fn graph_range_sum() -> i64 {
+    var total = 0
+    for i in 1..<4 {
+        total = total + i
+    }
+    return total
+}
+
+fn graph_range(x: i64) -> list<i64, 3> => [for i in 0..<3: x + i]
+fn graph_fixed(xs: list<i64, 3>) -> list<i64, 3> => [for x in xs: x * 2]
+
+/**
+A `for` over a range in composition is unrolled where the graph is built,
+and a `var` carried through its passes holds an ordinary value, published
+once as a constant.
+
+Rules:
+    EXPR-16, CTRL-15, FN-3
+
+Status:
+    agreed
+*/
+test value_loops_compose {
+    assert eval graph_range_sum() == [6]
+}
+
+/**
+A list made by a loop in composition is a connection whose entries follow
+their inputs where an entry is a connection, over a range (`x + i`) or over a
+connection of a fixed-size list.
+
+Rules:
+    EXPR-17, TYPE-10
+
+Status:
+    agreed
+*/
+test list_loops_compose {
+    assert eval graph_range([2, 4]) == [[2, 3, 4], [4, 5, 6]]
+    assert eval graph_fixed([[1, 2, 3], [4, 5, 6]]) == [[2, 4, 6], [8, 10, 12]]
+}
+
+operator selected_extent<T>(value: T) -> i64
+impl const fn selected_extent<T>(value: T) -> i64 => 5
+impl fn selected_extent(value: i64) -> i64 {
+    when { return value }
+}
+
+fn selected_range_sum<T>(const value: T) -> i64 {
+    var total = 0
+    for index in 0..<selected_extent(value) { total = total + index }
+    return total
+}
+
+operator fixed_items<T>(value: T) -> list<i64, 2>
+impl const fn fixed_items<T>(value: T) -> list<i64, 2> => [2, 3]
+impl fn fixed_items(value: i64) -> list<i64, 2> {
+    when { return [value, value + 1] }
+}
+
+fn selected_list<T>(const value: T) -> list<i64, 2> =>
+    [for item in fixed_items(value): item + 1]
+
+operator appears<T>(value: T) -> bool
+impl const fn appears<T>(value: T) -> bool => false
+impl fn appears(value: i64) -> bool {
+    when { return value > 0 }
+}
+
+fn selected_list_extent<T>(const value: T) -> list<i64, 2> =>
+    [for item in (if appears(value) { fixed_items(value) }): item + 1]
+
+fn inferred_selected_extent<T>(const value: T) -> list<i64, 2> {
+    let selected = [for item in (if appears(value) { fixed_items(value) }): item + 1]
+    return selected
+}
+
+/**
+What a loop in a generic graph iterates is settled in each instance: a range
+whose bound the selected value candidate gives, or a connection of a
+fixed-size list that a selected temporal candidate or a temporal `if` gives.
+
+Rules:
+    EXPR-17, GEN-7
+
+Status:
+    agreed
+*/
+test generic_iterables_settle_after_selection {
+    assert eval selected_range_sum(value: "ordinary") == [10]
+    assert eval selected_list(value: 3) == [[4, 5]]
+    assert eval selected_list_extent(value: 3) == [[4, 5]]
+    assert eval inferred_selected_extent(value: 3) == [[4, 5]]
+}
+
+# EXPR-17 and TYPE-10: the inferred extent fits the written generic size.
+fn spread_by_index<N>(x: i64, xs: list<i64, N>) -> list<i64, N> {
+    let ys = [for i in 0..<N: x + i]
+    return ys
+}
+
+fn spread_k<const K: i64>(x: i64) -> list<i64, K> {
+    let ys = [for i in 0..<K: x + i]
+    return ys
+}
+
+fn spread_two(x: i64, xs: list<i64, 2>) -> list<i64, 2> => spread_by_index(x, xs)
+fn spread_k3(x: i64) -> list<i64, 3> => spread_k<3>(x)
+
+/**
+A loop over a range bounded by a generic size makes a list of that size,
+which fits the result written with the same size.
+
+Rules:
+    EXPR-17, TYPE-10
+
+Status:
+    agreed
+*/
+test inferred_generic_extent_in_composition {
+    assert eval spread_two([1], [[0, 0]]) == [[1, 2]]
+    assert eval spread_k3([1]) == [[1, 2, 3]]
+}

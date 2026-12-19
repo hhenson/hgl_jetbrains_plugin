@@ -1,0 +1,43 @@
+module conformance.language.rejected part native_type_properties
+
+native type NativePropertyHandle {
+    size: i64
+}
+
+# Accepted control (NATIVE-6): reading a declared property of a native type as
+# an ordinary `i64` value checks without provider execution.
+const fn native_type_property_read_control(x: NativePropertyHandle) -> i64 => x.size
+
+/**
+A native type's declared properties have distinct names: declaring `size: i64`
+a second time on a distinct line of one native type rejects with
+`type/field.duplicate` at the later property.
+
+Rules:
+    NATIVE-6
+
+Status:
+    agreed
+*/
+native type DuplicateNativeProperty {
+    size: i64
+    # expect-error(type, "field.duplicate")
+    size: i64
+}
+
+/**
+A native type's properties are read-only, even through a `var` binding:
+assigning `x.size = 1` on a `var` native value parameter rejects with
+`name/binding.immutable` at the property target.
+
+Rules:
+    NATIVE-6
+
+Status:
+    agreed
+*/
+const fn assign_native_type_property(var x: NativePropertyHandle) -> i64 {
+    # expect-error(name, "binding.immutable")
+    x.size = 1
+    return x.size
+}

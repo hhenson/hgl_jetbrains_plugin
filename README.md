@@ -42,12 +42,13 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 
 | Pin | Revision |
 | --- | --- |
-| hgl_spec | `415c5ff5030f54fee5ac32f04d7341cba83e70a6` |
-| hgl_core | `2f1df0a633608abb50b955323090d9834938ba95` |
-| hgl-compiler (`tools/test-compiler.pin`) | `480102a3367ea6571e01cf2f44638ab769ae3036`, release 2026.12.3 |
-| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.35 |
+| hgl_spec | `7c5f280e607c2fbbecb2f9effcd3a4e34e4bfd44` |
+| hgl_core | `2189c2297f728427444a8583b1fb7f4346d2b801` |
+| hgl-compiler (`tools/test-compiler.pin`) | `d99fdd736abb5d2212b39174e934a5506bc5f980`, release 2026.12.6 |
+| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.36 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
+The plugin was tested with 2026.12.6; releases from 2026.12.2 on are accepted. Build probes the compiler first and stops before launching one older than 2026.12.2, naming the version to install. Run and Test probe while the compiler runs and report a version problem only if the run fails. A failure under any release other than 2026.12.6 names the tested release.
 
 Run `tools/refresh_test_data.sh` after changing the pins. The parser corpus
 includes complete modules and applications from both specifications, language
@@ -195,6 +196,16 @@ You can reopen **Configure HGL Test Roots…** from the Test Results options men
 or from **Run → Edit Configurations…** in any HGL test configuration. The
 dialog updates `hgl.json` for everyone who uses the project. If compilation fails
 before any test runs and source roots are empty, the result points to this menu.
+
+Right-click a folder and choose **Mark Directory as → HGL Source Root** to add it to
+the source roots in `hgl.json`; **Unmark HGL Source Root** removes it. Marked folders show
+their own teal icon in the **Project** window.
+
+Run from the gutter or a run configuration on a file outside the source roots passes
+the folder its module path is relative to for that run, together with the roots, and
+a notification asks whether to add it to the roots. The configuration records the folder
+as **Extra source root**, so a rerun behaves the same. With no such folder the run is
+refused, with a message.
 
 A selection within a source root requires `hgl test --test-path`.
 Integration-only runs require `hgl test --integration-only`.

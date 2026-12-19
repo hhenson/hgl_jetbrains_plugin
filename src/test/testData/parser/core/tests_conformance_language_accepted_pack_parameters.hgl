@@ -1,0 +1,224 @@
+module conformance.language.accepted part pack_parameters
+
+const fn cargo_crates(deck: str, weights: ...i64) -> i64 {
+    var n = 0
+    for w in weights { n += w }
+    return n
+}
+
+const fn cargo_tags<...Labels>(marks: ...{Labels}) -> str {
+    var out = ""
+    for arg in arg_keys(Labels) { out += arg + ";" }
+    return out
+}
+
+const fn cargo_manifest<...Ts, ...Labels>(port: str, holds: ...Ts, marks: ...{Labels}) -> str =>
+    port + ":" + cargo_tags(...marks)
+
+/**
+A positional pack takes, in order, the positional arguments the fixed
+parameters leave, and may take none; a named pack takes the named arguments,
+in the order the call writes them. `cargo_manifest` declares both: `1` and
+`"two"` go to `holds`, and `salt` and `tea` to `marks`, given on to
+`cargo_tags` in that order.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+test a_pack_takes_the_arguments_the_fixed_parameters_leave {
+    assert cargo_crates("aft") == 0
+    assert cargo_crates("aft", 4, 5) == 9
+    assert cargo_tags(tea: 1, salt: "x") == "tea;salt;"
+    assert cargo_manifest("K", 1, "two", salt: 3, tea: 4.0) == "K:salt;tea;"
+}
+
+const fn berths_both<...Ts, ...Fs>(items: ...Ts, named: ...{Fs}) -> i64 => 0
+
+/**
+A declaration may hold one positional pack and one named pack, the named one
+last.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+test one_positional_and_one_named_pack_in_a_declaration {
+    assert berths_both() == 0
+}
+
+const fn tolls_toll(tons: i64, rate: i64 = 3, surcharge: i64 = 0) -> i64 =>
+    tons * rate + surcharge
+
+const fn tolls_count<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> i64 {
+    var n = 0
+    for arg in arg_keys(As) { n += 1 }
+    return n
+}
+
+/**
+A pack declared for a function matches its arguments as a call of that
+function would, by position then by name, and holds one entry per parameter
+given; a parameter with a default that the call leaves out has none. The
+matching does not check an argument's type: `"heavy"` is matched to `tons`.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+test a_pack_for_a_function_holds_the_parameters_a_call_gives {
+    assert tolls_count(tolls_toll, 5) == 1
+    assert tolls_count(tolls_toll, 5, surcharge: 2) == 2
+    assert tolls_count(tolls_toll, 5, 4, 1) == 3
+    assert tolls_count(tolls_toll, "heavy") == 1
+}
+
+const fn stacks_stack<...Ns>(base: str, layers: ...i64, notes: ...{Ns}) -> i64 => 0
+
+const fn stacks_at_zero<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> i64 =>
+    args[0]
+
+const fn stacks_at_base<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str =>
+    args["base"]
+
+const fn stacks_at_glaze<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str =>
+    args["glaze"]
+
+/**
+An entry of a pack declared for a function is keyed by the parameter it
+matched; an entry of the function's own positional pack by its position
+there, from zero; and one the function's own named pack takes by the name the
+call gives it. So `args[0]` is the first of `layers`, and `args["glaze"]` the
+argument named `glaze`.
+
+Rules:
+    FN-8, FN-19
+
+Status:
+    agreed
+*/
+test a_pack_for_a_function_keys_each_entry {
+    assert stacks_at_zero(stacks_stack, "b", 7, 8) == 7
+    assert stacks_at_base(stacks_stack, "b", 7, 8) == "b"
+    assert stacks_at_glaze(stacks_stack, "b", 7, glaze: "blue") == "blue"
+}
+
+const fn routes_route(port: str, miles: i64, toll: i64 = 0) -> i64 => miles + toll
+
+const fn routes_miles_of<R, ...Ps, ...As, const drop: str = "port">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without drop},
+) -> i64 => args["miles"]
+
+const fn routes_tolls_of<R, ...Ps, ...As, const drop: set<str>>(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without drop},
+) -> i64 => args["toll"]
+
+/**
+`without` leaves the parameters it names out of the matching, and its names
+may be generic value parameters. With `port` left out, `40` is for `miles`;
+with `toll` left out, `"x"` and `40` are for `port` and `miles`. A name that is
+no parameter of the function leaves nothing out.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+test without_leaves_the_named_parameters_out_of_the_matching {
+    assert routes_miles_of(routes_route, 40) == 40
+    assert routes_miles_of{drop: "toll"}(routes_route, "x", 40) == 40
+    assert routes_miles_of{drop: "cargo"}(routes_route, "x", 41) == 41
+    assert routes_tolls_of{drop: {"port", "miles"}}(routes_route, 6) == 6
+}
+
+const fn loads_load(site: str, tons: i64, grade: str = "b", cover: bool = false) -> i64 => tons
+
+const fn loads_taken<R, ...Ps, ...As, const hold: str = "tons">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without hold},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
+}
+
+const fn loads_count<R, ...Ps, ...As, const hold: str = "tons">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without hold},
+) -> i64 {
+    var n = 0
+    for arg in arg_keys(As) { n += 1 }
+    return n
+}
+
+/**
+After `without`, a positional argument goes to the next parameter left,
+whatever its type. With `tons` left out, `7` is for `grade` though `grade` is
+a `str`, and `"a"` and `true` are for `grade` and `cover`. The matching checks
+no argument's type, so each call is accepted.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+test after_without_a_positional_argument_goes_to_the_next_parameter_left {
+    assert loads_taken(loads_load, "pit") == "site "
+    assert loads_taken(loads_load, "pit", 7) == "site grade "
+    assert loads_taken(loads_load, "pit", "a", true) == "site grade cover "
+    assert loads_count(loads_load, "pit", 7, true) == 3
+}
+
+/**
+`without` names the parameter its generic value parameter holds: with `grade`
+held, `7` is for `tons` and `true` for `cover`; a held name that is no
+parameter of the function leaves the matching as it is.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+test without_follows_the_name_a_call_gives_it {
+    assert loads_taken{hold: "grade"}(loads_load, "pit", 7, true) == "site tons cover "
+    assert loads_taken{hold: "depth"}(loads_load, "pit", 7) == "site tons "
+}
+
+const fn blasts_blast(face: str, depth: i64, charge: i64 = 2, wet: bool = false) -> i64 =>
+    depth * charge
+
+const fn blasts_depth_of<R, ...Ps, ...As, const hold: set<str>>(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without hold},
+) -> i64 => args["depth"]
+
+const fn blasts_second<R, ...Ps, ...As, const one: str, const two: str = "wet">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without one, two},
+) -> i64 => args["charge"]
+
+/**
+A set, or several names, may leave several parameters out; the positional
+arguments go to the parameters left, in order. With `charge` and `wet` left
+out, `9` and `4` are for `face` and `depth`, so `args["depth"]` is `4`. With
+`face` and `charge` left out, `true` is for `wet`.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+test without_several_names_matches_the_parameters_left_in_order {
+    assert blasts_depth_of{hold: {"face",}}(blasts_blast, 9) == 9
+    assert blasts_depth_of{hold: {"face", "charge"}}(blasts_blast, 9, true) == 9
+    assert blasts_depth_of{hold: {"charge", "wet"}}(blasts_blast, 9, 4) == 4
+    assert blasts_second{one: "face"}(blasts_blast, 9, 5) == 5
+    assert blasts_second{one: "tier"}(blasts_blast, "n", 9, 5) == 5
+    assert blasts_second{one: "depth", two: "face"}(blasts_blast, 5, true) == 5
+}

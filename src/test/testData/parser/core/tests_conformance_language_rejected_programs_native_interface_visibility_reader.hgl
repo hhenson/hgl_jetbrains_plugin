@@ -1,0 +1,29 @@
+module conformance.native_interface_visibility.reader
+
+use conformance.native_interface_visibility.api as api
+
+# Accepted controls (NATIVE-1, NATIVE-7): exported native const and temporal
+# declarations check through a module alias with only their shared interfaces
+# present, without selecting or executing a provider.
+const fn call_exported_native_const(value: i64) -> i64 => api::scale(value)
+
+fn call_exported_native_temporal(value: i64) -> i64 => api::smooth(value)
+
+/**
+A native function that is not an operator candidate is private unless exported
+(NATIVE-1, UNIT-3). Importing the interface by alias admits calls to exported
+native const and temporal declarations with no provider selected or executed
+(NATIVE-7, exercised by the surviving wrappers above), while calling the
+private native function by alias rejects with `module/import.private` at the
+function name (UNIT-2, UNIT-3).
+
+Rules:
+    NATIVE-1, NATIVE-7, UNIT-2, UNIT-3
+
+Status:
+    agreed
+*/
+const fn call_private_native_const(value: i64) -> i64 {
+    # expect-error(module, "import.private")
+    return api::hidden(value)
+}

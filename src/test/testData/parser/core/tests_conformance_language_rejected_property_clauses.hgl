@@ -1,0 +1,14 @@
+module conformance.language.rejected part property_clauses
+
+# expect-error(type, "property.domain")
+/**
+A property clause's domain is concrete: one that names the generic parameter
+`T` rejects where the operator is declared.
+
+Rules:
+    GEN-9
+
+Status:
+    agreed
+*/
+operator generic_domain_joined<T>(lhs: T, rhs: T) -> T properties<T> { associative }

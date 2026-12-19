@@ -1,0 +1,15 @@
+module conformance.redeclared_code.desk
+
+use conformance.redeclared_code.orders::{lot_size}
+
+# A block declares no code that a module its module imports declares.
+#
+# Rules:
+#     ERR-16
+#
+# Status:
+#     agreed
+errors {
+    # expect-error(name, "error_code.duplicate")
+    "order.lot",
+}

@@ -1,0 +1,83 @@
+module conformance.language.accepted part string_append
+
+# TYPE-1, EXPR-3: the loop appends each piece to one growing local.
+const fn join_pieces(pieces: list<str>) -> str {
+    var text = ""
+    for item in pieces {
+        text += item
+    }
+    return text
+}
+
+const fn exclaimed(value: str) -> str => value + "!"
+
+const fn joined(piece: str, branch: bool) -> str {
+    var text = "base"
+    text += ":"
+    var local_piece = piece
+    text += local_piece
+    text += exclaimed(piece)
+    text += text
+    text += ""
+    for i in 0..<2 {
+        text += "*"
+    }
+    if branch {
+        text += "a" + "b" + "c"
+    }
+    text += "0" + "1" + "2" + "3" + "4" + "5" + "6" + "7" + "8" + "9"
+    return text
+}
+
+const fn aliases() -> str {
+    var text = "a"
+    let snapshot = text
+    text += "b" + text + snapshot
+    return text
+}
+
+const fn saved_alias() -> str {
+    var text = "a"
+    let snapshot = text
+    text += "b" + snapshot
+    return text
+}
+
+/**
+`+=` on a `str` `var` appends in place: in a loop, in a branch, with a call
+or the text itself on the right, and after an alias was taken, which keeps
+its value. The fixture's `mutating_rhs` assertion is left out: EXPR-18 gives
+`"new!"` where the compiler gives `"old!"` (hgl_core#550).
+
+Rules:
+    TYPE-1, EXPR-3, EXPR-18
+
+Status:
+    agreed
+*/
+test values {
+    assert join_pieces(["before", "", "after"]) == "beforeafter"
+    assert joined("x", true) == "base:xx!base:xx!**abc0123456789"
+    assert joined("x", false) == "base:xx!base:xx!**0123456789"
+    assert aliases() == "abaa"
+    assert saved_alias() == "aba"
+}
+
+const fn invoke(callback: const fn() -> str) -> str => callback()
+
+/**
+`+=` appends to a `str` `var` declared in an anonymous function's body.
+
+Rules:
+    EXPR-3, TYPE-1
+
+Status:
+    agreed
+*/
+test nested {
+    assert invoke(fn() -> str {
+        var text = "lambda"
+        text += "a" + "b" + "c"
+        return text
+    }) == "lambdaabc"
+}

@@ -1,0 +1,248 @@
+module conformance.language.rejected part pack_expansion
+
+struct UnexpandedPair<A, B> {
+    first: A
+    second: B
+}
+
+const fn unexpanded_sized<...Ks>(kwargs: ...{Ks}) -> bool
+    requires tuple<...Ks> == tuple<i64, str> => true
+
+const fn unexpanded_after_flag<...Ts>(value: tuple<bool, ...Ts>) -> bool
+    requires tuple<...Ts> == tuple<i64, str> => value[0]
+
+const fn unexpanded_defaulted<...Ks>(defaults: tuple<...Ks>, kwargs: ...{Ks}) -> bool => true
+
+const fn unexpanded_split<...As, ...Bs>(value: tuple<...As, ...Bs>) -> bool => true
+
+const fn unexpanded_count<...Ts>(items: ...Ts) -> i64 => 0
+
+const fn unexpanded_same<T>(a: T, b: T) -> T => a
+
+/**
+A type pack's name with no `...` is no type of a tuple.
+The pack is given as `tuple<...Ts>`. The rejection is agreed and its
+code, `pack.unexpanded`, is proposed.
+
+Rules:
+    GEN-10
+
+Status:
+    proposed
+*/
+const fn a_bare_pack_is_no_tuple_type<...Ts>(
+    # expect-error(type, "pack.unexpanded")
+    value: tuple<Ts>
+) -> bool => true
+
+/**
+A type pack's name with no `...` is no generic argument of a struct.
+The pack is given as `UnexpandedPair<...Ts>`. The rejection is agreed and
+its code, `pack.unexpanded`, is proposed.
+
+Rules:
+    GEN-10
+
+Status:
+    proposed
+*/
+const fn a_bare_pack_is_no_generic_argument<...Ts{2}>(items: ...Ts) -> bool {
+    # expect-error(type, "pack.unexpanded")
+    let pair: UnexpandedPair<Ts>? = null
+    return true
+}
+
+/**
+A type pack's name where one type is written is no type.
+A list takes one element type, and no expansion stands there.
+
+Rules:
+    GEN-2, GEN-10
+
+Status:
+    agreed
+*/
+const fn a_pack_is_no_single_type<...Ts>(
+    # expect-error(type, "type.not_a_type")
+    value: list<Ts>
+) -> bool => true
+
+/**
+A struct applied to an expansion rejects where it is declared when no
+number of types the pack admits is the number the struct takes.
+`UnexpandedPair` takes two arguments, and the pack holds three or more.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+const fn an_expansion_no_length_of_which_fits<...Ts{3:*}>(items: ...Ts) -> bool {
+    # expect-error(type, "generic.argument_count")
+    let pair: UnexpandedPair<...Ts>? = null
+    return true
+}
+
+/**
+An expansion among type arguments names a type pack of its declaration.
+`i64` is no pack. This is the language's proposed rule.
+
+Rules:
+    GEN-10
+
+Status:
+    proposed
+*/
+const fn an_expansion_of_no_pack(
+    # expect-error(type, "pack.undeclared")
+    value: tuple<...i64>
+) -> bool => true
+
+/**
+A pack that an expansion inside a pattern names is that expansion's.
+The inner `...Ts` takes the pack, so the outer pattern names none.
+This is the language's proposed rule.
+
+Rules:
+    GEN-10
+
+Status:
+    proposed
+*/
+const fn an_inner_expansion_takes_the_pack<...Ts>(
+    # expect-error(type, "pack.undeclared")
+    value: tuple<...tuple<...Ts>>
+) -> bool => true
+
+/**
+An expansion's pattern names one type pack, the first it writes.
+`Bs` is a second, and stands there as it does outside an expansion.
+This is the language's proposed rule.
+
+Rules:
+    GEN-10
+
+Status:
+    proposed
+*/
+const fn a_second_pack_in_a_pattern<...As, ...Bs>(
+    # expect-error(type, "pack.unexpanded")
+    value: tuple<...UnexpandedPair<As, Bs>>
+) -> bool => true
+
+/**
+A pack that holds its entries under names gives a tuple their types in
+the order the call gives them. `side` before `size` makes
+`tuple<str, i64>`, and the `requires` of `unexpanded_sized` does not
+hold. This is the language's proposed rule.
+
+Rules:
+    GEN-10, GEN-17, FN-8
+
+Status:
+    proposed
+*/
+const fn a_named_pack_keeps_the_order_given() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return unexpanded_sized(side: "bid", size: 2)
+}
+
+/**
+An expansion binds its pack to the types the other arguments of its list
+leave. The `bool` leaves an `i64` alone, and the `requires` of
+`unexpanded_after_flag` does not hold. This is the language's proposed
+rule.
+
+Rules:
+    GEN-2, GEN-10
+
+Status:
+    proposed
+*/
+const fn an_expansion_binds_only_what_is_left() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return unexpanded_after_flag((true, 1))
+}
+
+/**
+Two expansions of unresolved packs in one list fix no split and bind
+neither pack. Nothing else resolves them, and the call rejects. This is
+the language's proposed rule.
+
+Rules:
+    GEN-8, GEN-10
+
+Status:
+    proposed
+*/
+const fn two_expansions_fix_no_split() -> bool {
+    # expect-error(type, "generic.unresolved")
+    return unexpanded_split((1, "a"))
+}
+
+/**
+A named pack is checked against the types an expansion decided for its
+pack. The tuple decides two, and one named argument is one fewer. This
+is the language's proposed rule.
+
+Rules:
+    GEN-8, GEN-10, FN-8
+
+Status:
+    proposed
+*/
+const fn a_named_pack_of_another_length() -> bool {
+    # expect-error(type, "pack.cardinality")
+    return unexpanded_defaulted((0, ""), size: 2)
+}
+
+/**
+A named pack is checked against the types an expansion decided for its
+pack. The tuple decides a `str` second, and `side` is given an `i64`.
+This is the language's proposed rule.
+
+Rules:
+    GEN-8, GEN-10, FN-8
+
+Status:
+    proposed
+*/
+const fn a_named_pack_of_another_type() -> bool {
+    # expect-error(type, "type.mismatch")
+    return unexpanded_defaulted((0, ""), size: 2, side: 3)
+}
+
+/**
+A call whose generic arguments write an expansion is judged where its
+body is declared, for every pack the caller may be given. The callee's
+pack is the caller's, which may hold none, so one argument written out
+is not the number it holds whatever the caller is given. This is the
+language's proposed rule.
+
+Rules:
+    GEN-7, GEN-8, GEN-10
+
+Status:
+    proposed
+*/
+const fn an_expansion_fixes_the_number_a_call_gives<...Us>(xs: tuple<...Us>) -> i64 {
+    # expect-error(type, "pack.cardinality")
+    return unexpanded_count<...Us>(1)
+}
+
+/**
+An expansion among a call's generic arguments is written for the
+callee's type pack alone. `unexpanded_same` declares one type parameter
+and no pack. This is the language's proposed rule.
+
+Rules:
+    GEN-10
+
+Status:
+    proposed
+*/
+const fn an_expansion_for_no_pack_of_the_callee<...Us>(xs: tuple<...Us>) -> tuple<...Us> {
+    # expect-error(type, "generic.argument_count")
+    return unexpanded_same<...Us>(xs, xs)
+}

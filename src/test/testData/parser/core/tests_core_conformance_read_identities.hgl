@@ -17,14 +17,17 @@ test explicit_read_identities_dispatch_to_test_local_candidates {
 
     impl const fn getitem_(container: FlagBox, key: bool) -> bool => key
 
-    impl const fn getattr_(value: FlagBox, const name: str) -> bool => value.flag
+    enum Side { buy, sell }
+
+    impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
 
     let enabled = FlagBox(flag: true)
-    let disabled = FlagBox(flag: false)
+    let side = Side.buy
     assert getitem_(enabled, true)
     assert !getitem_(enabled, false)
-    assert getattr_(enabled, "flag")
-    assert !getattr_(disabled, "flag")
+    assert getattr_(side, "buy")
+    assert !getattr_(side, "sell")
+    assert enabled.flag
 }
 
 /**
@@ -74,7 +77,7 @@ test lifted_value_getitem_reads_lookup_and_repeat {
     }
 
     impl const fn getitem_(container: StrictReadBox, key: str) -> i64 {
-        let table: dict<str, i64> = ["a": container.present, "b": container.present + 10]
+        let table: dict<str, i64> = {"a": container.present, "b": container.present + 10}
         return table[key]
     }
 
@@ -113,7 +116,7 @@ test lifted_value_getitem_failures_raise_expected_codes {
     }
 
     impl const fn getitem_(container: StrictReadBox, key: str) -> i64 {
-        let table: dict<str, i64> = ["a": container.present, "b": container.present + 10]
+        let table: dict<str, i64> = {"a": container.present, "b": container.present + 10}
         return table[key]
     }
 

@@ -1,0 +1,130 @@
+module conformance.language.accepted part range_loops
+
+const fn range_sum(first: i64, last: i64) -> i64 {
+    var total = 0
+    for i in first..<last {
+        total = total + i
+    }
+    return total
+}
+
+const fn squares(n: i64) -> list<i64> => [for i in 0..<n: i * i]
+const fn fixed_squares() -> list<i64, 3> => [for i in 1..<4: i * i]
+const fn empty_fixed() -> list<i64, 0> => [for i in 3..<2: i]
+const fn copied(values: list<i64>) -> list<i64> => [for x in values: x + 1]
+
+/**
+A range gives the `i64` values from its start up to and not including its
+end, and none where the end is not more than the start, up to the largest
+`i64`.
+
+Rules:
+    EXPR-16, CTRL-12
+
+Status:
+    agreed
+*/
+test iterate_ranges {
+    assert range_sum(-2, 2) == -2
+    assert range_sum(3, 1) == 0
+    assert range_sum(9223372036854775806, 9223372036854775807) == 9223372036854775806
+}
+
+/**
+In value code a list made by a loop is a growing list, or a fixed-size list
+where its place expects one and the number of passes is that constant size.
+
+Rules:
+    EXPR-17, EXPR-16
+
+Status:
+    agreed
+*/
+test collect_value_lists {
+    assert squares(4) == [0, 1, 4, 9]
+    assert fixed_squares()[2] == 9
+    assert empty_fixed() == []
+    assert copied([1, 3]) == [2, 4]
+}
+
+const fn generic_squares<const N: i64>() -> list<i64, N> => [for i in 0..<N: i * i]
+const fn generic_shift<const First: i64, const Last: i64>() -> list<i64, Last - First> =>
+    [for i in First..<Last: i + 1]
+
+/**
+A range bounded by generic value parameters makes a list of the size those
+parameters give in each instance.
+
+Rules:
+    EXPR-17, GEN-13, TYPE-10
+
+Status:
+    agreed
+*/
+test generic_fixed_extents {
+    assert generic_squares<3>()[2] == 4
+    assert generic_shift<2, 4>()[1] == 4
+}
+
+const fn observe_bounds() -> i64 {
+    var order = 0
+    var total = 0
+    for i in ({
+        order = order * 10 + 1
+        1
+    })..<({
+        order = order * 10 + 2
+        4
+    }) {
+        total = total + i
+    }
+    let items = [for i in ({
+        order = order * 10 + 3
+        3
+    })..<({
+        order = order * 10 + 4
+        2
+    }): i]
+    return if items == [] { order * 10 + total } else { -1 }
+}
+
+/**
+A range evaluates its bounds once, the start and then the end, before the
+first pass.
+
+Rules:
+    EXPR-16, EXPR-17, CTRL-17
+
+Status:
+    agreed
+*/
+test bounds_evaluate_once_in_order {
+    assert observe_bounds() == 12346
+}
+
+# UNIT-7, UNIT-13 and EXPR-17: cold expressions keep their own loop bindings.
+const cold_squares: list<i64> = [for i in 0..<4: i * i]
+const cold_fixed: list<i64, 3> = [for i in 1..<4: i * i]
+
+struct ColdList {
+    entries: list<i64> = [for i in 0..<2: i + 5]
+}
+
+/**
+A loop in a constant or a field default binds its own name, which a local
+of the same name where it is read does not change.
+
+Rules:
+    UNIT-7, UNIT-13, EXPR-17
+
+Status:
+    agreed
+*/
+test cold_list_comprehensions {
+    let i = 100
+    let holder = ColdList()
+    assert cold_squares == [0, 1, 4, 9]
+    assert cold_fixed == [1, 4, 9]
+    assert holder.entries == [5, 6]
+    assert i == 100
+}

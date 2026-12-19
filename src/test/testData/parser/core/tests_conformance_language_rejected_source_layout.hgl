@@ -1,0 +1,207 @@
+module conformance.language.rejected part source_layout
+
+/**
+Two ordinary statements on one physical line are rejected, whatever their
+indentation. The second `let` cannot continue the first.
+
+Rules:
+    LEX-6, LEX-4
+
+Status:
+    agreed
+*/
+const fn two_statements_on_a_line() -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    let first = 1 let second = 2
+    return first
+}
+
+/**
+A semicolon is not an ordinary statement terminator, so it ends no statement.
+
+Rules:
+    LEX-4
+
+Status:
+    agreed
+*/
+const fn semicolon_after_a_statement() -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    let first = 1;
+    return first
+}
+
+/**
+Two or more line breaks between two tokens, as around a blank line, always
+separate: `let half = sum //` is left without its right operand.
+
+Rules:
+    LEX-5
+
+Status:
+    agreed
+*/
+const fn blank_line_after_an_operator(sum: i64) -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    let half = sum //
+
+        2
+    return half
+}
+
+/**
+A block comment holding a line break counts as one line break. With the line
+break that follows `first +` it makes two, which separate: `first +` is left
+without its right operand.
+
+Rules:
+    LEX-21, LEX-5
+
+Status:
+    agreed
+*/
+const fn comment_break_and_line_break(first: i64) -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    let total = first +
+        /* a comment
+        with a break */
+        2
+    return total
+}
+
+/**
+A body's opening brace continues its header across one line break, not across
+a blank line: the blank line ends the incomplete header, and the rejection is
+at the brace the header cannot take.
+
+Rules:
+    LEX-5
+
+Status:
+    agreed
+*/
+test a_body_detached_by_a_blank_line {
+    fn detached<T>(a: T, b: T) -> T requires T in {i64, f64}
+
+    # expect-error(parse, "syntax.expected_token")
+    { a }
+}
+
+/**
+`>=` is one token wherever it stands, so `list<i64>= value` closes the
+argument list with no `>` and rejects. A space, `list<i64> = value`, is the
+way to write the binding.
+
+Rules:
+    LEX-17
+
+Status:
+    agreed
+*/
+const fn closer_joined_to_equals() -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    let xs: list<i64>= [1]
+    return xs[0]
+}
+
+const fn named_call(x: i64) -> i64 => x
+
+/**
+A call's opening parenthesis touches its callee. A gap before it leaves the
+name complete, and `(4)` follows it as an unexpected token.
+
+Rules:
+    LEX-27
+
+Status:
+    agreed
+*/
+const fn spaced_call() -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    return named_call (4)
+}
+
+/**
+An index's opening bracket touches what it indexes.
+
+Rules:
+    LEX-27
+
+Status:
+    agreed
+*/
+const fn spaced_index(rows: list<i64>) -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    return rows [0]
+}
+
+/**
+The `<` of generic parameters touches the function's name.
+
+Rules:
+    LEX-27
+
+Status:
+    agreed
+*/
+test a_spaced_generic_parameter_list {
+    # expect-error(parse, "syntax.expected_token")
+    fn spaced_parameters <T>(x: T) -> T => x
+}
+
+/**
+The `<` of a type's arguments touches the type's name.
+
+Rules:
+    LEX-27
+
+Status:
+    agreed
+*/
+const fn spaced_type_arguments() -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    let xs: list <i64> = [1]
+    return xs[0]
+}
+
+/**
+The `{` of a cardinality touches the type of its pack.
+
+Rules:
+    LEX-27
+
+Status:
+    agreed
+*/
+test a_spaced_cardinality {
+    # expect-error(parse, "syntax.expected_token")
+    fn spaced_pack(values: ...i64 {2}) -> i64 => 1
+}
+
+# expect-error(parse, "string.unclosed")
+/**
+A `\` directly before the line break of an unclosed ordinary string belongs to
+the string. The break stays a newline of its own, so the next line is a
+declaration again.
+
+Rules:
+    LEX-15, LEX-2
+
+Status:
+    agreed
+*/
+const LF_UNCLOSED: str = "a\
+/**
+The declaration after the unclosed string is read as source: it is not
+swallowed by the string's recovery, so its own rejection is reported.
+
+Rules:
+    LEX-15, LEX-2
+
+Status:
+    agreed
+*/
+const fn lf_resumed() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return true
+}

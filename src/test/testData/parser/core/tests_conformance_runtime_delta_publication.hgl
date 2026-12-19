@@ -1,0 +1,143 @@
+module conformance.runtime part delta_publication
+
+fn size(readings: list<i64>) -> i64? {
+    when modified(readings) { return delta_value(readings).size_modified }
+}
+
+fn lost_four(readings: list<i64>) -> bool {
+    when modified(readings) {
+        for position in delta_value(readings).removed {
+            if position == 4 { return true }
+        }
+        return false
+    }
+}
+
+fn lost_exactly_zero_and_one(readings: list<i64>) -> bool {
+    when modified(readings) {
+        let expected: set<i64> = {0, 1}
+        return delta_value(readings).removed == expected
+    }
+}
+
+/**
+A list delta reports its new size and names the tail positions dropped on a shrink.
+All three observers receive the same six cycles. Adjacent and sparse updates
+extend the list, removing the unset position 2 is silent, and shrinking to
+size 2 drops position 4. The excessive reduction reports size zero and drops
+exactly positions 0 and 1, compared as a set.
+
+Rules:
+    TYPE-16, END-3, TIME-7
+
+Status:
+    agreed
+*/
+test a_list_delta_reports_its_size_and_dropped_positions {
+    assert eval size(readings: [
+        [8],
+        delta<list<i64>>(updated: {1: 11}),
+        delta<list<i64>>(updated: {4: 19}),
+        delta<list<i64>>(removed: {2,}),
+        delta<list<i64>>(size_modified: 2),
+        delta<list<i64>>(size_modified: -6),
+    ]) == [1, 2, 5, _, 2, 0]
+    assert eval lost_four(readings: [
+        [8],
+        delta<list<i64>>(updated: {1: 11}),
+        delta<list<i64>>(updated: {4: 19}),
+        delta<list<i64>>(removed: {2,}),
+        delta<list<i64>>(size_modified: 2),
+        delta<list<i64>>(size_modified: -6),
+    ]) == [false, false, false, _, true, false]
+    assert eval lost_exactly_zero_and_one(readings: [
+        [8],
+        delta<list<i64>>(updated: {1: 11}),
+        delta<list<i64>>(updated: {4: 19}),
+        delta<list<i64>>(removed: {2,}),
+        delta<list<i64>>(size_modified: 2),
+        delta<list<i64>>(size_modified: -6),
+    ]) == [false, false, false, _, false, true]
+}
+
+struct Berth {
+    name: str?
+    depth: i64
+}
+
+fn relay(berth: Berth) -> Berth => berth
+
+/**
+A null field delta leaves a struct field alone, while an empty optional delta publishes null.
+The second cycle leaves the name in place and changes the depth. The third
+publishes a null name and leaves the depth in place.
+
+Rules:
+    TYPE-16, END-3, TIME-7
+
+Status:
+    agreed
+*/
+test a_struct_field_can_be_left_alone_or_publish_null {
+    assert eval relay(berth: [
+        Berth(name: "aft", depth: 4),
+        delta<Berth>(name: null, depth: 7),
+        delta<Berth>(name: delta<str?>()),
+    ]) == [
+        Berth(name: "aft", depth: 4),
+        Berth(name: "aft", depth: 7),
+        Berth(name: null, depth: 7),
+    ]
+}
+
+fn bell(entries: dict<str, i64>) -> bool {
+    when modified(entries) { return true }
+}
+
+/**
+A dictionary delta ticks when it first makes the dictionary valid or changes its entries.
+The empty delta makes the dictionary valid. Removing the absent key is
+silent both before it is added and after its effective removal.
+
+Rules:
+    TYPE-16, END-3, TIME-7
+
+Status:
+    agreed
+*/
+test only_the_first_removal_of_a_present_key_ticks {
+    assert eval bell(entries: [
+        delta<dict<str, i64>>(),
+        delta<dict<str, i64>>(removed: {"eel",}),
+        delta<dict<str, i64>>(updated: {"eel": 8}),
+        delta<dict<str, i64>>(removed: {"eel",}),
+        delta<dict<str, i64>>(removed: {"eel",}),
+    ]) == [true, _, true, true, _]
+}
+
+fn gates(slot: i64) -> list<str, 3> {
+    when modified(slot) {
+        if slot == 9 { return ["west", "east", "north"] }
+        return delta<list<str, 3>>(removed: {slot,})
+    }
+}
+
+/**
+A fixed list accepts a dynamic removal within its bounds and fails an out-of-range removal on publication.
+Each eval publishes the whole list before attempting one removal. Position 1
+is removed, while positions 3 and -2 fail with the list's index error.
+
+Rules:
+    TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test a_dynamic_removal_must_be_within_fixed_list_bounds {
+    assert eval gates(slot: [9, 1]) == [
+        ["west", "east", "north"],
+        delta<list<str, 3>>(removed: {1,}),
+    ]
+    assert raises("value.index_out_of_range") { eval gates(slot: [9, 3]) }
+    assert raises("value.index_out_of_range") { eval gates(slot: [9, -2]) }
+}

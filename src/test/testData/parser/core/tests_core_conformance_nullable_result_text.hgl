@@ -27,19 +27,19 @@ Status:
     agreed
 */
 test result_text_writes_each_side {
-    let whole: result<i64, error> = ok(3)
+    let success: result<i64, error> = ok(3)
     let coded: result<i64, error> = err(error(message: "bad", code: "convert.invalid"))
     let failed: result<i64, error> = err(error(message: "bad"))
     let words: result<str, error> = ok("a")
     let absent: result<i64?, error> = ok(null)
     let named: result<i64, str> = err("no")
-    assert convert<str>(whole) == "ok(3)"
+    assert convert<str>(success) == "ok(3)"
     assert convert<str>(coded) == "err(error(message: \"bad\", code: \"convert.invalid\"))"
     assert convert<str>(failed) == "err(error(message: \"bad\"))"
     assert convert<str>(words) == "ok(\"a\")"
     assert convert<str>(absent) == "ok(null)"
     assert convert<str>(named) == "err(\"no\")"
-    assert format("{}", whole) == "ok(3)"
+    assert format("{}", success) == "ok(3)"
     assert format("{}", coded) == "err(error(message: \"bad\", code: \"convert.invalid\"))"
 }
 
@@ -104,10 +104,10 @@ test result_text_composes_in_collections {
     let pair: tuple<i64, result<i64, error>> = (1, ok(3))
     assert convert<str>(pair) == "(1, ok(3))"
     assert format("{}", pair) == "(1, ok(3))"
-    let held: dict<str, result<i64, error>> = ["a": ok(3)]
-    assert convert<str>(held) == "[\"a\": ok(3)]"
-    let failed: dict<str, result<i64, error>> = ["b": err(error(message: "bad"))]
-    assert format("{}", failed) == "[\"b\": err(error(message: \"bad\"))]"
+    let held: dict<str, result<i64, error>> = {"a": ok(3)}
+    assert convert<str>(held) == "{\"a\": ok(3)}"
+    let failed: dict<str, result<i64, error>> = {"b": err(error(message: "bad"))}
+    assert format("{}", failed) == "{\"b\": err(error(message: \"bad\"))}"
     let orders: list<TextOrder?> = [TextOrder(number: 7), null]
     assert convert<str>(orders) == "[order 7, null]"
 }
@@ -129,8 +129,8 @@ test result_from_a_call_writes_ok {
     let failed = checked("bad")
     assert format("{}", failed) == convert<str>(failed)
     assert convert<str>(failed) != "bad"
-    let order: result<TextOrder, error> = ok(TextOrder(number: 9))
-    assert convert<str>(order) == "ok(order 9)"
+    let text_order: result<TextOrder, error> = ok(TextOrder(number: 9))
+    assert convert<str>(text_order) == "ok(order 9)"
 }
 
 /**
@@ -247,7 +247,7 @@ const fn row(which: i64) -> str {
         return convert<str>(side)
     }
     if which == 1 {
-        let entries: dict<str, result<i64, error>> = ["a": ok(3)]
+        let entries: dict<str, result<i64, error>> = {"a": ok(3)}
         return convert<str>(entries)
     }
     if which == 2 {
@@ -287,7 +287,7 @@ Status:
 test accepted_cases_run_on_cpp {
     assert eval row_view(which: [0, 1, 2, 3, 4, 5, 6]) == [
         "buy",
-        "[\"a\": ok(3)]",
+        "{\"a\": ok(3)}",
         "ok(7)",
         "3",
         "ok(7)",

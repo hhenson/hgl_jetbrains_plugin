@@ -1,0 +1,93 @@
+module conformance.language.rejected part engine_time
+
+/**
+In value code a format call that asks for `{engine_time}` rejects, a
+test-local value function's included. The code `format.argument` is
+proposed.
+
+Rules:
+    FMT-9
+
+Status:
+    proposed
+*/
+test value_function_rejects_engine_time {
+    # expect-error(type, "format.argument")
+    const fn bad(value: i64) -> str => format("{engine_time} {}", value)
+    assert bad(1) == ""
+}
+
+/**
+A hook is value code: a format call there that asks for `{engine_time}`
+rejects. The code `format.argument` is proposed.
+
+Rules:
+    FMT-9, FN-3
+
+Status:
+    proposed
+*/
+test handler_rejects_engine_time {
+    fn bad(value: i64) -> str {
+        when modified(value) {
+            # expect-error(type, "format.argument")
+            return format("{engine_time} {}", value)
+        }
+    }
+    assert eval bad(value: [1]) == [""]
+}
+
+# FMT-9, TST-3: trace cells and const inputs are values, not cycles.
+fn unchanged(value: str) -> str => value
+fn const_prefix(const prefix: str, value: i64) -> str => format("{} {}", prefix, value)
+
+/**
+A cell of a dense trace is value code: a format call there that asks for
+`{engine_time}` rejects. The code `format.argument` is proposed.
+
+Rules:
+    FMT-9, TST-3
+
+Status:
+    proposed
+*/
+test dense_trace_cell_rejects_engine_time {
+    # expect-error(type, "format.argument")
+    assert eval unchanged(value: [format("{engine_time:%S}")]) == ["x"]
+}
+
+/**
+An eval's const argument is value code: a format call there that asks for
+`{engine_time}` rejects. The code `format.argument` is proposed.
+
+Rules:
+    FMT-9, TST-3
+
+Status:
+    proposed
+*/
+test eval_const_argument_rejects_engine_time {
+    # expect-error(type, "format.argument")
+    assert eval const_prefix(prefix: format("{engine_time:%S}"), value: [1]) == ["x"]
+}
+
+/**
+A cell of a timed trace is value code, whatever its time: a format call there
+that asks for `{engine_time}` rejects. The code `format.argument` is
+proposed.
+
+Rules:
+    FMT-9, TST-3
+
+Status:
+    proposed
+*/
+test timed_trace_cells_reject_engine_time {
+    const opening: datetime = @2026-01-02T03:04:05Z
+    assert eval{start: opening, length: 4s} unchanged(value: [
+        # expect-error(type, "format.argument")
+        0s: format("{engine_time:%S} {}", 1),
+        # expect-error(type, "format.argument")
+        2s: format("{engine_time:%S} {}", 2),
+    ]) == [0s: "05 1", 2s: "07 2"]
+}

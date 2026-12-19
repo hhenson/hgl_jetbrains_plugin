@@ -1,0 +1,52 @@
+module conformance.runtime part keyed_map_literals
+
+# MAP-2, EXPR-9: an inline dictionary given to `map` takes its place's type,
+# whole for a dictionary parameter and split for a member parameter.
+
+fn add_bonus(member: i64, catalog: dict<str, i64>) -> i64 {
+    when {
+        if valid(catalog["bonus"]) { return member + catalog["bonus"] }
+    }
+}
+
+fn add_two(member: i64, bonus: i64) -> i64 => member + bonus
+
+export fn inline_catalog(items: dict<str, i64>) -> dict<str, i64> =>
+    map(add_bonus, items, {"bonus": 5})
+
+export fn typed_catalog(items: dict<str, i64>) -> dict<str, i64> {
+    let catalog: dict<str, i64> = {"bonus": 5}
+    return map(add_bonus, items, catalog)
+}
+
+export fn split_literal(bonus: i64) -> dict<str, i64> =>
+    map(add_two, {"a": 1, "b": 2}, bonus)
+
+/**
+An inline dictionary given to `map` takes its place's type, and is given whole to a dictionary parameter.
+Written inline and bound to a typed local, the dictionary gives the same
+result.
+
+Rules:
+    MAP-2, EXPR-9
+
+Status:
+    agreed
+*/
+test an_inline_dictionary_is_given_whole {
+    assert eval inline_catalog(items: [{"a": 1, "b": 2}]) == [{"a": 6, "b": 7}]
+    assert eval typed_catalog(items: [{"a": 1, "b": 2}]) == [{"a": 6, "b": 7}]
+}
+
+/**
+An inline dictionary given to `map` for a member parameter is split.
+
+Rules:
+    MAP-2, EXPR-9
+
+Status:
+    agreed
+*/
+test an_inline_dictionary_of_members_is_split {
+    assert eval split_literal(bonus: [10]) == [{"a": 11, "b": 12}]
+}

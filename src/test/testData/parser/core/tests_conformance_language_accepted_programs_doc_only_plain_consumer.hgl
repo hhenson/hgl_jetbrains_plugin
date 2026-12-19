@@ -1,0 +1,40 @@
+module conformance.doc_only_plain.consumer
+
+use conformance.doc_only_plain.provider::{Parcel, base_fee, total_fee, score}
+
+struct Crate {
+    count: i64
+}
+
+impl const fn score(item: Crate) -> i64 => item.count * 10 + 3
+
+const fn combined_score(units: i64, weight: i64, count: i64) -> i64 =>
+    total_fee(units) * 10000
+    + score(units) * 100
+    + score(Parcel(weight: weight))
+    + score(Crate(count: count))
+    + score(true)
+
+/**
+Undocumented control of the SDOC-6 pair (`doc_only_plain` vs
+`doc_only_documented`). None of the provider or consumer helper declarations
+carry documentation comments; the value function and overloaded `score`
+candidates (concrete `i64`, provider `Parcel`, consumer `Crate`, and generic
+fallback `T`) produce the baseline results that `doc_only_documented` must
+match identically.
+
+Rules:
+    SDOC-6
+
+Status:
+    agreed
+*/
+test documentation_only_changes_preserve_results {
+    assert base_fee == 3
+    assert total_fee(5) == 16
+    assert score(5) == 22
+    assert score(Parcel(weight: 7)) == 57
+    assert score(Crate(count: 4)) == 43
+    assert score(true) == 10
+    assert combined_score(5, 7, 4) == 162310
+}

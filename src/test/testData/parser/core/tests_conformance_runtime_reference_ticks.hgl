@@ -218,7 +218,7 @@ fn route_item<T>(idx: i64, items: list<T, 3>) -> ref T {
 }
 
 fn set_one_item(slot: i64, reading: i64) -> list<i64, 3> {
-    when { return delta<list<i64, 3>>(updated: [slot: reading]) }
+    when { return delta<list<i64, 3>>(updated: {slot: reading}) }
 }
 
 fn sample_reference(take: bool, ref target: i64) -> ref i64 {
@@ -296,4 +296,219 @@ test a_probe_reads_a_selected_producer_that_stayed_quiet {
         right:    [  20,     _,    _, _,    _,    _],
         probe:    [true,     _, true, _,    _, true],
     )  ==         [   7,     _,   20, _,    _,    9]
+}
+
+fn select_entry(key: str, input: dict<str, i64>) -> ref i64 {
+    when modified(key) { return input[key] }
+}
+
+fn follow_selected_entry(key: str, input: dict<str, i64>) -> i64 =>
+    follow_item(select_entry(key, input))
+
+fn fixed_key(input: dict<i64, i64>) -> ref i64 {
+    when { return input[1] }
+}
+
+fn follow_fixed_key(input: dict<i64, i64>) -> i64 => follow_item(fixed_key(input))
+
+/**
+A ref result designates a dictionary entry even while its key is absent.
+Both the selected string key and the fixed integer key are followed
+through entry removal and reappearance. Switching to a held entry
+publishes its retained value. Selecting the same key again stays silent.
+
+Rules:
+    END-10, FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test a_designated_key_follows_later_membership {
+    assert eval follow_selected_entry(
+        key: ["a", _, _, _, _, "b", _, "b"],
+        input: [
+            {:}, {"a": 1}, {"a": 2, "b": 30}, {"b": 31},
+            {"a": 5, "b": 31}, _, {"b": 35}, _,
+        ],
+    ) == [_, 1, 2, _, 5, 31, 35, _]
+    assert eval follow_fixed_key(input: [{:}, {1: 4}, {2: 8}, {1: 7}]) == [_, 4, _, 7]
+}
+
+fn select_entry_on(wake: i64, key: str, input: dict<str, i64>) -> ref i64 {
+    inject out
+    when modified(wake) && valid(key) { out = input[key] }
+}
+
+fn follow_entry_selected_on(wake: i64, key: str, input: dict<str, i64>) -> i64 =>
+    follow_item(select_entry_on(wake, key, input))
+
+/**
+A ref result keeps its designation until the node writes a new one.
+A key change leaves the reader following the old entry until the next wake.
+
+Rules:
+    END-10, FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test a_key_change_alone_does_not_change_the_selected_endpoint {
+    assert eval follow_entry_selected_on(
+        wake: [1, _, _, 2],
+        key: ["a", "b", _, _],
+        input: [{"a": 1, "b": 8}, _, delta<dict<str, i64>>(updated: {"a": 2}), _],
+    ) == [1, _, 2, 8]
+}
+
+# An invalid input gives -1 when unmodified and -2 when marked modified.
+fn read_reference_activity(input: i64) -> i64 {
+    when valid([]) {
+        if valid(input) { return input }
+        if modified(input) { return -2 }
+        return -1
+    }
+}
+
+fn read_picked_activity(flag: bool, low: i64, high: i64) -> i64 =>
+    read_reference_activity(pick_reference(flag, low, high))
+
+/**
+Switching a reference from a valid endpoint to one without a value wakes
+its active reader once.
+The reader reports -1 for invalid and unmodified, stays silent on the
+idle cycle and resumes when the new target publishes.
+
+Rules:
+    END-4, TIME-10
+
+Status:
+    agreed
+*/
+test selector_moves_to_invalid {
+    assert eval read_picked_activity(
+        flag: [false, true, _, _],
+        low:  [    7,    _, _, _],
+        high: [    _,    _, _, 9],
+    ) ==      [    7,   -1, _, 9]
+}
+
+fn read_entry_activity(key: str, values: dict<str, i64>) -> i64 =>
+    read_reference_activity(values[key])
+
+/**
+Switching a live dictionary key to a missing entry wakes its active reader
+once with the entry invalid and unmodified.
+The reader reports -1, then stays silent until the new entry appears.
+
+Rules:
+    END-4, TIME-10
+
+Status:
+    agreed
+*/
+test dictionary_key_moves_to_invalid {
+    assert eval read_entry_activity(
+        key: ["a", "b", _, _],
+        values: [{"a": 7}, _, _, {"a": 7, "b": 9}],
+    ) == [7, -1, _, 9]
+}
+
+fn read_nested_entry_activity(outer: str, key: i64, values: dict<str, dict<i64, i64>>) -> i64 =>
+    read_reference_activity(values[outer][key])
+
+/**
+Switching a nested dictionary selection to a missing child wakes its active
+reader once with the child invalid and unmodified.
+The outer key stays fixed. The reader reports -1 for the missing inner
+entry and resumes when it appears.
+
+Rules:
+    END-4, TIME-10
+
+Status:
+    agreed
+*/
+test nested_dictionary_key_moves_to_invalid {
+    assert eval read_nested_entry_activity(
+        outer: ["o", _, _, _],
+        key: [1, 2, _, _],
+        values: [{"o": {1: 7}}, _, _, {"o": {1: 7, 2: 9}}],
+    ) == [7, -1, _, 9]
+}
+
+fn hold_reference(poke: i64, ref value: f64) -> ref f64 {
+    when modified(poke) { return value }
+}
+
+fn watch_reference(ref value: f64) -> bool {
+    when valid([]) { return modified(value) }
+}
+
+fn watched_expired_reference(d: dict<str, f64>, key: str, poke: i64) -> bool =>
+    watch_reference(hold_reference(poke, d[key]))
+
+fn plain_expired_reference(d: dict<str, f64>, key: str, poke: i64) -> f64 =>
+    hold_reference(poke, d[key])
+
+/**
+The first write after a designated endpoint expires wakes an active `ref`
+follower once; expiry alone gives no wake and later repeats are quiet.
+Cycle 2 removes `"a"` without writing `hold_reference`, so `watch_reference`
+stays silent. Cycle 3 writes the now-empty designation for the first time
+after expiry and wakes `watch_reference` once; cycle 4 repeats that write
+and stays silent.
+
+Rules:
+    TIME-10, FN-16, END-10
+
+Status:
+    agreed
+*/
+test first_write_after_expiry_wakes_a_ref_follower_once {
+    assert eval watched_expired_reference(
+        d: [delta<dict<str, f64>>(updated: {"a": 1.0}), delta<dict<str, f64>>(removed: {"a",}), _, _],
+        key: ["a", _, _, _],
+        poke: [1, _, 2, 3],
+    ) == [true, _, true, _]
+}
+
+/**
+After a designated endpoint expires, an ordinary reader is not valid and
+gets no tick on the first write or on later repeats.
+Cycle 1 publishes `1.0`, cycle 2 removes `"a"` without writing
+`hold_reference`, and the writes in cycles 3 and 4 leave the ordinary
+reader silent.
+
+Rules:
+    TIME-10, FN-16, END-10
+
+Status:
+    agreed
+*/
+test an_ordinary_reader_gets_no_tick_after_expiry {
+    assert eval plain_expired_reference(
+        d: [delta<dict<str, f64>>(updated: {"a": 1.0}), delta<dict<str, f64>>(removed: {"a",}), _, _],
+        key: ["a", _, _, _],
+        poke: [1, _, 2, 3],
+    ) == [1.0, _, _, _]
+}
+
+fn watched_live_reference(x: f64, poke: i64) -> bool =>
+    watch_reference(hold_reference(poke, x))
+
+/**
+A repeat of the live designation already held does not wake an active `ref`
+follower.
+Cycle 1 publishes the designation for the first time and wakes
+`watch_reference` once. `hold_reference` writes the same live designation in
+cycles 2 and 3, and `x` publishes in cycle 3: neither wakes `watch_reference`.
+
+Rules:
+    TIME-10, FN-16, END-10
+
+Status:
+    agreed
+*/
+test a_repeat_of_a_live_designation_does_not_wake_a_ref_follower {
+    assert eval watched_live_reference(x: [1.0, _, 2.0], poke: [1, 2, 3]) == [true, _, _]
 }

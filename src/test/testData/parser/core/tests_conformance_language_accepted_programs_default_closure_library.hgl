@@ -1,0 +1,7 @@
+module conformance.default_closure.library
+
+const offset: i64 = 7
+const fn private_mark() -> i64 => 3
+
+export const fn shift(value: i64, by: i64 = offset) -> i64 => value + by
+export const fn stamp(value: i64, mark: i64 = private_mark()) -> i64 => value * 100 + mark

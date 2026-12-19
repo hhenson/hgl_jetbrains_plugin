@@ -87,3 +87,27 @@ fn temporal_compare_alone_gives_no_graph_default(
     # expect-error(operator, "operator.no_candidate")
     return lhs < rhs
 }
+
+abstract struct Leg {}
+
+struct Timed : Leg {
+    rank: i64
+    at: zoned_datetime
+}
+
+/**
+Core's `compare_` for two values typed as one abstract struct is not one for
+two values typed as a concrete struct that inherits from it. A concrete
+struct with a field that has no `compare_`, a `zoned_datetime`, has no
+order, so `<` rejects with `operator.no_candidate`.
+
+Rules:
+    OPS-14, OPS-12, GEN-3
+
+Status:
+    agreed
+*/
+const fn concrete_struct_with_an_unordered_field_has_no_order(lhs: Timed, rhs: Timed) -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return lhs < rhs
+}

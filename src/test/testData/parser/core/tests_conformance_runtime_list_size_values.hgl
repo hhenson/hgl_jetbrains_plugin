@@ -1,0 +1,42 @@
+module conformance.runtime part list_size_values
+
+fn handler_last<N>(xs: list<i64, N>) -> i64 {
+    when valid(xs[N - 1]) {
+        return xs[N - 1]
+    }
+}
+
+fn last_in_node(xs: list<i64, 3>) -> i64 => handler_last(xs)
+
+/**
+A list size inferred by a node is a constant in its handler.
+
+Rules:
+    GEN-7, GEN-13, TYPE-10
+
+Status:
+    agreed
+*/
+test in_a_handler {
+    assert eval last_in_node([[1, 2, 3], [4, 5, 6]]) == [3, 6]
+}
+
+# EXPR-17: the range gives each pass an index into the input connection.
+fn reversed<N>(xs: list<i64, N>) -> list<i64, N> =>
+    [for i in 0..<N: xs[N - 1 - i]]
+
+fn reverse_three(xs: list<i64, 3>) -> list<i64, 3> => reversed(xs)
+
+/**
+A loop over a range in composition gives each pass an index into the input
+connection, and the list it makes is the connection's size.
+
+Rules:
+    EXPR-17, GEN-13
+
+Status:
+    agreed
+*/
+test index_by_pass {
+    assert eval reverse_three([[1, 2, 3], [4, 5, 6]]) == [[3, 2, 1], [6, 5, 4]]
+}

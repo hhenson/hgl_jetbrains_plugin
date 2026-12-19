@@ -1,0 +1,150 @@
+module core part collections
+
+# The operators a set and a dictionary written out with connections are
+# the calls of (the language's EXPR-33). Contract:
+# spec/collection-operations.md, COLL-7.
+
+/**
+The set of its arguments: `{bid, ask}`, with an entry that is a connection, is `make_set_(bid, ask)`.
+
+Two arguments of one value are one member. Called by name it takes
+values too, and a repeated constant is no error: `make_set_(1, 2, 1)` is
+`{1, 2}`. A set written out rejects two entries that are the same
+constant; that check is the literal's, not this call's. A set with no
+entry that is a connection is an ordinary value, and no call.
+
+Core's candidate is a value candidate. Given a connection in a graph,
+the call is lifted: a set written out with an entry that is a
+connection makes a node, and so does a call by name given one.
+
+Type Args:
+    T: The type of the members. It is inferred, or taken from the set
+        the place expects.
+
+Args:
+    members: The members, in written order. None gives the empty set.
+
+Returns:
+    The set of the arguments' values.
+
+Ticks:
+    - In value and runtime contexts, the result is a value, with no
+      timing of its own.
+    - Lifted, each evaluation writes the set of the arguments' values
+      whole, and it is published as its change from the set the node
+      holds: an evaluation that gives the set already held is no tick.
+
+Validity:
+    Lifted, the call is evaluated where FN-11 admits it; a connection
+    that is silent gives the value it holds. A member that is a
+    struct, a tuple, a fixed list or a window is supplied only where it
+    is all valid: while one is valid and not all valid, the call is not
+    evaluated.
+
+Examples:
+    ~~~hgl
+    let quotes: set<i64> = {1, 2}
+    assert make_set_(1, 2) == quotes
+    assert make_set_(1, 2, 1) == quotes
+    ~~~
+
+    Lifted, an evaluation that gives the set held is silent: in the
+    second cycle the two inputs swap their values. In the fourth both
+    hold 1, one member.
+
+    ~~~hgl
+    fn members(bid: i64, ask: i64) -> set<i64> => make_set_(bid, ask)
+    assert eval members(bid: [1, 2, 3, 1], ask: [2, 1, _, _]) == [
+        delta<set<i64>>(added: {1, 2}),
+        _,
+        delta<set<i64>>(added: {3,}, removed: {2,}),
+        delta<set<i64>>(removed: {3,})
+    ]
+    ~~~
+
+Rules:
+    COLL-7, EXPR-9, EXPR-33, FN-6, FN-11, TIME-7, UNIT-11
+*/
+export operator make_set_<T>(members: ...T) -> set<T>
+
+impl const fn make_set_<T>(members: ...T) -> set<T> {
+    var seen: dict<T, bool> = {:}
+    for member in members { seen[member] = true }
+    return keys(seen)
+}
+
+/**
+The dictionary of its key-value pairs.
+
+Each argument is a `tuple<K, V>` of a key and its value. Of two pairs
+with one key, the value written last is held. Called by name it takes
+values too, and a repeated key is no error:
+`make_dict_(("a", 2.0), ("a", 1.0))` holds 1.0 under `"a"`. A
+dictionary written out rejects two keys that are the same constant;
+that check is the literal's, not this call's. A dictionary whose keys
+are all ordinary values is no call, even with a value that is a
+connection.
+
+Core's candidate is a value candidate. Given a connection in a graph,
+the call is lifted: a dictionary written out with a key that is a
+connection makes a node, and so does a call by name given one.
+
+Type Args:
+    K: The type of the keys. It is inferred, or taken from the
+        dictionary the place expects.
+    V: The type of the values. It is inferred, or taken from the
+        dictionary the place expects.
+
+Args:
+    entries: The key-value pairs, in written order. None gives the
+        empty dictionary.
+
+Returns:
+    The dictionary that holds each pair's key with the value of the last
+    pair written with that key.
+
+Ticks:
+    - In value and runtime contexts, the result is a value, with no
+      timing of its own.
+    - Lifted, each evaluation writes the dictionary whole: one in each
+      cycle in which a key or a value ticks and the call is admitted.
+
+Validity:
+    Lifted, the call is evaluated where FN-11 admits it; a connection
+    that is silent gives the value it holds. A pair given by name as
+    one `tuple<K, V>` connection, `make_dict_(entry)`, is supplied only
+    where the tuple is all valid: while it is valid and not all valid,
+    the call is not evaluated. A lifted dictionary literal's pair is
+    supplied where its key and value would each be as arguments of their
+    own (EXPR-33). A key or a value that is a struct, a tuple, a fixed
+    list or a window is supplied only where it is all valid.
+
+Examples:
+    ~~~hgl
+    let quote: dict<str, f64> = {"bid": 1.0, "ask": 2.0}
+    assert make_dict_(("bid", 1.0), ("ask", 2.0)) == quote
+    let last: dict<str, f64> = {"a": 1.0}
+    assert make_dict_(("a", 2.0), ("a", 1.0)) == last
+    ~~~
+
+    Called by name with a pair that is one connection, each tick writes
+    the dictionary whole.
+
+    ~~~hgl
+    fn one(entry: tuple<str, f64>) -> dict<str, f64> => make_dict_(entry)
+    let first: dict<str, f64> = {"a": 1.0}
+    let second: dict<str, f64> = {"a": 2.0}
+    let third: dict<str, f64> = {"b": 2.0}
+    assert eval one(entry: [("a", 1.0), ("a", 2.0), ("b", 2.0)]) == [first, second, third]
+    ~~~
+
+Rules:
+    COLL-7, EXPR-9, EXPR-33, FN-6, FN-11, UNIT-11
+*/
+export operator make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V>
+
+impl const fn make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V> {
+    var out: dict<K, V> = {:}
+    for entry in entries { out[entry[0]] = entry[1] }
+    return out
+}

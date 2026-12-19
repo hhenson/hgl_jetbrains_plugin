@@ -122,8 +122,10 @@ both source comments and exported documentation. Parameter descriptions keep
 their Markdown after the common continuation indent is removed. A heading beside
 the opening comment delimiter is prose. Source documentation keeps that line in
 the summary and removes the four-space indent from any contents below a
-colon-ended one, so their Markdown blocks render. The export records it as a
-section whose `recognized` field is false.
+colon-ended one, so their Markdown blocks render. Compiler 2026.12.6 exports the
+line and its contents as the `summary`, and the editor applies the same rule to
+it (`summaryLines`); earlier exports recorded it as a section whose `recognized`
+field is false, which the editor still reads as a section.
 
 ## Compiler diagnostics on save
 
@@ -253,6 +255,26 @@ A module part contributes to its enclosing module. Naming an integration
 test opts into that case. The compiler still checks declaration and import
 rejection cases in the selected paths.
 
+A run reaches its file through the roots it passes: source roots for an application,
+source and test roots for a test. When none of the roots reaches the declaration's file,
+the run adds the folder its module path is relative to, found by the layout New >
+HGL File writes: the directories under the root, then the file name, joined with dots. A
+part file (`module core part calendar`) sits in its module's directory under any name. An
+application path `demo.main` may also name its module `demo`, so the folder is the nearest
+ancestor of the file that holds it, as in the project starter. The compiler itself finds
+modules by their `module` lines and ignores layout (hgl_compiler `hgl_driver::source`), so
+this folder is the plugin's convention for which tree to load, not a compiler rule. The folder
+must lie in the project. Without one the run is refused by the configuration check, before
+the compiler starts. A folder selection, a module or project suite, and a project with no
+configured roots (the file itself is the program) skip the check. The configuration records
+the folder as `extraRoot`, which a rerun uses while it still holds the file; settings that
+come to reach the file make it unnecessary. A user may also write `extraRoot` for a run that names
+no file, such as a discovered application or a folder suite; it is passed unless a root already
+holds it, and a configuration with one is the user's, not discovery's. It must be a folder in the
+project. Only the folders under the project are matched against the module path. A notification, "examples/ added to this run. Add
+it to the project's HGL source roots?", offers to add it. The HGL Test, HGL Application and
+HGL Test Suite (a single file) configurations and the debug runner behave the same way.
+
 Diagnostics and both run configurations share one compiler command builder.
 It uses the project’s executable setting and the IDE console environment.
 On macOS it appends `/opt/homebrew/bin` to the child’s `PATH` when absent,
@@ -276,6 +298,40 @@ action; an unmet expectation supplies its line when no positioned diagnostic
 exists. Navigation preserves the written path through linked source roots and
 translates the compiler's Unicode-scalar column to a UTF-16 document offset.
 Applications keep their ordinary Run console.
+
+## Source roots in the Project view
+
+Project view > Mark Directory as offers HGL Source Root and, for a marked folder, Unmark
+HGL Source Root. Both edit `build.sourceRoots` in `hgl.json`, the list Run, Build and the
+check on save read, through the shared settings file (so other fields survive, and a project
+with no `hgl.json` gets one). The platform's Sources Root is a module content-entry type of the JVM
+plugins. CLion's Mark Directory as is its C++ model (`Cidr.MarkRootGroup`), and a custom root
+type would be a second list that the compiler invocations never read, so HGL keeps one list
+and adds its actions to the platform's `MarkRootGroup`. A project view decorator gives a folder equal to a configured root its own icon,
+and a file listener on `hgl.json` redraws the view when any editor creates, changes, renames or moves it. Marking or unmarking several folders is one edit. The folder search reads an open file's unsaved text, since a run starts before the save.
+
+## Console links
+
+`HglConsoleFilterProvider` gives the Run, Test and Build consoles one filter. It
+links the location the compiler's renderer writes for each file of a diagnostic,
+`<gutter>┌─ <path>:<line>:<column>` (codespan-reporting 0.13, as in hgl 2026.12.6).
+The gutter is leading space whatever its width, and the path runs to the last two
+numbers on a line that ends there. A label in the primary file has no location of its
+own in this text, so it has no link; one in another file starts its own `┌─` line and
+links. `hgl test` details link too: `reported … at <path>:<line>:<column>, not
+expected`, `expected … on line N of <path>: not reported` and the four-space
+`<path>:<line>:<column>: <message>` of a runtime failure. A path or message there may hold a
+`:1:2` of its own, so each place a position could end the path is tried, left to right, until one names a file. The case header's
+`path:line` is not linked: the path and the case name are separated by a space.
+
+Paths resolve against the project directory, where every HGL command runs, then
+against the source and test roots. A file outside both stays plain text, as does
+a line the patterns do not fit. The link opens the line, with the compiler's
+Unicode-scalar column translated to a UTF-16 offset, and stays inside a file that
+has since shrunk. The heading `error[category/code]` or `warning[code]`, followed by a colon, takes the
+console's error or warning colour; `HglConsoleLinksTest` builds the real Run, Test and Build
+consoles to show each attaches the filter. Generate HGL Documentation reports in a
+notification and has no console to link.
 
 ## Grammar and PSI
 
@@ -488,6 +544,54 @@ When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
+
+### Parse rejections left to the compiler
+
+`HglExamplesParsingTest` reads every fixture under `src/test/testData/parser`,
+which includes Core's conformance cases. A `# expect-error(parse, "code")`
+annotation requires a parse error on its line, and no other line may have one.
+The editor does not make every rejection the compiler makes: a literal's value,
+an escape, where a string ends and where a documentation comment attaches are
+checked with the compiler's save-time diagnostics. The test names the codes it
+does not require, in `COMPILER_OWNED_PARSE_CODES`, and every other `parse` code
+stays enforced, `syntax.expected_token` and `syntax.unexpected_character`
+among them. A code stays on the list only while a case needs it. The compiler
+rejects each listed case: `hgl test --rejections-only` over Core's `hgl/` and
+`tests/conformance/language/rejected` passes all 625 rejection cases at the
+pinned hgl_core. Issue #260 asks for the editor to flag them.
+
+| Code | Rules | Why the editor leaves it |
+| --- | --- | --- |
+| `date_time.invalid_field` | LEX-11, LEX-19 | A calendar day, hour, minute or offset out of range. The lexer reads the shape; the compiler reads the value. |
+| `date_time.invalid_zone` | LEX-12 | A zone name whose components are not valid. The lexer takes zone characters; the compiler checks the name. |
+| `doc.repeated` | SDOC-1 | A second documentation comment before one declaration. Attachment is the compiler's. |
+| `doc.unattached` | SDOC-1 | A documentation comment that documents nothing. Attachment is the compiler's. |
+| `duration.invalid` | LEX-13, LEX-18 | Units out of order, repeated or with an early fraction. The lexer reads the shape of the run. |
+| `number.float_range` | LEX-7, LEX-20 | A float that rounds to infinity. The value is the compiler's. |
+| `number.integer_range` | LEX-7, LEX-23 | An integer outside the i64 range. The value is the compiler's. |
+| `string.malformed_text_block` | LEX-25 | A `"""` that no line break follows. The lexer reads the block. |
+| `string.unclosed` | LEX-2, LEX-15, LEX-25 | A string with no closing quote on its line, or a text block with none before the end of the file. The lexer reads one string. |
+| `string.unknown_escape` | LEX-2 | A backslash escape the language does not define. Escapes are checked with the string's value. |
+
+`PENDING_FIXTURE_LINES` names fixture lines by their text, where the pinned
+Core text causes an error: `spec_mapping-0.hgl`, the listing in hgl_core's
+`spec/mapping.md`, writes the `impl fn map` candidates for a `T?` parameter
+without the bodies it describes in prose (the compiler's own corpus lists the
+block as pending); and the lines of an unclosed text block in
+`unclosed_text_block.hgl`, which the lexer reads as an empty string and an
+unclosed one so that typing `"""` does not turn the rest of the file into a
+string (see Quotes). An entry that tolerates no error fails the test.
+
+Recovery after an error continues across a line break that the next line's
+leading binary operator continues (LEX-5). A blank line after a binary operator
+ends the statement, and the right operand is not a bare anonymous function
+(FN-10). A bare anonymous function under a prefix operator is one error at the
+`fn`, and the function is still read whole. A `{` that stands for a condition
+after `if`, or for a function body after a blank line, or a cardinality written
+apart from its pack's type or from a generic pack's name, is one error group, so what follows is read as it would be after a correct form. The
+`<` of a container type touches its name (LEX-27). A byte order mark at the
+start of a file is ignored (LEX-16). A configuration parameter may carry `ref`
+or `var`; the compiler rejects the mark (FN-18).
 
 ## Parameter Info
 

@@ -1,0 +1,146 @@
+module conformance.language.accepted part law_defaults
+
+operator editions_imprint<T>(x: T, y: T) -> T properties<i64> { associative, commutative }
+impl const fn editions_imprint(x: i64, y: i64) -> i64 => x * y
+impl const fn editions_imprint(x: str, y: str) -> str => x + y
+
+const fn seal<T, const a: bool = associative(f), const c: bool = commutative(f)>(
+    f: const fn(T, T) -> T, sample: T
+) -> str => if a { if c { "AC" } else { "A" } } else { if c { "C" } else { "." } }
+
+const fn ledger() -> str => seal(editions_imprint, 4) + "/" + seal(editions_imprint, "ink")
+
+/**
+A law predicate default reads the domain of the function type it is given. One
+operator implements both `i64` and `str` but records its laws for `i64` alone,
+so both omitted defaults of `seal` are true for `i64` and false for `str`, and
+`ledger()` is `"AC/."`.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+test law_defaults_read_the_domain_of_each_function_type {
+    assert ledger() == "AC/."
+}
+
+operator printing_imprint<T>(x: T, y: T) -> T properties<i64> { associative, commutative }
+impl const fn printing_imprint(x: i64, y: i64) -> i64 => x * y
+impl const fn printing_imprint(x: str, y: str) -> str => x + y
+
+operator printing_label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+impl const fn printing_label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+    requires mark => "R"
+impl const fn printing_label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+    requires !mark => "L"
+
+const fn plain(x: i64, y: i64) -> i64 => x * y
+const fn printing_strip() -> str {
+    return printing_label{mark: false}(printing_imprint, 2) + printing_label{mark: true}(plain, 2) + printing_label(fn(x, y) => x * y, 2)
+}
+
+/**
+A given option overrides a law default in either direction: `mark: false`
+selects `"L"` for a lawful operator and `mark: true` selects `"R"` for an
+ordinary multiplication. With the option left out, an anonymous multiplication
+declares no law, the default is false, and the call selects `"L"`. The result
+keeps all three positions, `"LRL"`.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+test given_option_overrides_a_law_default_both_ways {
+    assert printing_strip() == "LRL"
+}
+
+operator tiles_imprint<T>(x: T, y: T) -> T properties<i64> { associative, commutative }
+impl const fn tiles_imprint(x: i64, y: i64) -> i64 => x * y
+impl const fn tiles_imprint(x: str, y: str) -> str => x + y
+
+const fn margin<T>(f: const fn(T, T) -> T, edge: T) -> T
+    requires commutative(f) => f(edge, edge)
+
+const fn frame<T>(g: const fn(T, T) -> T, tile: T) -> T
+    requires commutative(g) => margin(g, tile)
+
+const fn mosaic() -> i64 => frame(tiles_imprint, 6)
+
+/**
+A wrapper that states the law its body's call requires gives its parameter on.
+`frame` requires `commutative(g)`, so its call of `margin` is admitted, and the
+`i64` operator supplies the law at the concrete call. `mosaic()` is `6 * 6`,
+36. This is the accepted control for the rejected `frame(overlay, 6)`.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+test wrapper_stating_the_law_forwards_a_lawful_callback {
+    assert mosaic() == 36
+}
+
+operator tickets_imprint<T>(x: T, y: T) -> T properties<i64> { associative, commutative }
+impl const fn tickets_imprint(x: i64, y: i64) -> i64 => x * y
+impl const fn tickets_imprint(x: str, y: str) -> str => x + y
+
+operator tickets_label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+impl const fn tickets_label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+    requires mark => "R"
+impl const fn tickets_label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+    requires !mark => "L"
+
+const fn ticket<T, const rotate: bool = commutative(g)>(g: const fn(T, T) -> T, sample: T) -> str
+    requires rotate in {true, false} => tickets_label{mark: rotate}(g, sample)
+
+const fn band() -> str {
+    return ticket(tickets_imprint, 5) + ticket(tickets_imprint, "y") + ticket{rotate: true}(tickets_imprint, "z")
+}
+
+/**
+A wrapper takes the law as its own boolean option and gives it on explicitly.
+The omitted default of `ticket` is true for `i64` and false for `str`, and the
+explicit `rotate: true` overrides it for `str`, so `band()` is `"RLR"`.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+test wrapper_forwards_its_own_law_option_explicitly {
+    assert band() == "RLR"
+}
+
+operator ribbon<T>(left: T, right: T) -> T properties<str> { associative }
+impl const fn ribbon(left: str, right: str) -> str => left + right
+
+operator bind_order<T>(f: const fn(T, T) -> T, left: T, right: T) -> T
+impl const fn bind_order<T>(f: const fn(T, T) -> T, left: T, right: T) -> T
+    requires commutative(f) => f(right, left)
+impl const fn bind_order<T>(f: const fn(T, T) -> T, left: T, right: T) -> T
+    requires !commutative(f) => f(left, right)
+
+const fn title() -> str => bind_order(ribbon, "end", "paper")
+
+/**
+Of two candidates with complementary law requirements, only one is admitted.
+`ribbon` records only `associative` for `str`, so the candidate requiring
+`commutative(f)` is not admitted and the one requiring `!commutative(f)` is.
+It keeps operand order, and `title()` is `"endpaper"`.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+test negated_law_candidate_survives_and_keeps_operand_order {
+    assert title() == "endpaper"
+}

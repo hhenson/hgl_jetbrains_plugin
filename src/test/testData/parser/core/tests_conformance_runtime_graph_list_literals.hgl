@@ -1,0 +1,92 @@
+module conformance.runtime part graph_list_literals
+
+# EXPR-9: each listed occurrence supplies a position, even for the same port.
+fn repeated(value: i64) -> list<i64, 2> => [value, value]
+
+/**
+Each listed occurrence of a connection supplies its own position.
+
+Rules:
+    EXPR-9
+
+Status:
+    agreed
+*/
+test repeated_connection {
+    assert eval repeated([1, 4]) == [[1, 1], [4, 4]]
+}
+
+fn second_position(values: list<i64, 2>) -> i64 => values[1]
+
+fn selected(left: i64, right: i64) -> i64 {
+    let values: list<i64, 2> = [right, left + 1]
+    return second_position(values)
+}
+
+/**
+A list of connections holds its entries in written order and is passed to
+a call.
+
+Rules:
+    EXPR-9
+
+Status:
+    agreed
+*/
+test ordered_entries_supply_a_call {
+    assert eval selected([1, 3], [6, 8]) == [2, 4]
+}
+
+fn constant_beside_connection(value: i64) -> list<i64, 2> => [17, value]
+
+/**
+An ordinary value listed beside a connection is wired as a constant.
+
+Rules:
+    EXPR-9, FN-3
+
+Status:
+    agreed
+*/
+test ordinary_entry_is_a_constant_connection {
+    assert eval constant_beside_connection([4]) == [[17, 4]]
+}
+
+fn nested_lists(value: i64) -> list<list<i64, 2>, 2> =>
+    [[value, value + 1], [value + 2, value]]
+
+/**
+The entries of a list of connections may themselves be lists of
+connections.
+
+Rules:
+    EXPR-9, TYPE-10
+
+Status:
+    agreed
+*/
+test entries_can_be_fixed_list_connections {
+    assert eval nested_lists([2]) == [[[2, 3], [4, 2]]]
+}
+
+# GEN-5, TYPE-10, RED-1: inline entries give the fixed reducer its extent.
+fn inline_sum(a: i64, b: i64) -> i64 => reduce(add_, [a, b])
+fn bound_sum(a: i64, b: i64) -> i64 {
+    let pair: list<i64, 2> = [a, b]
+    return reduce(add_, pair)
+}
+
+/**
+Entries written in a call give a fixed-size reduction its extent, as a
+bound list does, and only valid entries are reduced.
+
+Rules:
+    GEN-5, TYPE-10, RED-1, RED-2
+
+Status:
+    agreed
+*/
+test reduced_inline_connections {
+    assert eval inline_sum([3, 5, _], [4, _, 9]) == [7, 9, 14]
+    assert eval bound_sum([3, 5, _], [4, _, 9]) == [7, 9, 14]
+}

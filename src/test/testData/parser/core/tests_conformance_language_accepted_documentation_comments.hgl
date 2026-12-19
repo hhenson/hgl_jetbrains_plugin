@@ -1,0 +1,96 @@
+module conformance.language.accepted part documentation_comments
+
+/** The deepest level a gloss is kept to. */
+const gloss_depth: i64 = 10
+
+/** A two-sided quote. */
+struct GlossQuote {
+    /** The bid. */
+    bid: i64
+    /** The offer. */
+    offer: i64
+}
+
+/** A side of a quote. */
+enum GlossSide {
+    /** The bid side. */
+    buy,
+    /** The offer side. */
+    sell,
+}
+
+/** Halve a value. */
+operator gloss_halve(value: i64) -> i64
+
+/** Halve an integer, rounding toward negative infinity. */
+impl const fn gloss_halve(value: i64) -> i64 => value // 2
+
+# An ordinary comment is a comment, and documents nothing.
+/** Blank lines may stand between a comment and its declaration. */
+
+
+const gloss_spaced: i64 = 4
+
+/** Double a value. */
+const fn gloss_doubled(value: i64) -> i64 => value * 2
+
+/**
+A documentation comment documents the declaration after it: here a constant,
+a struct and each field, an enum and each member, an operator and its
+candidate, a function, this test and the test's helper. Only whitespace stands
+between `gloss_spaced`'s comment and the constant. An ordinary comment is
+still a comment, wherever it stands. No comment is unattached or repeated, so
+the module is checked without a documentation error.
+
+Rules:
+    SDOC-1
+
+Status:
+    agreed
+*/
+test a_documentation_comment_documents_the_declaration_after_it {
+    /** The spread of a quote. */
+    const fn spread(quote: GlossQuote) -> i64 => quote.offer - quote.bid
+    assert spread(GlossQuote(bid: 3, offer: 5)) == 2
+    assert gloss_halve(gloss_depth) == 5
+    assert gloss_doubled(gloss_spaced) == 8
+    assert GlossSide.buy != GlossSide.sell
+}
+
+/**
+A fenced `hgl` block in an `Examples:` section is a named test of this module,
+known by the declaration the comment documents and its place among the
+comment's examples: the run holds this test and its examples 1 and 2 as cases.
+The first names `gloss_doubled` as a test of this module would. The second
+declares a helper of its own, as a test may. A block whose info string is
+`hgl no-run`, and an `hgl` block under `Notes:`, are neither checked nor run:
+neither is HGL, and the module is still checked without error.
+
+Examples:
+    ~~~hgl
+    assert gloss_doubled(2) == 4
+    ~~~
+
+    ```hgl
+    const fn add_one(value: i64) -> i64 => value + 1
+    assert add_one(gloss_doubled(1)) == 3
+    ```
+
+    ```hgl no-run
+    assert gloss_doubled(
+    ```
+
+Notes:
+    ```hgl
+    assert gloss_doubled(
+    ```
+
+Rules:
+    SDOC-9, TST-14
+
+Status:
+    agreed
+*/
+test an_example_in_a_comment_is_a_test_of_its_module {
+    assert gloss_doubled(0) == 0
+}

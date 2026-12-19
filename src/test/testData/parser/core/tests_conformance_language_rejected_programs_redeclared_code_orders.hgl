@@ -1,0 +1,5 @@
+module conformance.redeclared_code.orders
+
+errors { "order.lot" }
+
+export const fn lot_size() -> i64 => 100

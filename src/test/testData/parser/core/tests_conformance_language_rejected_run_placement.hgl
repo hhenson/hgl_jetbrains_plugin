@@ -1,0 +1,44 @@
+module conformance.language.rejected part run_placement
+
+# A node that publishes each reading.
+fn placed_reading(reading: i64) -> i64 {
+    when { return reading }
+}
+
+/**
+No function body writes an eval: a run statement stands only among the own
+statements of a test or of an application. The eval in this module's
+function rejects where its word stands with the code `run.position`.
+
+Rules:
+    RUN-3
+
+Status:
+    agreed
+*/
+const fn a_reading_evaluated_in_a_function() -> i64 {
+    # expect-error(phase, "run.position")
+    let seen = eval placed_reading(reading: [7])
+    return 7
+}
+
+/**
+A helper a test declares is a function body, so it writes no eval either.
+Consuming its value in the test does not admit the eval, which rejects
+with the code `run.position`. The eval belongs among the test's own
+statements, and the helper may take its trace as an argument.
+
+Rules:
+    RUN-3, TST-1, TST-16
+
+Status:
+    agreed
+*/
+test a_helper_of_a_test_evaluates_a_reading {
+    const fn helper() -> i64 {
+        # expect-error(phase, "run.position")
+        let seen = eval placed_reading(reading: [7])
+        return 7
+    }
+    assert helper() == 7
+}

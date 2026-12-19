@@ -1,0 +1,51 @@
+module conformance.language.rejected part line_breaks_crlf
+
+/**
+Two statements on one physical line are rejected. The rejection is at the line
+of `let two`, so a count of the breaks before it that is too high or too low
+moves it to another line.
+
+Rules:
+    LEX-15, LEX-6
+
+Status:
+    agreed
+*/
+const fn crlf_counted_lines() -> i64 {
+    let one = 1
+    let reduced = one +
+        1
+    let half = reduced //
+        1
+    # expect-error(parse, "syntax.expected_token")
+    let two = 2 let three = 3
+    return two
+}
+
+# expect-error(parse, "string.unclosed")
+/**
+A `\` directly before the line break of an unclosed string belongs to the
+string. The break stays a newline of its own, so the next line is a
+declaration again.
+
+Rules:
+    LEX-15, LEX-2
+
+Status:
+    agreed
+*/
+const CRLF_UNCLOSED: str = "a\
+/**
+The declaration after the unclosed string is read as source: it is not
+swallowed by the string's recovery, so its own rejection is reported.
+
+Rules:
+    LEX-15, LEX-2
+
+Status:
+    agreed
+*/
+const fn crlf_resumed() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return true
+}

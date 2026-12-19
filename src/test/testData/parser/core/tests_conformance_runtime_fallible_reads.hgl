@@ -206,3 +206,364 @@ test a_connection_reads_a_fallible_nullable_success {
     assert raises("value.null") { eval read_checked_optional_connection(value: [8, 0]) }
     assert raises("value.index_out_of_range") { eval read_checked_optional_connection(value: [8, -1]) }
 }
+
+fn checked(input: i64) -> result<i64, error> {
+    when {
+        if input < 0 { return err(error(message: "invalid input", code: "convert.invalid")) }
+        return ok(input)
+    }
+}
+
+fn require_output(input: i64) -> i64 => checked(input)
+fn nullable_output(input: i64) -> i64? => checked(input)
+
+fn relay_result<T>(take: bool, ref target: T) -> ref T {
+    when modified(take) { return target }
+}
+
+fn relay_whole(take: bool, input: i64) -> result<i64, error> => relay_result(take, checked(input))
+fn relay_value(take: bool, input: i64) -> i64 => relay_result(take, checked(input))
+
+fn designate_value(take: bool, value: i64) -> ref i64 {
+    when modified(take) { return value }
+}
+
+fn designate_held(take: bool, input: i64) -> i64 {
+    let held = checked(input)
+    return designate_value(take, held)
+}
+
+/**
+Result connections can be relayed whole, as values, or as nullable values.
+
+Rules:
+    ERR-5, ERR-12, ERR-15
+
+Status:
+    agreed
+*/
+test forms {
+    assert eval checked(input: [1, -1]) ==
+        [ok(1), err(error(message: "invalid input", code: "convert.invalid"))]
+    assert eval require_output(input: [1, 2]) == [1, 2]
+    assert raises("convert.invalid") { eval require_output(input: [1, -1]) }
+    assert eval nullable_output(input: [1, -1, 2]) == [1, null, 2]
+    assert eval relay_whole(take: [true, _], input: [1, -1]) ==
+        [ok(1), err(error(message: "invalid input", code: "convert.invalid"))]
+    assert eval relay_value(take: [true, _], input: [1, 2]) == [1, 2]
+    assert raises("convert.invalid") { eval relay_value(take: [true, _], input: [1, -1]) }
+    assert eval designate_held(take: [true, _], input: [1, 2]) == [1, 2]
+}
+
+fn consuming(value: i64, enabled: bool) -> i64 {
+    when modified(enabled) && valid(value) {
+        if enabled { return value }
+        return 0
+    }
+}
+
+fn reading_outcome(input: i64, enabled: bool) -> i64 {
+    let held = checked(input)
+    return consuming(held, enabled)
+}
+
+fn reading_nullable(input: i64, enabled: bool) -> i64 {
+    let held: i64? = checked(input)
+    return consuming(held, enabled)
+}
+
+fn capture_reader(input: i64, enabled: bool) -> error {
+    let held = checked(input)
+    return capture(consuming, held, enabled).error
+}
+
+fn combine(first: i64, second: i64) -> i64 {
+    when { return first + second }
+}
+
+fn ordered_reads(input: i64) -> i64 {
+    let failure = checked(input)
+    let nullable: i64? = checked(input)
+    return combine(failure, nullable)
+}
+
+const fn checked_list(input: i64) -> result<list<i64>, error> {
+    if input < 0 { return err(error(message: "invalid input", code: "convert.invalid")) }
+    return ok([input])
+}
+
+const fn first_item(values: list<i64>) -> i64 => values[0]
+
+fn consuming_list(values: list<i64>) -> i64 {
+    when { return first_item(values) }
+}
+
+fn reading_list(input: i64) -> i64 {
+    let held = checked_list(input)
+    return consuming_list(held)
+}
+
+fn waiting_for_an_input(input: i64, delayed: i64) -> i64 {
+    let held = checked(input)
+    return combine(held, delayed)
+}
+
+const fn add_inputs(left: i64, right: i64) -> i64 => left + right
+
+fn lifted_waiting_for_an_input(input: i64, delayed: i64) -> i64 {
+    let held = checked(input)
+    return add_inputs(held, delayed)
+}
+
+fn when_present(value: i64?) -> i64 {
+    when {
+        if value != null { return value }
+        return 0
+    }
+}
+
+fn checking_for_null(input: i64) -> i64 {
+    let held = checked(input)
+    return when_present(held)
+}
+
+fn consume_pack(items: ...i64{2}) -> i64 {
+    when { return 7 }
+}
+
+fn capture_pack(input: i64, other: i64) -> error {
+    let held = checked(input)
+    return capture(consume_pack, other, held).error
+}
+
+/**
+A result failure is read where its consumer stands, including captured and lifted consumers.
+
+Rules:
+    ERR-5, ERR-12, ERR-15
+
+Status:
+    agreed
+*/
+test reads_in_the_consumer {
+    assert eval reading_outcome(input: [1, 7], enabled: [false, true]) == [0, 7]
+    assert eval reading_nullable(input: [1, 7], enabled: [false, true]) == [0, 7]
+    assert raises("convert.invalid") { eval reading_outcome(input: [-1], enabled: [true]) }
+    assert raises("value.null") { eval reading_nullable(input: [-1], enabled: [true]) }
+    assert eval capture_reader(input: [-1], enabled: [true]) ==
+        [error(message: "invalid input", code: "convert.invalid")]
+    assert eval ordered_reads(input: [2]) == [4]
+    assert raises("convert.invalid") { eval ordered_reads(input: [-1]) }
+    assert eval reading_list(input: [7]) == [7]
+    assert raises("convert.invalid") { eval reading_list(input: [-1]) }
+    # An Err fails its consumer on the publication cycle regardless of
+    # whether the handler would read the input (ERR-15, owner's ruling).
+    assert raises("convert.invalid") { eval reading_outcome(input: [-1], enabled: [false]) }
+    assert raises("convert.invalid") { eval reading_outcome(input: [-1], enabled: [_]) }
+    assert raises("convert.invalid") { eval waiting_for_an_input(input: [-1], delayed: [_]) }
+    assert raises("convert.invalid") { eval lifted_waiting_for_an_input(input: [-1], delayed: [_]) }
+    assert eval checking_for_null(input: [7, -1, 9]) == [7, 0, 9]
+    assert eval capture_pack(input: [-1], other: [_]) ==
+        [error(message: "invalid input", code: "convert.invalid")]
+}
+
+# ERR-5, ERR-12 and ERR-15: reading a failure runs where the expression
+# stands. Custom error types return from the enclosing function.
+const fn local_checked(input: i64) -> result<i64, error> {
+    if input < 0 { return err(error(message: "invalid input", code: "convert.invalid")) }
+    return ok(input)
+}
+
+# ERR-15: one implicit result read outranks two, in either phase.
+operator fewer_reads<A, B>(left: A, right: B) -> i64
+impl const fn fewer_reads(left: result<i64, error>, right: i64) -> i64 => right
+impl const fn fewer_reads(left: i64, right: i64) -> i64 => left + right
+
+operator temporal_fewer_reads<A, B>(left: A, right: B) -> i64
+impl fn temporal_fewer_reads(left: result<i64, error>, right: i64) -> i64 {
+    when { return right }
+}
+impl fn temporal_fewer_reads(left: i64, right: i64) -> i64 {
+    when { return left + right }
+}
+
+fn fewer_reads_in_hook(left: i64, right: i64) -> i64 {
+    when { return fewer_reads(local_checked(left), local_checked(right)) }
+}
+
+fn fewer_reads_in_graph(left: i64, right: i64) -> i64 =>
+    temporal_fewer_reads(checked(left), checked(right))
+
+fn fewer_reads_lifted(left: i64, right: i64) -> i64 =>
+    fewer_reads(checked(left), checked(right))
+
+/**
+One implicit result read outranks two in value, hook, graph, and lifted calls.
+
+Rules:
+    ERR-15
+
+Status:
+    agreed
+*/
+test operator_prefers_fewer_result_reads {
+    assert fewer_reads(local_checked(-1), local_checked(2)) == 2
+    assert eval fewer_reads_in_hook(left: [-1], right: [2]) == [2]
+    assert eval fewer_reads_in_graph(left: [-1], right: [2]) == [2]
+    assert eval fewer_reads_lifted(left: [-1], right: [2]) == [2]
+    assert raises("convert.invalid") { eval fewer_reads_lifted(left: [3], right: [-1]) }
+}
+
+const fn custom(input: i64) -> result<i64, str> {
+    if input < 0 { return err("negative input") }
+    return ok(input)
+}
+
+const fn nested(input: i64, enabled: bool) -> result<i64, str> {
+    if enabled { return ok(10 + custom(input)) }
+    return ok(0)
+}
+
+const fn ordered(input: i64, index: i64) -> result<i64, error> {
+    let items = [5]
+    return ok(items[index] + local_checked(input))
+}
+
+/**
+Contextual result reads return custom errors and preserve the first failure in value code.
+
+Rules:
+    ERR-5, ERR-6, ERR-12, ERR-15
+
+Status:
+    agreed
+*/
+test contextual_returns {
+    let success = nested(2, true)
+    let failed = nested(-1, true)
+    let skipped = nested(-1, false)
+    assert is_ok(success) && is_err(failed) && is_ok(skipped)
+    if is_ok(success) { assert success.value == 12 }
+    if is_err(failed) { assert failed.error == "negative input" }
+    if is_ok(skipped) { assert skipped.value == 0 }
+    assert raises("convert.invalid") {
+        let required: i64 = local_checked(-1)
+    }
+    assert raises("value.index_out_of_range") { ordered(-1, 1) }
+}
+
+export fn from_source(const input: i64) -> i64 {
+    yield 0s: local_checked(input)
+}
+
+fn source_outcome(const input: i64) -> result<i64, error> {
+    yield 0s: local_checked(input)
+}
+
+fn require_source_outcome(const input: i64) -> i64 => source_outcome(input)
+
+fn from_start(value: i64, const input: i64) -> i64 {
+    start { let required: i64 = local_checked(input) }
+    when { return value }
+}
+
+fn from_stop(value: i64, const input: i64) -> i64 {
+    when { return value }
+    stop { let required: i64 = local_checked(input) }
+}
+
+fn from_build(const input: i64) -> i64 {
+    let required: i64 = local_checked(input)
+    return from_source(required)
+}
+
+/**
+Result reads raise their original failure in source, start, stop, and build phases.
+
+Rules:
+    ERR-5, ERR-12, ERR-15
+
+Status:
+    agreed
+*/
+test phase_failures {
+    assert eval from_source(input: 5) == [5]
+    assert raises("convert.invalid") { eval from_source(input: -1) }
+    assert eval require_source_outcome(input: 5) == [5]
+    assert raises("convert.invalid") { eval require_source_outcome(input: -1) }
+    assert raises("convert.invalid") { eval from_start(value: [1], input: -1) }
+    assert raises("convert.invalid") { eval from_stop(value: [1], input: -1) }
+    assert raises("convert.invalid") { eval from_build(input: -1) }
+}
+
+# SOURCE-2, ERR-12, ERR-15: a timestamp or delay is read before the payload.
+const fn checked_delay(admitted: bool) -> result<duration, error> {
+    if admitted { return ok(2us) }
+    return err(error(message: "invalid delay", code: "convert.invalid"))
+}
+
+fn yield_after(const admitted: bool, const divisor: i64) -> i64 {
+    yield checked_delay(admitted): 12 // divisor
+}
+
+fn yield_at(const target: datetime?) -> i64 {
+    yield target: 2
+}
+
+/**
+A yield reads its timestamp or delay before its payload.
+The order and the relative delay are SOURCE-2's proposed timing.
+
+Rules:
+    ERR-12, ERR-15, SOURCE-2
+
+Status:
+    proposed
+*/
+test contextual_yield_times {
+    let start_time = @2026-01-05T09:30:00Z
+    assert eval yield_after(admitted: true, divisor: 3) == [_, _, 4]
+    assert eval{start: start_time} yield_at(target: start_time) == [2]
+    assert raises("convert.invalid") { eval yield_after(admitted: false, divisor: 0) }
+    assert raises("value.null") { eval yield_at() }
+}
+
+fn store_forms(value: i64) -> bool {
+    inject global_state
+    when {
+        put(global_state, "present", value)
+        let found = get<i64>(global_state, "present")
+        let missing = get<i64>(global_state, "missing")
+        let present: i64 = get(global_state, "present")
+        let nullable: i64? = get<i64>(global_state, "missing")
+        if is_ok(found) {
+            return found.value == value && is_err(missing) && present == value && nullable == null
+        }
+        return false
+    }
+}
+
+fn nullable_store_publication(value: i64) -> i64? {
+    inject global_state
+    when { return get<i64>(global_state, "absent publication") }
+}
+
+fn typed_delta_publication(value: i64) -> i64? {
+    when { return delta<i64?>(value: value) }
+}
+
+/**
+Store reads and typed delta publications preserve result, nullable, and null payload forms.
+
+Rules:
+    ERR-5, ERR-6, ERR-12, ERR-15
+
+Status:
+    agreed
+*/
+test store_result_forms {
+    assert eval store_forms(value: [7, 0]) == [true, true]
+    assert eval nullable_store_publication(value: [7]) == [null]
+    assert eval typed_delta_publication(value: [7]) == [delta<i64?>(value: 7)]
+    assert eval nullable_store_publication(value: [7]) == [local_checked(-1)]
+}

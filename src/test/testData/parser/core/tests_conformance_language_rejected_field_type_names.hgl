@@ -1,0 +1,61 @@
+module conformance.language.rejected part field_type_names
+
+# expect-error(name, "name.unknown")
+/**
+The name `field_types` is given stands in a type position: one that nothing binds rejects.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+const fn unbound_field_types_name<S>(value: S) -> i64 requires each T in field_types(Missing) { T in {i64} } => 0
+
+# expect-error(type, "type.not_a_type")
+/**
+The name `field_types` is given binds a single type: the parameter `value` rejects.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+const fn parameter_field_types_name<S>(value: S) -> i64 requires each T in field_types(value) { T in {i64} } => 0
+
+# expect-error(type, "field_types.form")
+/**
+`field_types` is given one argument: given none, it rejects.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+const fn empty_field_types<S>(value: S) -> i64 requires each T in field_types() { T in {i64} } => 0
+
+# expect-error(type, "field_types.form")
+/**
+`field_types` is given one argument: given two, `S` and `U`, it rejects.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+const fn two_field_types<S, U>(value: S, other: U) -> i64 requires each T in field_types(S, U) { T in {i64} } => 0
+
+# expect-error(type, "field_types.form")
+/**
+`field_types` is given an argument written as a name: given `3`, it rejects.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+const fn literal_field_types<S>(value: S) -> i64 requires each T in field_types(3) { T in {i64} } => 0

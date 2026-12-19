@@ -1,0 +1,54 @@
+module conformance.language.rejected part identity_operands
+
+struct Unsummed {
+    amount: i64
+}
+
+/**
+The `invalid` option converts nothing: operands of two types have no candidate.
+The option's temporal candidates take two operands and a result of one type `T`
+that has `add_(T, T) -> T`. An `i64` and an `f64` are not one type, and the
+sum is rejected with `operator.no_candidate` where it is written.
+
+Rules:
+    TADD-1, TADD-2, OPS-9
+
+Status:
+    agreed
+*/
+fn identity_sum_of_two_types(left: i64, right: f64) -> f64 {
+    # expect-error(operator, "operator.no_candidate")
+    return left +{invalid: .identity} right
+}
+
+/**
+The `invalid` option invents no identity value: a type with no `add_` has no candidate.
+`Unsummed` declares no `add_(Unsummed, Unsummed) -> Unsummed`, so the sum with
+the option is rejected with `operator.no_candidate`.
+
+Rules:
+    TADD-2, OPS-9
+
+Status:
+    agreed
+*/
+fn identity_sum_without_add(left: Unsummed, right: Unsummed) -> Unsummed {
+    # expect-error(operator, "operator.no_candidate")
+    return left +{invalid: .identity} right
+}
+
+/**
+The difference needs `sub_(T, T) -> T` and `neg_(T) -> T`.
+Text has neither, so a difference of two texts with the option has no
+candidate, and nothing converts it to a number.
+
+Rules:
+    TADD-2, OPS-9
+
+Status:
+    agreed
+*/
+fn identity_difference_without_neg(left: str, right: str) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return left -{invalid: .identity} right
+}

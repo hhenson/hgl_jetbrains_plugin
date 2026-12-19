@@ -1,0 +1,82 @@
+module conformance.language.accepted part error_codes
+
+errors { "type.mismatch", "statement.no_effect" }
+
+const unlisted_code: str = "order.unlisted"
+
+const fn coded(message: str) -> error => error(message: message, code: unlisted_code)
+
+const fn recoded(cause: error) -> error => error(message: "order refused", code: cause.code)
+
+/**
+A code given by a constant's name is not checked: no module here declares `"order.unlisted"`.
+
+Rules:
+    ERR-16, ERR-4
+
+Status:
+    agreed
+*/
+test a_code_given_by_a_constant_name_is_not_checked {
+    let named = coded("named")
+    assert named.code == "order.unlisted"
+}
+
+/**
+A code given as another error's `.code` is not checked, whatever code that error holds.
+
+Rules:
+    ERR-16, ERR-4
+
+Status:
+    agreed
+*/
+test a_code_taken_from_another_error_is_not_checked {
+    let again = recoded(coded("cause"))
+    assert again.code == "order.unlisted"
+}
+
+/**
+An execution code of the catalogue is an accepted code of every module: `error(...)` writes `"value.null"`.
+
+Rules:
+    ERR-16, ERR-4
+
+Status:
+    agreed
+*/
+test an_execution_code_is_accepted_undeclared {
+    let null_read = error(message: "null read", code: "value.null")
+    assert null_read.code == "value.null"
+}
+
+/**
+A block may declare a code that the catalogue lists only as a source rejection or a warning.
+`type.mismatch` and `statement.no_effect` are no execution codes, so each is then a code of this module.
+
+Rules:
+    ERR-16, ERR-4
+
+Status:
+    agreed
+*/
+test a_block_declares_a_code_that_is_no_execution_code {
+    let mismatch = error(message: "mismatched order", code: "type.mismatch")
+    let idle = error(message: "idle order", code: "statement.no_effect")
+    assert mismatch.code == "type.mismatch"
+    assert idle.code == "statement.no_effect"
+}
+
+/**
+`errors` begins a block only as a top-level item before `{`: elsewhere it is an ordinary name.
+
+Rules:
+    ERR-16
+
+Status:
+    agreed
+*/
+test errors_is_a_name_outside_its_block {
+    let errors = 1
+    assert errors == 1
+}

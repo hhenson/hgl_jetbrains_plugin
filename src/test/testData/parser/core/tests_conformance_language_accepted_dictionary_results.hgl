@@ -1,0 +1,31 @@
+module conformance.language.accepted part dictionary_results
+
+# ERR-6: held null is an ok of null, missing is an err, and a
+# required read of a non-nullable dictionary value raises absence.
+/**
+Dictionary `get` distinguishes a held null, a missing key, and a required read of an absent value.
+
+Rules:
+    ERR-5, ERR-6, ERR-12, ERR-15
+
+Status:
+    agreed
+*/
+test dictionary_forms {
+    let nullable: dict<str, i64?> = {"present": null}
+    let found: result<i64?, error> = get(nullable, "present")
+    let missing: result<i64?, error> = get(nullable, "missing")
+    assert is_ok(found)
+    if is_ok(found) { assert found.value == null }
+    assert is_err(missing)
+    if is_err(missing) { assert missing.error.code == "value.missing_key" }
+
+    let values: dict<str, i64> = {"present": 17}
+    let required: i64 = get(values, "present")
+    let optional: i64? = get(values, "missing")
+    assert required == 17
+    assert optional == null
+    assert raises("value.missing_key") {
+        let absent: i64 = get(values, "missing")
+    }
+}

@@ -1,0 +1,14 @@
+module conformance.language.rejected part text_blocks
+
+# expect-error(parse, "string.malformed_text_block")
+/**
+`"""` opens a text block only when a line break directly follows it, so a block
+written on one line rejects.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+const BLOCK_ON_ONE_LINE: str = """text"""

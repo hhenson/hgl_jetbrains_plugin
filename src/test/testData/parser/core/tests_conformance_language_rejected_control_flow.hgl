@@ -1,0 +1,288 @@
+module conformance.language.rejected part control_flow
+
+enum Lane { slow, fast }
+
+/**
+A hook's `for` reads what it traverses, so one over a `ref` parameter rejects.
+
+Rules:
+    CTRL-8, FN-16
+
+Status:
+    agreed
+*/
+fn reference_traversal(ref items: list<i64>) -> i64 {
+    when modified(items) {
+        var total = 0
+        # expect-error(phase, "ref.read")
+        for item in items { total += item }
+        return total
+    }
+}
+
+/**
+`if { ready }` has no condition before its first brace.
+
+Rules:
+    CTRL-9
+
+Status:
+    agreed
+*/
+const fn braced_condition(ready: bool) -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    if { ready } { return 1 }
+    return 0
+}
+
+/**
+A number is not a condition of an `if` in a value function.
+
+Rules:
+    CTRL-10
+
+Status:
+    agreed
+*/
+const fn numeric_if(count: i64) -> i64 {
+    # expect-error(type, "type.mismatch")
+    if count { return 1 }
+    return 0
+}
+
+/**
+A number is not a condition of a `while` in a value function.
+
+Rules:
+    CTRL-10
+
+Status:
+    agreed
+*/
+const fn numeric_while(count: i64) -> i64 {
+    var left = count
+    # expect-error(type, "type.mismatch")
+    while left { left -= 1 }
+    return left
+}
+
+# expect-error(type, "return.missing")
+/**
+A value function whose body ends in an assignment has no value to return.
+
+Rules:
+    CTRL-10, FN-7
+
+Status:
+    agreed
+*/
+const fn ends_in_assignment(value: i64) -> i64 {
+    var next = value
+    next += 1
+}
+
+/**
+The two branches of an `if` used as a value have one type.
+
+Rules:
+    CTRL-10, EXPR-9
+
+Status:
+    agreed
+*/
+const fn two_branch_types(open: bool) -> i64 {
+    # expect-error(type, "type.mismatch")
+    let value = if open { 1 } else { "one" }
+    return 0
+}
+
+/**
+A `null` written as a branch where a `T` is expected rejects.
+
+Rules:
+    CTRL-10, TYPE-14
+
+Status:
+    agreed
+*/
+const fn null_branch(open: bool) -> i64 {
+    # expect-error(type, "type.mismatch")
+    let value: i64 = if open { 1 } else { null }
+    return value
+}
+
+/**
+An `if` with no `else` does not assign a `var` after it.
+
+Rules:
+    CTRL-11, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_without_else(open: bool) -> i64 {
+    var outcome: i64
+    if open { outcome = 1 }
+    # expect-error(name, "binding.unassigned")
+    return outcome
+}
+
+/**
+A branch that neither assigns the `var` nor returns leaves it unassigned.
+
+Rules:
+    CTRL-11, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_by_one_branch(open: bool) -> i64 {
+    var outcome: i64
+    if open {
+        outcome = 1
+    } else {
+        let unused = 2
+    }
+    # expect-error(name, "binding.unassigned")
+    return outcome
+}
+
+/**
+A `switch` that leaves values out does not assign a `var` after it.
+
+Rules:
+    CTRL-11, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_without_default(value: i64) -> i64 {
+    var outcome: i64
+    switch value {
+    case 0:
+        outcome = 1
+    case 1:
+        outcome = 2
+    }
+    # expect-error(name, "binding.unassigned")
+    return outcome
+}
+
+/**
+A `switch` that covers part of an enum does not assign a `var` after it.
+
+Rules:
+    CTRL-11, CTRL-6
+
+Status:
+    agreed
+*/
+const fn assigned_by_part_of_an_enum(lane: Lane) -> i64 {
+    var outcome: i64
+    switch lane {
+    case Lane.slow:
+        outcome = 1
+    }
+    # expect-error(name, "binding.unassigned")
+    return outcome
+}
+
+/**
+A case that neither assigns the `var` nor returns leaves it unassigned.
+
+Rules:
+    CTRL-11, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_by_some_cases(value: i64) -> i64 {
+    var outcome: i64
+    switch value {
+    case 0:
+        outcome = 1
+    default:
+        let unused = 2
+    }
+    # expect-error(name, "binding.unassigned")
+    return outcome
+}
+
+/**
+A `for` body may run no times, so it does not assign a `var`.
+
+Rules:
+    CTRL-11, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_by_a_for(items: list<i64>) -> i64 {
+    var outcome: i64
+    for item in items { outcome = item }
+    # expect-error(name, "binding.unassigned")
+    return outcome
+}
+
+/**
+A `while` body may run no times, so it does not assign a `var`.
+
+Rules:
+    CTRL-11, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_by_a_while(open: bool) -> i64 {
+    var outcome: i64
+    var again = open
+    while again {
+        outcome = 1
+        again = false
+    }
+    # expect-error(name, "binding.unassigned")
+    return outcome
+}
+
+/**
+Outside an unrolled pass and on a condition other than `key in arg_keys(Ps)`,
+a graph `if` checks both its branches even when its condition is a constant
+`true`.
+
+Rules:
+    CTRL-16, CTRL-13
+
+Status:
+    agreed
+*/
+fn constant_branch_outside_unrolled_pass() -> i64 {
+    if true {
+        1
+    } else {
+        # expect-error(type, "type.mismatch")
+        "wrong"
+    }
+}
+
+/**
+A graph `for` over a connection of a fixed-size list binds a connection, not a
+constant, so an `if` on the loop variable is a temporal `if` that checks both
+its branches.
+
+Rules:
+    CTRL-16, CTRL-13
+
+Status:
+    agreed
+*/
+fn fixed_list_loop_branch_is_temporal(items: list<i64, 2>) -> i64 {
+    for item in items {
+        if item > 0 {
+            return item
+        } else {
+            # expect-error(type, "type.mismatch")
+            return "wrong"
+        }
+    }
+    return 0
+}

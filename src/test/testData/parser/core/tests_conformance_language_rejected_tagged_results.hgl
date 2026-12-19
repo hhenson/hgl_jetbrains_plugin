@@ -1,0 +1,16 @@
+module conformance.language.rejected part tagged_results
+
+/**
+A constructor whose place expects no complete result type rejects: an
+untyped local gives `ok(7)` no `result<T,E>` to read its payload as.
+
+Rules:
+    ERR-2
+
+Status:
+    agreed
+*/
+test an_untyped_local_gives_ok_no_context {
+    # expect-error(type, "result.context_type")
+    let outcome = ok(7)
+}

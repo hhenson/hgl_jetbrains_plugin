@@ -1,0 +1,327 @@
+module conformance.runtime part var_places
+
+# FN-15: `var` parameters bound to the same place (or overlapping places
+# under one root) and `list<bool>` element mutation.
+
+struct IntPair {
+    x: i64
+    y: i64
+}
+
+struct FlagBox {
+    flags: list<bool>
+}
+
+const fn assign_both(var a: i64, var b: i64) {
+    a = 11
+    b = 22
+}
+
+const fn reverse_assign(var a: i64, var b: i64) {
+    b = 22
+    a = 11
+}
+
+const fn independent(var a: i64, var b: i64) {
+    a = 100
+    b = b + 5
+}
+
+const fn both_valued(var a: i64, var b: i64) -> i64 {
+    b = 22
+    a = 11
+    return a + b
+}
+
+const fn fail_after_both(var a: i64, var b: i64) {
+    b = 22
+    a = 11
+    let missing = [1][5]
+}
+
+const fn assign_three(var a: i64, var b: i64, var c: i64) {
+    c = 30
+    b = 20
+    a = 10
+}
+
+const fn swap<T>(var a: T, var b: T) {
+    let kept = a
+    a = b
+    b = kept
+}
+
+const fn both_lists(var a: list<str>, var b: list<str>) {
+    append(a, "a")
+    append(b, "b")
+}
+
+const fn append_and_set(var xs: list<i64>, var elem: i64) {
+    append(xs, 99)
+    elem = 42
+}
+
+const fn set_and_append(var elem: i64, var xs: list<i64>) {
+    elem = 42
+    append(xs, 99)
+}
+
+const fn clear_and_set(var xs: list<i64>, var elem: i64) {
+    xs = []
+    elem = 42
+}
+
+const fn set_flag(var v: bool) {
+    v = true
+}
+
+const fn flip_flag(var v: bool) {
+    v = !v
+}
+
+const fn set_flag_valued(var v: bool) -> bool {
+    v = true
+    return v
+}
+
+const fn set_flag_from_snapshot(var v: bool, snapshot: list<bool>) {
+    v = !snapshot[0]
+}
+
+const fn both_bool(var a: bool, var b: bool) {
+    b = true
+    a = false
+}
+
+const fn append_and_flip_bool(var xs: list<bool>, var bit: bool) {
+    append(xs, true)
+    bit = !bit
+}
+
+const fn set_generic<T>(var target: T, value: T) {
+    target = value
+}
+
+const fn with_default(var a: i64, var b: i64, inc: i64 = 100) {
+    a += inc
+    b += inc + 1
+}
+
+fn stateful_var_places(trigger: i64) -> tuple<i64, bool> {
+    state count: i64 = 0
+    state flags: list<bool> = [false, false]
+    when {
+        reverse_assign(count, count)
+        set_flag(flags[1])
+        return (count + trigger, flags[1])
+    }
+}
+
+const fn changed() -> i64 {
+    var x = 0
+    assign_both(x, x)
+    return x
+}
+
+const fn updated() -> bool {
+    var a = [false]
+    set_flag(a[0])
+    return a[0]
+}
+
+/**
+A call that gives one place to several `var` parameters gives the place each
+parameter's final value in the order of the parameters, so the last one
+wins, whatever order the body assigned them in and whether the arguments
+are named. A call that fails keeps what its parameters held when it failed.
+
+This test holds no `eval`. It stays beside `state_places_in_node_hook`, whose
+node calls `reverse_assign` (CONF-2).
+
+Rules:
+    FN-15
+
+Status:
+    agreed
+*/
+test same_place_copyout {
+    assert changed() == 22
+
+    var x = 0
+    reverse_assign(x, x)
+    assert x == 22
+
+    var y = 7
+    independent(y, y)
+    assert y == 12
+
+    var named = 0
+    assign_both(b: named, a: named)
+    assert named == 22
+    named = 0
+    reverse_assign(b: named, a: named)
+    assert named == 22
+
+    var valued = 0
+    both_valued(valued, valued)
+    assert valued == 22
+
+    var failed = 0
+    assert raises("value.index_out_of_range") {
+        fail_after_both(failed, failed)
+    }
+    assert failed == 22
+
+    var shared = 0
+    var other = 0
+    assign_three(shared, other, shared)
+    assert shared == 30 && other == 20
+
+    var words = ["start"]
+    both_lists(words, words)
+    assert words == ["start", "b"]
+
+    var defaulted = 1
+    with_default(defaulted, defaulted)
+    assert defaulted == 102
+
+    var pair_tuple = (10, 20)
+    swap(pair_tuple[0], pair_tuple[1])
+    assert pair_tuple == (20, 10)
+    reverse_assign(pair_tuple[0], pair_tuple[0])
+    assert pair_tuple == (22, 10)
+}
+
+/**
+`var` parameters given a place and a place inside it, under one root, are
+written back in the order of the parameters: a later write into an element
+lands in the list an earlier parameter wrote, and fails where that list no
+longer has the element.
+
+This test holds no `eval`. It stays beside `state_places_in_node_hook`, whose
+node calls `reverse_assign` (CONF-2).
+
+Rules:
+    FN-15, EXPR-7
+
+Status:
+    agreed
+*/
+test same_root_nested_places {
+    var nums = [10, 20]
+    swap(nums[0], nums[1])
+    assert nums == [20, 10]
+    swap(nums[0], nums[0])
+    assert nums == [20, 10]
+    reverse_assign(nums[1], nums[1])
+    assert nums == [20, 22]
+
+    var grown = [1, 2]
+    append_and_set(grown, grown[0])
+    assert grown == [42, 2, 99]
+
+    var overwritten = [1, 2]
+    set_and_append(overwritten[0], overwritten)
+    assert overwritten == [1, 2, 99]
+
+    var cleared = [1, 2]
+    assert raises("value.index_out_of_range") {
+        clear_and_set(cleared, cleared[0])
+    }
+    assert cleared == []
+
+    var pair = IntPair(x: 1, y: 2)
+    swap(pair.x, pair.y)
+    assert pair == IntPair(x: 2, y: 1)
+    reverse_assign(pair.x, pair.x)
+    assert pair == IntPair(x: 22, y: 1)
+}
+
+/**
+An element of a `list<bool>`, at any depth and of any size, is a place a
+`var` parameter takes, and its index is evaluated once.
+
+This test holds no `eval`. It stays beside `state_places_in_node_hook`, whose
+node calls `set_flag` (CONF-2).
+
+Rules:
+    FN-15, EXPR-2
+
+Status:
+    agreed
+*/
+test list_bool_element_mutation {
+    assert updated()
+
+    var unbounded_flags: list<bool, unbounded> = [false, false]
+    set_flag(unbounded_flags[1])
+    assert unbounded_flags == [false, true]
+
+    var fixed_flags: list<bool, 2> = [false, true]
+    set_flag(fixed_flags[0])
+    assert fixed_flags == [true, true]
+    fixed_flags = [true, false]
+    swap(fixed_flags[0], fixed_flags[1])
+    assert fixed_flags == [false, true]
+
+    var bits = [false, true]
+    flip_flag(bits[0])
+    flip_flag(bits[1])
+    assert bits == [true, false]
+
+    var valued = [false]
+    set_flag_valued(valued[0])
+    assert valued == [true]
+
+    var hits = 0
+    var once = [false, false]
+    set_flag(once[{
+        hits += 1
+        1
+    }])
+    assert hits == 1 && once == [false, true]
+
+    var matrix: list<list<bool>> = [[false, false], [true, false]]
+    set_flag(matrix[0][1])
+    assert matrix == [[false, true], [true, false]]
+
+    var boxed = FlagBox(flags: [false, false])
+    set_flag(boxed.flags[1])
+    assert boxed.flags == [false, true]
+
+    var pair = [true, false]
+    swap(pair[0], pair[1])
+    assert pair == [false, true]
+    both_bool(pair[0], pair[0])
+    assert pair == [true, true]
+
+    var growing = [false]
+    append_and_flip_bool(growing, growing[0])
+    assert growing == [true, true]
+
+    var generic_bits = [false]
+    set_generic(generic_bits[0], true)
+    assert generic_bits == [true]
+
+    var snapshot_bits = [false]
+    set_flag_from_snapshot(snapshot_bits[0], snapshot_bits)
+    assert snapshot_bits == [true]
+
+    var tuple_bits = ([false, false], 1)
+    set_flag(tuple_bits[0][1])
+    assert tuple_bits == ([false, true], 1)
+}
+
+/**
+A hook's `state` and an element of one are places a value function's `var`
+parameters take, and the node returns what the calls wrote.
+
+Rules:
+    FN-15, EXPR-3
+
+Status:
+    agreed
+*/
+test state_places_in_node_hook {
+    assert eval stateful_var_places(trigger: [1]) == [(23, true)]
+}

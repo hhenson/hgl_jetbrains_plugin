@@ -1,0 +1,70 @@
+module conformance.language.accepted part numeric_comparison_options
+
+const fn close_by_infix(left: f64, right: f64, tolerance: f64) -> bool =>
+    left =={abs: tolerance} right
+
+const fn close_by_name(left: f64, right: f64, tolerance: f64) -> bool =>
+    eq_{abs: tolerance}(left, right)
+
+const fn apart_by_infix(left: f64, right: f64, tolerance: f64) -> bool =>
+    left !={abs: tolerance} right
+
+const fn apart_by_name(left: f64, right: f64, tolerance: f64) -> bool =>
+    ne_{abs: tolerance}(left, right)
+
+const fn relatively_close_by_infix(left: f64, right: f64, tolerance: f64) -> bool =>
+    left =={rel: tolerance} right
+
+const fn relatively_close_by_name(left: f64, right: f64, tolerance: f64) -> bool =>
+    eq_{rel: tolerance}(left, right)
+
+const fn relatively_apart_by_infix(left: f64, right: f64, tolerance: f64) -> bool =>
+    left !={rel: tolerance} right
+
+const fn relatively_apart_by_name(left: f64, right: f64, tolerance: f64) -> bool =>
+    ne_{rel: tolerance}(left, right)
+
+/**
+In a value function an absolute tolerance is a value for the current call,
+in either spelling. One function compares 1.0 with 1.125, a gap of 0.125:
+called with 0.25 the operands are equal, and called with 0.0625 they are not.
+Each value is an exact binary fraction.
+
+Rules:
+    NUM-11, EXPR-14
+
+Status:
+    agreed
+*/
+test an_absolute_tolerance_varies_across_value_calls {
+    assert close_by_infix(1.0, 1.125, 0.25)
+    assert !close_by_infix(1.0, 1.125, 0.0625)
+    assert close_by_name(1.0, 1.125, 0.25)
+    assert !close_by_name(1.0, 1.125, 0.0625)
+    assert !apart_by_infix(1.0, 1.125, 0.25)
+    assert apart_by_infix(1.0, 1.125, 0.0625)
+    assert !apart_by_name(1.0, 1.125, 0.25)
+    assert apart_by_name(1.0, 1.125, 0.0625)
+}
+
+/**
+In a value function a relative tolerance is a value for the current call, in
+either spelling. One function compares 8.0 with 10.0, a gap of 2.0: called
+with 0.25 the operands are equal, and called with 0.125 they are not.
+
+Rules:
+    NUM-11, EXPR-14
+
+Status:
+    agreed
+*/
+test a_relative_tolerance_varies_across_value_calls {
+    assert relatively_close_by_infix(8.0, 10.0, 0.25)
+    assert !relatively_close_by_infix(8.0, 10.0, 0.125)
+    assert relatively_close_by_name(8.0, 10.0, 0.25)
+    assert !relatively_close_by_name(8.0, 10.0, 0.125)
+    assert !relatively_apart_by_infix(8.0, 10.0, 0.25)
+    assert relatively_apart_by_infix(8.0, 10.0, 0.125)
+    assert !relatively_apart_by_name(8.0, 10.0, 0.25)
+    assert relatively_apart_by_name(8.0, 10.0, 0.125)
+}

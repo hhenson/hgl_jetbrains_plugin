@@ -16,6 +16,9 @@ const fn ticks(seen: list<tuple<datetime, i64>>) -> i64 {
     return count
 }
 
+/** The instant of the trace's last publication. */
+const fn last_instant(seen: list<tuple<datetime, i64>>) -> datetime => seen[-1][0]
+
 /** True where the trace's values are 1, 2, 3 ... in that order. */
 const fn counts_up(seen: list<tuple<datetime, i64>>) -> bool {
     var last = 0
@@ -43,8 +46,15 @@ A run in real time publishes what the simulation of the same call does, in
 the same order, and no publication comes sooner than it was scheduled.
 The fixture's relative-duration yields depend on SOURCE-2's proposed timing.
 
+The recorded instants alone would also come from a simulation that waits for
+nothing, so the host clock is read before and after the run. The fifth
+publication is due 500ms or more after the run's start. Its instant is no
+later than the second reading, and 500ms before it is no earlier than the
+first: the host clock moved on 500ms or more. The texts are of one width, so
+their order is that of their times.
+
 Rules:
-    TST-17, RUN-3, CRUN-5, SOURCE-2
+    TST-17, RUN-3, CRUN-2, CRUN-5, SOURCE-2
 
 Status:
     proposed
@@ -52,17 +62,23 @@ Status:
 @timeout(10s)
 integration_test a_run_publishes_what_the_simulation_does_no_sooner_than_scheduled {
     let simulated = eval{length: 2s} beats(every: 100ms, stop_after: 5)
+    let before = format("{wall_time:%FT%T.6}")
     let seen = run{length: 2s} beats(every: 100ms, stop_after: 5)
+    let after = format("{wall_time:%FT%T.6}")
     assert ticks(simulated) == 5
     assert counts_up(simulated)
     assert ticks(seen) == 5
     assert counts_up(seen)
     assert never_early(seen, 100ms)
+    let last = last_instant(seen)
+    assert before <= format("{:%FT%T.6}", last - 500ms)
+    assert format("{:%FT%T.6}", last) <= after
 }
 
 /**
 A run in real time ends at its configuration's end, counted from the host
 clock's present time: a source that never stops is cut there.
+A fourth publication is due 400ms or more after the start, past the end.
 The fixture's relative-duration yields depend on SOURCE-2's proposed timing.
 
 Rules:
@@ -75,7 +91,7 @@ Status:
 integration_test a_run_stops_at_its_configurations_end {
     let seen = run{length: 350ms} beats(every: 100ms, stop_after: 1000)
     assert ticks(seen) >= 1
-    assert ticks(seen) <= 4
+    assert ticks(seen) <= 3
     assert counts_up(seen)
     assert never_early(seen, 100ms)
 }

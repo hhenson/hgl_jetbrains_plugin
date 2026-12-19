@@ -1,0 +1,17 @@
+module conformance.language.rejected part narrower_codes
+
+/**
+A `yield` time of the wrong type is both a type mismatch and a wrong yield
+time. The narrower code is given: an `i64` time rejects as
+`yield.time_type`, not `type.mismatch`.
+
+Rules:
+    ERR-1, SOURCE-2
+
+Status:
+    agreed
+*/
+fn integer_timed_yield() -> i64 {
+    # expect-error(type, "yield.time_type")
+    yield 5: 1
+}

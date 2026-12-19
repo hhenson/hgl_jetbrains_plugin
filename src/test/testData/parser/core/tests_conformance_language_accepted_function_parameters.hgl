@@ -1,0 +1,153 @@
+module conformance.language.accepted part function_parameters
+
+const fn pilots_steer(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+
+const fn pilots_port_side(x: i64) -> i64 => x - 1
+
+/**
+A parameter that takes a function is given a function by its name or an
+anonymous function, and the body calls it.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test a_function_parameter_takes_a_named_or_anonymous_function {
+    assert pilots_steer(pilots_port_side, 5) == 4
+    assert pilots_steer(fn(d) => d * 3, 4) == 12
+}
+
+const fn signals_triple(x: i64) -> i64 => x * 3
+
+const fn signals_once(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+
+/**
+A `const fn(...)` parameter takes an anonymous function whose body calls only
+value functions.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test a_const_function_parameter_takes_an_anonymous_value_function {
+    assert signals_once(fn(p) => signals_triple(p) + 1, 1) == 4
+}
+
+const fn holds_area(width: i64, height: i64) -> i64 => width * 10 + height
+
+const fn holds_turned(height: i64, width: i64) -> i64 => width * 10 + height
+
+const fn holds_plain(f: const fn(i64, i64) -> i64) -> i64 => f(1, 2)
+
+const fn holds_sized(f: const fn(width: i64, height: i64) -> i64) -> i64 => f(1, 2)
+
+const fn holds_half(f: const fn(width: i64, i64) -> i64) -> i64 => f(1, 2)
+
+/**
+A function type's parameters are matched by position and type; a name it
+writes must be the given function's name at that position. `holds_turned`
+fits the unnamed template, and is given `height` first.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test a_function_type_matches_by_position_and_the_names_it_writes {
+    assert holds_plain(holds_area) == 12
+    assert holds_plain(holds_turned) == 21
+    assert holds_sized(holds_area) == 12
+    assert holds_half(holds_area) == 12
+}
+
+const fn logs_note(x: i64) { }
+
+const fn logs_next(x: i64) -> i64 => x + 1
+
+const fn logs_run_each(f: const fn(i64), x: i64) -> i64 {
+    f(x)
+    return x
+}
+
+const fn logs_through<R>(f: const fn(i64) -> R, x: i64) -> R => f(x)
+
+const fn logs_kept<R>(f: const fn(i64) -> R, x: i64, spare: R) -> R => spare
+
+# Accepted: a resultless function given for a generic result, called as a
+# statement.
+const fn logs_resultless_through() {
+    logs_through(logs_note, 5)
+}
+
+/**
+A function type with no result takes a function with none; one with a
+generic result takes the result of the function given, which here fixes `R`.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test a_function_type_result_is_none_or_the_given_function_result {
+    assert logs_through(fn(x) => x > 2, 5) == true
+    assert logs_through(logs_next, 5) == 6
+    assert logs_run_each(logs_note, 8) == 8
+    assert logs_kept(logs_next, 5, 1) == 1
+}
+
+const fn gauges_echo<T>(x: T) -> T => x
+
+const fn gauges_wrap<T>(x: T) -> list<T, 1> => [x]
+
+const fn gauges_make<V>(f: const fn(i64) -> V, x: i64) -> V => f(x)
+
+const fn gauges_probe<V>(f: const fn(V) -> V) -> i64 => 1
+
+const fn gauges_fixed(f: const fn(str) -> str, x: str) -> str => f(x)
+
+/**
+A generic function given for a function parameter is fitted to its type: the
+parameter types fix the generic one, and the result follows. Generic
+arguments written for it fix it directly.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test a_generic_function_given_is_fitted_to_the_parameter_type {
+    assert gauges_make(gauges_wrap, 4) == [4]
+    assert gauges_make(gauges_echo, 4) == 4
+    assert gauges_fixed(gauges_echo, "a") == "a"
+    assert gauges_probe(gauges_echo<str>) == 1
+}
+
+const fn ledgers_charge(rate: i64, tons: i64) -> i64 => rate * 10 + tons
+
+const fn ledgers_bill(f: const fn(rate: i64, tons: i64) -> i64) -> i64 =>
+    f(tons: 2, rate: 5)
+
+const fn ledgers_forward(f: const fn(rate: i64, tons: i64) -> i64) -> i64 =>
+    ledgers_bill(f) + 1
+
+/**
+A body calls a function parameter with the names its type writes, and gives
+the parameter on to another that takes a function.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+test a_function_parameter_is_called_by_name_and_given_on {
+    assert ledgers_bill(ledgers_charge) == 52
+    assert ledgers_forward(ledgers_charge) == 53
+}

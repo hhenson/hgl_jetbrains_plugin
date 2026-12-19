@@ -188,7 +188,8 @@ private class Layout(root: ASTNode) {
     }
 
     private fun splitLines() {
-        var start = 0
+        // LEX-16: a leading byte order mark is no indentation and is kept; the first line begins after it.
+        var start = if (text.isNotEmpty() && text[0] == BYTE_ORDER_MARK) 1 else 0
         var i = 0
         while (i < text.length) {
             val c = text[i]
@@ -588,7 +589,7 @@ private class Layout(root: ASTNode) {
     }
 
     private fun isIndentSpace(leaf: ASTNode): Boolean =
-        leaf.elementType == TokenType.WHITE_SPACE && leaf.chars.none { it == '\\' || it == '\n' || it == '\r' }
+        leaf.elementType == TokenType.WHITE_SPACE && leaf.chars.none { it == '\\' || it == '\n' || it == '\r' || it == BYTE_ORDER_MARK }
 
     private fun isTrivia(leaf: ASTNode): Boolean {
         val type = leaf.elementType
@@ -610,6 +611,7 @@ private class Layout(root: ASTNode) {
     }
 
     companion object {
+        private const val BYTE_ORDER_MARK = '\uFEFF'
         private val CLOSING = Regex("[ \\t]*\"\"\"")
 
         /** Tokens after which a line cannot end its declaration or statement. */

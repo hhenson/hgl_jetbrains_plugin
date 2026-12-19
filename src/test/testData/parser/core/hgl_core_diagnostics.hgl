@@ -39,6 +39,106 @@ export operator debug_print<...As, ...Ks>(
     const fmt_str: str, args: ...As, kwargs: ...{Ks})
 
 /**
+Write a line whenever an argument ticks, in a graph.
+
+Each text `format` gives is written with a newline and flushed, as it
+ticks. The arguments are inputs of type `i64`, `f64`, `bool` or `str`,
+at least one. A call with no arguments and no trigger is the value
+candidate's, written once when the graph starts. The options are
+`format`'s given on to it (FMT-8), except that `require_valid` is false
+unless given, so that a line shows what has no value yet
+(`<not valid>`). A call that gives a `trigger` selects the trigger
+candidate in its place.
+
+Type Args:
+    As: The types of the positional arguments.
+    Ks: The types of the arguments under their source names.
+
+Options:
+    - `sample`: Writes one line in every that many. It is 1 or more, and
+      one below 1 fails as `format`'s does. Defaults to `1`.
+    - `require_valid`: Writes no line until every argument is valid.
+      Defaults to `false`.
+
+Args:
+    fmt_str: The constant format string.
+    args: The inputs that fill positional places.
+    kwargs: The inputs that fill places of the same names.
+
+Raises:
+    - `numeric.out_of_range`: `sample` is below 1, failing the node as it
+      starts.
+
+Examples:
+    ~~~hgl
+    fn quote(bid: i64, ask: i64) {
+        debug_print{sample: 2}("{*} / {*ask}", bid, ask: ask)
+    }
+    ~~~
+
+Rules:
+    DBG-2, DBG-4, DBG-5, DBG-6, DBG-9, FMT-8
+*/
+impl fn debug_print<...As, ...Ks>{
+    const sample: i64 = 1,
+    const require_valid: bool = false,
+}(const fmt_str: str, args: ...As, kwargs: ...{Ks})
+    requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }
+          && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
+          && (any k in arg_keys(As) { k == k } || any k in arg_keys(Ks) { k == k })
+{
+    write(_format_on_inputs{sample: sample, require_valid: require_valid}(fmt_str + "\n", ...args, ...kwargs), flush: true)
+}
+
+/**
+Write a line whenever the trigger ticks, in a graph.
+
+A tick of an argument alone writes none, and the arguments are written as
+they stand. A call with no arguments writes a line at each tick of the
+trigger, and none when the graph starts (DBG-8).
+
+Type Args:
+    As: The types of the positional arguments.
+    Ks: The types of the arguments under their source names.
+
+Options:
+    - `trigger`: The connection, taken as a signal, whose ticks write the
+      lines.
+    - `sample`: Writes one line in every that many. Defaults to `1`.
+    - `require_valid`: Writes no line until every argument is valid.
+      Defaults to `false`.
+
+Args:
+    fmt_str: The constant format string.
+    args: The inputs that fill positional places.
+    kwargs: The inputs that fill places of the same names.
+
+Raises:
+    - `numeric.out_of_range`: `sample` is below 1, failing the node as it
+      starts.
+
+Examples:
+    ~~~hgl
+    fn on_beat(price: i64, beat: bool) {
+        debug_print{trigger: beat}("at {*}", price)
+    }
+    ~~~
+
+Rules:
+    DBG-8, DBG-9, FMT-8
+*/
+impl fn debug_print<...As, ...Ks>{
+    trigger: signal,
+    const sample: i64 = 1,
+    const require_valid: bool = false,
+}(const fmt_str: str, args: ...As, kwargs: ...{Ks})
+    requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }
+          && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
+{
+    write(_format_on_trigger{trigger: trigger, sample: sample, require_valid: require_valid}(fmt_str + "\n", ...args, ...kwargs), flush: true)
+}
+
+/**
 Write the line at the point of execution in a value function or handler.
 
 Examples:

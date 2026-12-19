@@ -1,0 +1,94 @@
+module conformance.language.accepted part struct_fields
+
+abstract struct FieldBase<T> { value: T }
+
+struct NullableChild : FieldBase<i64?> { value = null }
+
+struct RequiredChild : FieldBase<i64> { value = 4 }
+
+struct FieldBox<T> { value: T }
+
+struct FieldDefaults {
+    count: i64 = 3
+    note: str? = "kept"
+    absent: i64? = null
+    held: atomic<i64?> = null
+}
+
+/**
+A field of a nullable type is optional, and only an optional field's default
+may be null: `absent` and `held` default to null.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+test an_optional_field_may_default_to_null {
+    let d = FieldDefaults()
+    assert d.absent == null
+    assert d.held == null
+}
+
+/**
+A required field may have a default, and an optional field may have a default
+that is not null.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+test required_fields_and_optional_fields_may_have_non_null_defaults {
+    let d = FieldDefaults()
+    assert d.count == 3
+    assert d.note == "kept"
+}
+
+/**
+A field from a generic parent has the type the child's arguments give it:
+`value` is optional in a child of `FieldBase<i64?>`, which writes
+`value = null`.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+test an_inherited_field_is_optional_when_the_parent_argument_is_nullable {
+    let c = NullableChild()
+    assert c.value == null
+}
+
+/**
+A child of `FieldBase<i64>` has a required `value`; its construction default is
+the one the child gives it.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+test an_inherited_field_is_required_when_the_parent_argument_is_not_nullable {
+    let c = RequiredChild()
+    assert c.value == 4
+}
+
+/**
+A struct's own field has the type the struct is given: the `value: T` of a
+`FieldBox<i64?>` is optional, so it may be left out and is then null.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+test an_own_field_is_optional_when_the_argument_is_nullable {
+    let b: FieldBox<i64?> = FieldBox<i64?>()
+    assert b.value == null
+}

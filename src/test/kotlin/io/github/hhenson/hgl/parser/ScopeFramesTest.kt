@@ -87,7 +87,9 @@ class ScopeFramesTest : TestCase() {
         val calls = Regex("""\.error(Before)?\(""").findAll(source).map { it.range.first }.toList()
         val helper = source.indexOf("private static void reportError(PsiBuilder b, String message)")
         assertTrue(helper >= 0)
-        assertEquals(listOf(source.indexOf(".error(message);", helper)), calls)
+        val over = source.indexOf("private static void reportErrorOver(PsiBuilder b, PsiBuilder.Marker over, String message)")
+        assertTrue(over >= 0)
+        assertEquals(listOf(source.indexOf(".error(message);", helper), source.indexOf(".error(message);", over)), calls)
     }
 
     /** #125: a named test's constant ends with the test, even from a declaration scope inside it. */

@@ -1,0 +1,239 @@
+module conformance.language.accepted part assignment_places
+
+struct StockLine {
+    qty: i64
+    price: f64
+}
+
+struct StockBook {
+    rows: list<StockLine>
+}
+
+const fn requantified(book: StockBook) -> StockBook {
+    var next = book
+    next.rows[0].qty = 1
+    return next
+}
+
+/**
+A member of a list element in a `var` is assigned.
+The assignment changes that one member. The other member of the element, the
+other element and the parameter that the `var` was made from keep their
+values.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_member_of_a_list_element_in_a_var_is_assigned {
+    let book = StockBook(rows: [StockLine(qty: 5, price: 1.0), StockLine(qty: 6, price: 2.0)])
+    let next = requantified(book)
+    assert next.rows[0].qty == 1
+    assert next.rows[0].price == 1.0
+    assert next.rows[1].qty == 6
+    assert book.rows[0].qty == 5
+}
+
+const fn restocked(counts: dict<str, i64>) -> dict<str, i64> {
+    var next = counts
+    next["bolts"] = 5
+    next["nuts"] = 2
+    return next
+}
+
+/**
+A write of a dictionary key in a `var` replaces an existing entry and adds a
+new one.
+The parameter that the `var` was made from keeps its one entry.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_write_replaces_an_existing_key_and_adds_a_new_one {
+    let counts: dict<str, i64> = {"bolts": 1}
+    let expected: dict<str, i64> = {"bolts": 5, "nuts": 2}
+    let unchanged: dict<str, i64> = {"bolts": 1}
+    assert restocked(counts) == expected
+    assert counts == unchanged
+}
+
+const fn deepened(shelves: dict<str, list<StockLine>>) -> dict<str, list<StockLine>> {
+    var next = shelves
+    next["front"][0].qty = 8
+    return next
+}
+
+/**
+Places nest: a member of a list element held in a dictionary entry is assigned.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_place_inside_a_dictionary_entry_is_assigned {
+    let shelves: dict<str, list<StockLine>> = {"front": [StockLine(qty: 5, price: 1.0)]}
+    assert deepened(shelves)["front"][0].qty == 8
+    assert deepened(shelves)["front"][0].price == 1.0
+    assert shelves["front"][0].qty == 5
+}
+
+struct GridPoint {
+    x: f64
+    y: f64
+}
+
+const fn rearranged(origin: GridPoint, rows: list<GridPoint>) -> list<GridPoint> {
+    var point = origin
+    point.x = 1.0
+    var next = rows
+    next[0] = point
+    next[1].y = 2.0
+    return next
+}
+
+/**
+A struct field, a list element and a member of a list element are each places.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_field_an_element_and_an_elements_member_are_assigned {
+    let rows = rearranged(
+        GridPoint(x: 0.0, y: 0.0),
+        [GridPoint(x: 5.0, y: 5.0), GridPoint(x: 6.0, y: 6.0)],
+    )
+    assert rows[0].x == 1.0
+    assert rows[0].y == 0.0
+    assert rows[1].x == 6.0
+    assert rows[1].y == 2.0
+}
+
+const fn relabelled(pair: tuple<i64, str>) -> tuple<i64, str> {
+    var next = pair
+    next[0] = 5
+    next[1] = "after"
+    return next
+}
+
+/**
+A tuple's position, given by a constant, is a place.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_tuple_position_is_assigned {
+    let expected: tuple<i64, str> = (5, "after")
+    assert relabelled((1, "before")) == expected
+}
+
+const fn ends_replaced(entries: list<i64>) -> list<i64> {
+    var next = entries
+    next[-1] = 9
+    next[-3] = 4
+    return next
+}
+
+/**
+A list's index below zero counts from the end.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_negative_index_assigns_from_the_end {
+    assert ends_replaced([1, 2, 3]) == [4, 2, 9]
+}
+
+const fn shortened(entries: list<i64>) -> list<i64> {
+    var next = entries
+    next[0] = 7
+    next = [next[0], 8]
+    return next
+}
+
+/**
+An assignment of a whole `var` follows a write into one of its places.
+It replaces the list, its size included.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_whole_binding_is_replaced_after_a_place_write {
+    assert shortened([1, 2, 3]) == [7, 8]
+}
+
+const fn shift_right(var point: GridPoint) { point.x = 3.0 }
+
+const fn shifted_copy(origin: GridPoint) -> tuple<f64, f64> {
+    var point = origin
+    shift_right(point)
+    return (point.x, origin.x)
+}
+
+/**
+A place's root may be a `var` parameter.
+The write reaches the caller's `var`, and not the value that `var` was made
+from.
+
+Rules:
+    GEN-20, EXPR-3, FN-15
+
+Status:
+    agreed
+*/
+test a_place_in_a_var_parameter_is_assigned {
+    assert shifted_copy(GridPoint(x: 0.0, y: 0.0))[0] == 3.0
+    assert shifted_copy(GridPoint(x: 0.0, y: 0.0))[1] == 0.0
+}
+
+/**
+A test's own `var` holds places that its statements assign.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_test_assigns_into_its_own_var {
+    var row = [1, 2]
+    row[1] = 3
+    assert row == [1, 3]
+}
+
+const fn raised(prices: list<f64>) -> list<f64> {
+    var next = prices
+    next[0] += 1.5
+    return next
+}
+
+/**
+A compound assignment into a list element is given that place.
+
+Rules:
+    GEN-20, EXPR-18
+
+Status:
+    agreed
+*/
+test a_compound_assignment_updates_a_list_element {
+    assert raised([1.0, 2.0]) == [2.5, 2.0]
+}

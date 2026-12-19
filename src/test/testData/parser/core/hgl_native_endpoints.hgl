@@ -19,11 +19,11 @@ value (the language's TIME-5).
 | Endpoint | `valid` is true where |
 | --- | --- |
 | A scalar | it has ticked, and has not been invalidated since |
-| A list, a tuple, a struct or a dictionary | any element, field or entry is valid, or it is an empty list or dictionary that has ticked |
+| A list, a tuple, a struct or a dictionary | any element, field or entry is valid, or it has no child and has ticked (including `tuple<>`, a struct with no field and `list<V, 0>`) |
 | A window | a value has arrived; a window that exits have emptied stays valid |
 | A `ref` parameter | a reference is present, whatever the endpoint it designates holds |
 
-`all_valid` asks whether every child of a collection is valid, and
+`all_valid` asks whether every child of a type with children is valid, and
 whether a window holds its minimum. `modified` asks whether the endpoint
 ticked in this cycle.
 
@@ -108,18 +108,19 @@ Examples:
     ~~~
 
 Rules:
-    END-1, END-4, END-7, END-8, END-9, END-10, TIME-1, TIME-4, TIME-5, TIME-9, TIME-10
+    END-1, END-4, END-7, END-8, END-9, END-10, TIME-1, TIME-4, TIME-5, TIME-7, TIME-9, TIME-10
 */
 export native const fn valid<T>(input: endpoint<T>) -> bool
 
 /**
-Whether a collection and each of its children are valid, or a window holds its minimum.
+Whether a type with children and each of its children are valid, or a window holds its minimum.
 
 `all_valid` takes a list, a tuple, a struct, a dictionary or a window;
-another endpoint is rejected (`endpoint.argument`). For a collection it asks `valid` of every element, field or entry, one
+another endpoint is rejected (`endpoint.argument`). For a type with children (the
+language's TIME-9) it asks `valid` of every element, field or entry, one
 level deep. A child whose type is `T?`, or a field that the language's
-TYPE-4 makes optional, is not asked. A collection that is not valid is
-not all valid; a valid empty one is.
+TYPE-4 makes optional, is not asked. A type with children that is not
+valid is not all valid; a valid one that has no child is.
 
 | Endpoint | `all_valid` is true where |
 | --- | --- |
@@ -139,25 +140,26 @@ the window only where it is all valid: one that is valid and not all
 valid does not invoke it, though its parameter has a default (the
 language's FN-11).
 
-`valid` asks less: a collection is valid where any child is, or where it
-is an empty list or dictionary that has ticked, and a window is valid
-from its first arrival, also once exits have emptied it.
+`valid` asks less: a type with children is valid where any child is. One
+that has no child is valid once it has ticked, including `tuple<>`, a
+struct with no field and `list<V, 0>`. A window is valid from its first
+arrival, also once exits have emptied it.
 `start` gives no temporal input to `all_valid`: it runs before any input has a
 value (the language's TIME-5).
 
 Type Args:
-    T: The type the endpoint carries: a collection or a window.
+    T: The type the endpoint carries: a type with children or a window.
 
 Args:
     input: The endpoint asked about: an input of the node by its name, a
         child of one, or `out`.
 
 Returns:
-    True where the collection and its children are valid, or the window
+    True where the type with children and its children are valid, or the window
     holds its minimum, as the table gives it.
 
 Validity:
-    Nothing is required valid: a collection that is not valid gives
+    Nothing is required valid: a type with children that is not valid gives
     false. As a guard, `all_valid(x)` admits a read of `x` whole and of
     each of its children, but for a child read whole as a struct, a
     tuple or a fixed list, which needs its own `all_valid`.
@@ -168,7 +170,7 @@ Examples:
 
     ~~~hgl
     fn set_position(slot: i64, reading: i64) -> list<i64, 2> {
-        when { return delta<list<i64, 2>>(updated: [slot: reading]) }
+        when { return delta<list<i64, 2>>(updated: {slot: reading}) }
     }
     fn pair_validity(probe: bool, pair: list<i64, 2>) -> list<bool, 2> {
         when modified(probe) && valid([]) { return [valid(pair), all_valid(pair)] }
@@ -244,8 +246,8 @@ Examples:
     fn write_rows(step: i64) -> list<list<i64>> {
         when {
             if step == 0 {
-                let inner = delta<list<i64>>(updated: [0: 2])
-                return delta<list<list<i64>>>(updated: [1: inner])
+                let inner = delta<list<i64>>(updated: {0: 2})
+                return delta<list<list<i64>>>(updated: {1: inner})
             }
             return [[1], []]
         }
@@ -260,7 +262,7 @@ Examples:
     ~~~
 
 Rules:
-    END-7, END-8, END-9, TIME-1, TIME-4, TIME-5, TIME-9, TYPE-11, FN-11
+    END-7, END-8, END-9, TIME-1, TIME-4, TIME-5, TIME-7, TIME-9, TYPE-11, FN-11
 */
 export native const fn all_valid<T>(input: endpoint<T>) -> bool
 
@@ -385,11 +387,20 @@ What an endpoint ticked in this cycle: a `delta<T>`.
 | A scalar | the value it ticked |
 | A nullable scalar, `i64?` | the optional of the value or the null: a ticked null is `delta<i64?>()`, and is a delta |
 | A collection | the change of this cycle; for a list, also its new size where it moves |
-| A window | the value that arrived; for `rolling_window<f64?, 3>` a `delta<f64?>`, which tells a null that arrived from none |
+| A window | the value that arrived. For a nullable `V`, `delta<atomic<V>>` distinguishes a null arrival from none. For `f64?` this is `delta<f64?>`. For `list<i64>?` it is `delta<atomic<list<i64>?>>` |
 
-An endpoint that does not tick in the cycle has no delta, and nor does
-a window of a duration in a cycle in which a value only leaves it. The
-place the read stands in chooses what such a read gives:
+At the start of a branch while the program runs, a held non-window input
+other than a `signal`, bound to an endpoint that is already valid, has an
+initial delta, whether or not that endpoint publishes in the cycle (the
+language's CTRL-2). It is the delta from holding nothing to the value held:
+the whole value where that can be read, otherwise the valid children, with
+nothing removed. A window of either kind is modified
+but has no delta, even where a value arrives in that cycle; a window child
+contributes no update to its parent's delta.
+
+Outside this activation, an endpoint that does not tick in the cycle has no
+delta, and nor does a window of a duration in a cycle in which a value only
+leaves it. The place the read stands in chooses what such a read gives:
 
 | Place | With a delta | With none |
 | --- | --- | --- |
@@ -399,10 +410,11 @@ place the read stands in chooses what such a read gives:
 
 A window of a duration takes the second and third places only, and a
 `delta<T>` place rejects its read with `payload.unguarded`. A window's
-delta is read before the window is all valid as after. Only a window
-of a duration can tick without a delta, so an endpoint of any other type
-that is modified gives `ok` in the `result` place. The value that left a
-window is `removed_value`.
+delta is read before the window is all valid as after. Both window kinds
+tick without a delta at branch activation. Away from activation only a
+window of a duration can do so, so an endpoint of any other type that is
+modified gives `ok` in the `result` place. The value that left a window is
+`removed_value`.
 
 A `ref` parameter, a child of one, and `out` of a `ref` result are not
 given to `delta_value`: the read rejects with `ref.read` (the language's
@@ -453,7 +465,7 @@ Examples:
 
     ~~~hgl
     fn set_position(slot: i64, reading: i64) -> list<i64, 2> {
-        when { return delta<list<i64, 2>>(updated: [slot: reading]) }
+        when { return delta<list<i64, 2>>(updated: {slot: reading}) }
     }
     fn pair_change(pair: list<i64, 2>) -> list<i64, 2> {
         when { return delta_value(pair) }
@@ -461,9 +473,9 @@ Examples:
     fn observe_change(slot: i64, reading: i64) -> list<i64, 2> =>
         pair_change(set_position(slot, reading))
     assert eval observe_change(slot: [0, _, 1], reading: [3, _, 8]) == [
-        delta<list<i64, 2>>(updated: [0: 3]),
+        delta<list<i64, 2>>(updated: {0: 3}),
         _,
-        delta<list<i64, 2>>(updated: [1: 8]),
+        delta<list<i64, 2>>(updated: {1: 8}),
     ]
     ~~~
 
@@ -490,7 +502,7 @@ Examples:
     ~~~
 
 Rules:
-    END-3, END-9, END-10, TYPE-11, TYPE-16, ERR-14, ERR-15, TIME-1, TIME-4, TIME-5, FN-16
+    END-2, END-3, END-9, END-10, TYPE-11, TYPE-16, ERR-14, ERR-15, TIME-1, TIME-4, TIME-5, FN-16, CTRL-2
 */
 export native const fn delta_value<T>(input: endpoint<T>) -> delta<T>
 
@@ -586,12 +598,19 @@ Rules:
 export native const fn removed_value<V, Max, Min>(input: endpoint<rolling_window<V, Max, Min>>) -> V
 
 /**
-When the value an endpoint holds was published: its UTC evaluation time, or null while the endpoint is not valid.
+The publication an endpoint holds gives its UTC evaluation time; a held
+valid non-signal branch input, including either window kind, instead gives
+the activation cycle's UTC evaluation time, even when the producer is silent;
+an invalid endpoint gives null.
 
 While the endpoint is valid the time is that of the publication it
-holds. A cycle in which it does not tick keeps the time, and a tick of
-an equal value, or of a null, gives its own. A delta that names no
-change, given to a valid endpoint, moves no `last_modified`. While the
+holds. A cycle in which it does not tick otherwise keeps the time, and a
+tick of an equal value, or of a null, gives its own. At the start of a
+branch while the program runs, a held non-signal input, including either
+window kind, bound to an endpoint that is already valid, instead reports that
+activation cycle's UTC evaluation time, even when the producer is silent (the
+language's CTRL-2). A delta that names no change, given to a valid endpoint,
+moves no `last_modified`. While the
 endpoint is not valid, before its first tick and after an invalidation,
 the time is null.
 
@@ -610,8 +629,10 @@ Args:
         child of one, or `out`.
 
 Returns:
-    The UTC evaluation time of the publication the endpoint holds, or
-    null where the endpoint is not valid.
+    The UTC evaluation time of the publication the endpoint holds, or of the
+    activation cycle for a held valid non-signal branch input, including
+    either window kind and even when the producer is silent; null where the
+    endpoint is not valid.
 
 Validity:
     Nothing is required valid: an endpoint that is not valid gives null.
@@ -643,7 +664,7 @@ Examples:
     ~~~
 
 Rules:
-    END-5, END-6, TIME-5, TIME-10
+    END-2, END-5, END-6, TIME-5, TIME-10, CTRL-2
 */
 export native const fn last_modified<T>(input: endpoint<T>) -> datetime?
 

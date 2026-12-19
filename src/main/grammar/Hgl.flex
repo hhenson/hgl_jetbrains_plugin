@@ -38,7 +38,7 @@ IDENTIFIER = [A-Za-z_] {IDENTIFIER_CONTINUE}*
 DIGITS = [0-9] ( _? [0-9] )*
 EXPONENT = [eE] [+-]? {DIGITS}
 FLOAT_LITERAL = {DIGITS} "." {DIGITS} {EXPONENT}? | {DIGITS} {EXPONENT}
-INT_LITERAL = {DIGITS} | 0[xX][0-9a-fA-F](_?[0-9a-fA-F])* | 0[bB][01](_?[01])*
+INT_LITERAL = {DIGITS} | 0x[0-9a-fA-F](_?[0-9a-fA-F])* | 0b[01](_?[01])*
 
 // A number directly followed by a letter is a duration literal candidate.
 // The valid shape is checked here; any other digit/letter run (`5min`,
@@ -228,6 +228,9 @@ TEMPORAL_BEFORE_COLON = "@" ( {DATE} | {CLOCK_SECONDS} | {CLOCK} {ZONE} )
   "%"                            { return PERCENT; }
   ";"                            { return SEMICOLON; }
   "@"                            { return AT; }
+
+  // LEX-16: a byte order mark at the start of the file is not source; anywhere else it is a stray character.
+  \uFEFF                         { return zzStartRead == 0 ? WHITE_SPACE : BAD_CHARACTER; }
 
   [^]                            { return BAD_CHARACTER; }
 }

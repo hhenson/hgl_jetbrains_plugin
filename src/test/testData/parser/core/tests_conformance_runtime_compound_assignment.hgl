@@ -1,0 +1,123 @@
+module conformance.runtime part compound_assignment
+
+fn price_added_to_itself(price: f64) -> f64 {
+    var total = price
+    total += price
+    return total
+}
+
+/**
+Where the place is a connection, `total += price` is `total = total + price`.
+Nothing accumulates from one tick to the next: a price published again gives
+the same result again.
+
+Rules:
+    EXPR-18, EXPR-4
+
+Status:
+    agreed
+*/
+test compound_add_of_a_connection_keeps_no_running_total {
+    assert eval price_added_to_itself(price: [1.0, _, 2.5, 2.5]) == [2.0, _, 5.0, 5.0]
+}
+
+fn total_then_price(price: f64, fee: f64) -> f64 {
+    var total = price
+    let before = total
+    total += fee
+    return total * 100.0 + before
+}
+
+/**
+A compound assignment to a connection rebinds the `var`. What took the
+connection before it keeps that connection.
+
+Rules:
+    EXPR-18, EXPR-15, EXPR-4
+
+Status:
+    agreed
+*/
+test compound_add_leaves_an_earlier_alias_as_it_was {
+    assert eval total_then_price(price: [1.0, _, 2.0], fee: [10.0, 20.0, _])
+        == [1101.0, 2101.0, 2202.0]
+}
+
+fn scaled_price(price: f64) -> f64 {
+    var total = price
+    total -= 1.0
+    total *= 4.0
+    total /= 2.0
+    return total
+}
+
+fn reduced_count(count: i64) -> i64 {
+    var total = count
+    total //= 2
+    total %= 3
+    return total
+}
+
+/**
+Each other compound assignment to a connection is its symbol, assigned.
+
+Rules:
+    EXPR-18, EXPR-4
+
+Status:
+    agreed
+*/
+test each_compound_token_rebinds_a_connection {
+    assert eval scaled_price(price: [3.0, _, 5.0]) == [4.0, _, 8.0]
+    assert eval reduced_count(count: [10, _, 9]) == [2, _, 1]
+}
+
+struct Charge {
+    amount: f64
+    tax: f64
+}
+
+fn with_fee(source: Charge, fee: f64) -> f64 {
+    var charge = source
+    charge.amount += fee
+    return charge.amount * 1000.0 + charge.tax * 100.0 + source.amount
+}
+
+/**
+A compound assignment into a field of a connection is copy on write: the `var`
+takes the new field and keeps the other, and the source is unchanged.
+
+Rules:
+    EXPR-18, EXPR-15
+
+Status:
+    agreed
+*/
+test compound_add_into_a_field_of_a_connection_is_copy_on_write {
+    assert eval with_fee(
+        source: [Charge(amount: 1.0, tax: 2.0), _],
+        fee:    [10.0,                          20.0]
+    )  ==       [11201.0,                       21201.0]
+}
+
+fn tagged(name: str) -> str {
+    var prefix = "id"
+    for position in 0..<3 {
+        prefix += "-"
+    }
+    return prefix + name
+}
+
+/**
+In a graph, `+=` on a `var` that holds an ordinary value assigns that value as
+in value code. The text is built before the first tick.
+
+Rules:
+    EXPR-18, EXPR-15
+
+Status:
+    agreed
+*/
+test compound_add_in_a_graph_builds_an_ordinary_value {
+    assert eval tagged(name: ["a", _, "b"]) == ["id---a", _, "id---b"]
+}

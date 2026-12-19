@@ -1,7 +1,7 @@
 module conformance.runtime part collection_ticks
 
 fn adjacent_members(first: i64) -> set<i64> {
-    when { return [first, first + 1] }
+    when { return {first, first + 1} }
 }
 
 const fn sum_members(members: set<i64>) -> i64 {
@@ -41,10 +41,10 @@ Status:
 */
 test a_set_delta_changes_only_the_named_members {
     assert eval sum_members(members: [
-        delta<set<i64>>(added: [2, 3]),
-        delta<set<i64>>(added: [5]),
+        delta<set<i64>>(added: {2, 3}),
+        delta<set<i64>>(added: {5,}),
         _,
-        delta<set<i64>>(removed: [2]),
+        delta<set<i64>>(removed: {2,}),
     ]) == [5, 10, _, 8]
 }
 
@@ -69,7 +69,7 @@ The first tick publishes an empty list. The next two snapshots are [1, 2]
 and [1, 5]. The intervening silence has no snapshot to process.
 
 Rules:
-    TIME-7, FN-6, FN-12
+    TIME-7, FN-6, FN-12, LIFT-1, LIFT-9, LIFT-10
 
 Status:
     agreed
@@ -121,7 +121,7 @@ Save [1, 2], then change the second reading to 7 and read the stored 2.
 Saving the latest result makes the last read return 7.
 
 Rules:
-    FN-12, FN-13, TIME-7
+    FN-12, FN-13, TIME-7, LIFT-14, LIFT-22
 
 Status:
     agreed
@@ -133,11 +133,45 @@ test a_retained_list_is_independent_of_later_input_changes {
     )  ==        [   2,     2,    7]
 }
 
+const fn read_list_position(position: i64) -> i64 {
+    let entries: list<i64> = [1, 2, 3]
+    return entries[position]
+}
+
+/**
+A lifted read counts a negative index from the end on each index tick.
+The ticks select the last, second, and first entries of a three-item list.
+
+Rules:
+    EXPR-7, FN-11
+
+Status:
+    agreed
+*/
+test a_ticking_negative_index_reads_from_the_end {
+    assert eval read_list_position(position: [-1, -2, -3]) == [3, 2, 1]
+}
+
+const fn read_last_of_fixed_list(entries: list<i64, 3>) -> i64 => entries[-1]
+
+/**
+A lifted read of a fixed-size list at `-1` returns its last entry.
+
+Rules:
+    EXPR-7, FN-11
+
+Status:
+    agreed
+*/
+test a_lifted_read_of_a_fixed_list_can_select_its_last_entry {
+    assert eval read_last_of_fixed_list(entries: [[1, 2, 3], [4, 5, 6]]) == [3, 6]
+}
+
 const fn span(low: i64, high: i64) -> i64 => high - low
 
 fn set_one_position(slot: i64, reading: i64) -> list<i64, 2> {
     when {
-        return delta<list<i64, 2>>(updated: [slot: reading])
+        return delta<list<i64, 2>>(updated: {slot: reading})
     }
 }
 
@@ -187,9 +221,9 @@ test a_fixed_list_delta_reports_the_position_in_updated {
         slot:    [0, _, 1],
         reading: [3, _, 8],
     ) == [
-        delta<list<i64, 2>>(updated: [0: 3]),
+        delta<list<i64, 2>>(updated: {0: 3}),
         _,
-        delta<list<i64, 2>>(updated: [1: 8]),
+        delta<list<i64, 2>>(updated: {1: 8}),
     ]
 }
 
@@ -464,13 +498,13 @@ Status:
 */
 test a_whole_dictionary_is_a_trace_cell {
     assert eval relay_book(book: [
-        ["bid": 10, "ask": 12],
+        {"bid": 10, "ask": 12},
         _,
-        ["bid": 11],
+        {"bid": 11},
     ]) == [
-        ["bid": 10, "ask": 12],
+        {"bid": 10, "ask": 12},
         _,
-        ["bid": 11],
+        {"bid": 11},
     ]
 }
 
@@ -559,7 +593,7 @@ test a_negative_size_reduces_the_list_by_that_count {
 fn extend_readings(reading: i64) -> list<i64> {
     when {
         if reading == 0 { return [1, 2] }
-        return delta<list<i64>>(updated: [2: reading])
+        return delta<list<i64>>(updated: {2: reading})
     }
 }
 
@@ -622,7 +656,7 @@ test an_entry_past_a_fixed_lists_end_fails {
 fn extend_with_gap(reading: i64) -> list<i64> {
     when {
         if reading == 0 { return [1, 2] }
-        return delta<list<i64>>(updated: [3: reading])
+        return delta<list<i64>>(updated: {3: reading})
     }
 }
 
@@ -696,7 +730,7 @@ test a_struct_with_an_optional_field_is_all_valid_and_read_whole {
 fn extend_f64_with_gap(reading: f64) -> list<f64> {
     when {
         if reading == 0.0 { return [1.0, 2.0] }
-        return delta<list<f64>>(updated: [3: reading])
+        return delta<list<f64>>(updated: {3: reading})
     }
 }
 
@@ -749,7 +783,7 @@ test a_whole_i64_list_with_a_gap_fails {
 fn resize_and_update(at: i64) -> list<i64> {
     when {
         if at < 0 { return [1, 2, 3] }
-        return delta<list<i64>>(updated: [at: 9], size_modified: 2)
+        return delta<list<i64>>(updated: {at: 9}, size_modified: 2)
     }
 }
 
@@ -777,8 +811,8 @@ test an_entry_at_or_past_the_size_written_with_it_fails {
 fn gap_then_removal(step: i64) -> list<i64> {
     when {
         if step == 0 { return [1, 2] }
-        if step == 1 { return delta<list<i64>>(updated: [3: 5]) }
-        return delta<list<i64>>(removed: [2])
+        if step == 1 { return delta<list<i64>>(updated: {3: 5}) }
+        return delta<list<i64>>(removed: {2,})
     }
 }
 
@@ -805,16 +839,16 @@ test removing_a_position_that_never_held_a_value_is_ignored {
     )  ==      [_, _, [false, true, false]]
 }
 
-# 0 writes a delta that names no change, 1 publishes [1] whole, 2 publishes
-# [1, 2] whole, 3 removes 9, which the set does not hold, and any other
+# 0 writes a delta that names no change, 1 publishes {1,} whole, 2 publishes
+# {1, 2} whole, 3 removes 9, which the set does not hold, and any other
 # step invalidates the set.
 fn write_members(step: i64) -> set<i64> {
     inject out
     when {
         if step == 0 { return delta<set<i64>>() }
-        if step == 1 { return [1] }
-        if step == 2 { return [1, 2] }
-        if step == 3 { return delta<set<i64>>(removed: [9]) }
+        if step == 1 { return {1,} }
+        if step == 2 { return {1, 2} }
+        if step == 3 { return delta<set<i64>>(removed: {9,}) }
         invalidate(out)
     }
 }
@@ -847,8 +881,8 @@ test an_empty_set_delta_ticks_only_where_it_makes_the_set_valid {
 
 /**
 A set delta that only removes a member the set does not hold is no tick.
-The set [1] is published whole; removing 9 changes nothing and wakes no
-reader, and publishing [1, 2] then does.
+The set `{1,}` is published whole. Removing 9 changes nothing and wakes
+no reader, and publishing `{1, 2}` then does.
 
 Rules:
     TIME-7, TYPE-16, END-3, END-5
@@ -860,9 +894,44 @@ test removing_only_an_absent_member_is_no_tick {
     assert eval member_wakes(step: [1, 3, 2]) == [true, _, true]
 }
 
+# 3 writes a delta that only removes 9, which the set does not hold; any
+# other step invalidates the set.
+fn write_ignored_member_removal(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 3 { return delta<set<i64>>(removed: {9,}) }
+        invalidate(out)
+    }
+}
+
+fn is_empty_member_delta(members: set<i64>) -> bool {
+    when modified(members) { return delta_value(members) == delta<set<i64>>() }
+}
+
+fn reads_empty_member_delta(step: i64) -> bool =>
+    is_empty_member_delta(write_ignored_member_removal(step))
+
+/**
+A removal of an absent member that makes a set valid reads back as no change.
+The set is never published. Its first delta removes 9, which the set does
+not hold: the set becomes valid, empty and modified, and `delta_value`
+returns the empty delta, not the delta written. The same delta on the valid
+set is no tick. After an invalidation, a write makes the set valid again and
+still reads back empty.
+
+Rules:
+    END-3, TYPE-16, TIME-7
+
+Status:
+    agreed
+*/
+test a_removal_of_an_absent_member_reads_back_as_no_change {
+    assert eval reads_empty_member_delta(step: [3, 3, 4, 3]) == [true, _, _, true]
+}
+
 /**
 A set given, whole, the members it holds is no tick.
-The set [1] is published whole twice, then [1, 2] twice. The second of
+The set `{1,}` is published whole twice, then `{1, 2}` twice. The second of
 each pair changes nothing and wakes no reader.
 
 Rules:
@@ -914,10 +983,10 @@ fn write_readings(step: i64) -> list<i64> {
     when {
         if step == 0 { return delta<list<i64>>() }
         if step == 1 { return [1, 2] }
-        if step == 2 { return delta<list<i64>>(updated: [3: 5]) }
-        if step == 3 { return delta<list<i64>>(removed: [2]) }
-        if step == 5 { return delta<list<i64>>(removed: [0, 1]) }
-        if step == 6 { return delta<list<i64>>(updated: [0: 7]) }
+        if step == 2 { return delta<list<i64>>(updated: {3: 5}) }
+        if step == 3 { return delta<list<i64>>(removed: {2,}) }
+        if step == 5 { return delta<list<i64>>(removed: {0, 1}) }
+        if step == 6 { return delta<list<i64>>(updated: {0: 7}) }
         if step == 7 { return delta<list<i64>>(size_modified: 0) }
         if step == 8 { return [] }
         invalidate(out)
@@ -966,6 +1035,41 @@ test removing_only_a_position_that_holds_no_value_is_no_tick {
     assert eval reading_wakes(step: [1, 2, 3, 1]) == [true, true, _, true]
 }
 
+# 3 writes a delta that only removes position 0, which the list does not
+# hold; any other step invalidates the list.
+fn write_ignored_position_removal(step: i64) -> list<i64> {
+    inject out
+    when {
+        if step == 3 { return delta<list<i64>>(removed: {0,}) }
+        invalidate(out)
+    }
+}
+
+fn is_empty_readings_delta(readings: list<i64>) -> bool {
+    when modified(readings) { return delta_value(readings) == delta<list<i64>>() }
+}
+
+fn reads_empty_readings_delta(step: i64) -> bool =>
+    is_empty_readings_delta(write_ignored_position_removal(step))
+
+/**
+A removal of a position that holds no value from a never-published list
+reads back as no change. The delta removes position 0, which the list does
+not hold: the list becomes valid, empty and modified, and `delta_value`
+returns the empty delta, not the delta written. The same delta on the valid
+list is no tick. After an invalidation, a write makes the list valid again
+and still reads back empty.
+
+Rules:
+    END-3, TYPE-16, TIME-7
+
+Status:
+    agreed
+*/
+test a_removal_of_a_position_that_holds_no_value_reads_back_as_no_change {
+    assert eval reads_empty_readings_delta(step: [3, 3, 4, 3]) == [true, _, _, true]
+}
+
 fn readings_complete(probe: i64, readings: list<i64>) -> bool {
     when modified(probe) && valid([]) { return all_valid(readings) }
 }
@@ -988,4 +1092,182 @@ test a_growing_list_keeps_its_vacant_positions {
     assert eval reading_wakes(step: [1, 5, 0, 3, 6, 5, 7, 0]) == [true, false, _, _, true, false, true, _]
     assert eval sample_readings(step: [1, 5, 0, 3, 6, 5, 7, 0]) == [true, false, false, false, false, false, true, true]
     assert eval reading_wakes(step: [1, 5, 8, 0]) == [true, false, true, _]
+}
+
+# Seed [10, 20] with 1, [10] with 2, a list with only position 1 valid
+# with 3, or [] with 4. The other steps apply deltas to those seeds.
+fn write_list_transition(step: i64) -> list<i64> {
+    when {
+        if step == 1 { return [10, 20] }
+        if step == 2 { return [10] }
+        if step == 3 { return delta<list<i64>>(updated: {1: 20}) }
+        if step == 4 { return [] }
+        if step == 5 { return delta<list<i64>>(removed: {0, 1}) }
+        if step == 6 { return delta<list<i64>>(size_modified: 1) }
+        if step == 7 { return delta<list<i64>>(removed: {0, 1}, size_modified: 0) }
+        if step == 8 { return delta<list<i64>>(size_modified: 0) }
+        if step == 9 { return delta<list<i64>>(updated: {2: 30}, removed: {0, 1}) }
+        return delta<list<i64>>()
+    }
+}
+
+fn count_list_ticks(values: list<i64>) -> i64 {
+    state count: i64 = 0
+    when modified(values) {
+        count += 1
+        return count
+    }
+}
+
+fn list_valid_after_step(step: i64, values: list<i64>) -> bool {
+    when modified(step) && valid([]) { return valid(values) }
+}
+
+fn list_transition_ticks(step: i64) -> i64 => count_list_ticks(write_list_transition(step))
+
+fn list_transition_validity(step: i64) -> bool =>
+    list_valid_after_step(step, write_list_transition(step))
+
+/**
+Removing both positions of [10, 20] leaves the list invalid without a tick.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test removing_every_position_invalidates_a_growing_list {
+    assert eval list_transition_ticks(step: [1, 5]) == [1, _]
+    assert eval list_transition_validity(step: [1, 5]) == [true, false]
+}
+
+/**
+Shrinking to size 1 drops the only valid position, at index 1.
+The remaining position is vacant, so the list becomes invalid without a tick.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test shrinking_past_the_last_valid_position_invalidates_a_growing_list {
+    assert eval list_transition_ticks(step: [3, 6]) == [1, _]
+    assert eval list_transition_validity(step: [3, 6]) == [true, false]
+}
+
+/**
+Removing both positions of [10, 20] and setting the size to zero
+publishes a valid empty list and wakes its reader.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test removing_every_position_and_resizing_to_zero_ticks {
+    assert eval list_transition_ticks(step: [1, 7]) == [1, 2]
+    assert eval list_transition_validity(step: [1, 7]) == [true, true]
+}
+
+/**
+A size-only delta that shrinks [10] to zero publishes a valid empty list
+and wakes its reader.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test resizing_a_nonempty_list_to_zero_ticks {
+    assert eval list_transition_ticks(step: [2, 8]) == [1, 2]
+    assert eval list_transition_validity(step: [2, 8]) == [true, true]
+}
+
+/**
+A delta with no changes leaves an empty list valid and silent, whether
+it was published whole or created by shrinking.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test an_empty_delta_leaves_a_valid_empty_list_silent {
+    assert eval list_transition_ticks(step: [4, 0]) == [1, _]
+    assert eval list_transition_validity(step: [4, 0]) == [true, true]
+    assert eval list_transition_ticks(step: [2, 8, 0]) == [1, 2, _]
+    assert eval list_transition_validity(step: [2, 8, 0]) == [true, true, true]
+}
+
+/**
+Updating position 2 while withdrawing positions 0 and 1 leaves the list
+valid and wakes its reader.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test updating_a_position_while_removing_the_others_ticks {
+    assert eval list_transition_ticks(step: [1, 9]) == [1, 2]
+    assert eval list_transition_validity(step: [1, 9]) == [true, true]
+}
+
+# Step 1 populates position 0. Steps 2 and 3 each remove it, with
+# step 3 also writing position 1.
+fn write_fixed_list_transition(step: i64) -> list<i64, 2> {
+    when {
+        if step == 1 { return delta<list<i64, 2>>(updated: {0: 10}) }
+        if step == 2 { return delta<list<i64, 2>>(removed: {0,}) }
+        return delta<list<i64, 2>>(updated: {1: 20}, removed: {0,})
+    }
+}
+
+fn count_fixed_list_ticks(values: list<i64, 2>) -> i64 {
+    state count: i64 = 0
+    when modified(values) {
+        count += 1
+        return count
+    }
+}
+
+fn fixed_list_transition_ticks(step: i64) -> i64 =>
+    count_fixed_list_ticks(write_fixed_list_transition(step))
+
+fn fixed_list_transition_validity(step: i64) -> bool =>
+    pair_valid(step == 1, write_fixed_list_transition(step))
+
+/**
+Removing the sole valid position of a fixed list invalidates it without a tick.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test removing_the_last_valid_position_invalidates_a_fixed_list {
+    assert eval fixed_list_transition_ticks(step: [1, 2]) == [1, _]
+    assert eval fixed_list_transition_validity(step: [1, 2]) == [true, false]
+}
+
+/**
+Removing the sole valid position while writing another leaves a fixed list valid.
+The change wakes its reader.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    agreed
+*/
+test updating_a_fixed_list_position_while_removing_another_ticks {
+    assert eval fixed_list_transition_ticks(step: [1, 3]) == [1, 2]
+    assert eval fixed_list_transition_validity(step: [1, 3]) == [true, true]
 }

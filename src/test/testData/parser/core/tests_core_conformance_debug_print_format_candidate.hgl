@@ -1,0 +1,71 @@
+module core_conformance.debug_print_format_candidate
+
+/**
+A program's temporal candidate of `format`, more specific than core's and
+failing the run, does not change `debug_print` in a graph: its graph
+candidate calls the function that `format`'s candidate calls. The
+candidate is declared inside this test in its own module so TST-1
+isolates it from the rest of `core_conformance`. The lines go to the
+process stream; a run that fails is what the test observes.
+
+Rules:
+    DBG-9, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test debug_print_format_candidate_does_not_affect_graph_lines {
+    impl fn format<...Ks>{
+        const require_valid: bool = true,
+        const not_valid: str = "<not valid>",
+        const ticked: str = "*",
+        const sample: i64 = 1,
+    }(const fmt_str: str, args: ...i64{3}, kwargs: ...{Ks}) -> str {
+        when valid([]) {
+            let divisor: i64 = sample - sample
+            return convert<str>(sample /{zero: .fail} divisor)
+        }
+    }
+
+    fn sampled(value: i64) -> i64 {
+        debug_print{sample: 2}("value {} {} {}", value, value, value)
+        return value
+    }
+
+    assert eval sampled(value: [1, 2, 3]) == [1, 2, 3]
+}
+
+/**
+A program's trigger candidate of `format`, more specific than core's and
+failing the run, does not change `debug_print` with a `trigger`: its
+trigger candidate calls the function that `format`'s candidate calls. The
+candidate is declared inside this test in its own module so TST-1
+isolates it from the rest of `core_conformance`.
+
+Rules:
+    DBG-9, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test debug_print_format_candidate_does_not_affect_trigger_lines {
+    impl fn format<...Ks>{
+        trigger: signal,
+        const require_valid: bool = true,
+        const not_valid: str = "<not valid>",
+        const ticked: str = "*",
+        const sample: i64 = 1,
+    }(const fmt_str: str, args: ...i64{3}, kwargs: ...{Ks}) -> str {
+        when modified(trigger) {
+            let divisor: i64 = sample - sample
+            return convert<str>(sample /{zero: .fail} divisor)
+        }
+    }
+
+    fn on_beat(value: i64, beat: bool) -> i64 {
+        debug_print{trigger: beat}("at {} {} {}", value, value, value)
+        return value
+    }
+
+    assert eval on_beat(value: [1, 2, 3], beat: [_, true, true]) == [1, 2, 3]
+}

@@ -1,0 +1,132 @@
+module conformance.language.accepted part selection_integer_literals
+
+operator r3_doubled<T>(value: T) -> str
+impl const fn r3_doubled(value: i64) -> str => "i64"
+impl const fn r3_doubled(value: f64) -> str => "f64"
+
+operator r3_halved<T>(value: T) -> str
+impl const fn r3_halved(value: f64) -> str => "f64"
+
+operator r3_kept<T>(value: T) -> str
+impl const fn r3_kept(value: i64?) -> str => "i64?"
+impl const fn r3_kept(value: f64) -> str => "f64"
+
+operator r3_added<A, B>(a: A, b: B) -> str
+impl const fn r3_added(a: i64, b: f64) -> str => "i64, f64"
+impl const fn r3_added(a: f64, b: i64) -> str => "f64, i64"
+impl const fn r3_added(a: f64, b: f64) -> str => "f64, f64"
+
+operator r3_dbl<T>(v: T) -> T
+impl const fn r3_dbl<T>(v: T) -> T requires T in {str} => v
+impl const fn r3_dbl(v: f64) -> f64 => v * 2.0
+
+operator r3_opt<T>(v: T) -> str
+impl const fn r3_opt<const fast: bool = false>(v: i64) -> str requires fast == true => "i64"
+impl const fn r3_opt(v: f64) -> str => "f64"
+
+operator r3_cap<T>(v: T) -> str
+impl const fn r3_cap<const strict: bool = false>(v: i64) -> str requires strict == true => "i64"
+impl const fn r3_cap(v: i64?) -> str => "i64?"
+
+/**
+R3 keeps an integer literal the `i64` it is where a candidate takes it so. With
+both an `i64` and an `f64` candidate, `r3_doubled(1)` selects the `i64` one.
+
+Rules:
+    GEN-5, EXPR-5
+
+Status:
+    agreed
+*/
+test an_integer_literal_stays_an_i64_where_a_candidate_takes_it_so {
+    assert r3_doubled(1) == "i64"
+}
+
+/**
+R3 takes an integer literal as an `f64` only where no candidate takes it as an
+`i64`. With no `i64` candidate, `r3_halved(1)` selects the `f64` one.
+
+Rules:
+    GEN-5, EXPR-5
+
+Status:
+    agreed
+*/
+test an_integer_literal_is_an_f64_where_no_candidate_takes_an_i64 {
+    assert r3_halved(1) == "f64"
+}
+
+/**
+R3 counts an `i64?` parameter as taking the literal as the `i64` it is, widened.
+`r3_kept(1)` therefore selects the nullable candidate over the `f64` one.
+
+Rules:
+    GEN-5, EXPR-5
+
+Status:
+    agreed
+*/
+test a_nullable_parameter_takes_an_integer_literal_as_an_i64 {
+    assert r3_kept(1) == "i64?"
+}
+
+/**
+R7 selects, among candidates that tie and differ only in which integer literals
+they take as an `f64`, the one that takes every one of them so. No candidate of
+`r3_added` takes both literals as an `i64`, and the third takes both as an `f64`.
+
+Rules:
+    GEN-5, EXPR-5
+
+Status:
+    agreed
+*/
+test r7_selects_the_candidate_that_takes_every_integer_literal_as_an_f64 {
+    assert r3_added(1, 2) == "f64, f64"
+}
+
+/**
+R3 counts a condition on a type with the candidate's types. The first candidate's
+membership `T in {str}` forbids an `i64`, so it is not compared, and `r3_dbl(1)`
+selects the second, taking `1` as an `f64`, whose result is `2.0`.
+
+Rules:
+    GEN-5, EXPR-5, GEN-3
+
+Status:
+    agreed
+*/
+test a_condition_on_a_type_is_counted_with_the_types_at_r3 {
+    assert r3_dbl(1) == 2.0
+    assert r3_dbl("a") == "a"
+}
+
+/**
+A candidate that A6 alone excludes still takes an integer literal as an `i64` at
+R3, and an option given admits it. With `fast: true` the first candidate of
+`r3_opt` is admitted and selected.
+
+Rules:
+    GEN-5, EXPR-5, GEN-6
+
+Status:
+    agreed
+*/
+test a_given_option_admits_the_candidate_that_takes_the_integer_as_an_i64 {
+    assert r3_opt{fast: true}(1) == "i64"
+}
+
+/**
+The first candidate of `r3_cap` fails its condition alone. The second takes `1` as
+an `i64`, widened to an `i64?`, so R3 discards nothing and the call selects the
+second.
+
+Rules:
+    GEN-5, EXPR-5, GEN-6
+
+Status:
+    agreed
+*/
+test a_nullable_candidate_keeps_the_call_where_a_condition_excludes_the_other {
+    assert r3_cap(1) == "i64?"
+}

@@ -1,0 +1,12 @@
+module conformance.second_block.depot part yard
+
+# A module has one block: a second, here in another of its files, is rejected.
+# The later block by the catalogue's order of files is the one reported.
+#
+# Rules:
+#     ERR-16
+#
+# Status:
+#     agreed
+# expect-error(name, "error_code.duplicate")
+errors { "order.late" }

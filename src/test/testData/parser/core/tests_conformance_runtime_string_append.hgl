@@ -1,0 +1,45 @@
+module conformance.runtime part string_append
+
+struct Record { text: str }
+const fn append_parameter(var text: str) { text += "+" }
+
+fn append_temporal(input: str) -> str {
+    state saved: str = "S"
+    cache held: str = "C"
+    when {
+        saved += input
+        held += input
+        return saved + held
+    }
+}
+
+fn append_hook_local(input: str) -> str {
+    when {
+        var text = "hook"
+        text += input
+        return text
+    }
+}
+
+/**
+`+=` appends to a `str` in every place: a `var` parameter, a field and an
+element in value code, and a `state`, a `cache` and a hook's local `var` in
+a node, where `state` and `cache` keep what was appended.
+
+Rules:
+    EXPR-3, TYPE-1
+
+Status:
+    agreed
+*/
+test other_places {
+    var scalar = "x"
+    append_parameter(scalar)
+    var record = Record(text: "r")
+    record.text += "f"
+    var items = ["i"]
+    items[0] += "e"
+    assert scalar == "x+" && record.text == "rf" && items[0] == "ie"
+    assert eval append_temporal(input: ["1", "2"]) == ["S1C1", "S12C12"]
+    assert eval append_hook_local(input: ["1", "2"]) == ["hook1", "hook2"]
+}

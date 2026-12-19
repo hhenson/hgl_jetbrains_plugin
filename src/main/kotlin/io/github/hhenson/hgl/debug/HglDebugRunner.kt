@@ -23,6 +23,7 @@ import com.intellij.platform.dap.DapStartRequest
 import com.intellij.xdebugger.XDebugSessionListener
 import com.intellij.xdebugger.XDebuggerManager
 import io.github.hhenson.hgl.run.HglApplicationType
+import io.github.hhenson.hgl.run.HglExtraRootNotice
 import io.github.hhenson.hgl.run.hglCommandLine
 import io.github.hhenson.hgl.run.HglRunConfiguration
 import io.github.hhenson.hgl.run.HglScopedTestConfiguration
@@ -61,6 +62,11 @@ class HglDebugRunner : AsyncProgramRunner<RunnerSettings>() {
                     is HglScopedTestConfiguration -> profile.commandLine(workspace)
                     else -> error("Unknown HGL run configuration")
                 }
+                when (profile) {
+                    is HglRunConfiguration -> profile.addedRoot()
+                    is HglScopedTestConfiguration -> profile.addedRoot()
+                    else -> null
+                }?.let { HglExtraRootNotice.show(environment.project, it) }
                 val build = CapturingProcessHandler(command).runProcessWithProgressIndicator(indicator)
                 indicator.checkCanceled()
                 plan = HglDebugPlan.fromBuild(build.exitCode, build.stdout, build.stderr, testRun)

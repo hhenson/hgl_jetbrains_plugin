@@ -1,0 +1,22 @@
+module conformance.default_closure.reader
+
+use conformance.default_closure.library::{shift, stamp}
+
+const offset: i64 = 1000
+const fn private_mark() -> i64 => 9
+
+/**
+An imported default keeps its defining closure, private references included:
+`shift`'s default reads the library's private `offset`, 7, and `stamp`'s calls
+its private `private_mark`, 3, though this module declares its own of each.
+
+Rules:
+    UNIT-7
+
+Status:
+    agreed
+*/
+test an_imported_default_keeps_its_closure {
+    assert shift(1) == 8
+    assert stamp(2) == 203
+}

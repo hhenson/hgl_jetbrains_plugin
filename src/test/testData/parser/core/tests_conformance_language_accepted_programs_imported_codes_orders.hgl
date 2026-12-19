@@ -1,0 +1,12 @@
+module conformance.imported_codes.orders
+
+errors { "order.lot" }
+
+const fn whole_lots(quantity: i64) -> result<i64, error> {
+    if quantity % 100 != 0 {
+        return err(error(message: "quantity must be whole lots", code: "order.lot"))
+    }
+    return ok(quantity // 100)
+}
+
+export const fn lots(quantity: i64) -> i64 => whole_lots(quantity)

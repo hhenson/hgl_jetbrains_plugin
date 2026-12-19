@@ -1,0 +1,24 @@
+module conformance.language.rejected part entry_arguments
+
+# An entry: a temporal function whose one parameter is a const `i64`.
+fn issued_once(const amount: i64 = 3) -> i64 {
+    inject scheduler
+    start { schedule(scheduler, 1us) }
+    when scheduled() { return amount }
+}
+
+/**
+An entry's arguments are type-checked before its graph starts. A string
+given for the const `i64` parameter rejects with the code `type.mismatch` at
+the argument, and no run begins.
+
+Rules:
+    RUN-1, RUN-2, TST-5
+
+Status:
+    agreed
+*/
+test an_entry_given_a_string_for_its_const_parameter {
+    # expect-error(type, "type.mismatch")
+    assert eval issued_once(amount: "seven") == [_, 7]
+}
