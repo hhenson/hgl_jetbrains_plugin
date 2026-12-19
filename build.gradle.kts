@@ -171,6 +171,7 @@ tasks.withType<Test>().configureEach {
     environment("PYTHONDONTWRITEBYTECODE", "1")
     inputs.dir("src/test/testData").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.file("spec/hgl_spec/spec/language/source-text.md").withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file("spec/hgl_spec/spec/language/errors-and-diagnostics.md").withPathSensitivity(PathSensitivity.RELATIVE)
     val workspace = providers.gradleProperty("hglBenchmarkWorkspace")
     if (workspace.isPresent) {
         systemProperty("hglBenchmarkWorkspace", file(workspace.get()).absolutePath)

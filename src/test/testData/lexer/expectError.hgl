@@ -1,0 +1,16 @@
+# expect-error(type, "type.mismatch")
+# expect-error(constraint, "requires.unmet")
+# expect-error(operator, "operator.no_candidate")
+# expect-error(injectable, "inject.unknown_capability")
+# expect-error(name, "name.unknown")
+# expect-error(phase, "payload.unguarded")
+# expect-error(parse, "string.unclosed")
+# expect-error(module, "import.unknown_module")
+#expect-error(function-kind, "call.role")
+#   expect-error(  shape  ,   "delta.unsupported_shape"  )
+# expect-error(type)
+# expect-error(type, type.mismatch)
+# expect-error(type, "type.mismatch") trailing
+# expect-errors are not annotations
+# expected failure
+fn f() => 1 # expect-error(type, "type.mismatch")

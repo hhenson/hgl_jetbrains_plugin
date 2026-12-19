@@ -28,6 +28,39 @@ class HglLexerTest : LexerTestCase() {
 
     fun testPunctuation() = doGoldenTest("punctuation")
 
+    /** TST-12: `# expect-error(category, "code")` is its own token; any other `#` line stays a comment. */
+    fun testExpectErrorAnnotations() = doGoldenTest("expectError")
+
+    fun testExpectErrorTakesSpacesAndTabsAroundItsParts() {
+        for (text in listOf(
+            "# expect-error(type, \"type.mismatch\")",
+            "#\texpect-error(\ttype\t,\t\"type.mismatch\"\t)\t",
+            "#expect-error(type,\"type.mismatch\")   ",
+            "# expect-error(type, \"a \\\" b\")",
+        )) {
+            assertTokenRanges("$text\nx", listOf(
+                Triple(HglTypes.EXPECT_ERROR, 0, text.length),
+                Triple(HglTypes.NEWLINE, text.length, text.length + 1),
+                Triple(HglTypes.IDENTIFIER, text.length + 1, text.length + 2),
+            ))
+        }
+    }
+
+    fun testOtherHashLinesStayComments() {
+        for (text in listOf(
+            "# expect-error",
+            "# expect-error(type)",
+            "# expect-error(, \"type.mismatch\")",
+            "# expect-error(type, \"type.mismatch)",
+            "# expect-error(type, \"type.mismatch\"",
+            "# expect-error(type, \"type.mismatch\") trailing",
+            "# expect-error (type, \"type.mismatch\")",
+            "# see expect-error(type, \"type.mismatch\")",
+        )) {
+            assertTokenRanges(text, listOf(Triple(HglTypes.LINE_COMMENT, 0, text.length)))
+        }
+    }
+
     fun testRestartOnEveryTokenOfEveryExample() {
         val roots = listOf("spec", "core").map { File("src/test/testData/parser/$it") }
         val files = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "hgl" }.toList() }
