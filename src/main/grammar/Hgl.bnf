@@ -45,6 +45,7 @@
     TYPE_KW='type'
     NEWLINE='regexp:\n'
     LINE_COMMENT='regexp:#[^\n]*'
+    EXPECT_ERROR='regexp:#[ \t]*expect-error\([^\n]*'
     DOC_COMMENT='regexp:/\*\*.*\*/'
     BLOCK_COMMENT='regexp:/\*.*\*/'
 

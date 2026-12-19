@@ -40,6 +40,8 @@
         <lang.syntaxHighlighterFactory language="HGL"
                                        implementationClass="io.github.hhenson.hgl.highlighting.HglSyntaxHighlighterFactory"/>
         <colorSettingsPage implementation="io.github.hhenson.hgl.highlighting.HglColorSettingsPage"/>
+        <additionalTextAttributes scheme="Default" file="colorSchemes/HglDefault.xml"/>
+        <additionalTextAttributes scheme="Darcula" file="colorSchemes/HglDarcula.xml"/>
         <annotator language="HGL" implementationClass="io.github.hhenson.hgl.highlighting.HglAnnotator"/>
         <annotator language="HGL" implementationClass="io.github.hhenson.hgl.diagnostics.HglCompilerAnnotator"/>
         <fileDocumentManagerListener implementation="io.github.hhenson.hgl.diagnostics.HglSaveListener"/>

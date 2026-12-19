@@ -45,6 +45,7 @@ import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglTokenSets
 import io.github.hhenson.hgl.psi.HglUseAlias
+import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUseDecl
 import io.github.hhenson.hgl.psi.dottedName
 import io.github.hhenson.hgl.reference.HglScope
@@ -76,7 +77,9 @@ class HglAnnotator : Annotator {
 
     private fun annotateLeaf(leaf: LeafPsiElement, holder: AnnotationHolder) {
         val type = leaf.elementType
-        if (leaf.parent is HglMemberName) {
+        if (type == HglTypes.EXPECT_ERROR || type == HglTypes.LINE_COMMENT) {
+            HglExpectErrorAnnotator.annotate(leaf, holder)
+        } else if (leaf.parent is HglMemberName) {
             return // The member annotator colours keyword spellings as names.
         } else if (HglTokenSets.CONTEXTUAL_KEYWORDS.contains(type)) {
             colour(holder, leaf, HglColors.CONTEXTUAL_KEYWORD)

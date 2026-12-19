@@ -36,6 +36,10 @@ class HglColorSettingsPage : ColorSettingsPage {
             AttributesDescriptor("Comments//Line comment", HglColors.LINE_COMMENT),
             AttributesDescriptor("Comments//Documentation", HglColors.DOC_COMMENT),
             AttributesDescriptor("Comments//Block comment", HglColors.BLOCK_COMMENT),
+            AttributesDescriptor("Expected error annotation//Annotation", HglColors.EXPECT_ERROR),
+            AttributesDescriptor("Expected error annotation//Keyword", HglColors.EXPECT_ERROR_KEYWORD),
+            AttributesDescriptor("Expected error annotation//Category", HglColors.EXPECT_ERROR_CATEGORY),
+            AttributesDescriptor("Expected error annotation//Code", HglColors.EXPECT_ERROR_CODE),
             AttributesDescriptor("Punctuation//Operator", HglColors.OPERATOR),
             AttributesDescriptor("Punctuation//Parentheses", HglColors.PARENTHESES),
             AttributesDescriptor("Punctuation//Braces", HglColors.BRACES),
@@ -79,6 +83,9 @@ class HglColorSettingsPage : ColorSettingsPage {
             "narg" to HglColors.NAMED_ARGUMENT,
             "mod" to HglColors.MODULE_PATH,
             "ckw" to HglColors.CONTEXTUAL_KEYWORD,
+            "xkw" to HglColors.EXPECT_ERROR_KEYWORD,
+            "xcat" to HglColors.EXPECT_ERROR_CATEGORY,
+            "xcode" to HglColors.EXPECT_ERROR_CODE,
         )
 
         private val DEMO = """
@@ -121,6 +128,10 @@ class HglColorSettingsPage : ColorSettingsPage {
             test <test>midpoint_ticks</test> {
                 assert eval <call>midpoint</call>(<narg>tob</narg>: [(1.0, 2.0), _, (2.0, 3.0)]) == [1.5, _, 2.5]
             }
+
+            # A rejection the compiler must report on the next line (TST-12).
+            # <xkw>expect-error</xkw>(<xcat>type</xcat>, <xcode>"type.mismatch"</xcode>)
+            const flag: bool = 1
         """.trimIndent()
     }
 }
