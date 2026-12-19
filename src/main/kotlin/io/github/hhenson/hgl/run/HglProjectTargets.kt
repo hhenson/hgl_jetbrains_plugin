@@ -181,10 +181,9 @@ internal class HglProjectTargets(private val project: Project, private val corou
     fun moduleSources(name: String, roots: Collection<Path>): List<String> {
         // Run can be clicked immediately after Save or before project startup completes.
         val paths = if (catalogVersion == changes.value) catalog.modules[name].orEmpty() else {
-            val expected = HglModuleIndex.Companion.Header(name, application = false)
             // With no configured roots, select from the same project scope as the catalog.
             val files = roots.ifEmpty { listOf(Path.of(requireNotNull(project.basePath))) }
-            val parts = filesUnder(files).filter { header(it) == expected }
+            val parts = filesUnder(files).filter { file -> header(file)?.let { !it.application && it.name == name } == true }
             (if (roots.isEmpty()) inProjectScope(parts) else parts).sorted().map(Path::toString)
         }
         if (paths.isEmpty()) throw RuntimeConfigurationError("Module $name is absent from the HGL source roots.")
@@ -255,11 +254,11 @@ internal class HglProjectTargets(private val project: Project, private val corou
         if (settings.isShared) return null
         val (key, id) = when (val config = settings.configuration) {
             is HglRunConfiguration -> {
-                if (config.type !is HglApplicationType || config.sourcePath != ".") return null
+                if (config.type !is HglApplicationType || config.sourcePath != "." || config.extraRoot.isNotEmpty()) return null
                 "application:${config.selector}" to config.discoveredId
             }
             is HglScopedTestConfiguration -> {
-                if (config.testPath != "." || config.allModules != config.moduleName.isEmpty()) return null
+                if (config.testPath != "." || config.allModules != config.moduleName.isEmpty() || config.extraRoot.isNotEmpty()) return null
                 val kind = if (config.integrationOnly) "integration" else "test"
                 "$kind:${config.moduleName}" to config.discoveredId
             }

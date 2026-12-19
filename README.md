@@ -197,6 +197,16 @@ or from **Run → Edit Configurations…** in any HGL test configuration. The
 dialog updates `hgl.json` for everyone who uses the project. If compilation fails
 before any test runs and source roots are empty, the result points to this menu.
 
+Right-click a folder and choose **Mark Directory as → HGL Source Root** to add it to
+the source roots in `hgl.json`; **Unmark HGL Source Root** removes it. Marked folders show
+their own teal icon in the **Project** window.
+
+Run from the gutter or a run configuration on a file outside the source roots passes
+the folder its module path is relative to for that run, together with the roots, and
+a notification asks whether to add it to the roots. The configuration records the folder
+as **Extra source root**, so a rerun behaves the same. With no such folder the run is
+refused, with a message.
+
 A selection within a source root requires `hgl test --test-path`.
 Integration-only runs require `hgl test --integration-only`.
 

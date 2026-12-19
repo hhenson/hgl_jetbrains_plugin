@@ -50,6 +50,7 @@ abstract class HglRunProducer<D : PsiElement>(private val declarationClass: Clas
         configuration.selector = selector
         configuration.sourcePath = sourceFile.path
         configuration.name = selector
+        configuration.recordExtraRoot()
         sourceElement.set(declaration)
         return true
     }
