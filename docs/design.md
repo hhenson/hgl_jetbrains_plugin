@@ -122,8 +122,10 @@ both source comments and exported documentation. Parameter descriptions keep
 their Markdown after the common continuation indent is removed. A heading beside
 the opening comment delimiter is prose. Source documentation keeps that line in
 the summary and removes the four-space indent from any contents below a
-colon-ended one, so their Markdown blocks render. The export records it as a
-section whose `recognized` field is false.
+colon-ended one, so their Markdown blocks render. Compiler 2026.12.6 exports the
+line and its contents as the `summary`, and the editor applies the same rule to
+it (`summaryLines`); earlier exports recorded it as a section whose `recognized`
+field is false, which the editor still reads as a section.
 
 ## Compiler diagnostics on save
 

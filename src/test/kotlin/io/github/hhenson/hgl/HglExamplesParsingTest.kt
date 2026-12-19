@@ -39,7 +39,8 @@ class HglExamplesParsingTest : ParsingTestCase("parser", "hgl", HglParserDefinit
         // A code is listed only while a corpus case needs it; a code the editor now reports comes off the list.
         val stale = COMPILER_OWNED_PARSE_CODES.keys.filter { unreported[it] == null }
         assertTrue("codes in COMPILER_OWNED_PARSE_CODES that every corpus case reports: $stale", stale.isEmpty())
-        val unused = PENDING_FIXTURE_LINES.filter { tolerated[it.key] == null }.keys
+        val unused = PENDING_FIXTURE_LINES.flatMap { (name, sources) -> sources.map { name to it } }
+            .filter { tolerated[it.first + "\u0000" + it.second] == null }
         assertTrue("PENDING_FIXTURE_LINES that tolerate no error: $unused", unused.isEmpty())
     }
 
@@ -62,6 +63,19 @@ class HglExamplesParsingTest : ParsingTestCase("parser", "hgl", HglParserDefinit
         val missing = owned.replace("const fn g( -> i64 => 1", "const fn g() -> i64 => 1")
         assertEquals(listOf("owned.hgl:5: expected a parse error, none reported\n    const fn g() -> i64 => 1"),
             corpusFailures("owned.hgl", missing))
+    }
+
+    /** Several annotations on one line: the line is waived only where all its codes are the compiler's. */
+    fun testAnnotationsOnOneLineKeepEveryCode() {
+        val text = """
+            module m
+            # expect-error(parse, "syntax.expected_token")
+            # expect-error(parse, "number.integer_range")
+            const A: i64 = 1
+        """.trimIndent()
+        assertEquals(mapOf(4 to listOf("syntax.expected_token", "number.integer_range")), expectedParseCodes(text))
+        assertEquals(listOf("owned.hgl:4: expected a parse error, none reported\n    const A: i64 = 1"),
+            corpusFailures("owned.hgl", text))
     }
 
     /** TST-12/13: a parse rejection fails without an error on its line, and no other line may have one. */
@@ -123,16 +137,17 @@ class HglExamplesParsingTest : ParsingTestCase("parser", "hgl", HglParserDefinit
             val source = lines.getOrNull(line - 1)?.trim() ?: ""
             if (line !in expected) {
                 if (PENDING_FIXTURE_LINES[name]?.contains(source) == true) {
-                    tolerated.merge(name, 1, Int::plus)
+                    tolerated.merge(name + "\u0000" + source, 1, Int::plus)
                     continue
                 }
                 failures += "$name:$line: ${error.errorDescription}\n    $source"
             }
         }
         for (line in (expected - reported).sorted()) {
-            val code = codes.getValue(line)
-            if (code in COMPILER_OWNED_PARSE_CODES) {
-                unreported.merge(code, 1, Int::plus)
+            // A line is waived only where every code its annotations name is the compiler's.
+            val lineCodes = codes.getValue(line)
+            if (lineCodes.all { it in COMPILER_OWNED_PARSE_CODES }) {
+                lineCodes.forEach { unreported.merge(it, 1, Int::plus) }
                 continue
             }
             failures += "$name:$line: expected a parse error, none reported\n    ${lines[line - 1].trim()}"
@@ -182,10 +197,10 @@ class HglExamplesParsingTest : ParsingTestCase("parser", "hgl", HglParserDefinit
         /** The 1-based lines that `# expect-error(parse, ...)` annotations apply to (TST-12). */
         fun expectedParseErrorLines(text: String): Set<Int> = expectedParseCodes(text).keys
 
-        /** Those lines with the code each annotation names. */
-        fun expectedParseCodes(text: String): Map<Int, String> {
+        /** Those lines with the codes their annotations name; a line can have several. */
+        fun expectedParseCodes(text: String): Map<Int, List<String>> {
             val lines = text.lines()
-            val targets = HashMap<Int, String>()
+            val targets = HashMap<Int, List<String>>()
             for ((index, line) in lines.withIndex()) {
                 val code = PARSE_ANNOTATION.find(line)?.groupValues?.get(1) ?: continue
                 var target = index + 1
@@ -195,7 +210,7 @@ class HglExamplesParsingTest : ParsingTestCase("parser", "hgl", HglParserDefinit
                     while (target < lines.size && !lines[target].contains("*/")) target++
                     target++
                 }
-                if (target < lines.size) targets[target + 1] = code
+                if (target < lines.size) targets.merge(target + 1, listOf(code)) { old, new -> old + new }
             }
             return targets
         }

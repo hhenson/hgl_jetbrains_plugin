@@ -504,6 +504,16 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
         assertEquals("second pass changed the text", once, format(once))
     }
 
+    /** LEX-16: a leading byte order mark is kept, and the indentation after it goes in one pass. */
+    fun testLeadingByteOrderMarkIsKept() {
+        val marked = "\uFEFFmodule m\n\nconst fn f() -> i64 => 1\n"
+        assertEquals(marked, format(marked))
+        val indented = "\uFEFF    module m\n"
+        val once = format(indented)
+        assertEquals("\uFEFFmodule m\n", once)
+        assertEquals(once, format(once))
+    }
+
     private fun format(text: String): String = HglFormatter.format(createPsiFile("formatted", text))
 
     /**

@@ -1589,6 +1589,21 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertSame(pinnedFile, pinnedFunctions[1].parent)
     }
 
+    /** An `if` with no condition yet is typed code: its body stays in the tree. */
+    fun testIfWithoutConditionKeepsItsBody() {
+        val file = createPsiFile("incomplete.hgl",
+            "module m\nconst fn f(x: i64) -> i64 {\n    if {\n        let y = x + 1\n        return y\n    }\n    return 0\n}\n")
+        assertEquals(listOf("y"), PsiTreeUtil.findChildrenOfType(file, HglLocalDecl::class.java).map { it.name })
+        val lines = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            .map { StringUtil.offsetToLineNumber(file.text, it.textOffset) + 1 }.toSet()
+        assertTrue(lines.toString(), lines.isNotEmpty() && lines.all { it <= 3 })
+    }
+
+    /** LEX-27: the `<` of the `delta` type touches it, as the `<` of a container type does. */
+    fun testDeltaTypeArgumentsTouchTheName() {
+        rejected("const fn f(d: delta <i64>) -> i64 => 0")
+    }
+
     private fun rejected(declaration: String) {
         val file = createPsiFile("rejected.hgl", "module demo\n$declaration\n")
         assertFalse(declaration, PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java).isEmpty())

@@ -605,6 +605,34 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return true;
     }
 
+    /**
+     * A header's brace group followed by the body's own brace across one line break, as in
+     * {@code if { ready } { return 1 }}: the group is the error, the body after it stays whole. A lone
+     * group is an incomplete header's body and is left to the parser, so editing never swallows it.
+     */
+    public static boolean braceGroupBeforeBody(PsiBuilder b, int level, String message) {
+        if (b.getTokenType() != HglTypes.LBRACE) return false;
+        int depth = 0;
+        int i = 0;
+        for (; ; i++) {
+            IElementType token = b.rawLookup(i);
+            if (token == null) return false;
+            if (token == HglTypes.LBRACE) depth++;
+            else if (token == HglTypes.RBRACE && --depth == 0) break;
+        }
+        int breaks = 0;
+        for (i++; ; i++) {
+            IElementType token = b.rawLookup(i);
+            if (token == HglTypes.NEWLINE) {
+                if (++breaks > 1) return false;
+            } else if (token == HglTypes.LBRACE) {
+                return braceGroupAsError(b, level, message);
+            } else if (token == null || !TRIVIA.contains(token)) {
+                return false;
+            }
+        }
+    }
+
     /** LEX-5: a body one blank line after its header is no body; the group it opens is the error. */
     public static boolean detachedBody(PsiBuilder b, int level) {
         return braceGroupAsError(b, level, "function body expected on the line after its header");
@@ -625,7 +653,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             IElementType token = b.rawLookup(i);
             if (token == null || token == HglTypes.NEWLINE) return true;
             if (token == TokenType.WHITE_SPACE) continue;
-            return !BINARY_OPERATORS.contains(token);
+            return !(BINARY_OPERATORS.contains(token) || token == HglTypes.GT);
         }
     }
 

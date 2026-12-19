@@ -587,8 +587,8 @@ pack_loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr 
 // FN-14: the parameters bind only within the anonymous function.
 fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
 anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?
-// LEX-5/EXPR-1: a brace group is no condition; it is one error, and the body follows it.
-if_expr ::= IF_KW (<<header expr>> | <<braceGroupAsError "expression expected">>) body_gap block (nls else_arm)? {pin=1}
+// LEX-5/EXPR-1: a brace group that the body follows is no condition; it is one error, and the body follows it.
+if_expr ::= IF_KW (<<header expr>> | <<braceGroupBeforeBody "expression expected">>) body_gap block (nls else_arm)? {pin=1}
 else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
 run_expr ::= <<inIntegrationBody>> RUN_KW harness_target {pin=2}
