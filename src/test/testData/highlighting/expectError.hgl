@@ -1,0 +1,38 @@
+module examples.expect_error
+
+# A plain comment stays a comment.
+# expect-error(type, "type.mismatch")
+const a: bool = 1
+# expect-error(constraint, "requires.unmet")
+const b: bool = 1
+# expect-error(operator, "operator.no_candidate")
+const c: bool = 1
+# expect-error(injectable, "inject.unknown_capability")
+const d: bool = 1
+# expect-error(name, "name.unknown")
+const e: bool = 1
+# expect-error(phase, "payload.unguarded")
+const f: bool = 1
+# expect-error(parse, "string.unclosed")
+const g: bool = 1
+# expect-error(module, "import.unknown_module")
+const h: bool = 1
+# expect-error(function-kind, "call.role")
+const i: bool = 1
+# expect-error(shape, "delta.unsupported_shape")
+const j: bool = 1
+# expect-error(constraint, "my.module_code")
+const k: bool = 1
+# expect-error(types, "type.mismatch")
+const l: bool = 1
+# expect-error(type, "type.mismatched")
+const m: bool = 1
+# expect-error(name, "type.mismatch")
+const n: bool = 1
+# expect-error(type)
+const o: bool = 1
+# expect-error(type, type.mismatch)
+const p: bool = 1
+# expect-errors are not annotations
+const q: bool = 1
+const r: bool = 1 # expect-error(type, "type.mismatch")

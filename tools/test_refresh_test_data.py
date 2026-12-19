@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from refresh_test_data import declaration, fenced_hgl_blocks, spec_documents
+from refresh_test_data import declaration, fenced_hgl_blocks, source_catalogue, spec_documents
 
 
 class RefreshTestDataTest(unittest.TestCase):
@@ -47,6 +47,26 @@ class RefreshTestDataTest(unittest.TestCase):
             (root / "README.md").write_text("# Readme\n")
 
             self.assertEqual(spec_documents(root), [chapter])
+
+    def test_source_catalogue_reads_only_the_source_rejection_table(self):
+        chapter = (
+            "## Diagnostic catalog\n"
+            "\n"
+            "| Category | Code | Condition / primary location |\n"
+            "| --- | --- | --- |\n"
+            "| parse | `string.unclosed` | String reaches a line break |\n"
+            "| function-kind | `call.role` | Call of the wrong kind |\n"
+            "| type | `type.mismatch` | Proposed: a mismatch |\n"
+            "\n"
+            "| Execution code | Required condition |\n"
+            "| --- | --- |\n"
+            "| `value.missing_key` | A key is absent |\n"
+        )
+
+        self.assertEqual(
+            source_catalogue(chapter),
+            [("parse", "string.unclosed"), ("function-kind", "call.role"), ("type", "type.mismatch")],
+        )
 
 
 if __name__ == "__main__":

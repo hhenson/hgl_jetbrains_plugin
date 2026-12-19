@@ -508,6 +508,28 @@ begins a string and what follows can follow one. The third quote of `"""` adds a
 content line and a closing line, one step in (LEX-25), unless another unpaired
 `"""` in the file is its partner.
 
+## Expected error annotations
+
+`# expect-error(category, "code")` (TST-12) lexes as its own `EXPECT_ERROR` token, a
+comment to the parser, formatter, TODO index and spell checker. It takes any category
+word and a string, with spaces or tabs around the parts, and nothing after the `)`; the
+longer `LINE_COMMENT` match keeps every other `#` line a comment. The syntax highlighter
+colours the whole token with `HGL_EXPECT_ERROR`, which falls back to the platform's
+metadata colour. `HglExpectErrorAnnotator` colours the keyword, category and code string
+(`HGL_EXPECT_ERROR_KEYWORD`, `_CATEGORY`, `_CODE`), and warns on a line comment that
+begins `expect-error` without the form, an annotation after code on its line, an unknown
+category, and a code the category does not list. Settings > Editor > Color Scheme > HGL
+has them under Expected error annotation; `colorSchemes/HglDefault.xml` and
+`HglDarcula.xml` set defaults that differ from the comment grey.
+
+The category and code sets are `diagnostic-catalogue.tsv`, which
+`tools/refresh_test_data.py` extracts from the pinned hgl_spec diagnostic catalog, and
+CI fails when a refresh changes it. The `constraint` category may also name an accepted
+code of the module (ERR-16), which a file cannot check, so its codes are not warned on.
+The plugin does not compare an annotation with the compiler's diagnostics: the
+`hgl check` report on save already carries category and code, but no mismatch mark is
+drawn.
+
 ## TODO items and spell checking
 
 An `IndexPatternBuilder` runs the HGL lexer over the comment tokens (line, block and

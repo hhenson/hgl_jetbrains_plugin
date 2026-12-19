@@ -40,7 +40,7 @@ class HglIndexPatternBuilder : IndexPatternBuilder {
     override fun getCommentTokenSet(file: PsiFile): TokenSet? = if (file is HglFile) INDEXED_COMMENTS else null
 
     /** One character of opener for a line comment, two for a block or documentation comment. */
-    override fun getCommentStartDelta(tokenType: IElementType): Int = if (tokenType == HglTypes.LINE_COMMENT) 1 else 2
+    override fun getCommentStartDelta(tokenType: IElementType): Int = if (tokenType == HglTypes.LINE_COMMENT || tokenType == HglTypes.EXPECT_ERROR) 1 else 2
 
     /** Only a finished block or documentation comment has a closing delimiter to trim. */
     override fun getCommentEndDelta(tokenType: IElementType): Int =

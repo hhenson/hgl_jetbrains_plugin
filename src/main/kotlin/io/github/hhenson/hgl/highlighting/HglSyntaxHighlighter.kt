@@ -27,6 +27,11 @@ object HglColors {
     @JvmField val STRING: TextAttributesKey = createTextAttributesKey("HGL_STRING", DefaultLanguageHighlighterColors.STRING)
     @JvmField val PLACEHOLDER: TextAttributesKey = createTextAttributesKey("HGL_PLACEHOLDER", DefaultLanguageHighlighterColors.KEYWORD)
     @JvmField val LINE_COMMENT: TextAttributesKey = createTextAttributesKey("HGL_LINE_COMMENT", DefaultLanguageHighlighterColors.LINE_COMMENT)
+    /** `# expect-error(category, "code")` (TST-12): a pragma, not a comment. The parts are coloured by [HglExpectErrorAnnotator]. */
+    @JvmField val EXPECT_ERROR: TextAttributesKey = createTextAttributesKey("HGL_EXPECT_ERROR", DefaultLanguageHighlighterColors.METADATA)
+    @JvmField val EXPECT_ERROR_KEYWORD: TextAttributesKey = createTextAttributesKey("HGL_EXPECT_ERROR_KEYWORD", EXPECT_ERROR)
+    @JvmField val EXPECT_ERROR_CATEGORY: TextAttributesKey = createTextAttributesKey("HGL_EXPECT_ERROR_CATEGORY", EXPECT_ERROR)
+    @JvmField val EXPECT_ERROR_CODE: TextAttributesKey = createTextAttributesKey("HGL_EXPECT_ERROR_CODE", EXPECT_ERROR)
     @JvmField val DOC_COMMENT: TextAttributesKey = createTextAttributesKey("HGL_DOC_COMMENT", DefaultLanguageHighlighterColors.DOC_COMMENT)
     @JvmField val BLOCK_COMMENT: TextAttributesKey = createTextAttributesKey("HGL_BLOCK_COMMENT", DefaultLanguageHighlighterColors.BLOCK_COMMENT)
     @JvmField val OPERATOR: TextAttributesKey = createTextAttributesKey("HGL_OPERATOR", DefaultLanguageHighlighterColors.OPERATION_SIGN)
@@ -71,6 +76,7 @@ class HglSyntaxHighlighter : SyntaxHighlighterBase() {
             tokenType == HglTypes.STRING_LITERAL -> HglColors.STRING
             tokenType == HglTypes.PLACEHOLDER -> HglColors.PLACEHOLDER
             tokenType == HglTypes.LINE_COMMENT -> HglColors.LINE_COMMENT
+            tokenType == HglTypes.EXPECT_ERROR -> HglColors.EXPECT_ERROR
             tokenType == HglTypes.DOC_COMMENT -> HglColors.DOC_COMMENT
             tokenType == HglTypes.BLOCK_COMMENT -> HglColors.BLOCK_COMMENT
             tokenType == HglTypes.LPAREN || tokenType == HglTypes.RPAREN -> HglColors.PARENTHESES

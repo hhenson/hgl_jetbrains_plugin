@@ -26,7 +26,7 @@ jobs:
         run: ./gradlew --no-build-cache --rerun-tasks -PhglLexerMaxHeap=128m generateLexer
       - run: |
           tools/refresh_test_data.sh
-          test -z "$(git status --porcelain -- src/test/testData/parser)"
+          test -z "$(git status --porcelain -- src/test/testData/parser src/main/resources/io/github/hhenson/hgl/diagnostic-catalogue.tsv)"
       - uses: actions/cache@v6
         id: sdk
         with:
