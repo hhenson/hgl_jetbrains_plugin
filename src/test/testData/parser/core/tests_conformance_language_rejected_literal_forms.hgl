@@ -1,0 +1,145 @@
+module conformance.language.rejected part literal_forms
+
+# expect-error(parse, "duration.invalid")
+/**
+`1m1h` has the form of a duration and breaks the duration rule, so it rejects.
+
+Rules:
+    LEX-18, LEX-13
+
+Status:
+    agreed
+*/
+const MINUTES_BEFORE_HOURS: duration = 1m1h
+
+# expect-error(parse, "duration.invalid")
+/**
+`1.5h30m` has the form of a duration and breaks the duration rule, so it rejects.
+
+Rules:
+    LEX-18, LEX-13
+
+Status:
+    agreed
+*/
+const FRACTION_BEFORE_LAST_UNIT: duration = 1.5h30m
+
+# expect-error(parse, "duration.invalid")
+/**
+`1_000m1_000h` has the form of a duration and breaks the duration rule, so it rejects.
+
+Rules:
+    LEX-18, LEX-13
+
+Status:
+    agreed
+*/
+const SEPARATED_DIGITS_UNITS_OUT_OF_ORDER: duration = 1_000m1_000h
+
+# expect-error(parse, "tenor.invalid")
+/**
+`1M1M` has the form of a tenor and breaks the tenor rule, so it rejects.
+
+Rules:
+    LEX-18, LEX-28
+
+Status:
+    agreed
+*/
+const REPEATED_TENOR_UNIT: tenor = 1M1M
+
+# expect-error(parse, "tenor.invalid")
+/**
+`1.5D` has the form of a tenor and breaks the tenor rule, so it rejects.
+
+Rules:
+    LEX-18, LEX-28
+
+Status:
+    agreed
+*/
+const FRACTIONAL_TENOR: tenor = 1.5D
+
+# expect-error(parse, "tenor.invalid")
+/**
+`1_000.5D` has the form of a tenor and breaks the tenor rule, so it rejects.
+
+Rules:
+    LEX-18, LEX-28
+
+Status:
+    agreed
+*/
+const SEPARATED_FRACTIONAL_TENOR: tenor = 1_000.5D
+
+# expect-error(parse, "number.malformed")
+/**
+`1e5m` puts a duration unit on a number with an exponent and is no literal.
+
+Rules:
+    LEX-18, LEX-8
+
+Status:
+    agreed
+*/
+const EXPONENT_WITH_UNIT: duration = 1e5m
+
+# expect-error(parse, "number.malformed")
+/**
+`5q` ends in a letter that is no unit and is no literal.
+
+Rules:
+    LEX-18
+
+Status:
+    agreed
+*/
+const UNKNOWN_UNIT: i64 = 5q
+
+# expect-error(parse, "number.malformed")
+/**
+`1hh` has a letter after its unit and is no literal.
+
+Rules:
+    LEX-18
+
+Status:
+    agreed
+*/
+const LETTER_AFTER_UNIT: duration = 1hh
+
+# expect-error(parse, "number.malformed")
+/**
+`1_s` has a `_` that is not between two digits and is no literal.
+
+Rules:
+    LEX-18, LEX-22
+
+Status:
+    agreed
+*/
+const SEPARATOR_BEFORE_UNIT: duration = 1_s
+
+# expect-error(parse, "number.malformed")
+/**
+`1__0s` has two `_` between its digits and is no literal.
+
+Rules:
+    LEX-18, LEX-22
+
+Status:
+    agreed
+*/
+const DOUBLED_SEPARATOR: duration = 1__0s
+
+# expect-error(parse, "number.malformed")
+/**
+`1h1D` mixes a duration unit with a tenor unit and is no literal.
+
+Rules:
+    LEX-18
+
+Status:
+    agreed
+*/
+const DURATION_AND_TENOR_UNITS: duration = 1h1D

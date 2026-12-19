@@ -1,0 +1,120 @@
+module conformance.runtime part unbounded_lists
+
+# TYPE-10: `list<T, unbounded>` is `list<T>`, the growing list.
+# `Packet` is declared in the generic_struct_traces part.
+
+const fn ordinary(values: list<i64, unbounded>) -> list<i64, unbounded> => values
+
+fn scaled_by_first(value: i64, const factors: list<i64, unbounded>) -> i64 {
+    return value * factors[0]
+}
+
+fn with_literal(value: i64) -> i64 => scaled_by_first(value, [2, 3])
+
+fn relay_unbounded(values: list<i64, unbounded>) -> list<i64, unbounded> {
+    when all_valid(values) { return ordinary(values) }
+}
+
+fn through_graph(values: list<i64, unbounded>) -> list<i64, unbounded> => relay_unbounded(values)
+
+/**
+A `const` parameter of `list<i64, unbounded>` takes a growing list as its
+configuration.
+
+Rules:
+    TYPE-10
+
+Status:
+    agreed
+*/
+test ordinary_growing_list_configuration {
+    assert eval with_literal([1, 2]) == [2, 4]
+}
+
+/**
+A node takes and gives a list written `unbounded`, which grows and
+shrinks.
+
+Rules:
+    TYPE-10, TYPE-16
+
+Status:
+    agreed
+*/
+test growing_node_input_and_output {
+    assert eval relay_unbounded(values: [[1], _, [2, 3], []]) == [[1], _, [2, 3], []]
+}
+
+/**
+A graph passes a list written `unbounded` through a node.
+
+Rules:
+    TYPE-10, TYPE-16
+
+Status:
+    agreed
+*/
+test growing_graph_input_and_output {
+    assert eval through_graph(values: [[1, 2], [], [3]]) == [[1, 2], [], [3]]
+}
+
+struct Container {
+    values: list<i64, unbounded>
+}
+
+fn bundled(item: Container) -> Container {
+    when all_valid(item) { return item }
+}
+
+/**
+A struct's field written `unbounded` is a growing list.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test growing_list_as_bundle_field {
+    assert eval bundled(item: [Container(values: [1, 2]), Container(values: [])]) ==
+        [Container(values: [1, 2]), Container(values: [])]
+}
+
+fn through_packet(item: Packet<list<i64, unbounded>>) -> Packet<list<i64, unbounded>> => item
+
+/**
+`unbounded` written inside a type argument is a growing list.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test growing_list_as_a_generic_bundle_field {
+    assert eval through_packet(item: [Packet<list<i64, unbounded>>(value: [1, 2])]) ==
+        [Packet<list<i64, unbounded>>(value: [1, 2])]
+}
+
+# GEN-13 and TYPE-10: either spelling gives one instance.
+const fn retain_values<V>(value: V) -> V => value
+
+const fn convert_packet(value: Packet<list<i64>>) -> Packet<list<i64, unbounded>> => value
+
+/**
+`list<i64>` and `list<i64, unbounded>` are one type to generic
+specialization and to a parameter that writes either.
+
+Rules:
+    TYPE-10
+
+Status:
+    agreed
+*/
+test generic_specializations_use_one_list_type {
+    let plain = retain_values<list<i64>>([1, 2])
+    let explicit = retain_values<list<i64, unbounded>>([3, 4])
+    let packet = convert_packet(Packet<list<i64>>(value: plain))
+    assert packet.value == [1, 2]
+    assert explicit == [3, 4]
+}

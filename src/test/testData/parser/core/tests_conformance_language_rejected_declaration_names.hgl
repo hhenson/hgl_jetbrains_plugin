@@ -1,0 +1,25 @@
+module conformance.language.rejected part declaration_names
+
+# expect-error(parse, "syntax.expected_token")
+/**
+A reserved word names no parameter: `if` written where the name is expected rejects.
+
+Rules:
+    LEX-9
+
+Status:
+    agreed
+*/
+fn reserved_parameter_name(if: i64) -> i64 => 0
+
+# expect-error(name, "name.duplicate")
+/**
+A declaration takes none of the result forms' contextual names: a function named `ok` rejects.
+
+Rules:
+    ERR-13
+
+Status:
+    agreed
+*/
+const fn ok() -> i64 => 0

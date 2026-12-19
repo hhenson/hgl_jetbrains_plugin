@@ -1,0 +1,76 @@
+module conformance.language.rejected part collection_keys
+
+# Accepted control (TYPE-1, TYPE-14): a dictionary with a non-nullable `str` key
+# and an `f64` value is admitted.
+const fn dictionary_float_value_control(prices: dict<str, f64>) -> i64 => 0
+
+/**
+A set's element is never null and takes no `?`.
+`set<str?>` rejects with `type/nullable.key` at the nullable element type.
+
+Rules:
+    TYPE-14
+
+Status:
+    agreed
+*/
+const fn set_nullable_element(
+    keys: set<
+        # expect-error(type, "nullable.key")
+        str?
+    >
+) -> i64 => 0
+
+/**
+A dictionary's key is never null and takes no `?`.
+`dict<str?, f64>` rejects with `type/nullable.key` at the nullable key type,
+while its `f64` value type remains admitted.
+
+Rules:
+    TYPE-14
+
+Status:
+    agreed
+*/
+const fn dictionary_nullable_key(
+    entries: dict<
+        # expect-error(type, "nullable.key")
+        str?,
+        f64
+    >
+) -> i64 => 0
+
+/**
+An `f64` is not an admitted set element type.
+`set<f64>` rejects with `type/key.unstable` at the offending element type.
+
+Rules:
+    TYPE-1
+
+Status:
+    agreed
+*/
+const fn set_float_element(
+    keys: set<
+        # expect-error(type, "key.unstable")
+        f64
+    >
+) -> i64 => 0
+
+/**
+An `f64` is not an admitted dictionary key type.
+`dict<f64, str>` rejects with `type/key.unstable` at the offending key type.
+
+Rules:
+    TYPE-1
+
+Status:
+    agreed
+*/
+const fn dictionary_float_key(
+    entries: dict<
+        # expect-error(type, "key.unstable")
+        f64,
+        str
+    >
+) -> i64 => 0

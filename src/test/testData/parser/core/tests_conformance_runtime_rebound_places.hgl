@@ -1,0 +1,131 @@
+module conformance.runtime part rebound_places
+
+# EXPR-15: "In a graph, an assignment into a place of a `var` is copy on
+# write ... `point.x = price` rebinds `point` to a new connection, which is
+# `point` with its `x` from `price`". Earlier readers keep what they took.
+
+struct IntPoint {
+    x: i64
+    y: i64
+}
+
+struct Segment {
+    start: IntPoint
+    end: IntPoint
+}
+
+# The issue's example (#944).
+fn adjusted(first: IntPoint, second: i64) -> i64 {
+    var chosen = first
+    let alias = chosen
+    chosen.x = second
+    return alias.x * 100 + chosen.x
+}
+
+# A field at depth: only `start.y` is replaced; the alias keeps the rest.
+fn nested_rebind(segment: Segment, height: i64) -> i64 {
+    var moved = segment
+    let before = moved
+    moved.start.y = height
+    return before.start.y * 1000 + moved.start.y * 100 + moved.start.x * 10 + moved.end.y
+}
+
+# A constant position of a tuple.
+fn rebound_position(pair: tuple<i64, i64>, second: i64) -> i64 {
+    var held = pair
+    let alias = held
+    held[1] = second
+    return alias[1] * 100 + held[1] + held[0] * 10
+}
+
+# A compound assignment reads the place first, and an ordinary value is
+# wired as a constant connection.
+fn compounded(first: IntPoint, step: i64) -> i64 {
+    var chosen = first
+    let alias = chosen
+    chosen.x += step
+    chosen.y = 5
+    return alias.x * 100 + chosen.x * 10 + chosen.y
+}
+
+# The rebound connection keeps the other field's own ticks: `y` ticks
+# where only `first.y` does.
+fn ticking(first: IntPoint, second: i64) -> IntPoint {
+    var chosen = first
+    chosen.x = second
+    return chosen
+}
+
+/**
+An assignment into a field of a graph `var` rebinds the `var`; an alias
+taken before it keeps the field it had.
+
+Rules:
+    EXPR-15
+
+Status:
+    agreed
+*/
+test earlier_alias {
+    assert eval adjusted(first: [IntPoint(x: 1, y: 8)], second: [2]) == [102]
+}
+
+/**
+An assignment into a field at depth replaces only that field; the alias
+taken before it keeps the old one.
+
+Rules:
+    EXPR-15
+
+Status:
+    agreed
+*/
+test nested_field {
+    assert eval nested_rebind(
+        segment: [Segment(start: IntPoint(x: 3, y: 4), end: IntPoint(x: 6, y: 7))],
+        height: [9]
+    ) == [4937]
+}
+
+/**
+An assignment into a constant position of a tuple held by a graph `var`
+rebinds the `var`; an alias taken before it keeps the old position.
+
+Rules:
+    EXPR-15
+
+Status:
+    agreed
+*/
+test tuple_position {
+    assert eval rebound_position(pair: [(1, 2)], second: [5]) == [215]
+}
+
+/**
+A compound assignment into a field of a graph `var` reads the field it
+replaces, and an ordinary value assigned to a field is wired as a constant.
+
+Rules:
+    EXPR-15
+
+Status:
+    agreed
+*/
+test compound_and_constant {
+    assert eval compounded(first: [IntPoint(x: 2, y: 8)], step: [3]) == [255]
+}
+
+/**
+The rebound connection takes the assigned field from its new source and
+every other field from the old connection, with that field's own ticks.
+
+Rules:
+    EXPR-15
+
+Status:
+    agreed
+*/
+test other_field_ticks {
+    assert eval ticking(first: [IntPoint(x: 1, y: 2), IntPoint(x: 3, y: 4)], second: [7, _])
+        == [IntPoint(x: 7, y: 2), IntPoint(x: 7, y: 4)]
+}

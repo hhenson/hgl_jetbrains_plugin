@@ -1,0 +1,31 @@
+module conformance.language.accepted part effect_statements
+
+const fn bumped(value: i64) -> i64 => value + 1
+
+const fn statements_with_effect(initial: i64) -> i64 {
+    var total = initial
+    total = total + 1
+    {
+        total = total + 10
+    }
+    if total > 0 {
+        total = total + 100
+    }
+    bumped(total)
+    return total
+}
+
+/**
+An assignment, a block that assigns, an `if` that assigns and a call, each
+used as a statement, are accepted and none is `statement.no_effect`. The
+call's value is dropped; the assignments are kept.
+
+Rules:
+    ERR-10, ERR-1
+
+Status:
+    agreed
+*/
+test statements_with_effect_are_accepted {
+    assert statements_with_effect(1) == 112
+}

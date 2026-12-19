@@ -19,3 +19,58 @@ fn wake_now(value: i64) -> i64 {
         return value
     }
 }
+
+/**
+A handler selected by `scheduled()` needs a wake source: a node that injects
+neither `scheduler` nor `alarm` is rejected at the selector.
+
+Rules:
+    TIME-9
+
+Status:
+    agreed
+*/
+fn wake_without_a_source(value: i64) -> i64 {
+    # expect-error(injectable, "inject.no_scheduler")
+    when scheduled() { return value }
+}
+
+/**
+`scheduled()` cannot be read in `start`, even in a node that injects
+`scheduler`. The ordinary input handler is valid, so the read is the only
+error.
+
+Rules:
+    TIME-9
+
+Status:
+    agreed
+*/
+fn scheduled_in_start(value: i64) -> i64 {
+    inject scheduler
+    start {
+        # expect-error(phase, "scheduled.lifecycle")
+        if scheduled() { schedule(scheduler, 1s) }
+    }
+    when { return value }
+}
+
+/**
+`scheduled()` cannot be read in `stop`, even in a node that injects
+`scheduler`. The ordinary input handler is valid, so the read is the only
+error.
+
+Rules:
+    TIME-9
+
+Status:
+    agreed
+*/
+fn scheduled_in_stop(value: i64) -> i64 {
+    inject scheduler
+    when { return value }
+    stop {
+        # expect-error(phase, "scheduled.lifecycle")
+        if scheduled() { un_schedule(scheduler) }
+    }
+}

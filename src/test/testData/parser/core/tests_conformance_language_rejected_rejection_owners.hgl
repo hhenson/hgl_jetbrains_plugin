@@ -1,0 +1,59 @@
+module conformance.language.rejected part rejection_owners
+
+const fn owner_count() -> i64 => 3
+
+# expect-error(type, "type.mismatch")
+/**
+An annotation before a declaration's documentation comment applies to the
+declaration's line (TST-12): `flag_from_owner_count` declares `bool` but returns the
+surviving helper `owner_count()`, an `i64`, so the mismatch is reported on the `fn`
+line the annotation applies to, and the declaration owns the case. The helper
+resolves, so the rejection is the result mismatch and not an unknown name.
+
+Rules:
+    TST-12
+
+Status:
+    agreed
+*/
+const fn flag_from_owner_count() -> bool => owner_count()
+
+/**
+A rejection owner is excluded from executable source (TST-13): a test calling
+the rejected `flag_from_owner_count` finds no such name, `name.unknown`, while the
+test is checked, and the first case's owner stays absent, its signature
+included, so the call is not checked against `-> bool`. The independent
+checking and the exclusion are proposed/reviewed; the code `name.unknown`
+is a catalog row.
+
+Rules:
+    TST-13
+
+Status:
+    proposed
+*/
+test calling_a_rejected_function {
+    # expect-error(name, "name.unknown")
+    assert flag_from_owner_count()
+}
+
+/**
+Two annotations stack above one line (TST-12): the test-local `gap_between` takes
+two `i64` parameters and the call gives a string for each, so two
+`type.mismatch` diagnostics fall on the line. Each annotation matches one
+diagnostic and each diagnostic one annotation, exactly once (TST-13). The
+stacked annotations are proposed/reviewed.
+
+Rules:
+    TST-12, TST-13
+
+Status:
+    proposed
+*/
+test two_strings_for_two_integers {
+    const fn gap_between(low: i64, high: i64) -> i64 => high - low
+
+    # expect-error(type, "type.mismatch")
+    # expect-error(type, "type.mismatch")
+    assert gap_between("a", "b") == 0
+}

@@ -1,0 +1,117 @@
+module conformance.language.rejected part law_defaults
+
+operator cards_ribbon<T>(left: T, right: T) -> T properties<str> { associative }
+impl const fn cards_ribbon(left: str, right: str) -> str => left + right
+
+const fn cards_cross<T>(f: const fn(T, T) -> T, left: T, right: T) -> T
+    requires commutative(f) => f(right, left)
+
+/**
+A call of a function whose own `requires` states a law the argument lacks
+rejects at the call. `cards_ribbon` records only `associative` for `str`, so
+`commutative(f)` does not hold and the call rejects with `requires.unmet`. The
+operator case `trays_entry` passes the same callback and operands.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+const fn cards_entry() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return cards_cross(cards_ribbon, "oak", "elm")
+}
+
+operator trays_ribbon<T>(left: T, right: T) -> T properties<str> { associative }
+impl const fn trays_ribbon(left: str, right: str) -> str => left + right
+
+operator trays_cross<T>(f: const fn(T, T) -> T, left: T, right: T) -> T
+impl const fn trays_cross<T>(f: const fn(T, T) -> T, left: T, right: T) -> T
+    requires commutative(f) => f(right, left)
+
+/**
+The same law, written on the one implementation of an operator, leaves no
+admitted candidate. With the operands and associative-only callback of
+`cards_entry`, the call rejects with `operator.no_candidate` rather than
+`requires.unmet`.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+const fn trays_entry() -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return trays_cross(trays_ribbon, "oak", "elm")
+}
+
+const fn corners_margin<T>(f: const fn(T, T) -> T, edge: T) -> T
+    requires commutative(f) => f(edge, edge)
+
+/**
+In a body, a law of the body's own function parameter holds only where its
+`requires` states it. `border` states `associative(g)` alone, so its call of
+`corners_margin`, which requires `commutative`, rejects with `requires.unmet`
+where `border` is declared, though nothing calls `border`.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+const fn border<T>(g: const fn(T, T) -> T, tile: T) -> T
+    requires associative(g) {
+    # expect-error(constraint, "requires.unmet")
+    return corners_margin(g, tile)
+}
+
+operator label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+impl const fn label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+    requires mark => "R"
+impl const fn label<T, const mark: bool = commutative(f)>(f: const fn(T, T) -> T, sample: T) -> str
+    requires !mark => "L"
+
+/**
+A body that states no law cannot pick between candidates that require it to
+hold and not to hold. Neither candidate of `label` takes every callback
+`drawers_drawer` admits, so its call rejects with `operator.no_candidate`
+where `drawers_drawer` is declared, though nothing calls it.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+const fn drawers_drawer<T>(g: const fn(T, T) -> T, sample: T) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return label(g, sample)
+}
+
+const fn facsimiles_margin<T>(f: const fn(T, T) -> T, edge: T) -> T
+    requires commutative(f) => f(edge, edge)
+
+const fn frame<T>(g: const fn(T, T) -> T, tile: T) -> T
+    requires commutative(g) => facsimiles_margin(g, tile)
+
+const fn overlay(x: i64, y: i64) -> i64 => x * y
+
+/**
+A wrapper that states the law moves the rejection to its concrete call.
+`overlay` is an ordinary multiplication and declares no law, so
+`frame(overlay, 6)` rejects with `requires.unmet` in `page`. The accepted
+`mosaic()` passes a lawful operator to the same wrapper.
+
+Rules:
+    GEN-18
+
+Status:
+    agreed
+*/
+const fn page() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return frame(overlay, 6)
+}

@@ -1,0 +1,93 @@
+module conformance.language.accepted part collection_duplicate_entries
+
+const fn parameter_member_and_one(k: i64) -> set<i64> {
+    return {k, 1}
+}
+
+/**
+Two entries of a set that the compiler does not see to be one are accepted,
+and the set holds the member once. `k` is a parameter, not a constant, so
+`{k, 1}` given 1 holds the one member 1, and given 2 holds 1 and 2. A
+duplicate between constants rejects.
+
+Rules:
+    EXPR-9
+
+Status:
+    agreed
+*/
+test a_parameter_entry_equal_to_a_set_member_holds_it_once {
+    let same: set<i64> = parameter_member_and_one(1)
+    let other: set<i64> = parameter_member_and_one(2)
+    assert same == {1,}
+    assert other == {1, 2}
+}
+
+/**
+A list keeps every entry, so `[6, 2, 6]` is a `list<i64>` with a repeated
+element. Only the entries of a set and the keys of a dictionary reject a
+duplicate.
+
+Rules:
+    EXPR-9
+
+Status:
+    agreed
+*/
+test a_list_keeps_a_repeated_entry {
+    let values: list<i64> = [6, 2, 6]
+    assert values[0] == 6
+    assert values[1] == 2
+    assert values[2] == 6
+}
+
+/**
+A set delta whose `added` and `removed` each hold distinct constant members is
+accepted, and each property holds the members written. Only a member written
+twice within one property rejects (EXPR-9).
+
+Rules:
+    EXPR-9
+
+Status:
+    agreed
+*/
+test a_set_delta_with_distinct_members_is_accepted {
+    let change = delta<set<i64>>(added: {1, 2}, removed: {3, 4})
+    let added: set<i64> = {1, 2}
+    let removed: set<i64> = {3, 4}
+    assert change.added == added
+    assert change.removed == removed
+}
+
+/**
+A list delta whose `updated` holds distinct constant positions is accepted,
+and `updated` holds each position with its value. Only a position written
+twice rejects (EXPR-9).
+
+Rules:
+    EXPR-9
+
+Status:
+    agreed
+*/
+test a_list_delta_with_distinct_positions_is_accepted {
+    let change = delta<list<i64>>(updated: {0: 4, 1: 5})
+    assert change.updated == {0: 4, 1: 5}
+}
+
+/**
+A dictionary delta whose `updated` holds distinct constant keys is accepted,
+and `updated` holds each key with its value. Only a key written twice rejects
+(EXPR-9).
+
+Rules:
+    EXPR-9
+
+Status:
+    agreed
+*/
+test a_dictionary_delta_with_distinct_keys_is_accepted {
+    let change = delta<dict<i64, i64>>(updated: {7: 10, 8: 11})
+    assert change.updated == {7: 10, 8: 11}
+}

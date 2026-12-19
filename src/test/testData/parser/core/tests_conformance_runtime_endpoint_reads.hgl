@@ -19,7 +19,7 @@ observes both positions. The value branch reads 3 or raises
 `value.unset_read` at the read of position 1.
 
 Rules:
-    TIME-1, ERR-14, END-8, CEVAL-6
+    TIME-1, ERR-14, END-8, CEVAL-6, IDX-2
 
 Status:
     agreed
@@ -36,25 +36,28 @@ test a_binding_holds_a_dynamic_child_endpoint {
     }
 }
 
-fn read_bound_slot_as_forms(pair: list<i64, 2>, slot: i64) -> tuple<i64?, str> {
+fn read_bound_slot_as_forms(pair: list<i64, 2>, slot: i64) -> tuple<i64?, str, i64?> {
     when {
         let entry = pair[slot]
         let nullable: i64? = entry
         let checked: result<i64, error> = entry
-        return (nullable, outcome_code(checked))
+        let change: i64? = delta_value(entry)
+        return (nullable, value_or_code(checked), change)
     }
 }
 
-fn bound_slot_forms(position: i64, reading: i64, slot: i64) -> tuple<i64?, str> =>
+fn bound_slot_forms(position: i64, reading: i64, slot: i64) -> tuple<i64?, str, i64?> =>
     read_bound_slot_as_forms(set_one_position(position, reading), slot)
 
 /**
 Each use of a bound endpoint chooses its own read form.
-The valid child gives a value and `ok`. The unset child gives null in the
-nullable form and `err` coded `value.unset_read` in the result form.
+The valid child gives a value and `ok(3)`. The unset child gives null in the
+nullable form and `err` coded `value.unset_read` in the result form. Selecting
+the valid child again without a fresh publication retains its value but gives
+a null delta.
 
 Rules:
-    TIME-1, ERR-14, ERR-15, END-8
+    TIME-1, ERR-14, ERR-15, END-3, END-8, TYPE-16
 
 Status:
     agreed
@@ -64,7 +67,7 @@ test a_bound_child_is_read_in_the_form_of_each_use {
         position: [0, _, _],
         reading:  [3, _, _],
         slot:     [0, 1, 0],
-    ) == [(3, "ok"), (null, "value.unset_read"), (3, "ok")]
+    ) == [(3, "3", 3), (null, "value.unset_read", null), (3, "3", null)]
 }
 
 fn read_slot_delta_as_nullable(pair: list<i64, 2>, slot: i64) -> i64? {
@@ -144,13 +147,13 @@ test a_window_below_its_minimum_reads_as_null {
 
 fn publish_tuple_book(step: i64) -> dict<str, tuple<i64, i64>> {
     when {
-        if step == 0 { return ["ready": (7, 8)] }
+        if step == 0 { return {"ready": (7, 8)} }
         let unset: delta<tuple<i64, i64>> = (null, null)
-        if step == 1 { return delta<dict<str, tuple<i64, i64>>>(updated: ["unset": unset]) }
+        if step == 1 { return delta<dict<str, tuple<i64, i64>>>(updated: {"unset": unset}) }
         let partial: delta<tuple<i64, i64>> = (3, null)
-        if step == 2 { return delta<dict<str, tuple<i64, i64>>>(updated: ["partial": partial]) }
+        if step == 2 { return delta<dict<str, tuple<i64, i64>>>(updated: {"partial": partial}) }
         let finish: delta<tuple<i64, i64>> = (null, 4)
-        return delta<dict<str, tuple<i64, i64>>>(updated: ["partial": finish])
+        return delta<dict<str, tuple<i64, i64>>>(updated: {"partial": finish})
     }
 }
 
@@ -175,7 +178,7 @@ Status:
     agreed
 */
 test a_whole_dictionary_distinguishes_unset_and_partial_entries {
-    assert eval tuple_book_value(step: [0, 1]) == [["ready": (7, 8)], ["ready": (7, 8)]]
+    assert eval tuple_book_value(step: [0, 1]) == [{"ready": (7, 8)}, {"ready": (7, 8)}]
     assert raises("value.unset_read") {
         eval tuple_book_value(step: [0, 1, 2])
     }
@@ -258,4 +261,722 @@ test a_partial_tuple_entry_reads_as_null {
         step: [0, 1, 2, 3],
         key: ["ready", "unset", "partial", "partial"],
     ) == [(true, false), (false, true), (true, true), (true, false)]
+}
+
+# TIME-1, END-8: projecting an absent dictionary entry reads no payload.
+fn child_metadata(values: dict<str, dict<i64, i64>>) -> list<bool, 3> {
+    when {
+        return [
+            valid(values["outer"][1]),
+            modified(values["outer"][1]),
+            last_modified(values["outer"][1]) != null,
+        ]
+    }
+}
+
+/**
+Projecting an absent dictionary entry observes its endpoint and reads no payload.
+A nested entry that is absent, or whose parent is absent, is not valid, not
+modified and has no last modification.
+
+Rules:
+    TIME-1, END-8
+
+Status:
+    agreed
+*/
+test a_nested_child_is_observed_without_reading_its_parent {
+    assert eval child_metadata(values: [
+        {:},
+        {"outer": {2: 8}},
+        {"outer": {1: 7, 2: 8}},
+        delta<dict<str, dict<i64, i64>>>(updated: {"outer": delta<dict<i64, i64>>(updated: {2: 9})}),
+        delta<dict<str, dict<i64, i64>>>(updated: {"outer": delta<dict<i64, i64>>(updated: {1: 7})}),
+        {"outer": {2: 9}},
+        {"other": {1: 7}},
+    ]) == [
+        [false, false, false],
+        [false, false, false],
+        [true, true, true],
+        [true, false, true],
+        [true, true, true],
+        [false, false, false],
+        [false, false, false],
+    ]
+}
+
+# END-3, ERR-14: the same path gives a delta only when the entry ticks.
+fn child_delta(values: dict<str, dict<i64, i64>>, key: i64) -> i64 {
+    when valid(key) {
+        let read: result<i64, error> = delta_value(values["outer"][key])
+        if is_ok(read) { return read.value }
+        let code = read.error.code
+        if code == "value.unset_read" { return -1 }
+        return -2
+    }
+}
+
+/**
+The delta of a nested entry under a runtime key is given only when the entry ticks.
+Otherwise the read is a result that holds `value.unset_read`.
+
+Rules:
+    END-3, ERR-14
+
+Status:
+    agreed
+*/
+test a_dynamic_nested_child_delta_checks_the_child_tick {
+    assert eval child_delta(
+        values: [_, {"outer": {2: 8}}, _, {"outer": {1: 7}}, _],
+        key: [2, 2, 2, 1, 1],
+    ) == [-1, 8, -1, 7, -1]
+}
+
+# END-7, END-8: a nested dictionary can be observed as a collection.
+fn collection_validity(values: dict<str, dict<i64, dict<str, i64>>>) -> bool {
+    when { return all_valid(values["outer"][1]) }
+}
+
+/**
+A nested dictionary can be observed as a collection.
+`all_valid` of the entry is false while it is absent, and true once it is an
+empty or valid dictionary.
+
+Rules:
+    END-7, END-8
+
+Status:
+    agreed
+*/
+test a_nested_collection_can_be_observed {
+    assert eval collection_validity(values: [
+        {:},
+        {"outer": {2: {"other": 1}}},
+        {"outer": {1: {:}}},
+        {"outer": {1: {"held": 7}}},
+        {"outer": {2: {"other": 1}}},
+    ]) == [false, false, true, true, false]
+}
+
+# TIME-1, EXPR-7: the guard admits only the selected nested child.
+fn item(values: dict<str, dict<str, i64>>) -> i64 {
+    when valid([]) {
+        if valid(values["outer"]["inner"]) { return values["outer"]["inner"] }
+    }
+}
+
+/**
+A guard admits the read of a nested entry's payload only while the entry is valid.
+The reader stays silent while the entry is absent or removed.
+
+Rules:
+    TIME-1, EXPR-7
+
+Status:
+    agreed
+*/
+test guarded_nested_dictionary_payload_read {
+    assert eval item(values: [
+        {:},
+        {"outer": {:}},
+        {"outer": {"other": 5}},
+        {"outer": {"inner": 7}},
+        delta<dict<str, dict<str, i64>>>(updated: {"outer": delta<dict<str, i64>>(removed: {"inner",})}),
+        delta<dict<str, dict<str, i64>>>(updated: {"outer": delta<dict<str, i64>>(updated: {"inner": 8})}),
+        delta<dict<str, dict<str, i64>>>(removed: {"outer",}),
+        {"outer": {"inner": 9}},
+    ]) == [_, _, _, 7, _, 8, _, 9]
+}
+
+# The runtime-selected inner key takes the checked-child path (ERR-14).
+fn dynamic_item(values: dict<str, dict<str, i64>>, outer: str, inner: str) -> i64 {
+    when valid(outer, inner) {
+        if valid(values[outer][inner]) { return values[outer][inner] }
+    }
+}
+
+/**
+A nested read under runtime keys takes the checked-child path, and a guard admits only a valid entry.
+
+Rules:
+    TIME-1, EXPR-7, ERR-14
+
+Status:
+    agreed
+*/
+test guarded_dynamic_nested_dictionary_payload_read {
+    assert eval dynamic_item(
+        values: [
+            {"outer": {"inner": 7}},
+            {"outer": {"inner": 7}},
+            {"outer": {"inner": 8}},
+            {"outer": {:}},
+        ],
+        outer: ["outer", "outer", "outer", "outer"],
+        inner: ["inner", "missing", "inner", "inner"],
+    ) == [7, _, 8, _]
+}
+
+# ERR-3 and ERR-14: validity admits the endpoint, and the direct tag guard
+# then admits the selected child's matching payload.
+fn guarded(parts: tuple<result<i64, error>, i64>) -> i64 {
+    when {
+        let entry = parts[0]
+        if !valid(entry) { return -2 }
+        if is_ok(entry) { return entry.value }
+        if is_err(entry) && entry.error.message == "bad" { return -1 }
+        return -3
+    }
+}
+
+/**
+Validity admits a bound result child, and its tag guards admit the matching payload.
+
+Rules:
+    ERR-3, ERR-14
+
+Status:
+    agreed
+*/
+test child_tag_guards {
+    assert eval guarded(
+        parts: [(null, 1), (ok(7), null), (err(error(message: "bad")), null)],
+    ) == [-2, 7, -1]
+}
+
+# ERR-12 and ERR-14: a direct proof gives only that alias its payload
+# type. Endpoint operations and a new inferred alias take the locator.
+operator nullable_child_score<T>(value: T) -> i64
+impl const fn nullable_child_score<T>(value: T) -> i64 requires T in {i64} => 7
+impl const fn nullable_child_score<T>(value: T) -> i64 requires T in {i64?} => -1
+
+fn guarded_nullable(parts: list<i64?, 2>) -> i64 {
+    when all_valid(parts) {
+        let entry = parts[0]
+        if entry != null && valid(entry) {
+            let alias = entry
+            return entry + nullable_child_score(entry) + nullable_child_score(alias)
+        }
+        return 0
+    }
+}
+
+/**
+A direct null proof gives only that bound child alias its payload type.
+
+Rules:
+    ERR-3, ERR-12, ERR-14
+
+Status:
+    agreed
+*/
+test child_null_guards {
+    assert eval guarded_nullable(parts: [[null, 1], [7, 1], [null, 2]]) == [0, 13, 0]
+}
+
+# ERR-14, TIME-1: reading a tuple entry into a result gives err when only
+# one of its positions is valid. Once both positions arrive the entry reads ok.
+fn read_tuple_entry(book: dict<str, tuple<i64, str>>, key: str) -> str {
+    when {
+        let entry: result<tuple<i64, str>, error> = book[key]
+        if is_ok(entry) { return entry.value[1] }
+        if is_err(entry) && entry.error.code == "value.unset_read" { return "unset" }
+        return "wrong error"
+    }
+}
+
+/**
+A tuple entry reads as `err` while only one position is valid, then as `ok` when both arrive.
+
+Rules:
+    ERR-14, TIME-1
+
+Status:
+    agreed
+*/
+test a_partial_dictionary_tuple_entry_reads_as_err {
+    let bid: delta<tuple<i64, str>> = (1, null)
+    let ask: delta<tuple<i64, str>> = (null, "complete")
+    assert eval read_tuple_entry(
+        book: [
+            delta<dict<str, tuple<i64, str>>>(updated: {"x": bid}),
+            delta<dict<str, tuple<i64, str>>>(updated: {"x": ask}),
+            {"x": (1, "complete")},
+        ],
+        key: ["x", "x", "absent"],
+    ) == ["unset", "complete", "unset"]
+}
+
+fn keyed_read(book: dict<str, i64>, key: str) -> tuple<bool, i64?> {
+    when {
+        var selector = key
+        let entry = book[selector]
+        selector = "other"
+        let observed: i64? = entry
+        return (valid(entry), observed)
+    }
+}
+
+/**
+A dictionary child binding retains its original runtime key after the selector changes.
+
+Rules:
+    ERR-14
+
+Status:
+    agreed
+*/
+test a_child_binding_captures_the_dictionary_key {
+    assert eval keyed_read(
+        book: [{"bid": 3, "other": 8}, _, _],
+        key: ["bid", "absent", "other"],
+    ) == [(true, 3), (false, null), (true, 8)]
+}
+
+fn unused_child(parts: list<i64, 2>, position: i64) -> i64 {
+    when {
+        let unused = parts[position]
+        return 1
+    }
+}
+
+/**
+An unused child binding neither reads its payload nor checks its position.
+
+Rules:
+    ERR-14
+
+Status:
+    agreed
+*/
+test a_child_binding_does_not_read_or_check_its_position {
+    assert eval unused_child(parts: [[3, 4]], position: [2]) == [1]
+}
+
+fn partial_pairs(step: i64) -> list<tuple<i64, i64>, 2> {
+    when {
+        let change: delta<tuple<i64, i64>> = if step == 0 { (3, null) } else { (null, 4) }
+        return delta<list<tuple<i64, i64>, 2>>(updated: {0: change})
+    }
+}
+
+fn pair_forms(pairs: list<tuple<i64, i64>, 2>, position: i64) -> tuple<bool, bool> {
+    when {
+        let child = pairs[position]
+        let optional: tuple<i64, i64>? = child
+        let outcome: result<tuple<i64, i64>, error> = child
+        return (optional != null, is_ok(outcome))
+    }
+}
+
+fn observe_pair_forms(step: i64, position: i64) -> tuple<bool, bool> =>
+    pair_forms(partial_pairs(step), position)
+
+/**
+A runtime tuple child reads as null and `err` while partial, then as a value and `ok` when complete.
+
+Rules:
+    ERR-14, ERR-15
+
+Status:
+    agreed
+*/
+test a_runtime_tuple_child_takes_result_and_nullable_forms {
+    assert eval observe_pair_forms(step: [0, 1], position: [0, _]) == [(false, false), (true, true)]
+}
+
+fn read_pair(pairs: list<tuple<i64, i64>, 2>, position: i64) -> tuple<i64, i64> {
+    when {
+        let child = pairs[position]
+        return child
+    }
+}
+
+fn plain_pair(step: i64, position: i64) -> tuple<i64, i64> =>
+    read_pair(partial_pairs(step), position)
+
+/**
+A plain read of a partial tuple child fails with `value.unset_read`.
+
+Rules:
+    ERR-14, TST-10
+
+Status:
+    agreed
+*/
+test a_plain_read_of_an_unset_child_fails {
+    assert raises("value.unset_read") {
+        eval plain_pair(step: [0], position: [0])
+    }
+}
+
+fn gaps(step: i64) -> list<i64> {
+    when {
+        if step == 0 { return [1] }
+        return delta<list<i64>>(updated: {2: 4})
+    }
+}
+
+fn whole_list_result(values: list<i64>) -> bool {
+    when {
+        let outcome: result<list<i64>, error> = values
+        return is_ok(outcome)
+    }
+}
+
+fn observe_list_result(step: i64) -> bool => whole_list_result(gaps(step))
+
+/**
+The result form of a growing list is `err` when an update leaves a gap.
+
+Rules:
+    ERR-14, ERR-15
+
+Status:
+    agreed
+*/
+test a_growing_list_with_a_gap_has_a_result_form {
+    assert eval observe_list_result(step: [0, 1]) == [true, false]
+}
+
+# ERR-14 and ERR-15: a comparison with null takes the nullable form
+# of a runtime-checked child, directly or through its bound endpoint.
+fn publish_scalar_child(index: i64, value: i64) -> list<i64, 2> {
+    when { return delta<list<i64, 2>>(updated: {index: value}) }
+}
+
+fn child_null_forms(parts: list<i64, 2>, index: i64) -> tuple<bool, bool, bool, i64> {
+    when {
+        let entry = parts[index]
+        let direct = parts[index] == null
+        let right = entry == null
+        let left = null != entry
+        if entry != null { return (direct, right, left, entry) }
+        return (direct, right, left, -1)
+    }
+}
+
+fn observe_child_null_forms(index: i64, reading: i64, probe: i64) -> tuple<bool, bool, bool, i64> =>
+    child_null_forms(publish_scalar_child(index, reading), probe)
+
+/**
+Null comparisons select the nullable form of a checked child, directly and through a binding.
+
+Rules:
+    ERR-14, ERR-15
+
+Status:
+    agreed
+*/
+test child_null_checks_read_the_nullable_form {
+    assert eval observe_child_null_forms(index: [0, _], reading: [3, _], probe: [0, 1]) ==
+        [(false, false, true, 3), (true, true, false, -1)]
+}
+
+# ERR-15 and GEN-7: a child whose instance type is nullable compares
+# its published payload with null. An unset endpoint still raises.
+fn generic_child_is_null<T>(parts: list<T, 2>, index: i64) -> bool {
+    when { return parts[index] == null }
+}
+
+fn compare_nullable_child(parts: list<i64?, 2>, index: i64) -> bool =>
+    generic_child_is_null(parts, index)
+
+fn publish_nullable_child(index: i64) -> list<i64?, 2> {
+    when { return delta<list<i64?, 2>>(updated: {index: delta<i64?>()}) }
+}
+
+fn compare_partial_nullable_child(index: i64, probe: i64) -> bool =>
+    generic_child_is_null(publish_nullable_child(index), probe)
+
+/**
+A generic nullable child compares its published payload with null.
+
+Rules:
+    ERR-14, ERR-15, GEN-7
+
+Status:
+    agreed
+*/
+test generic_nullable_child_compares_the_payload {
+    assert eval compare_nullable_child(parts: [[null, 3], _], index: [0, 1]) == [true, false]
+}
+
+/**
+A generic nullable child comparison raises `value.unset_read` when the selected endpoint is unset.
+
+Rules:
+    ERR-14, ERR-15, GEN-7, TST-10
+
+Status:
+    agreed
+*/
+test generic_nullable_child_still_raises_if_unset {
+    assert raises("value.unset_read") {
+        eval compare_partial_nullable_child(index: [0], probe: [1])
+    }
+}
+
+# ERR-15: a candidate that keeps the whole result wins over one that
+# takes the child's plain value, including in a generic hook (GEN-7).
+operator child_score<T>(value: T) -> i64
+impl const fn child_score<T>(value: T) -> i64 => 0
+impl const fn child_score(value: i64) -> i64 => value
+impl const fn child_score(value: result<i64, error>) -> i64 {
+    if is_ok(value) { return 100 + value.value }
+    return -100
+}
+
+fn concrete_child_score(parts: list<i64, 2>, index: i64) -> tuple<i64, i64> {
+    when {
+        let entry = parts[index]
+        return (child_score(entry), child_score(parts[index]))
+    }
+}
+
+fn generic_child_score<T>(parts: list<T, 2>, index: i64) -> i64 {
+    when {
+        let entry = parts[index]
+        return child_score(entry)
+    }
+}
+
+fn observe_concrete_child_scores(index: i64, reading: i64, probe: i64) -> tuple<i64, i64> =>
+    concrete_child_score(publish_scalar_child(index, reading), probe)
+
+fn observe_generic_child_score(index: i64, reading: i64, probe: i64) -> i64 =>
+    generic_child_score(publish_scalar_child(index, reading), probe)
+
+/**
+An operator candidate that keeps a whole result wins over one that takes the child value.
+
+Rules:
+    ERR-15, GEN-7
+
+Status:
+    agreed
+*/
+test child_operator_calls_keep_the_result {
+    assert eval observe_concrete_child_scores(index: [0, _], reading: [3, _], probe: [0, 1]) ==
+        [(103, 103), (-100, -100)]
+    assert eval observe_generic_child_score(index: [0, _], reading: [3, _], probe: [0, 1]) ==
+        [103, -100]
+}
+
+# ERR-15 and GEN-5: a checked child competes as its payload where the
+# operator's candidates ask for an ordinary value.
+operator plain_child_score<T>(value: T) -> i64
+impl const fn plain_child_score<T>(value: T) -> i64 => 0
+impl const fn plain_child_score(value: i64) -> i64 => 1
+impl const fn plain_child_score(value: str) -> i64 => 2
+
+fn score_plain_children<T>(parts: list<T, 2>, index: i64) -> i64 {
+    when all_valid(parts) {
+        let entry = parts[index]
+        return plain_child_score(entry) * 10 + plain_child_score(parts[index])
+    }
+}
+
+fn observe_plain_child_scores(index: i64, reading: i64, probe: i64) -> i64 =>
+    score_plain_children(publish_scalar_child(index, reading), probe)
+
+/**
+Checked children compete as payload values when operator candidates ask for ordinary values.
+
+Rules:
+    ERR-14, ERR-15, GEN-5
+
+Status:
+    agreed
+*/
+test child_operator_calls_select_the_plain_value_candidate {
+    assert eval observe_plain_child_scores(index: [0, 1], reading: [3, 4], probe: [0, 1]) == [_, 11]
+}
+
+# ERR-14 and ERR-15: comparing ordinary children consumes each value.
+fn equal_children(parts: list<i64, 2>, left: i64, right: i64) -> bool {
+    when {
+        let first = parts[left]
+        let second = parts[right]
+        return first == second
+    }
+}
+
+fn observe_child_equality(index: i64, reading: i64, left: i64, right: i64) -> bool =>
+    equal_children(publish_scalar_child(index, reading), left, right)
+
+/**
+Equality consumes both checked children and raises if either is unset.
+
+Rules:
+    ERR-14, ERR-15
+
+Status:
+    agreed
+*/
+test child_equality_raises_for_an_unset_operand {
+    assert eval observe_child_equality(
+        index: [0, 1], reading: [3, 3], left: [0, 0], right: [0, 1],
+    ) == [true, true]
+    assert raises("value.unset_read") {
+        eval observe_child_equality(index: [0], reading: [3], left: [0], right: [1])
+    }
+}
+
+# ERR-15: taking the value of one ordinary result costs fewer reads
+# than consuming two checked children.
+operator count_reads<L, R, V>(left: L, right: R, value: V) -> i64
+impl const fn count_reads(left: i64, right: i64, value: result<i64, error>) -> i64 => -1
+impl const fn count_reads(left: result<i64, error>, right: result<i64, error>, value: i64) -> i64 => value
+
+fn mixed_reads(parts: list<i64, 2>, index: i64) -> i64 {
+    when {
+        let left = parts[index]
+        let value: result<i64, error> = ok(11)
+        return count_reads(left, parts[index], value)
+    }
+}
+
+/**
+Candidate ranking counts the result reads of checked children.
+
+Rules:
+    ERR-15
+
+Status:
+    agreed
+*/
+test fewer_result_reads_includes_checked_children {
+    assert eval mixed_reads(parts: [[1, 2]], index: [0]) == [11]
+}
+
+fn plain_scalar_child(parts: list<i64, 2>, index: i64) -> i64 {
+    when {
+        let entry = parts[index]
+        return entry
+    }
+}
+
+fn observe_plain_scalar_child(index: i64, reading: i64, probe: i64) -> i64 =>
+    plain_scalar_child(publish_scalar_child(index, reading), probe)
+
+/**
+A plain read of an unset scalar child fails with `value.unset_read`.
+
+Rules:
+    ERR-14, TST-10
+
+Status:
+    agreed
+*/
+test a_plain_read_of_an_unset_scalar_child_fails {
+    assert raises("value.unset_read") {
+        eval observe_plain_scalar_child(index: [0], reading: [3], probe: [1])
+    }
+}
+
+# ERR-14: a nested read of a bound child consumes its value.
+fn bound_nested(values: dict<str, dict<str, dict<str, i64>>>) -> i64 {
+    when valid([]) {
+        let d = values["a"]
+        if all_valid(d["b"]) { return d["b"]["c"] }
+    }
+}
+
+/**
+A nested read of an unset bound child fails with `value.unset_read`.
+
+Rules:
+    ERR-14, TST-10
+
+Status:
+    agreed
+*/
+test a_nested_read_of_an_unset_bound_child_fails {
+    assert raises("value.unset_read") {
+        eval bound_nested(values: [{"a": {"b": {:}}}])
+    }
+}
+
+fn bound_single(values: dict<str, dict<str, dict<str, i64>>>) -> i64 {
+    when valid([]) {
+        let d = values["a"]["b"]
+        if all_valid(d) { return d["c"] }
+    }
+}
+
+/**
+A read through a single unset bound child fails with `value.unset_read`.
+
+Rules:
+    ERR-14, TST-10
+
+Status:
+    agreed
+*/
+test a_single_read_of_an_unset_bound_child_fails {
+    assert raises("value.unset_read") {
+        eval bound_single(values: [{"a": {"b": {:}}}])
+    }
+}
+
+const fn is_null<T>(value: T?) -> bool => value == null
+
+# ERR-14, ERR-15 and GEN-7: a generic hook uses the concrete endpoint's
+# nullable read form. A later complete publication is readable again.
+fn whole_is_null<T>(probe: i64, value: T) -> bool {
+    when modified(probe) && valid<T>(value) {
+        let observed: T? = value
+        return is_null<T>(observed)
+    }
+}
+
+fn publish_dictionary(step: i64) -> dict<str, tuple<i64, i64>> {
+    when {
+        if step == 0 { return {"ready": (7, 8)} }
+        let partial: delta<tuple<i64, i64>> = (3, null)
+        if step == 1 {
+            return delta<dict<str, tuple<i64, i64>>>(updated: {"partial": partial})
+        }
+        let finish: delta<tuple<i64, i64>> = (null, 4)
+        return delta<dict<str, tuple<i64, i64>>>(updated: {"partial": finish})
+    }
+}
+
+fn publish_list(step: i64) -> list<i64> {
+    when {
+        if step == 0 { return [1] }
+        if step == 1 { return delta<list<i64>>(updated: {2: 4}) }
+        return delta<list<i64>>(updated: {1: 3})
+    }
+}
+
+fn observe_generic_dictionary_nullability(step: i64) -> bool => whole_is_null(step, publish_dictionary(step))
+fn observe_list(step: i64) -> bool => whole_is_null(step, publish_list(step))
+
+/**
+A generic whole dictionary read uses the concrete nullable form for partial and complete entries.
+
+Rules:
+    ERR-14, ERR-15, GEN-7
+
+Status:
+    agreed
+*/
+test generic_nullable_whole_dictionary_read {
+    assert eval observe_generic_dictionary_nullability(step: [0, 1, 2]) == [false, true, false]
+}
+
+/**
+A generic whole list read uses the concrete nullable form when a gap appears and closes.
+
+Rules:
+    ERR-14, ERR-15, GEN-7
+
+Status:
+    agreed
+*/
+test generic_nullable_whole_list_read {
+    assert eval observe_list(step: [0, 1, 2]) == [false, true, false]
 }

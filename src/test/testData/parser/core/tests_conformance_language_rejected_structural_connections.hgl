@@ -1,0 +1,216 @@
+module conformance.language.rejected part structural_connections
+
+# A struct, a tuple and a list written out given connections are structural
+# connections. A signal is part of none of them (TYPE-5, EXPR-8, EXPR-9).
+
+struct Tender {
+    bid: f64
+    ask: f64
+}
+
+struct Wrapped<T> {
+    value: T
+}
+
+struct Hollow<T> {
+    value: T?
+}
+
+struct Twin<T> {
+    first: T
+    second: T
+}
+
+/**
+A constructor given connections is structural, so it rejects where an `atomic`
+of the struct is expected.
+
+Rules:
+    TYPE-5, EXPR-5
+
+Status:
+    agreed
+*/
+fn held_struct(bid: f64, ask: f64) -> atomic<Tender> {
+    # expect-error(type, "type.mismatch")
+    return Tender(bid: bid, ask: ask)
+}
+
+/**
+A tuple given connections is structural, so it rejects where an `atomic` of the
+tuple is expected.
+
+Rules:
+    EXPR-8, EXPR-5
+
+Status:
+    agreed
+*/
+fn held_tuple(bid: f64, ask: f64) -> atomic<tuple<f64, f64>> {
+    # expect-error(type, "type.mismatch")
+    return (bid, ask)
+}
+
+/**
+A `signal` given as an entry of a tuple with no expected entry type rejects.
+
+Rules:
+    EXPR-8, TYPE-12
+
+Status:
+    agreed
+*/
+fn signal_in_tuple(tick: signal, bid: f64) {
+    # expect-error(type, "signal.position")
+    let pair = (tick, bid)
+}
+
+/**
+An optional `signal` given as an entry of a tuple rejects as a `signal` does.
+
+Rules:
+    EXPR-8, TYPE-12
+
+Status:
+    agreed
+*/
+fn optional_signal_in_tuple(bid: f64, tick: signal?) {
+    # expect-error(type, "signal.position")
+    let pair = (tick, bid)
+}
+
+/**
+A `signal` given as an entry of a list written out with no expected element type
+rejects. Each of the two entries here is one, and each rejects.
+
+Rules:
+    EXPR-9, TYPE-12
+
+Status:
+    agreed
+*/
+fn signal_in_list(tick: signal) {
+    # expect-error(type, "signal.position")
+    # expect-error(type, "signal.position")
+    let pair = [tick, tick]
+}
+
+/**
+An optional `signal` given as an entry of a list written out rejects as a
+`signal` does, at each entry.
+
+Rules:
+    EXPR-9, TYPE-12
+
+Status:
+    agreed
+*/
+fn optional_signal_in_list(tick: signal?) {
+    # expect-error(type, "signal.position")
+    # expect-error(type, "signal.position")
+    let pair = [tick, tick]
+}
+
+/**
+A `signal` given to a field whose type is a type parameter that nothing else
+decides would be that field's type, and rejects.
+
+Rules:
+    TYPE-5, GEN-2, TYPE-12
+
+Status:
+    agreed
+*/
+fn signal_decides_field(tick: signal) {
+    # expect-error(type, "signal.position")
+    let wrapped = Wrapped(value: tick)
+}
+
+/**
+A `signal` given to a field whose type is the nullable of a type parameter that
+nothing else decides rejects too.
+
+Rules:
+    TYPE-5, GEN-2, TYPE-12
+
+Status:
+    agreed
+*/
+fn signal_decides_nullable_field(tick: signal) {
+    # expect-error(type, "signal.position")
+    let hollow = Hollow(value: tick)
+}
+
+/**
+Where two fields share a parameter, a `signal` given to the first decides it and
+rejects at that field.
+
+Rules:
+    TYPE-5, GEN-2, TYPE-12
+
+Status:
+    agreed
+*/
+fn signal_first_field(tick: signal, bid: f64) {
+    # expect-error(type, "signal.position")
+    let twin = Twin(first: tick, second: bid)
+}
+
+/**
+With the parameter written, a `signal` given to its field is a value of another
+type.
+
+Rules:
+    TYPE-5, GEN-2
+
+Status:
+    agreed
+*/
+fn signal_to_written_parameter(tick: signal) {
+    # expect-error(type, "type.mismatch")
+    let wrapped = Wrapped<i64>(value: tick)
+}
+
+/**
+With the parameter decided by the type expected, a `signal` given to its field is
+a value of another type.
+
+Rules:
+    TYPE-5, GEN-2
+
+Status:
+    agreed
+*/
+fn signal_to_expected_parameter(tick: signal) {
+    # expect-error(type, "type.mismatch")
+    let wrapped: Wrapped<i64> = Wrapped(value: tick)
+}
+
+/**
+With the parameter decided by another field, a `signal` given to the second field
+is a value of another type.
+
+Rules:
+    TYPE-5, GEN-2
+
+Status:
+    agreed
+*/
+fn signal_to_decided_field(tick: signal, bid: f64) {
+    # expect-error(type, "type.mismatch")
+    let twin = Twin(first: bid, second: tick)
+}
+
+/**
+A `signal` given to a field of `f64` is a value of another type.
+
+Rules:
+    TYPE-5, TYPE-12
+
+Status:
+    agreed
+*/
+fn signal_to_float_field(tick: signal, ask: f64) {
+    # expect-error(type, "type.mismatch")
+    let tender = Tender(bid: tick, ask: ask)
+}

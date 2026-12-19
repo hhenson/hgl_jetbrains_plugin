@@ -119,3 +119,168 @@ const fn eastern() -> i64 {
     # expect-error(type, "generic.argument_kind")
     return offset<Type>(16)
 }
+
+struct Crate<T> { value: T }
+
+const ceiling: i64 = 2
+
+const fn fill<T>(n: i64) -> list<T> => []
+
+/**
+A lone name of a constant, written where a call's type parameter takes an
+argument, rejects with `generic.argument_kind`. The constant `ceiling` is a
+value, so it is no type for `fill`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn constant_in_call() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let items = fill<ceiling>(3)
+    return 1
+}
+
+/**
+A lone name of a constant, written in a type annotation, rejects with
+`generic.argument_kind` and not with `type.not_a_type`. `Crate<ceiling>` puts
+the value `ceiling` where the type parameter of `Crate` takes a type.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn constant_in_annotation() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let crate: Crate<ceiling> = Crate(value: 7)
+    return crate.value
+}
+
+/**
+A lone name of a constant, written in a constructor's type arguments,
+rejects with `generic.argument_kind`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn constant_in_constructor() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    return Crate<ceiling>(value: 7).value
+}
+
+# A lone name of a constant in an `instantiate` declaration rejects with
+# `generic.argument_kind`. The type parameter of `fill` takes no value.
+#
+# Rules:
+#     GEN-14
+#
+# Status:
+#     agreed
+# expect-error(type, "generic.argument_kind")
+instantiate fill<ceiling>
+
+/**
+A lone name of a generic value parameter, written where a call's type
+parameter takes an argument, rejects with `generic.argument_kind`. The
+parameter `n` is a value, so it is no type for `fill`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn parameter_in_call<const n: i64>() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let items = fill<n>(3)
+    return 1
+}
+
+/**
+A lone name of a generic value parameter, written in a type annotation,
+rejects with `generic.argument_kind` and not with `type.not_a_type`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn parameter_in_annotation<const n: i64>() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let crate: Crate<n> = Crate(value: 7)
+    return crate.value
+}
+
+/**
+A lone name of a generic value parameter, written in a constructor's type
+arguments, rejects with `generic.argument_kind`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn parameter_in_constructor<const n: i64>() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    return Crate<n>(value: 7).value
+}
+
+/**
+Control for GEN-14 condition 6: the operand of the built-in `list` is a type by
+the grammar and no generic argument. A constant named there rejects with
+`type.not_a_type`, not with `generic.argument_kind`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn constant_in_list_operand() -> i64 {
+    # expect-error(type, "type.not_a_type")
+    let values: list<ceiling> = []
+    return 1
+}
+
+/**
+Control for GEN-14 condition 6: a generic value parameter named as the operand
+of the built-in `list` rejects with `type.not_a_type`, not with
+`generic.argument_kind`.
+
+Rules:
+    GEN-14
+
+Status:
+    agreed
+*/
+const fn parameter_in_list_operand<const n: i64>() -> i64 {
+    # expect-error(type, "type.not_a_type")
+    let values: list<n> = []
+    return 1
+}
+
+/**
+Control for GEN-14 condition 4: a generic value parameter named as an ordinary
+type, with no generic application around it, rejects with `type.not_a_type`
+(UNIT-10).
+
+Rules:
+    GEN-14, UNIT-10
+
+Status:
+    agreed
+*/
+const fn parameter_as_type<const n: i64>() -> i64 {
+    # expect-error(type, "type.not_a_type")
+    let value: n = 1
+    return value
+}

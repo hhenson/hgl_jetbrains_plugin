@@ -8,6 +8,6 @@ module cold.press
 #     GEN-4, UNIT-3
 #
 # Status:
-#     agreed; DOC-11 annotation placement is blocked by hgl-compiler#1288
+#     agreed
 # expect-error(module, "import.private")
 use cold.folders::{margin, fold_at}

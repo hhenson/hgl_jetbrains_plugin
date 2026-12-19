@@ -1,0 +1,3 @@
+module conformance.second_block.depot
+
+errors { "order.lot" }

@@ -1,0 +1,129 @@
+module conformance.language.rejected part compound_assignment
+
+/**
+A compound assignment does not assign a `let`.
+
+Rules:
+    EXPR-18
+
+Status:
+    agreed
+*/
+const fn add_to_a_let() -> i64 {
+    let fixed = 0
+    # expect-error(name, "binding.immutable")
+    fixed += 1
+    return fixed
+}
+
+/**
+A graph's `let` that denotes a connection is no place to assign either.
+
+Rules:
+    EXPR-18, EXPR-4
+
+Status:
+    agreed
+*/
+fn add_to_a_connection_let(price: f64) -> f64 {
+    let total = price
+    # expect-error(name, "binding.immutable")
+    total += price
+    return total
+}
+
+/**
+A compound assignment does not assign a parameter in a hook.
+
+Rules:
+    EXPR-18
+
+Status:
+    agreed
+*/
+fn add_to_a_hook_parameter(price: f64) -> f64 {
+    when {
+        # expect-error(name, "binding.immutable")
+        price += 1.0
+        return price
+    }
+}
+
+/**
+A compound assignment to `out` in `stop` is a write of `out` there. The right
+operand is a literal, so no input is read in `stop`.
+
+Rules:
+    EXPR-18, TIME-7
+
+Status:
+    agreed
+*/
+fn add_to_out_in_stop(price: f64) -> f64 {
+    inject out
+    when {
+        out = price
+    }
+    stop {
+        # expect-error(phase, "out.lifecycle")
+        out += 1.0
+    }
+}
+
+struct Level {
+    mark: f64
+}
+
+/**
+A compound assignment to a field of `out` in `stop` is a write of `out` there.
+
+Rules:
+    EXPR-18, TIME-7
+
+Status:
+    agreed
+*/
+fn add_to_a_field_of_out_in_stop(price: f64) -> Level {
+    inject out
+    when {
+        out.mark = price
+    }
+    stop {
+        # expect-error(phase, "out.lifecycle")
+        out.mark += 1.0
+    }
+}
+
+/**
+A compound assignment is a statement: it gives no result to bind.
+
+Rules:
+    EXPR-18
+
+Status:
+    agreed
+*/
+const fn bind_a_compound_assignment() -> i64 {
+    var count = 7
+    # expect-error(parse, "syntax.expected_token")
+    let next = (count += 1)
+    return count
+}
+
+/**
+The default candidate does not apply where the symbol gives a type other
+than the place's: `/` of two `i64` gives an `f64`, and core declares no other
+candidate of `idiv_` for an `i64` place.
+
+Rules:
+    EXPR-18, ASG-3
+
+Status:
+    agreed
+*/
+const fn divide_an_integer_in_place() -> i64 {
+    var count = 7
+    # expect-error(operator, "operator.no_candidate")
+    count /= 2
+    return count
+}

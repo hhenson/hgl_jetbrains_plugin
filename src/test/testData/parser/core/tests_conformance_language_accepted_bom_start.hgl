@@ -1,0 +1,20 @@
+﻿module conformance.language.accepted part bom_start
+
+const fn bom_tabs() -> i64 {
+	let	first	=	4
+	return	first	+	2
+}
+
+/**
+A source whose first character is U+FEFF is read as if without it, and a tab
+separates tokens as a space does.
+
+Rules:
+    LEX-16
+
+Status:
+    agreed
+*/
+test a_leading_byte_order_mark_is_ignored {
+    assert bom_tabs() == 6
+}

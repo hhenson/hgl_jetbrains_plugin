@@ -1,0 +1,264 @@
+module conformance.runtime part reference_children
+
+fn follow_tuple(data: tuple<i64, i64>) -> ref i64 {
+    when { return data[1] }
+}
+
+fn drive_tuple(x: tuple<i64, i64>) -> i64 => follow_item(follow_tuple(x))
+
+/**
+A ref result can designate a tuple position.
+The reader follows the second position on each tuple publication.
+
+Rules:
+    FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test a_tuple_position_is_designated {
+    assert eval drive_tuple([(5, 8)]) == [8]
+    assert eval drive_tuple([(5, 8), (6, 9)]) == [8, 9]
+}
+
+fn follow_growing(data: list<i64>) -> ref i64 {
+    when { return data[0] }
+}
+
+fn drive_growing(x: list<i64>) -> i64 => follow_item(follow_growing(x))
+
+/**
+A ref result can designate a fixed position of a growing list.
+The reader follows position zero across both list publications.
+
+Rules:
+    FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test a_growing_list_position_is_designated {
+    assert eval drive_growing([[5, 8]]) == [5]
+    assert eval drive_growing([[5, 8], [6, 8]]) == [5, 6]
+}
+
+fn select_growing(idx: i64, data: list<i64>) -> ref i64 {
+    when modified(idx) { return data[idx] }
+}
+
+fn drive_selected(idx: i64, data: list<i64>) -> i64 => follow_item(select_growing(idx, data))
+
+/**
+A ref result can designate a growing list position before it exists.
+The selector runs once. Its reader stays silent until the third position appears.
+
+Rules:
+    FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test a_growing_list_position_is_followed_as_the_list_grows {
+    assert eval drive_selected(
+        idx: [2, _, _],
+        data: [[1], [1, 2], [1, 2, 3]],
+    ) == [_, _, 3]
+}
+
+fn drive_selected_invalid(idx: i64, data: list<i64>) -> i64 =>
+    read_reference_activity(select_growing(idx, data))
+
+fn drive_entry_invalid(key: str, input: dict<str, i64>) -> i64 =>
+    read_reference_activity(select_entry(key, input))
+
+/**
+A selector that changes its designation on a rebinding wake publishes only
+the new selection.
+The former child first appears in the cycle that selects a different,
+still missing child. The active reader stays silent until the new child appears.
+
+Rules:
+    FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test a_selection_on_a_rebinding_wake_is_the_only_designation_published {
+    assert eval drive_selected_invalid(
+        idx: [0, 1, _],
+        data: [[], [3], [3, 4]],
+    ) == [_, _, 4]
+    assert eval drive_entry_invalid(
+        key: ["a", "b", _],
+        input: [{:}, {"a": 3}, {"a": 3, "b": 4}],
+    ) == [_, _, 4]
+}
+
+fn follow_child(ref data: list<i64, 2>) -> ref i64 {
+    when { return data[0] }
+}
+
+fn drive_child(x: list<i64, 2>) -> i64 => follow_item(follow_child(x))
+
+struct Pair {
+    left: i64
+    right: i64
+}
+
+fn follow_field(ref pair: Pair) -> ref i64 {
+    when { return pair.right }
+}
+
+fn drive_field(x: Pair) -> i64 => follow_item(follow_field(x))
+
+fn follow_entry(ref book: dict<str, i64>) -> ref i64 {
+    when { return book["a"] }
+}
+
+fn drive_entry(x: dict<str, i64>) -> i64 => follow_item(follow_entry(x))
+
+/**
+A ref result can designate a child of a ref parameter.
+The reader follows a fixed list position, a struct field or a
+dictionary entry. An update to the other dictionary entry stays silent.
+
+Rules:
+    FN-16, TIME-10
+
+Status:
+    agreed
+*/
+test a_child_of_a_ref_input_is_designated {
+    assert eval drive_child([[5, 8]]) == [5]
+    assert eval drive_child([[5, 8], [6, 8]]) == [5, 6]
+    assert eval drive_field([Pair(left: 1, right: 2), delta<Pair>(right: 3)]) == [2, 3]
+    assert eval drive_entry([{"a": 1}, {"a": 2, "b": 5}, _, {"b": 6}]) == [1, 2, _, _]
+}
+
+fn read_first_position_activity(values: list<i64>) -> i64 =>
+    read_reference_activity(values[0])
+
+/**
+Removing a growing list position wakes its active reader once with the
+position invalid and unmodified.
+The empty list removes position zero. The reader reports -1, then
+stays silent until a later publication restores the position.
+
+Rules:
+    END-4, TIME-10
+
+Status:
+    agreed
+*/
+test growing_list_position_becomes_invalid {
+    assert eval read_first_position_activity(values: [[7], [], _, [9]]) == [7, -1, _, 9]
+}
+
+struct Outer {
+    inner: Pair
+    note: i64?
+}
+
+fn pick_left(input: Pair) -> ref i64 {
+    when valid([]) { return input.left }
+}
+
+fn observe_left(input: Pair) -> i64 => pick_left(input)
+
+fn choose_field(flag: bool, input: Pair) -> ref i64 {
+    inject out
+    when modified(flag) {
+        if flag {
+            out = input.left
+        } else {
+            out = input.right
+        }
+    }
+}
+
+fn observe_chosen_field(flag: bool, input: Pair) -> i64 =>
+    follow_item(choose_field(flag, input))
+
+fn pick_deep(input: Outer) -> ref i64 {
+    when valid([]) { return input.inner.right }
+}
+
+fn observe_deep(input: Outer) -> i64 => pick_deep(input)
+
+fn pick_opt(input: Outer) -> ref i64? {
+    when valid([]) { return input.note }
+}
+
+fn receive_opt(input: i64?) -> i64? {
+    when { return input }
+}
+
+fn observe_opt(input: Outer) -> i64? => receive_opt(pick_opt(input))
+
+fn scheduled_field(input: Pair) -> ref i64 {
+    inject scheduler
+    start { schedule(scheduler, 1us) }
+    when scheduled() { return input.left }
+}
+
+fn observe_scheduled_field(input: Pair) -> i64 => follow_item(scheduled_field(input))
+
+fn choose_pair(flag: bool, first: Pair, second: Pair) -> ref Pair {
+    when modified(flag) {
+        if flag { return first }
+        return second
+    }
+}
+
+fn pick_rebound_left(flag: bool, first: Pair, second: Pair) -> i64 =>
+    follow_item(pick_left(choose_pair(flag, first, second)))
+
+/**
+A ref result can designate a field of an ordinary struct input.
+The reader follows updates to the chosen field, including a nested
+field or a nullable field that publishes null. A timer can make the
+designation, and the reader follows a later rebinding of the struct.
+
+Rules:
+    END-10, FN-16, TIME-9, TIME-10
+
+Status:
+    agreed
+*/
+test a_struct_field_can_be_designated {
+    assert eval observe_left(input: [Pair(left: 1, right: 2), delta<Pair>(left: 3)]) == [1, 3]
+    assert eval observe_left(
+        input: [Pair(left: 1, right: 2), delta<Pair>(right: 99), delta<Pair>(left: 3)],
+    ) == [1, _, 3]
+    assert eval observe_chosen_field(
+        flag: [true, _, false, _, true],
+        input: [
+            Pair(left: 10, right: 20),
+            delta<Pair>(left: 11),
+            _,
+            delta<Pair>(right: 22),
+            _,
+        ],
+    ) == [10, 11, 20, 22, 11]
+    assert eval observe_deep(
+        input: [
+            Outer(inner: Pair(left: 1, right: 5), note: null),
+            delta<Outer>(inner: delta<Pair>(right: 8)),
+        ],
+    ) == [5, 8]
+    assert eval observe_opt(
+        input: [
+            Outer(inner: Pair(left: 1, right: 2), note: null),
+            delta<Outer>(note: 42),
+            delta<Outer>(note: delta<i64?>(value: null)),
+        ],
+    ) == [null, 42, null]
+    assert eval observe_scheduled_field(
+        input: [Pair(left: 7, right: 1), _, delta<Pair>(left: 9)],
+    ) == [_, 7, 9]
+    assert eval pick_rebound_left(
+        flag: [true, _, false, _],
+        first: [Pair(left: 1, right: 2), delta<Pair>(left: 3), _, _],
+        second: [Pair(left: 10, right: 20), _, _, delta<Pair>(left: 30)],
+    ) == [1, 3, 10, 30]
+}

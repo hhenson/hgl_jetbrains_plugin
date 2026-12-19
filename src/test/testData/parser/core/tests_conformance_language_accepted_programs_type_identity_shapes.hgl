@@ -1,0 +1,4 @@
+module conformance.type_identity.shapes
+
+export struct Price { value: f64 }
+export struct Box<T> { item: T }

@@ -47,7 +47,7 @@ With `invalid: .identity`, a sum or a difference publishes the one valid
 operand's contribution, and the ordinary result when both are valid.
 
 Rules:
-    OPS-9, END-4
+    OPS-9, END-4, TADD-1, TADD-3
 
 Status:
     agreed
@@ -68,7 +68,7 @@ With `invalid: .identity`, the result is invalid while both operands are
 invalid, and is valid again when either is.
 
 Rules:
-    OPS-9, END-4
+    OPS-9, END-4, TADD-3
 
 Status:
     agreed
@@ -89,7 +89,7 @@ With `invalid: .identity`, invalidating an operand that is already
 invalid publishes nothing.
 
 Rules:
-    OPS-9, END-4
+    OPS-9, END-4, TADD-3
 
 Status:
     agreed
@@ -107,7 +107,7 @@ selection and lifting, so the result ticks only while both operands are
 valid.
 
 Rules:
-    OPS-9, FN-6
+    OPS-9, FN-6, TADD-1
 
 Status:
     agreed
@@ -129,7 +129,7 @@ required `add_`, or `sub_` and `neg_`, as floats, durations and text
 show.
 
 Rules:
-    OPS-9
+    OPS-9, TADD-2
 
 Status:
     agreed

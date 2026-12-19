@@ -1,0 +1,16 @@
+module cold.wharf
+
+# expect-error(name, "name.reserved")
+/**
+An exported value function named `scheduled` rejects at its declared name:
+`scheduled` is the reserved activation form (TIME-9). The code `name.reserved`
+is a proposed catalogue entry; the portable obligation is the rejection at the
+declared name.
+
+Rules:
+    UNIT-10
+
+Status:
+    proposed
+*/
+export const fn scheduled(crates: i64) -> i64 => crates

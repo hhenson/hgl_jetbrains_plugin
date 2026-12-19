@@ -1,0 +1,19 @@
+module conformance.language.rejected part unclosed_text_block
+
+# This file holds one case, last: a text block the file ends inside swallows the
+# source after it, so the case has a file of its own.
+
+# expect-error(parse, "string.unclosed")
+/**
+A text block the file ends before closing is an unclosed string. Its closing
+`"""` is missing, so it reaches the end of the file.
+
+Rules:
+    LEX-25, LEX-2
+
+Status:
+    agreed
+*/
+const UNCLOSED_TEXT_BLOCK: str = """
+    alpha
+    beta

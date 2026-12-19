@@ -1,0 +1,129 @@
+module conformance.language.rejected part signal_traces
+
+fn on_tick(tick: signal) -> bool {
+    when modified(tick) {
+        return true
+    }
+}
+
+fn on_q(tick: signal?) -> bool {
+    when modified(tick) {
+        return true
+    }
+}
+
+fn apply<T>(f: fn(T) -> bool, x: T) -> bool => f(x)
+
+fn seen(value: i64?) -> bool {
+    when modified(value) {
+        return valid(value)
+    }
+}
+
+fn scaled(value: f64, factor: f64 = 2.0) -> f64 => value * factor
+
+/**
+A signal trace accepts literal `true` for a tick and `_` for silence. A
+numeric cell rejects with `type.mismatch`.
+
+Rules:
+    TST-5
+
+Status:
+    agreed
+*/
+test a_number_in_a_signal_trace {
+    # expect-error(type, "type.mismatch")
+    assert eval on_tick(tick: [1]) == []
+}
+
+/**
+A `null` cell is no tick of a signal, whether or not the signal is optional.
+A `signal?` takes no published null.
+
+Rules:
+    TST-5
+
+Status:
+    agreed
+*/
+test a_null_in_an_optional_signal_trace {
+    # expect-error(type, "type.mismatch")
+    assert eval on_q(tick: [null]) == []
+}
+
+/**
+A `null` cell is no tick of a signal that is not optional either.
+
+Rules:
+    TST-5
+
+Status:
+    agreed
+*/
+test a_null_in_a_signal_trace {
+    # expect-error(type, "type.mismatch")
+    assert eval on_tick(tick: [null]) == []
+}
+
+/**
+A generic argument that binds `signal` gives its trace the same cells as a
+parameter written `signal`: `false` is no tick.
+
+Rules:
+    TST-5, GEN-2
+
+Status:
+    agreed
+*/
+test a_false_in_a_generic_signal_trace {
+    # expect-error(type, "type.mismatch")
+    assert eval apply(on_tick, x: [false]) == []
+}
+
+/**
+A `null` written for a signal that is not optional is no trace and no
+omission: only a signal with a `null` default or written `signal?` is left
+out that way.
+
+Rules:
+    TYPE-14
+
+Status:
+    agreed
+*/
+test a_null_for_a_required_signal {
+    # expect-error(type, "type.mismatch")
+    assert eval on_tick(tick: null) == []
+}
+
+/**
+A `null` written for a nullable input is no trace: leave the argument out
+for an input that is never valid, or write `[null]` for a published null.
+
+Rules:
+    TST-5, TYPE-14
+
+Status:
+    agreed
+*/
+test a_null_for_a_nullable_input {
+    # expect-error(type, "type.mismatch")
+    assert eval seen(value: null) == []
+}
+
+/**
+A value given where a trace is taken rejects: `factor` is a temporal
+parameter of the eval's target, and `3.0` is a value, not a trace of one.
+The default `2.0` is no exception for the argument written beside it.
+
+Rules:
+    TST-5, EXPR-5
+
+Status:
+    agreed
+*/
+test a_value_where_a_trace_is_taken {
+    # expect-error(type, "type.mismatch")
+    assert eval scaled(value: [1.0, 2.0], factor: 3.0) == [2.0, 4.0]
+}

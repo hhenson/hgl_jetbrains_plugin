@@ -1,0 +1,24 @@
+module examples.collection_construction
+
+fn both(bid: i64, ask: i64) -> set<i64> => make_set_(bid, ask)
+
+fn one(entry: tuple<str, f64>) -> dict<str, f64> => make_dict_(entry)
+
+test a_row_for_each_form {
+    let pair: set<i64> = {1, 2}
+    let last: dict<str, f64> = {"a": 1.0}
+    let a1: dict<str, f64> = {"a": 1.0}
+    let a2: dict<str, f64> = {"a": 2.0}
+    let b2: dict<str, f64> = {"b": 2.0}
+
+    assert make_set_(1, 2, 1) == pair
+    assert make_dict_(("a", 2.0), ("a", 1.0)) == last
+    assert eval both(bid: [1, _, 3, 2, _], ask: [_, 2, 1, _, 2]) == [
+        _,
+        delta<set<i64>>(added: {1, 2}),
+        delta<set<i64>>(added: {3,}, removed: {2,}),
+        delta<set<i64>>(added: {2,}, removed: {3,}),
+        delta<set<i64>>(removed: {1,})
+    ]
+    assert eval one(entry: [("a", 1.0), ("a", 2.0), ("b", 2.0)]) == [a1, a2, b2]
+}

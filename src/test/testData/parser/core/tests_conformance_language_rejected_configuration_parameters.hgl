@@ -1,0 +1,107 @@
+module conformance.language.rejected part configuration_parameters
+
+# expect-error(function-kind, "parameter.configuration")
+/**
+No configuration parameter is `ref`: the mark rejects with
+`parameter.configuration` and not with `ref.position`.
+
+Rules:
+    FN-18, FN-16
+
+Status:
+    agreed
+*/
+const fn marked_configuration_option{ref option: i64}() -> i64 => 0
+
+# expect-error(function-kind, "parameter.configuration")
+/**
+No configuration parameter is `var`: the mark rejects with
+`parameter.configuration` and not with `parameter.var`.
+
+Rules:
+    FN-18, FN-15
+
+Status:
+    agreed
+*/
+fn held_configuration_every{var every: duration}(value: f64) -> f64 => value
+
+operator configured_rounding{places: i64 = 2}(value: f64) -> f64
+
+# expect-error(operator, "impl.configuration")
+/**
+Every candidate declares each configuration parameter of its operator: one that
+leaves out `places` rejects where it is declared.
+
+Rules:
+    GEN-6, FN-18
+
+Status:
+    agreed
+*/
+impl const fn configured_rounding(value: f64) -> f64 => value
+
+
+const fn rounded{places: i64 = 2}(value: f64) -> f64 {
+    var scale = 1.0
+    for step in [1, 2, 3, 4, 5, 6] {
+        if step <= places { scale = scale * 10.0 }
+    }
+    return convert<f64>(convert<i64>(value * scale)) / scale
+}
+
+fn sampled{const every: duration}(value: f64) -> f64 {
+    inject scheduler
+    state last: f64 = 0.0
+    start { schedule(scheduler, every) }
+    when modified(value) { last = value }
+    when scheduled() && valid([]) {
+        schedule(scheduler, every)
+        return last
+    }
+}
+
+/**
+No positional argument reaches a configuration parameter: a second positional
+argument of `rounded` has no parameter left to take it.
+
+Rules:
+    FN-18
+
+Status:
+    agreed
+*/
+const fn places_given_by_position() -> f64 {
+    # expect-error(type, "argument.unexpected")
+    return rounded(3.14159, 3)
+}
+
+/**
+A named argument in the parentheses does not name a configuration parameter:
+`places` names no parameter of the parentheses.
+
+Rules:
+    FN-18
+
+Status:
+    agreed
+*/
+const fn places_named_in_parentheses() -> f64 {
+    # expect-error(name, "argument.unknown")
+    return rounded(3.14159, places: 3)
+}
+
+/**
+A configuration parameter with no default is given at every call: `sampled`
+without braces gives `every` nothing.
+
+Rules:
+    FN-18
+
+Status:
+    agreed
+*/
+fn every_left_out(price: f64) -> f64 {
+    # expect-error(type, "argument.missing")
+    return sampled(price)
+}

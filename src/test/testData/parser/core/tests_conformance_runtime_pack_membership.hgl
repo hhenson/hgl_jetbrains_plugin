@@ -1,0 +1,24 @@
+module conformance.runtime part pack_membership
+
+const second: i64 = 1
+
+fn depth_by_key<...Ts>(depth: i64, xs: ...Ts) -> i64 {
+    if second in arg_keys(Ts) { return depth + 2 } else { return depth - 3 }
+}
+
+fn sounding(depth: i64) -> i64 => depth_by_key(depth, depth) + depth_by_key(depth, depth, depth)
+
+/**
+Positional pack membership is fixed for each call instance across ticks.
+Only the two-entry pack has key 1, so the calls sum `depth - 3` and
+`depth + 2` on both arrivals and publish 7 and 17.
+
+Rules:
+    GEN-17, FN-8, CTRL-16
+
+Status:
+    agreed
+*/
+test positional_pack_membership_stays_fixed_across_ticks {
+    assert eval sounding(depth: [4, 9]) == [7, 17]
+}

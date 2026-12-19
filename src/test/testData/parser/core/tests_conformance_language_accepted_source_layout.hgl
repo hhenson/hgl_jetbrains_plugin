@@ -1,0 +1,372 @@
+module conformance.language.accepted part source_layout
+
+const fn comment_contents() -> i64 {
+    let first = 1 # + 100 and "an unclosed string and /* an unclosed block
+    let second = 2 # let second = 99
+    return first + second # the break after this comment remains
+}
+
+const fn block_comments_do_not_nest() -> i64 {
+    return 1 /* outer /* inner */ + 2
+}
+
+const fn hash_inside_block_comment() -> i64 {
+    return /* # is no line comment here */ 4
+}
+
+const fn floor_division() -> i64 {
+    return 9 // 2 # a floor division, then a comment
+}
+
+/**
+A line comment runs to its line break and its contents become no tokens.
+The quote and the opener of a block comment inside it start nothing, and `//`
+is floor division, not a comment.
+
+Rules:
+    LEX-3
+
+Status:
+    agreed
+*/
+test a_line_comment_holds_no_tokens {
+    assert comment_contents() == 3
+    assert floor_division() == 4
+}
+
+/**
+A block comment does not nest: the first closer ends it. Inside a block comment
+a `#` begins no line comment.
+
+Rules:
+    LEX-3
+
+Status:
+    agreed
+*/
+test a_block_comment_ends_at_the_first_closer {
+    assert block_comments_do_not_nest() == 3
+    assert hash_inside_block_comment() == 4
+}
+
+const fn comment_separates_tokens() -> i64 {
+    let/**/a/**/=/**/4
+    return a/**/+/**/2
+}
+
+const fn block_comment_break_ends_a_statement() -> i64 {
+    let first = 1 /* the break
+        inside counts */ let second = 2
+    return first + second
+}
+
+const fn block_comment_break_is_one_break() -> i64 {
+    let first = 1
+    let total = first +/* inside
+        */ 2
+    return total
+}
+
+const fn line_comment_break_remains() -> i64 {
+    let first = 1
+    let total = first + # the break after this comment is the only one
+        2
+    return total
+}
+
+/**
+A block comment, even an empty one, separates tokens as whitespace does, so
+`let` and `a` stay two tokens.
+
+Rules:
+    LEX-21
+
+Status:
+    agreed
+*/
+test a_block_comment_separates_tokens {
+    assert comment_separates_tokens() == 6
+}
+
+/**
+A block comment that holds a line break counts as one line break: it ends
+`let first = 1` before the next `let`, and it is the one break the incomplete
+`first +` allows. A line comment ends before its line break, which remains
+as the one break.
+
+Rules:
+    LEX-21, LEX-5
+
+Status:
+    agreed
+*/
+test a_block_comment_with_a_line_break_counts_as_one_break {
+    assert block_comment_break_ends_a_statement() == 3
+    assert block_comment_break_is_one_break() == 3
+    assert line_comment_break_remains() == 3
+}
+
+const fn misaligned() -> i64 {
+let a = 1
+            let b = 2
+  return a + b
+}
+
+/**
+Braces delimit a block and indentation means nothing: statements at three
+unrelated columns are one block.
+
+Rules:
+    LEX-4
+
+Status:
+    agreed
+*/
+test indentation_is_non_semantic {
+    assert misaligned() == 3
+}
+
+struct Book {
+    bid: f64
+    ask: f64
+}
+
+const fn spread_const(book: Book) -> f64
+    => book.ask - book.bid
+
+const fn larger_of<T>(a: T, b: T) -> T
+    requires T in {i64, f64}
+{
+    if a < b { b } else { a }
+}
+
+const fn low_of(book: Book, margin: f64) -> f64 {
+    let sum = book
+        .bid
+        + book.ask
+    let half = sum /
+        2.0
+    let reduced = half
+        - margin
+    let lowest =
+        (reduced)
+    return \
+        lowest
+}
+
+const fn grouped() -> i64 {
+    let total = (
+        1
+        +
+        2
+    )
+    return total
+}
+
+const fn wide_of<T>(a: T, b: T) -> T
+    requires T in {
+        i64,
+        f64
+    }
+{
+    if a < b { b } else { a }
+}
+
+const fn spread_arguments() -> i64 {
+    return larger_of<i64>(
+        3,
+        5
+    )
+}
+
+/**
+A newline separates statements only where one can end. A `=>` cannot begin a
+declaration, so it continues the header before it. The `{` after `requires`
+continues the header, because the header is incomplete without its body.
+
+Rules:
+    LEX-5
+
+Status:
+    agreed
+*/
+test a_header_continues_onto_its_body_and_arrow {
+    assert spread_const(Book(bid: 1.5, ask: 4.0)) == 2.5
+    assert larger_of(3, 5) == 5
+    assert larger_of(2.5, 1.5) == 2.5
+}
+
+/**
+A token that cannot begin a statement continues the one before it, and a
+statement that cannot end takes the next line. `.bid` and `+ book.ask` continue
+`let sum`, `- margin` continues `let reduced`, `2.0` completes `let half`, and
+`(reduced)` completes `let lowest`. The `\` joins `lowest` to `return`.
+
+Rules:
+    LEX-5, LEX-26, LEX-27
+
+Status:
+    agreed
+*/
+test lines_continue_where_the_statement_cannot_end {
+    assert low_of(Book(bid: 2.0, ask: 4.0), 0.5) == 2.5
+}
+
+/**
+A line break inside parentheses or inside the braces of a constraint set is
+ignored: an expression and a constraint spread over several lines.
+
+Rules:
+    LEX-5
+
+Status:
+    agreed
+*/
+test line_breaks_inside_brackets_are_ignored {
+    assert grouped() == 3
+    assert spread_arguments() == 5
+    assert wide_of(8, 2) == 8
+}
+
+const fn bound_for_ordering() -> bool {
+    let lower = 3
+    let upper = 5
+    return (lower <=> upper) == CmpResult.less
+}
+
+const fn bound_without_spaces() -> bool {
+    return (5<=>3) == CmpResult.greater
+}
+
+const fn bound_across_lines() -> bool {
+    let order = 3
+        <=> 3
+    return order == CmpResult.equivalent
+}
+
+const fn bound_after_operator() -> bool {
+    let order = 3 <=>
+        5
+    return order == CmpResult.less
+}
+
+/**
+`<=>` is one token, even written without spaces, not `<` followed by `=>` or
+`<=` followed by `>`.
+
+Rules:
+    LEX-14, LEX-17
+
+Status:
+    agreed
+*/
+test a_full_comparison_is_one_token {
+    assert bound_for_ordering()
+    assert bound_without_spaces()
+}
+
+/**
+`<=>` continues a line as the other binary operators do, written at the end
+of a line or at the start of the next.
+
+Rules:
+    LEX-14, LEX-5
+
+Status:
+    agreed
+*/
+test a_full_comparison_continues_a_line {
+    assert bound_across_lines()
+    assert bound_after_operator()
+}
+
+const fn nested_closers() -> i64 {
+    let rows: list<list<i64>> = [[1, 2], [3]]
+    return rows[0][1] + rows[1][0]
+}
+
+const fn ordered_after_arguments() -> bool {
+    let xs: list<i64> = [4, 5]
+    let spaced = xs[0]>=4
+    return spaced && xs[1] >= 5
+}
+
+/**
+No token joins `>` to a following `>`, so two argument lists close with two
+tokens. `>=` is one token wherever it stands, so a comparison written without
+spaces compares, and a binding after generic arguments needs its space,
+`list<i64> = value`.
+
+Rules:
+    LEX-17, LEX-8
+
+Status:
+    agreed
+*/
+test generic_closers_are_separate_and_ge_is_one_token {
+    assert nested_closers() == 5
+    assert ordered_after_arguments()
+}
+
+const fn range_from_zero() -> list<i64, 3> => [for i in 0..<3: i]
+
+const fn range_from_one() -> i64 {
+    let ones = [for i in 1..<4: i * 10]
+    return ones[0] + ones[2]
+}
+
+/**
+`..<` is one token, and a digit run directly before it is an integer whose
+`.` begins no fraction: `0..<3` is the range of 0, 1 and 2.
+
+Rules:
+    LEX-29
+
+Status:
+    agreed
+*/
+test a_range_operator_follows_an_integer_directly {
+    assert range_from_zero() == [0, 1, 2]
+    assert range_from_one() == 40
+}
+
+const fn continued_value() -> i64 {
+    let value = \
+        7
+    let total = value + \
+        3
+    let tabbed = total + 1 \ 	
+        + 1
+    return tabbed
+}
+
+/**
+A `\` that ends a line, with only spaces or tabs after it, is a continuation:
+it separates tokens as whitespace does and the next line continues the
+current one, whatever the next line begins with.
+
+Rules:
+    LEX-26
+
+Status:
+    agreed
+*/
+test a_continuation_joins_the_next_line {
+    assert continued_value() == 12
+}
+
+const fn call_and_index(rows: list<i64>) -> i64 => rows[0] + larger_of<i64>(1, rows[1])
+
+/**
+An opening bracket touches what it applies to: the `<` of generic arguments,
+the `(` of a call and the `[` of an index.
+
+Rules:
+    LEX-27
+
+Status:
+    agreed
+*/
+test an_opening_bracket_touches_what_it_applies_to {
+    assert call_and_index([2, 7]) == 9
+}

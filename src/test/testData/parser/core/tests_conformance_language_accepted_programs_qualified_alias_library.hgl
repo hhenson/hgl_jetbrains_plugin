@@ -1,0 +1,3 @@
+module conformance.qualified_alias.library
+
+export const fn marker() -> i64 => 2

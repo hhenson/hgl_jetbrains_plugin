@@ -1,21 +1,25 @@
 module conformance.language.rejected part numeric_constants
 
-# A module constant whose `i64` sum overflows is rejected with `constant.failure`.
-#
-# Rules:
-#     NUM-1, NUM-2, NUM-8, UNIT-13, ERR-9
-#
-# Status:
-#     agreed; DOC-11 annotation placement is blocked by hgl-compiler#1288
 # expect-error(type, "constant.failure")
+/**
+A module constant whose `i64` sum overflows is rejected with `constant.failure`.
+
+Rules:
+    NUM-1, NUM-2, NUM-8, UNIT-13, ERR-9
+
+Status:
+    agreed
+*/
 const OVERFLOWING_CONSTANT: i64 = 9223372036854775807 + 1
 
-# A module constant whose integer floor division has a zero divisor is rejected.
-#
-# Rules:
-#     NUM-1, NUM-3, NUM-8, NUM-12, UNIT-13, ERR-9
-#
-# Status:
-#     agreed; DOC-11 annotation placement is blocked by hgl-compiler#1288
 # expect-error(type, "constant.failure")
+/**
+A module constant whose integer floor division has a zero divisor is rejected.
+
+Rules:
+    NUM-1, NUM-3, NUM-8, NUM-12, UNIT-13, ERR-9
+
+Status:
+    agreed
+*/
 const ZERO_DIVISOR_CONSTANT: i64 = 7 // 0

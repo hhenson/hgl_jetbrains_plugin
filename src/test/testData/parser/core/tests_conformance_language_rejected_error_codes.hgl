@@ -1,0 +1,58 @@
+module conformance.language.rejected part error_codes
+
+# A block writes a code once, and writes no execution code of the catalogue:
+# the second `"order.gate"` and `"value.null"` are each rejected. The block is
+# the pack's one block and owns both rejections (TST-12), so no other case of
+# the pack can use its codes (TST-13).
+#
+# Rules:
+#     ERR-16
+#
+# Status:
+#     agreed
+errors {
+    "order.gate",
+    # expect-error(name, "error_code.duplicate")
+    "order.gate",
+    # expect-error(name, "error_code.duplicate")
+    "value.null",
+}
+
+# A block holds at least one code: `errors { }` is rejected as syntax.
+#
+# Rules:
+#     ERR-16
+#
+# Status:
+#     agreed
+# expect-error(parse, "syntax.expected_token")
+errors { }
+
+/**
+`assert raises` rejects a code that no module declares and the catalogue does not list.
+
+Rules:
+    TST-10, ERR-16
+
+Status:
+    agreed
+*/
+test a_raises_code_that_no_block_declares {
+    # expect-error(type, "test.raises_code")
+    assert raises("order.lott") { assert false }
+}
+
+/**
+A `code` of `error(...)` written as a string literal is an accepted code of its module.
+No module declares `"order.lott"`, so it is rejected where it is written.
+
+Rules:
+    ERR-4, ERR-16
+
+Status:
+    agreed
+*/
+test an_error_code_that_no_block_declares {
+    # expect-error(name, "error_code.unknown")
+    let bad = error(message: "bad lot", code: "order.lott")
+}

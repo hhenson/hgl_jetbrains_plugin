@@ -1,0 +1,72 @@
+module conformance.test_name_boundaries part test_name_boundaries
+
+const fn shared_name() -> i64 => 1
+
+test {
+    # expect-error(name, "name.duplicate")
+    /**
+    A test-only helper cannot take the name of a production declaration.
+
+    Rules:
+        TST-2, UNIT-12
+
+    Status:
+        agreed
+    */
+    const fn shared_name() -> i64 => 2
+}
+
+/**
+A named test can call its own helper.
+
+Rules:
+    TST-1
+
+Status:
+    agreed
+*/
+test reads_own_helper {
+    const fn private_count() -> i64 => 3
+    assert private_count() == 3
+}
+
+/**
+A helper declared in a named test is private to that test.
+
+Rules:
+    TST-1, UNIT-10
+
+Status:
+    agreed
+*/
+test reads_other_tests_helper {
+    # expect-error(name, "name.unknown")
+    assert private_count() == 3
+}
+
+/**
+The first test with a given name is the comparison site for the later duplicate.
+
+Rules:
+    TST-2
+
+Status:
+    agreed
+*/
+test duplicate_test_name {
+    assert true
+}
+
+# expect-error(name, "test.duplicate_name")
+/**
+A second test with the same name in a module rejects at its declaration.
+
+Rules:
+    TST-2
+
+Status:
+    agreed
+*/
+test duplicate_test_name {
+    assert true
+}

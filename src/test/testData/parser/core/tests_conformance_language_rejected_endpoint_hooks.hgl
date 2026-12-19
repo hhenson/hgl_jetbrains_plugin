@@ -1,0 +1,78 @@
+module conformance.language.rejected part endpoint_hooks
+
+# TIME-5: inputs are passive in stop, and their activity cannot change.
+/**
+An input cannot be activated during stop.
+
+Rules:
+    TIME-5
+
+Status:
+    agreed
+*/
+fn activate_in_stop(input: i64) {
+    when {}
+    stop {
+        # expect-error(phase, "input.lifecycle")
+        activate(input)
+    }
+}
+
+/**
+An input cannot be passivated during stop.
+
+Rules:
+    TIME-5
+
+Status:
+    agreed
+*/
+fn passivate_in_stop(input: i64) {
+    when {}
+    stop {
+        # expect-error(phase, "input.lifecycle")
+        passivate(input)
+    }
+}
+
+# END-4: only the node's own out may be cleared.
+
+# expect-error(phase, "endpoint.argument")
+/**
+A node cannot invalidate an ordinary input.
+
+Rules:
+    END-4
+
+Status:
+    agreed
+*/
+fn invalidate_value_input(input: i64) { when { invalidate(input) } }
+
+# expect-error(phase, "endpoint.argument")
+/**
+A node cannot invalidate a referenced input.
+
+Rules:
+    END-4
+
+Status:
+    agreed
+*/
+fn invalidate_ref_input(ref input: i64) { when { invalidate(input) } }
+
+# END-3, TIME-4: delta_value is a read, not metadata of an invalid endpoint.
+
+/**
+A delta read requires admission of the endpoint whose payload it reads.
+
+Rules:
+    END-3, TIME-4
+
+Status:
+    agreed
+*/
+fn unadmitted_delta(pulse: bool, input: i64) -> i64 {
+    # expect-error(phase, "payload.unguarded")
+    when modified(pulse) && valid([]) { return delta_value(input) }
+}

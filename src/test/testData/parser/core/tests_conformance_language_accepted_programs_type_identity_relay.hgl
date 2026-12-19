@@ -1,0 +1,6 @@
+module conformance.type_identity.relay
+
+use conformance.type_identity.shapes as dep
+
+export const fn quoted() -> dep::Price => dep::Price(value: 2.5)
+export const fn boxed() -> dep::Box<i64> => dep::Box<i64>(item: 4)

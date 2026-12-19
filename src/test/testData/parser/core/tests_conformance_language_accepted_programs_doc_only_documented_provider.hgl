@@ -1,0 +1,82 @@
+/** Documented twin of `conformance.doc_only_plain.provider`. */
+module conformance.doc_only_documented.provider
+
+/** A parcel weighed in whole kilograms. */
+export struct Parcel {
+    /** Weight in kilograms. */
+    weight: i64
+}
+
+/** Fixed per-unit fee multiplier. */
+export const base_fee: i64 = 3
+
+/**
+Compute the total fee for a shipment.
+
+Args:
+    units: Number of units billed.
+
+Returns:
+    The total fee, $`3u + 1`$.
+
+Notes:
+    ```math
+    f(u) = 3u + 1
+    ```
+
+    ```mermaid
+    flowchart LR
+        units --> total_fee
+    ```
+
+Examples:
+    ~~~hgl
+    assert total_fee(2) == 7
+    ~~~
+
+    ```hgl no-run
+    assert total_fee(
+    ```
+*/
+export const fn total_fee(units: i64) -> i64 => units * base_fee + 1
+
+/**
+Assign a numeric score to an item.
+
+Type Args:
+    T: Any scored item type.
+
+Args:
+    item: Value to score.
+
+Returns:
+    The candidate's integer score.
+*/
+export operator score<T>(item: T) -> i64
+
+/**
+Fallback score for any item without a more specific candidate.
+
+Type Args:
+    T: Any item type.
+
+Args:
+    item: Fallback value.
+*/
+impl const fn score<T>(item: T) -> i64 => 10
+
+/**
+Score a plain integer linearly.
+
+Args:
+    item: Integer value.
+*/
+impl const fn score(item: i64) -> i64 => item * 4 + 2
+
+/**
+Score a `Parcel` from its weight.
+
+Args:
+    item: Parcel value.
+*/
+impl const fn score(item: Parcel) -> i64 => item.weight + 50

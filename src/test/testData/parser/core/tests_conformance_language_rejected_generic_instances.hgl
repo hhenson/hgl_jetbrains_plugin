@@ -13,10 +13,10 @@ A call whose instances never end when the program is compiled is rejected.
 An implementation has a bound on the instances of one declaration, and
 rejects the program where they pass it, with the code
 `generic.instance_limit`, reported at the call that makes the first of
-them.
+them. This is GEN-7's entry I7, judged in the instance `climb<0>`.
 
 Rules:
-    GEN-13
+    GEN-13, GEN-7
 
 Status:
     agreed
@@ -30,7 +30,7 @@ const fn climbed() -> i64 {
 A generic body is judged where it is declared, by what its `requires`
 states, and not again for the types a call gives it.
 With no `requires`, no candidate of `<` takes every `T`, so the body
-rejects whatever `T` a call would give.
+rejects whatever `T` a call would give: GEN-7's entry D2.
 
 Rules:
     GEN-7
@@ -41,4 +41,331 @@ Status:
 const fn less_without_requires<T>(a: T, b: T) -> bool {
     # expect-error(operator, "operator.no_candidate")
     return a < b
+}
+
+/**
+An ordinary `if` has both its branches judged where a generic body is
+declared, and a conversion under a membership must hold for every listed
+type. `if true` is no constant `if` in a pass, so the `else` branch is
+judged too (GEN-7, entry D1). There `ink`, a `T` of `{i64, str}`, is given
+to a field fixed as `i64`, which a `str` does not convert to (entry D4).
+`paint` rejects where it is declared, with no call of it.
+
+Rules:
+    GEN-7, EXPR-5
+
+Status:
+    agreed
+*/
+test an_ordinary_if_has_both_branches_judged_where_declared {
+    struct Swatch<V> { ink: V }
+
+    const fn paint<T>(ink: T) -> Swatch<i64> requires T in {i64, str} {
+        if true {
+            return Swatch<i64>(ink: 17)
+        } else {
+            # expect-error(type, "type.mismatch")
+            return Swatch<i64>(ink: ink)
+        }
+    }
+}
+
+/**
+An operator used in a pass of a loop over a generic size still needs a
+candidate known from the `requires` (GEN-7, entry D2). `chime` has a
+candidate for a `str` only, and `heard` states nothing of `T`. Its only
+call gives a `str` and a size of zero, so its loop has no pass, but no
+call excuses the body: `heard` rejects where it is declared.
+
+Rules:
+    GEN-7, GEN-5
+
+Status:
+    agreed
+*/
+test an_operator_in_a_pass_needs_a_candidate_from_the_requires {
+    operator chime<T>(item: T) -> bool
+    impl const fn chime(item: str) -> bool => true
+
+    const fn heard<T, N>(sample: T, slots: list<i64, N>) -> bool {
+        for j in 0..<N {
+            # expect-error(operator, "operator.no_candidate")
+            if chime(sample) { return true }
+        }
+        return false
+    }
+
+    const fn silent() -> bool {
+        let slots: list<i64, 0> = []
+        return heard("bell", slots)
+    }
+}
+
+/**
+A callee's `requires` on a generic value is judged where the caller's
+body is declared (GEN-7, entry D3). `outer` states nothing of `Y`, so
+`one_only<Y>`'s `requires X == 1.0` is not known to hold, and `outer`
+rejects where it is declared, with no call of it.
+
+Rules:
+    GEN-7, GEN-3
+
+Status:
+    agreed
+*/
+test a_callee_requires_on_a_value_is_judged_where_declared {
+    const fn one_only<const X: f64>(v: f64) -> f64 requires X == 1.0 => v
+
+    const fn outer<const Y: f64>(v: f64) -> f64 {
+        # expect-error(constraint, "requires.unmet")
+        return one_only<Y>(v)
+    }
+}
+
+/**
+A caller's membership satisfies a callee's only where every listed value
+does (GEN-7, entry D3). `platform<3>` names no generic parameter and
+holds. `platform<Stop>` must hold for every `Stop` of `{1, 4}`, and 4 is
+not in `{1, 3}`: `transfer` rejects at that call, though the only call
+of `transfer` gives 1.
+
+Rules:
+    GEN-7, GEN-3
+
+Status:
+    agreed
+*/
+test a_wider_membership_does_not_meet_a_callee_requires {
+    const fn platform<const Track: i64>(code: str) -> str
+        requires Track in {1, 3} => code
+
+    const fn transfer<const Stop: i64>(code: str) -> str
+        requires Stop in {1, 4} {
+        let ticket = platform<3>(code)
+        # expect-error(constraint, "requires.unmet")
+        return platform<Stop>(ticket)
+    }
+
+    const fn itinerary() -> str => transfer<1>("north")
+}
+
+/**
+A conversion under a membership must be one that each listed type admits
+(GEN-7, entry D4). Under `requires T in {str}`, a `Child<T>` is a
+`Child<str>`, which does not convert to `Base<i64>`, so `parent` rejects
+where it is declared. With `{i64}` the rule admits it; that control waits
+on hgl-compiler#1235.
+
+Rules:
+    GEN-7, GEN-3, TYPE-3
+
+Status:
+    agreed
+*/
+test a_singleton_membership_conversion_that_its_type_misses {
+    abstract struct Base<T> { value: T }
+    struct Child<T> : Base<T> { depth: i64 }
+
+    const fn parent<T>(item: Child<T>) -> Base<i64> requires T in {str} {
+        # expect-error(type, "type.mismatch")
+        return item
+    }
+}
+
+/**
+Each instance selects its own candidate and is judged for what that
+candidate asks of the call (GEN-7, entries I1 and I2). `settle<T>` admits
+`book` where it is declared. The instance `book<i64>`, which
+`forward_book(23)` makes through `forward_book<i64>`, selects the
+candidate whose parameter is `var`, and the immutable `entry` is no
+place for it. The program rejects at `forward_book(23)`, the call written
+outside every generic body; `forward_book("paid")` selects the other
+candidate.
+
+Rules:
+    GEN-7, GEN-5, FN-15
+
+Status:
+    agreed
+*/
+test an_instance_selects_a_var_candidate_its_argument_cannot_take {
+    operator settle<T>(amount: T) -> i64
+    impl const fn settle<T>(amount: T) -> i64 => 9
+    impl const fn settle(var amount: i64) -> i64 {
+        amount += 1
+        return amount
+    }
+
+    const fn book<T>(entry: T) -> i64 => settle(entry)
+    const fn forward_book<T>(entry: T) -> i64 => book(entry)
+
+    const fn liquid() -> i64 => forward_book("paid")
+
+    const fn invoice() -> i64 {
+        # expect-error(name, "binding.immutable")
+        return forward_book(23)
+    }
+}
+
+/**
+An instance's body is judged with the type its selected candidate gives
+(GEN-7, entry I3). For an `i64`, `fetch` selects the candidate that gives
+a `str`, so in `inferred<i64>` the `answer` returned is a `str` where an
+`i64` is declared. The program rejects at `inferred(3)`.
+
+Rules:
+    GEN-7, GEN-5, EXPR-5
+
+Status:
+    agreed
+*/
+test an_instance_returns_the_type_its_candidate_gives {
+    operator fetch<T, R>(value: T) -> R
+    impl const fn fetch<T>(value: T) -> i64 => 5
+    impl const fn fetch(value: i64) -> str => "other"
+
+    const fn inferred<T>(value: T) -> i64 {
+        let answer = fetch(value)
+        return answer
+    }
+
+    const fn answered() -> i64 {
+        # expect-error(type, "type.mismatch")
+        return inferred(3)
+    }
+}
+
+/**
+An instance in which a type parameter is bound to none is judged as a
+function that declares no result (GEN-7, entry I4). `record` gives none,
+so `through(record, count)` binds `R` to none, and in that instance
+`return f(a)` returns a value. The program rejects at that call.
+
+Rules:
+    GEN-7, GEN-1, FN-7
+
+Status:
+    agreed
+*/
+test a_resultless_instance_rejects_a_return_of_a_value {
+    fn record(value: i64) {}
+    fn through<R>(f: fn(i64) -> R, a: i64) -> R { return f(a) }
+
+    fn logged(count: i64) {
+        # expect-error(type, "type.mismatch")
+        through(record, count)
+    }
+}
+
+/**
+What a pass over a pack composes is judged in each instance (GEN-7,
+entry I6). In the instance of `tagged` that `numbered` makes, the pass
+for `key` gives the `str` `"fixed"`, and `f(...given)` gives it to
+`numbered`'s `i64` parameter `key`. The program rejects at
+`tagged(numbered, price)`; `tagged(labelled, price)` is accepted.
+
+Rules:
+    GEN-7, FN-19
+
+Status:
+    agreed
+*/
+test a_pass_over_a_pack_gives_a_parameter_the_wrong_type {
+    fn tagged<R, ...Ps, ...As, const key: str = "key">(
+        f: fn(...{Ps}) -> R,
+        args: ...{As for f without key},
+    ) -> R {
+        let given = {for arg in arg_keys(Ps):
+            if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
+        return f(...given)
+    }
+
+    fn labelled(key: str, price: f64) -> str => key
+    fn numbered(key: i64, price: f64) -> f64 => price
+
+    fn named(price: f64) -> str => tagged(labelled, price)
+
+    fn numbered_cost(price: f64) -> f64 {
+        # expect-error(type, "type.mismatch")
+        return tagged(numbered, price)
+    }
+}
+
+/**
+The instances a call makes include those two declarations call for of
+each other, at any depth (GEN-7, entry I7). `bridge<3>` calls for
+`lane<5>`, which calls for `bridge<5>`, then `lane<7>`, and on without
+end, whatever `finished` is. The program rejects at `bridge<3>(true)`.
+
+Rules:
+    GEN-7, GEN-13
+
+Status:
+    agreed
+*/
+test two_declarations_make_instances_without_end {
+    const fn lane<const N: i64>(finished: bool) -> i64 {
+        if finished { return N }
+        return bridge<N>(true)
+    }
+
+    const fn bridge<const M: i64>(finished: bool) -> i64 => lane<M + 2>(finished)
+
+    const fn first() -> i64 {
+        # expect-error(type, "generic.instance_limit")
+        return bridge<3>(true)
+    }
+}
+
+/**
+A rule that rejects for the value of a constant worked out from a generic
+value parameter is judged in each instance (GEN-7, entry I8). `N - 2` is
+a size where `sized` is declared. In `sized<1>` it is -1, which is no
+size, and the program rejects at `sized<1>()`.
+
+Rules:
+    GEN-7, TYPE-10
+
+Status:
+    agreed
+*/
+test a_size_worked_out_from_a_generic_value_is_judged_in_the_instance {
+    const fn sized<const N: i64>() -> i64 {
+        let items: list<i64, N - 2> = []
+        return 0
+    }
+
+    const fn emptied() -> i64 {
+        # expect-error(type, "list.size")
+        return sized<1>()
+    }
+}
+
+/**
+A read of the delta of what an instance makes a window of a duration needs
+a nullable or `result` place (GEN-7, entry I9). `watch` is accepted where
+it is declared, and so is `watch(count)`. A value can leave a window of a
+duration with none arriving, so in the instance for `prices` the
+`delta<T>` place rejects, at `watch(prices)`.
+
+Rules:
+    GEN-7, TYPE-11, ERR-14
+
+Status:
+    agreed
+*/
+test a_window_delta_read_into_a_plain_place_rejects_in_the_instance {
+    fn watch<T>(x: T) -> bool {
+        when modified(x) {
+            let d: delta<T> = delta_value(x)
+            return true
+        }
+    }
+
+    fn count_watched(count: i64) -> bool => watch(count)
+
+    fn price_watched(prices: rolling_window<f64, 3s, 2s>) -> bool {
+        # expect-error(phase, "payload.unguarded")
+        return watch(prices)
+    }
 }

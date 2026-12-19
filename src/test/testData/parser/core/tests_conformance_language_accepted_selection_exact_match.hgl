@@ -1,0 +1,77 @@
+module conformance.language.accepted part selection_exact_match
+
+operator r5_plain<T>(value: T) -> str
+impl const fn r5_plain(value: i64) -> str => "as it is"
+impl const fn r5_plain(value: i64?) -> str => "widened"
+
+operator r5_wide<T>(value: T) -> str
+impl const fn r5_wide(value: i64?) -> str => "widened"
+
+operator r5_pick<T>(value: T) -> str
+impl const fn r5_pick<T>(value: T) -> str => "as it is"
+impl const fn r5_pick(value: i64?) -> str => "widened"
+
+operator r5_settled<A, B>(a: A, b: B) -> str
+impl const fn r5_settled<T>(a: T, b: any) -> str => "first"
+impl const fn r5_settled(a: any, b: i64) -> str => "second"
+impl const fn r5_settled(a: i64, b: i64) -> str => "third"
+
+/**
+R5 prefers the candidate that takes an argument as the type it is to one that
+widens it. For an `i64`, `r5_plain` selects the `i64` candidate over the `i64?`.
+
+Rules:
+    GEN-5, TYPE-14
+
+Status:
+    agreed
+*/
+test a_candidate_that_takes_the_argument_as_it_is_outranks_one_that_widens {
+    let v: i64 = 1
+    assert r5_plain(v) == "as it is"
+}
+
+/**
+R5 selects the widening candidate where no candidate takes the argument as the
+type it is: `r5_wide` has only the `i64?` candidate.
+
+Rules:
+    GEN-5, TYPE-14
+
+Status:
+    agreed
+*/
+test the_widening_candidate_is_selected_where_none_takes_the_argument_as_it_is {
+    let v: i64 = 1
+    assert r5_wide(v) == "widened"
+}
+
+/**
+R5 stands before R6. The generic candidate of `r5_pick` takes the `i64` as the
+type it is and is selected, though the `i64?` candidate is concrete.
+
+Rules:
+    GEN-5, TYPE-14, GEN-12
+
+Status:
+    agreed
+*/
+test an_exact_match_outranks_a_concrete_widening_candidate {
+    let v: i64 = 1
+    assert r5_pick(v) == "as it is"
+}
+
+/**
+R5 ends at a candidate that outranks both of the others. The third candidate of
+`r5_settled` widens neither argument, so it outranks the two that each widen one.
+
+Rules:
+    GEN-5, TYPE-8
+
+Status:
+    agreed
+*/
+test a_candidate_that_widens_no_argument_outranks_two_that_each_widen_one {
+    let n: i64 = 1
+    assert r5_settled(n, n) == "third"
+}

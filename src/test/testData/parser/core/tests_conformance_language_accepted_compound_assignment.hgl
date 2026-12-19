@@ -1,0 +1,131 @@
+module conformance.language.accepted part compound_assignment
+
+const fn joined_words(words: list<str>) -> tuple<i64, str> {
+    var count = 0
+    var text = ""
+    for word in words {
+        count += 1
+        text += word
+    }
+    return (count, text)
+}
+
+/**
+`+=` adds to an `i64` `var` and appends to a `str` `var` in value code.
+
+Rules:
+    EXPR-18, EXPR-3, ASG-3, ASG-6
+
+Status:
+    agreed
+*/
+test compound_add_updates_a_number_and_text {
+    assert joined_words(["gate", "way"]) == (2, "gateway")
+    assert joined_words([]) == (0, "")
+}
+
+const fn worked(seed: i64) -> i64 {
+    var number = seed
+    number -= 2
+    number *= 5
+    number //= 3
+    number %= 7
+    return number
+}
+
+const fn halved(seed: f64) -> f64 {
+    var number = seed
+    number /= 2.0
+    return number
+}
+
+/**
+Each other compound assignment leaves its `var` what the symbol gives for
+the place and the right operand.
+
+Rules:
+    EXPR-18, ASG-3, ASG-7
+
+Status:
+    agreed
+*/
+test each_compound_token_assigns_its_result {
+    assert worked(11) == 1
+    assert halved(9.0) == 4.5
+}
+
+struct Tally {
+    count: i64
+    label: str
+}
+
+const fn counted(source: Tally) -> Tally {
+    var next = source
+    next.count += 3
+    next.label += "s"
+    return next
+}
+
+const fn bumped_entry(row: list<i64>, slot: i64) -> list<i64> {
+    var next = row
+    next[slot] += 10
+    return next
+}
+
+const fn bumped_key(stock: dict<str, i64>) -> dict<str, i64> {
+    var next = stock
+    next["bolt"] += 10
+    return next
+}
+
+const fn bumped_part(pair: tuple<i64, str>) -> tuple<i64, str> {
+    var next = pair
+    next[0] += 10
+    return next
+}
+
+/**
+A compound assignment into a field, a list index, a dictionary key or a tuple
+position of a `var` reads that place and assigns it. A list's index below
+zero counts from the end.
+
+Rules:
+    EXPR-18, EXPR-3
+
+Status:
+    agreed
+*/
+test compound_assignment_updates_a_part_of_a_var {
+    assert counted(Tally(count: 1, label: "nut")) == Tally(count: 4, label: "nuts")
+    assert bumped_entry([1, 2], 0) == [11, 2]
+    assert bumped_entry([1, 2], -1) == [1, 12]
+    let stock: dict<str, i64> = {"bolt": 1, "nut": 2}
+    assert bumped_key(stock)["bolt"] == 11
+    assert bumped_key(stock)["nut"] == 2
+    assert bumped_part((1, "a")) == (11, "a")
+}
+
+const fn raise_by(var number: i64, step: i64) {
+    number += step
+}
+
+const fn raised_through_a_var(seed: i64) -> tuple<i64, i64> {
+    var number = seed
+    let before = number
+    raise_by(number, 3)
+    return (before, number)
+}
+
+/**
+A compound assignment to a `var` parameter assigns the caller's place, and a
+value taken from that place before is unchanged.
+
+Rules:
+    EXPR-18, ASG-1, FN-15
+
+Status:
+    agreed
+*/
+test compound_assignment_to_a_var_parameter_assigns_the_callers_place {
+    assert raised_through_a_var(4) == (4, 7)
+}

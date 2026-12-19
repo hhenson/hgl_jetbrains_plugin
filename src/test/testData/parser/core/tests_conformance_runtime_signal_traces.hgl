@@ -1,0 +1,68 @@
+module conformance.runtime part signal_traces
+
+fn on_tick(tick: signal) -> bool {
+    when modified(tick) {
+        return true
+    }
+}
+
+fn any_tick(ticks: ...signal) -> bool {
+    when {
+        return true
+    }
+}
+
+# The wrapper gives the signal a connection to a `bool`.
+fn from_beat(beat: bool) -> bool => on_tick(beat)
+
+# Reports whether a published value is valid; an input never given is silent.
+fn seen(value: i64?) -> bool {
+    when modified(value) {
+        return valid(value)
+    }
+}
+
+/**
+A `signal` is connected to a `bool` through a wrapper: the connection reads
+nothing of it, so the `false` in the third cycle ticks it as a publication
+does. In the signal's own trace a `false` rejects.
+
+Rules:
+    TST-5, TYPE-12
+
+Status:
+    agreed
+*/
+test a_wrapper_gives_a_signal_its_connection {
+    assert eval from_beat(beat: [true, _, false]) == [true, _, true]
+}
+
+/**
+A pack of `signal` given no argument captures none: nothing ticks it, so the
+target never runs.
+
+Rules:
+    TST-5, FN-8
+
+Status:
+    agreed
+*/
+test a_pack_of_signals_left_empty {
+    assert eval any_tick() == []
+}
+
+/**
+An input that is never given is never valid, and a published `null` is a
+value: the two are different traces. `seen()` stays silent, and
+`seen(value: [null])` wakes once and reports the input valid.
+
+Rules:
+    TST-5, TYPE-15, UNIT-8
+
+Status:
+    agreed
+*/
+test a_null_trace_is_not_an_omitted_input {
+    assert eval seen() == []
+    assert eval seen(value: [null]) == [true]
+}

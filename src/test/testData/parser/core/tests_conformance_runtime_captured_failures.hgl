@@ -88,7 +88,7 @@ An error returned as result data publishes on the value stream.
 Two equal errors each publish, and the capture's error stream stays invalid.
 
 Rules:
-    ERR-2, ERR-5, ERR-7
+    ERR-2, ERR-5, ERR-7, TYPE-13
 
 Status:
     agreed

@@ -34,23 +34,23 @@ Status:
     agreed
 */
 test collection_text_uses_iteration_order {
-    let members: set<i64> = [2, 1]
+    let members: set<i64> = {2, 1}
     var set_parts = ""
     var separator = ""
     for member in members {
         set_parts = set_parts + separator + convert<str>(member)
         separator = ", "
     }
-    assert convert<str>(members) == "[" + set_parts + "]"
+    assert convert<str>(members) == "{" + set_parts + "}"
 
-    let entries: dict<i64, str> = [2: "b", 1: "a"]
+    let entries: dict<i64, str> = {2: "b", 1: "a"}
     var dict_parts = ""
     separator = ""
     for key, value in entries {
         dict_parts = dict_parts + separator + convert<str>(key) + ": \"" + value + "\""
         separator = ", "
     }
-    assert convert<str>(entries) == "[" + dict_parts + "]"
+    assert convert<str>(entries) == "{" + dict_parts + "}"
 }
 
 /**
@@ -65,8 +65,8 @@ Status:
 */
 test collection_conversions_compose {
     let dates: list<date?> = [@2026-11-22, null]
-    let entries: dict<str, list<date?>> = ["dates": dates]
-    assert convert<str>(entries) == "[\"dates\": [2026-11-22, null]]"
+    let entries: dict<str, list<date?>> = {"dates": dates}
+    assert convert<str>(entries) == "{\"dates\": [2026-11-22, null]}"
 }
 
 /**
@@ -81,9 +81,9 @@ Status:
 */
 test collection_conversions_of_nullable_members {
     let members: list<CollectionOrderId?> = [CollectionOrderId(number: 7), null]
-    let entries: dict<str, CollectionOrderId?> = ["next": CollectionOrderId(number: 9)]
+    let entries: dict<str, CollectionOrderId?> = {"next": CollectionOrderId(number: 9)}
     assert convert<str>(members) == "[order 7, null]"
-    assert convert<str>(entries) == "[\"next\": order 9]"
+    assert convert<str>(entries) == "{\"next\": order 9}"
 }
 
 struct CustomTextMember {
@@ -109,24 +109,29 @@ test collection_conversion_preserves_selection {
 }
 
 /**
-Empty collections use brackets. Nullable dictionary values write null,
-and nested lists retain the conversion selected for the entire inner list.
+Empty collections use their literal spellings. A singleton set keeps its
+comma, a nullable dictionary value writes null, and a nested list uses
+the conversion selected for the entire inner list.
 
 Rules:
-    OPS-4, FMT-5, GEN-5
+    OPS-4, FMT-5, GEN-5, EXPR-9
 
 Status:
     agreed
 */
 test empty_and_nested_collection_text {
     let empty: list<i64, 0> = []
-    let values: set<str> = []
-    let entries: dict<str, CollectionOrderId?> = ["next": null]
+    let values: set<str> = {,}
+    let one: set<str> = {"a",}
+    let book: dict<str, i64> = {:}
+    let entries: dict<str, CollectionOrderId?> = {"next": null}
     let inner: list<CustomTextMember> = [CustomTextMember(number: 3)]
     let outer: list<list<CustomTextMember>> = [inner]
     assert convert<str>(empty) == "[]"
-    assert format("{}", values) == "[]"
-    assert format("{}", entries) == "[\"next\": null]"
+    assert format("{}", values) == "{,}"
+    assert format("{}", one) == "{\"a\",}"
+    assert convert<str>(book) == "{:}"
+    assert format("{}", entries) == "{\"next\": null}"
     assert convert<str>(outer) == "[custom members]"
 }
 
@@ -151,9 +156,9 @@ test collection_text_uses_the_whole_marked_member {
     let changed = Marked<CollectionSample>(value: CollectionSample(number: 8), ticked: true)
     let quiet = Marked<CollectionSample>(value: null, ticked: false)
     let members: list<Marked<CollectionSample>?, 3> = [changed, quiet, null]
-    let entries: dict<str, Marked<CollectionSample>> = ["sample": quiet]
+    let entries: dict<str, Marked<CollectionSample>> = {"sample": quiet}
     assert convert<str>(members) == "[changed, quiet, null]"
-    assert format("{}", entries) == "[\"sample\": quiet]"
+    assert format("{}", entries) == "{\"sample\": quiet}"
 }
 
 /**
@@ -170,11 +175,11 @@ Status:
 test nested_collection_text_composes_each_conversion {
     let levels: list<list<list<list<list<list<list<i64>>>>>>> = [[[[[[[17]]]]]]]
     assert format("{}", levels) == "[[[[[[[17]]]]]]]"
-    let parts: set<i64> = [9]
+    let parts: set<i64> = {9,}
     let groups: list<set<i64>?, 2> = [parts, null]
-    let entries: dict<str, list<set<i64>?, 2>> = ["orders": groups]
+    let entries: dict<str, list<set<i64>?, 2>> = {"orders": groups}
     let outer: list<dict<str, list<set<i64>?, 2>>> = [entries]
-    assert convert<str>(outer) == "[[\"orders\": [[9], null]]]"
+    assert convert<str>(outer) == "[{\"orders\": [{9,}, null]}]"
 }
 
 /**
@@ -236,10 +241,10 @@ Status:
 test tuple_text_admits_nullable_compound_members {
     let color: TextColor? = TextColor.blue
     let listed: list<i64>? = [1, 2]
-    let entries: dict<str, i64>? = ["a": 1]
+    let entries: dict<str, i64>? = {"a": 1}
     let pair: tuple<i64, str>? = (7, "a")
     let mixed = (color, listed, entries, pair)
-    assert convert<str>(mixed) == "(blue, [1, 2], [\"a\": 1], (7, \"a\"))"
+    assert convert<str>(mixed) == "(blue, [1, 2], {\"a\": 1}, (7, \"a\"))"
     assert format("{}", mixed) == convert<str>(mixed)
     let absent: TextColor? = null
     let nested: tuple<TextColor?, tuple<i64, str>?> = (absent, pair)
@@ -289,7 +294,7 @@ test empty_tuple_text_writes_parentheses {
     let single: tuple<tuple<>> = ((),)
     let pair = (1, (), "a")
     let listed: list<tuple<>> = [(), ()]
-    let entries: dict<tuple<>, str> = [(): "u"]
+    let entries: dict<tuple<>, str> = {(): "u"}
     let present: tuple<>? = ()
     let absent: tuple<>? = null
     let outcome: result<tuple<>, error> = ok(())
@@ -299,7 +304,7 @@ test empty_tuple_text_writes_parentheses {
     assert convert<str>(pair) == "(1, (), \"a\")"
     assert format("{}", pair) == "(1, (), \"a\")"
     assert convert<str>(listed) == "[(), ()]"
-    assert format("{}", entries) == "[(): \"u\"]"
+    assert format("{}", entries) == "{(): \"u\"}"
     assert convert<str>(present) == "()"
     assert convert<str>(absent) == "null"
     assert format("{}", (present, absent)) == "((), null)"

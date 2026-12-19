@@ -7,7 +7,7 @@ struct DeltaTypeBox<T> { value: T }
 A Type value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -21,7 +21,7 @@ const fn reject_type_delta(
 A DeltaTypeDescriptor value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -35,7 +35,7 @@ const fn reject_struct_delta(
 A DeltaTypeBox<Type> value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -49,7 +49,7 @@ const fn reject_generic_delta(
 A list<Type> value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -63,7 +63,7 @@ const fn reject_list_delta(
 A tuple<i64, Type> value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -77,7 +77,7 @@ const fn reject_tuple_delta(
 A Type? value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -91,7 +91,7 @@ const fn reject_nullable_delta(
 A set<Type> value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -105,7 +105,7 @@ const fn reject_set_delta(
 A dict<Type, i64> value holds a Type and has no delta under the proposed Type-containing rule.
 
 Rules:
-    TYPE-16, TYPE-18
+    TYPE-16, TYPE-19
 
 Status:
     proposed
@@ -131,3 +131,110 @@ const fn temporal_call_in_a_value_type_query() -> Type {
     # expect-error(function-kind, "call.role")
     return type(type_query_temporal_call(1))
 }
+
+/**
+A signal has no delta: an ordinary struct field typed delta<signal> rejects at the application.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+struct BellRecord {
+    sequence: i64
+    # expect-error(shape, "delta.unsupported_shape")
+    change: delta<signal>
+}
+
+# expect-error(name, "name.reserved")
+/**
+No declaration introduces a type named Type: an enum of that name rejects at its name.
+The code name.reserved is the proposed catalogue spelling.
+
+Rules:
+    TYPE-18
+
+Status:
+    proposed
+*/
+enum Type { east_gate, west_gate }
+
+# TYPE-18, GEN-7, GEN-8 and TYPE-3: the declarations the rejections below call.
+struct Tagged<const Kind: Type> { value: i64 }
+const fn empty_items<T>() -> list<T> => []
+operator label_kind<A, R>(value: A) -> R
+impl const fn label_kind(value: list<i64>) -> bool {
+    assert false
+    return true
+}
+impl const fn label_kind(value: list<str>) -> str {
+    assert false
+    return "label"
+}
+const fn make_label<T>(item: T, n: i64) -> Tagged<type(label_kind(empty_items<T>()))>
+    requires T in {i64, str} => Tagged<type(label_kind(empty_items<T>()))>(value: n)
+const fn read_label<T>(item: T, label: Tagged<type(label_kind(empty_items<T>()))>) -> i64
+    requires T in {i64, str} => label.value
+
+# expect-error(type, "type.mismatch")
+/**
+The `Tagged` type an instance's selected candidate gives for `i64` is not the
+one it gives for `str`: a label made for `4` is no label for `"a"`.
+
+Rules:
+    GEN-7, TYPE-18
+
+Status:
+    agreed
+*/
+const fn crossed_labels() -> i64 => read_label("a", make_label(4, 11))
+
+struct Counted<const N: i64> { n: i64 }
+struct DefaultFrame<const N: i64 = 2, const Kind: Type = type(Counted<N>(n: 0)),
+                    const Marker: Type = type(Tagged<Kind>(value: 0))> { n: i64 }
+const fn frame_kind(f: DefaultFrame) -> Type => type(f)
+
+# expect-error(type, "type.mismatch")
+/**
+A `DefaultFrame` whose explicit `Type` arguments differ from those its
+defaults give is not the bare `DefaultFrame`.
+
+Rules:
+    GEN-8, TYPE-18
+
+Status:
+    agreed
+*/
+const fn wrong_default_frame(f: DefaultFrame<2, type(Counted<3>(n: 0)), type(true)>) -> Type => frame_kind(f)
+
+abstract struct LabelBase<const Kind: Type> { tag: Tagged<Kind> }
+abstract struct LabelFamily<T> : LabelBase<type(label_kind(empty_items<T>()))>
+    requires T in {i64, str} {}
+struct TextLabel : LabelFamily<str> {}
+const fn bool_label_id(label: LabelBase<type(true)>) -> i64 => label.tag.value
+
+# expect-error(type, "type.mismatch")
+/**
+A child whose generic parent selects `Type` `str` for the grandparent does
+not convert to the grandparent of `Type` `bool`.
+
+Rules:
+    TYPE-3, TYPE-18
+
+Status:
+    agreed
+*/
+const fn crossed_label_base(label: TextLabel) -> i64 => bool_label_id(label)
+
+# expect-error(name, "constant.cycle")
+/**
+A constant whose value reads its own value depends on itself and rejects.
+
+Rules:
+    UNIT-13, TYPE-18
+
+Status:
+    agreed
+*/
+const SELF_VALUE_CYCLE: Type = SELF_VALUE_CYCLE

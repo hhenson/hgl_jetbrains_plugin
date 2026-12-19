@@ -1,0 +1,30 @@
+module conformance.language.accepted part line_breaks_crlf
+
+const fn crlf_statements() -> i64 {
+    let first = 1 # a line comment ends at its line break
+    let sum = first +
+        2
+    let half = sum //
+        1
+    let note = /* a block comment
+        holding a break */ 1
+    let total = sum + note + half
+    return \
+        total
+}
+
+/**
+Each line break form ends a line comment, separates two statements, is the one
+break an incomplete statement allows, may stand in a block comment and may
+follow a continuation. Rewritten from another form the source has the same
+tokens and the same meaning. The function returns 3 + 1 + 3.
+
+Rules:
+    LEX-15, LEX-3, LEX-5, LEX-21, LEX-26
+
+Status:
+    agreed
+*/
+test crlf_line_breaks_are_equivalent {
+    assert crlf_statements() == 7
+}

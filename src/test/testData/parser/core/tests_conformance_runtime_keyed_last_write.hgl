@@ -1,0 +1,805 @@
+module conformance.runtime part keyed_last_write
+
+fn rewrite_new(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {1: 10} }
+        if step == 2 {
+            out = delta<dict<i64, i64>>(updated: {7: 1})
+            out = delta<dict<i64, i64>>(removed: {7,})
+            out = delta<dict<i64, i64>>(updated: {7: 2})
+        }
+    }
+}
+
+fn rewrite_held(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {1: 10} }
+        if step == 2 {
+            out = delta<dict<i64, i64>>(removed: {1,})
+            out = delta<dict<i64, i64>>(updated: {1: 11})
+            out = delta<dict<i64, i64>>(removed: {1,})
+            out = delta<dict<i64, i64>>(updated: {1: 12})
+        }
+    }
+}
+
+fn relay_changes(book: dict<i64, i64>) -> dict<i64, i64> {
+    when { return delta_value(book) }
+}
+
+fn relay_new(step: i64) -> dict<i64, i64> => relay_changes(rewrite_new(step))
+fn relay_held(step: i64) -> dict<i64, i64> => relay_changes(rewrite_held(step))
+
+/**
+The delta and its consumer see the final value written to a new key.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test last_write_of_a_new_key_is_published {
+    assert eval rewrite_new(step: [1, 2]) == [{1: 10}, delta<dict<i64, i64>>(updated: {7: 2})]
+    assert eval relay_new(step: [1, 2]) == [{1: 10}, delta<dict<i64, i64>>(updated: {7: 2})]
+}
+
+/**
+A held key that is cleared and written twice publishes its final value.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test last_write_of_a_held_key_is_published {
+    assert eval rewrite_held(step: [1, 2]) == [{1: 10}, delta<dict<i64, i64>>(updated: {1: 12})]
+    assert eval relay_held(step: [1, 2]) == [{1: 10}, delta<dict<i64, i64>>(updated: {1: 12})]
+}
+
+fn dictionary_controls(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {1: 10, 2: 20} }
+        if step == 2 { return delta<dict<i64, i64>>(updated: {7: 2}) }
+        if step == 3 {
+            out = delta<dict<i64, i64>>(updated: {8: 3})
+            out = delta<dict<i64, i64>>(updated: {9: 4})
+        }
+        if step == 4 {
+            out = delta<dict<i64, i64>>(removed: {2,})
+            out = delta<dict<i64, i64>>(updated: {2: 21})
+        }
+        if step == 5 {
+            out = delta<dict<i64, i64>>(removed: {2,})
+            out = delta<dict<i64, i64>>(updated: {2: 21})
+        }
+        if step == 6 {
+            out = delta<dict<i64, i64>>(updated: {11: 1})
+            out = delta<dict<i64, i64>>(removed: {11,})
+        }
+    }
+}
+
+fn scalar_valid_empty_and_cancel(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 || step == 2 {
+            out = delta<dict<i64, i64>>(updated: {8: step})
+            out = delta<dict<i64, i64>>(removed: {8,})
+        }
+        if step == 3 {
+            out = delta<dict<i64, i64>>(updated: {9: 3})
+            let empty: dict<i64, i64> = {:}
+            out = empty
+        }
+    }
+}
+
+fn wake_scalar_dict(book: dict<i64, i64>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn relay_dictionary_controls(step: i64) -> dict<i64, i64> => relay_changes(dictionary_controls(step))
+fn wake_dictionary_controls(step: i64) -> bool => wake_scalar_dict(dictionary_controls(step))
+fn relay_valid_empty_and_cancel(step: i64) -> dict<i64, i64> =>
+    relay_changes(scalar_valid_empty_and_cancel(step))
+fn wake_valid_empty_and_cancel(step: i64) -> bool =>
+    wake_scalar_dict(scalar_valid_empty_and_cancel(step))
+
+fn set_control(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {1,} }
+        if step == 2 {
+            out = delta<set<i64>>(added: {7,})
+            out = delta<set<i64>>(removed: {7,})
+            out = delta<set<i64>>(added: {7,})
+        }
+    }
+}
+
+/**
+Distinct dictionary updates and equal restores are published, and net cancellation is silent.
+A direct delta reader and a downstream delta reader see the same cycles.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test dictionary_controls_publish_their_changes {
+    assert eval dictionary_controls(step: [1, 2, 3, 4, 5, 6]) == [
+        {1: 10, 2: 20},
+        delta<dict<i64, i64>>(updated: {7: 2}),
+        delta<dict<i64, i64>>(updated: {8: 3, 9: 4}),
+        delta<dict<i64, i64>>(updated: {2: 21}),
+        delta<dict<i64, i64>>(updated: {2: 21}),
+        _,
+    ]
+    assert eval relay_dictionary_controls(step: [1, 2, 3, 4, 5, 6]) == [
+        {1: 10, 2: 20},
+        delta<dict<i64, i64>>(updated: {7: 2}),
+        delta<dict<i64, i64>>(updated: {8: 3, 9: 4}),
+        delta<dict<i64, i64>>(updated: {2: 21}),
+        delta<dict<i64, i64>>(updated: {2: 21}),
+        _,
+    ]
+    assert eval wake_dictionary_controls(step: [1, 2, 3, 4, 5, 6]) == [
+        true, true, true, true, true, _,
+    ]
+}
+
+/**
+Net cancellation on an unset dictionary publishes a valid empty dictionary once.
+Later cancelling deltas and whole empty writes stay silent downstream.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test scalar_valid_empty_publishes_once_and_cancels_silently {
+    assert eval scalar_valid_empty_and_cancel(step: [1, 2, 3]) == [{:}, _, _]
+    assert eval relay_valid_empty_and_cancel(step: [1, 2, 3]) == [{:}, _, _]
+    assert eval wake_valid_empty_and_cancel(step: [1, 2, 3]) == [true, _, _]
+}
+
+/**
+A set member added again after its removal appears in the final delta.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7
+
+Status:
+    proposed
+*/
+test set_control_publishes_the_last_addition {
+    assert eval set_control(step: [1, 2]) == [{1,}, delta<set<i64>>(added: {7,})]
+}
+
+fn nested_set_restore(step: i64) -> dict<i64, set<i64>> {
+    inject out
+    when {
+        if step == 1 { return {1: {10,}} }
+        if step == 2 {
+            out = delta<dict<i64, set<i64>>>(removed: {1,})
+            out = delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {12,})})
+        }
+        if step == 3 {
+            out = delta<dict<i64, set<i64>>>(removed: {1,})
+            out = delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {12,})})
+        }
+        if step == 4 {
+            out = delta<dict<i64, set<i64>>>(removed: {1,})
+            out = delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {13,})})
+            out = delta<dict<i64, set<i64>>>(removed: {1,})
+            out = delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {14,})})
+        }
+        if step == 5 {
+            out = delta<dict<i64, set<i64>>>(updated: {7: delta<set<i64>>(added: {20,})})
+            out = delta<dict<i64, set<i64>>>(removed: {7,})
+            out = delta<dict<i64, set<i64>>>(updated: {7: delta<set<i64>>(added: {21,})})
+        }
+        if step == 6 {
+            out = delta<dict<i64, set<i64>>>(removed: {1,})
+            let whole: dict<i64, set<i64>> = {1: {14,}, 7: {21,}}
+            out = whole
+        }
+        if step == 99 { invalidate(out) }
+    }
+}
+
+fn relay_nested_set(book: dict<i64, set<i64>>) -> dict<i64, set<i64>> {
+    when { return delta_value(book) }
+}
+
+fn wake_nested_set(book: dict<i64, set<i64>>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn relay_nested_set_restore(step: i64) -> dict<i64, set<i64>> =>
+    relay_nested_set(nested_set_restore(step))
+
+fn wake_nested_set_restore(step: i64) -> bool => wake_nested_set(nested_set_restore(step))
+
+/**
+Withdrawing and restoring a nested set drops its old members and publishes the net change.
+An unchanged delta or whole restore is silent. The handler also stages
+alongside `invalidate(out)`. The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7
+
+Status:
+    proposed
+*/
+test nested_set_withdraw_and_restore_publishes_net_change {
+    assert eval nested_set_restore(step: [1, 2, 3, 4, 5, 6]) == [
+        {1: {10,}},
+        delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {12,}, removed: {10,})}),
+        _,
+        delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {14,}, removed: {12,})}),
+        delta<dict<i64, set<i64>>>(updated: {7: delta<set<i64>>(added: {21,})}),
+        _,
+    ]
+    assert eval relay_nested_set_restore(step: [1, 2, 3, 4, 5, 6]) == [
+        {1: {10,}},
+        delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {12,}, removed: {10,})}),
+        _,
+        delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {14,}, removed: {12,})}),
+        delta<dict<i64, set<i64>>>(updated: {7: delta<set<i64>>(added: {21,})}),
+        _,
+    ]
+    assert eval wake_nested_set_restore(step: [1, 2, 3, 4, 5, 6]) == [
+        true, true, _, true, true, _,
+    ]
+}
+
+fn nested_dict_restore(step: i64) -> dict<i64, dict<i64, i64>> {
+    inject out
+    when {
+        if step == 1 { return {1: {10: 100}} }
+        if step == 2 {
+            out = delta<dict<i64, dict<i64, i64>>>(removed: {1,})
+            out = delta<dict<i64, dict<i64, i64>>>(
+                updated: {1: delta<dict<i64, i64>>(updated: {12: 200})},
+            )
+        }
+        if step == 3 {
+            out = delta<dict<i64, dict<i64, i64>>>(removed: {1,})
+            out = delta<dict<i64, dict<i64, i64>>>(
+                updated: {1: delta<dict<i64, i64>>(updated: {12: 200})},
+            )
+        }
+        if step == 4 {
+            out = delta<dict<i64, dict<i64, i64>>>(removed: {1,})
+            out = delta<dict<i64, dict<i64, i64>>>(updated: {1: delta<dict<i64, i64>>()})
+        }
+        if step == 5 {
+            out = delta<dict<i64, dict<i64, i64>>>(removed: {1,})
+            out = delta<dict<i64, dict<i64, i64>>>(updated: {1: delta<dict<i64, i64>>()})
+        }
+        if step == 6 {
+            out = delta<dict<i64, dict<i64, i64>>>(removed: {1,})
+            let whole: dict<i64, dict<i64, i64>> = {1: {:}}
+            out = whole
+        }
+        if step == 7 {
+            out = delta<dict<i64, dict<i64, i64>>>(
+                updated: {7: delta<dict<i64, i64>>(updated: {1: 1})},
+            )
+            out = delta<dict<i64, dict<i64, i64>>>(removed: {7,})
+            out = delta<dict<i64, dict<i64, i64>>>(
+                updated: {7: delta<dict<i64, i64>>(updated: {2: 2})},
+            )
+        }
+        if step == 99 { invalidate(out) }
+    }
+}
+
+fn relay_nested_dict(book: dict<i64, dict<i64, i64>>) -> dict<i64, dict<i64, i64>> {
+    when { return delta_value(book) }
+}
+
+fn wake_nested_dict(book: dict<i64, dict<i64, i64>>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn relay_nested_dict_restore(step: i64) -> dict<i64, dict<i64, i64>> =>
+    relay_nested_dict(nested_dict_restore(step))
+
+fn wake_nested_dict_restore(step: i64) -> bool => wake_nested_dict(nested_dict_restore(step))
+
+/**
+Withdrawing and restoring a nested dictionary drops its old inner keys and publishes the net change.
+Equal scalar republishing is kept, and an unchanged empty inner entry is
+silent.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test nested_dict_withdraw_and_restore_publishes_net_change {
+    assert eval nested_dict_restore(step: [1, 2, 3, 4, 5, 6, 7]) == [
+        {1: {10: 100}},
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {1: delta<dict<i64, i64>>(updated: {12: 200}, removed: {10,})},
+        ),
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {1: delta<dict<i64, i64>>(updated: {12: 200})},
+        ),
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {1: delta<dict<i64, i64>>(removed: {12,})},
+        ),
+        _,
+        _,
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {7: delta<dict<i64, i64>>(updated: {2: 2})},
+        ),
+    ]
+    assert eval relay_nested_dict_restore(step: [1, 2, 3, 4, 5, 6, 7]) == [
+        {1: {10: 100}},
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {1: delta<dict<i64, i64>>(updated: {12: 200}, removed: {10,})},
+        ),
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {1: delta<dict<i64, i64>>(updated: {12: 200})},
+        ),
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {1: delta<dict<i64, i64>>(removed: {12,})},
+        ),
+        _,
+        _,
+        delta<dict<i64, dict<i64, i64>>>(
+            updated: {7: delta<dict<i64, i64>>(updated: {2: 2})},
+        ),
+    ]
+    assert eval wake_nested_dict_restore(step: [1, 2, 3, 4, 5, 6, 7]) == [
+        true, true, true, true, _, _, true,
+    ]
+}
+
+fn direct_nested_whole_controls(step: i64) -> dict<i64, dict<i64, set<i64>>> {
+    when {
+        if step == 1 { return {1: {10: {100,}}} }
+        if step == 2 { return {1: {10: {100,}}} }
+        if step == 3 { return {1: {10: {100,}}, 2: {20: {200,}}} }
+    }
+}
+
+fn direct_new_inner_ignored_removal(step: i64) -> dict<i64, dict<i64, i64>> {
+    when {
+        if step == 1 { return {5: {1: 1}} }
+        if step == 2 {
+            return delta<dict<i64, dict<i64, i64>>>(
+                updated: {1: delta<dict<i64, i64>>(removed: {99,})},
+            )
+        }
+    }
+}
+
+fn wake_deep_whole(book: dict<i64, dict<i64, set<i64>>>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn observe_direct_nested_whole(step: i64) -> bool =>
+    wake_deep_whole(direct_nested_whole_controls(step))
+
+/**
+A direct nested whole write keeps unchanged nested entries silent.
+A single write that removes an absent inner key validates the absent inner
+dictionary. The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7, TYPE-16
+
+Status:
+    proposed
+*/
+test direct_nested_whole_and_unset_inner_removal_controls {
+    assert eval direct_nested_whole_controls(step: [1, 2, 3]) == [
+        {1: {10: {100,}}},
+        _,
+        delta<dict<i64, dict<i64, set<i64>>>>(
+            updated: {2: delta<dict<i64, set<i64>>>(updated: {20: delta<set<i64>>(added: {200,})})},
+        ),
+    ]
+    assert eval observe_direct_nested_whole(step: [1, 2, 3]) == [true, _, true]
+    assert eval direct_new_inner_ignored_removal(step: [1, 2]) == [
+        {5: {1: 1}},
+        delta<dict<i64, dict<i64, i64>>>(updated: {1: delta<dict<i64, i64>>()}),
+    ]
+}
+
+fn scalar_restore_and_invalidation(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {1: 10} }
+        if step == 2 {
+            out = delta<dict<i64, i64>>(updated: {7: 1})
+            out = delta<dict<i64, i64>>(removed: {7,})
+            out = delta<dict<i64, i64>>(updated: {7: 2})
+        }
+        if step == 3 {
+            out = delta<dict<i64, i64>>(updated: {8: 1})
+            out = delta<dict<i64, i64>>(removed: {8,})
+        }
+        if step == 4 {
+            out = delta<dict<i64, i64>>(updated: {9: 3})
+            invalidate(out)
+            if valid(out) || modified(out) || all_valid(out) || last_modified(out) != null {
+                out = delta<dict<i64, i64>>(updated: {99: 4})
+            }
+        }
+        if step == 5 {
+            invalidate(out)
+            out = delta<dict<i64, i64>>(updated: {3: 30})
+            out = delta<dict<i64, i64>>(removed: {3,})
+            out = delta<dict<i64, i64>>(updated: {3: 31})
+            if !valid(out) || !modified(out) || !all_valid(out) ||
+               delta_value(out) != delta<dict<i64, i64>>(updated: {3: 31}) {
+                out = delta<dict<i64, i64>>(updated: {99: 5})
+            }
+        }
+    }
+}
+
+fn wake_scalar_invalidation(book: dict<i64, i64>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn observe_scalar_invalidation(step: i64) -> bool =>
+    wake_scalar_invalidation(scalar_restore_and_invalidation(step))
+
+/**
+Staging preserves scalar restores, cancellation and the order of an invalidation among writes.
+The handlers also call `invalidate(out)`.
+
+Rules:
+    TIME-7, END-4
+
+Status:
+    agreed
+*/
+test staged_invalidation_preserves_scalar_restore_and_end4_order {
+    assert eval scalar_restore_and_invalidation(step: [1, 2, 3, 4, 5]) == [
+        {1: 10},
+        delta<dict<i64, i64>>(updated: {7: 2}),
+        _,
+        _,
+        {3: 31},
+    ]
+    assert eval observe_scalar_invalidation(step: [1, 2, 3, 4, 5]) == [
+        true, true, _, false, true,
+    ]
+}
+
+fn nested_set_invalidate_unchanged_siblings(step: i64) -> dict<i64, set<i64>> {
+    inject out
+    when {
+        if step == 1 { return {1: {10,}, 2: {20,}, 3: {,}} }
+        if step == 2 {
+            invalidate(out)
+            out = delta<dict<i64, set<i64>>>(
+                updated: {
+                    1: delta<set<i64>>(added: {10,}),
+                    2: delta<set<i64>>(added: {21,}),
+                    3: delta<set<i64>>(),
+                },
+            )
+            out = delta<dict<i64, set<i64>>>(removed: {99,})
+            let expected = delta<dict<i64, set<i64>>>(
+                updated: {2: delta<set<i64>>(added: {21,}, removed: {20,})},
+            )
+            if !valid(out) || !modified(out) || !all_valid(out) || delta_value(out) != expected {
+                out = delta<dict<i64, set<i64>>>(updated: {99: delta<set<i64>>(added: {1,})})
+            }
+        }
+        if step == 3 {
+            invalidate(out)
+            out = delta<dict<i64, set<i64>>>(
+                updated: {
+                    1: delta<set<i64>>(added: {10,}),
+                    2: delta<set<i64>>(added: {21,}),
+                    3: delta<set<i64>>(),
+                },
+            )
+            out = delta<dict<i64, set<i64>>>(removed: {99,})
+            if !valid(out) || !modified(out) || !all_valid(out) ||
+               delta_value(out) != delta<dict<i64, set<i64>>>() {
+                out = delta<dict<i64, set<i64>>>(updated: {99: delta<set<i64>>(added: {2,})})
+            }
+        }
+        if step == 4 { return delta<dict<i64, set<i64>>>(removed: {2,}) }
+    }
+}
+
+fn observe_nested_set_delta_matches(book: dict<i64, set<i64>>) -> i64 {
+    when {
+        let seen = delta_value(book)
+        if seen == delta<dict<i64, set<i64>>>(
+            updated: {
+                1: delta<set<i64>>(added: {10,}),
+                2: delta<set<i64>>(added: {20,}),
+                3: delta<set<i64>>(),
+            },
+        ) {
+            return 1
+        }
+        if seen == delta<dict<i64, set<i64>>>(
+            updated: {2: delta<set<i64>>(added: {21,}, removed: {20,})},
+        ) {
+            return 2
+        }
+        if seen == delta<dict<i64, set<i64>>>() {
+            return 3
+        }
+        if seen == delta<dict<i64, set<i64>>>(removed: {2,}) {
+            return 4
+        }
+        return -1
+    }
+}
+
+fn relay_nested_set_invalidate_siblings(step: i64) -> dict<i64, set<i64>> =>
+    relay_nested_set(nested_set_invalidate_unchanged_siblings(step))
+
+fn check_nested_set_invalidate_siblings(step: i64) -> i64 =>
+    observe_nested_set_delta_matches(nested_set_invalidate_unchanged_siblings(step))
+
+fn wake_nested_set_invalidate_siblings(step: i64) -> bool =>
+    wake_nested_set(nested_set_invalidate_unchanged_siblings(step))
+
+/**
+After `invalidate(out)` and a restore, the producer's `delta_value`, the trace and a downstream reader agree on unchanged siblings.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7, END-3, END-4
+
+Status:
+    proposed
+*/
+test invalidate_then_restore_agrees_with_downstream_on_unchanged_siblings {
+    assert eval nested_set_invalidate_unchanged_siblings(step: [1, 2, 3, 4]) == [
+        {1: {10,}, 2: {20,}, 3: {,}},
+        delta<dict<i64, set<i64>>>(
+            updated: {2: delta<set<i64>>(added: {21,}, removed: {20,})},
+        ),
+        delta<dict<i64, set<i64>>>(),
+        delta<dict<i64, set<i64>>>(removed: {2,}),
+    ]
+    assert eval check_nested_set_invalidate_siblings(step: [1, 2, 3, 4]) == [1, 2, 3, 4]
+    assert eval relay_nested_set_invalidate_siblings(step: [1, 2, 3, 4]) == [
+        {1: {10,}, 2: {20,}, 3: {,}},
+        delta<dict<i64, set<i64>>>(
+            updated: {2: delta<set<i64>>(added: {21,}, removed: {20,})},
+        ),
+        _,
+        delta<dict<i64, set<i64>>>(removed: {2,}),
+    ]
+    assert eval wake_nested_set_invalidate_siblings(step: [1, 2, 3, 4]) == [
+        true, true, true, true,
+    ]
+}
+
+fn set_invalidate_restore_unchanged(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        if step == 2 {
+            invalidate(out)
+            out = delta<set<i64>>(added: {5,})
+            out = delta<set<i64>>(removed: {99,})
+            if !valid(out) || !modified(out) || delta_value(out) != delta<set<i64>>() {
+                out = delta<set<i64>>(added: {99,})
+            }
+        }
+    }
+}
+
+fn observe_set_delta_matches(members: set<i64>) -> i64 {
+    when {
+        let seen = delta_value(members)
+        if seen == delta<set<i64>>(added: {5,}) { return 1 }
+        if seen == delta<set<i64>>() { return 2 }
+        return -1
+    }
+}
+
+fn wake_set_values(members: set<i64>) -> bool {
+    when valid([]) { return valid(members) }
+}
+
+fn check_set_invalidate_unchanged(step: i64) -> i64 =>
+    observe_set_delta_matches(set_invalidate_restore_unchanged(step))
+
+fn wake_set_invalidate_unchanged(step: i64) -> bool =>
+    wake_set_values(set_invalidate_restore_unchanged(step))
+
+/**
+A set that is invalidated and restored unchanged still ticks with an empty delta.
+The delta matches the producer's `delta_value(out)`. The test uses the
+proposed set delta profile.
+
+Rules:
+    END-3, END-4
+
+Status:
+    proposed
+*/
+test staged_set_invalidate_then_unchanged_restore_publishes_empty_delta {
+    assert eval set_invalidate_restore_unchanged(step: [1, 2]) == [
+        {5,},
+        delta<set<i64>>(),
+    ]
+    assert eval check_set_invalidate_unchanged(step: [1, 2]) == [1, 2]
+    assert eval wake_set_invalidate_unchanged(step: [1, 2]) == [true, true]
+}
+
+fn invalidate_then_return_whole(step: i64) -> dict<str, set<i64>> {
+    inject out
+    when {
+        if step == 0 { return {"a": {1, 2}, "z": {8,}} }
+        invalidate(out)
+        return {"a": {1, 2}, "z": {9,}}
+    }
+}
+
+fn invalidate_then_untaken_assign_then_return(step: i64) -> dict<str, set<i64>> {
+    inject out
+    when {
+        if step == 0 { return {"a": {1, 2}, "z": {8,}} }
+        invalidate(out)
+        if step == 99 { out = {"unused": {4,}} }
+        return {"a": {1, 2}, "z": {9,}}
+    }
+}
+
+fn str_set_only_z_changed(book: dict<str, set<i64>>) -> bool {
+    when {
+        return delta_value(book) == delta<dict<str, set<i64>>>(
+            updated: {"z": delta<set<i64>>(added: {9,}, removed: {8,})},
+        )
+    }
+}
+
+fn wake_str_set(book: dict<str, set<i64>>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn check_invalidate_return_direct(step: i64) -> bool =>
+    str_set_only_z_changed(invalidate_then_return_whole(step))
+
+fn check_invalidate_return_with_untaken(step: i64) -> bool =>
+    str_set_only_z_changed(invalidate_then_untaken_assign_then_return(step))
+
+fn wake_invalidate_return_direct(step: i64) -> bool =>
+    wake_str_set(invalidate_then_return_whole(step))
+
+fn wake_invalidate_return_with_untaken(step: i64) -> bool =>
+    wake_str_set(invalidate_then_untaken_assign_then_return(step))
+
+/**
+`invalidate(out)` followed by one publication stages as a path with an untaken assignment does.
+The unchanged sibling "a" is absent from the trace and from the downstream
+delta. The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7, END-3, END-4
+
+Status:
+    proposed
+*/
+test invalidate_followed_by_return_matches_staged_path_for_unchanged_siblings {
+    assert eval invalidate_then_return_whole(step: [0, 1]) == [
+        {"a": {1, 2}, "z": {8,}},
+        delta<dict<str, set<i64>>>(
+            updated: {"z": delta<set<i64>>(added: {9,}, removed: {8,})},
+        ),
+    ]
+    assert eval invalidate_then_untaken_assign_then_return(step: [0, 1]) == [
+        {"a": {1, 2}, "z": {8,}},
+        delta<dict<str, set<i64>>>(
+            updated: {"z": delta<set<i64>>(added: {9,}, removed: {8,})},
+        ),
+    ]
+    assert eval check_invalidate_return_direct(step: [0, 1]) == [false, true]
+    assert eval check_invalidate_return_with_untaken(step: [0, 1]) == [false, true]
+    assert eval wake_invalidate_return_direct(step: [0, 1]) == [true, true]
+    assert eval wake_invalidate_return_with_untaken(step: [0, 1]) == [true, true]
+}
+
+fn return_invalidating_nested_element(step: i64) -> dict<str, set<i64>> {
+    inject out
+    when {
+        return {"a": {1, 2}, "z": {if step > 0 {
+            invalidate(out)
+            9
+        } else { 8 },}}
+    }
+}
+
+fn return_invalidating_nested_element_with_untaken(step: i64) -> dict<str, set<i64>> {
+    inject out
+    when {
+        if step == 99 { out = {"x": {100,}} }
+        return {"a": {1, 2}, "z": {if step > 0 {
+            invalidate(out)
+            9
+        } else { 8 },}}
+    }
+}
+
+fn str_set_step_kind(book: dict<str, set<i64>>) -> i64 {
+    when {
+        let seen = delta_value(book)
+        if seen == delta<dict<str, set<i64>>>(
+            updated: {"a": delta<set<i64>>(added: {1, 2}), "z": delta<set<i64>>(added: {8,})},
+        ) {
+            return 0
+        }
+        if seen == delta<dict<str, set<i64>>>(
+            updated: {"z": delta<set<i64>>(added: {9,}, removed: {8,})},
+        ) {
+            return 1
+        }
+        if seen == delta<dict<str, set<i64>>>() {
+            return 2
+        }
+        return -1
+    }
+}
+
+fn check_return_elem_direct(step: i64) -> i64 =>
+    str_set_step_kind(return_invalidating_nested_element(step))
+
+fn check_return_elem_untaken(step: i64) -> i64 =>
+    str_set_step_kind(return_invalidating_nested_element_with_untaken(step))
+
+fn wake_return_elem_direct(step: i64) -> bool =>
+    wake_str_set(return_invalidating_nested_element(step))
+
+fn wake_return_elem_untaken(step: i64) -> bool =>
+    wake_str_set(return_invalidating_nested_element_with_untaken(step))
+
+/**
+`invalidate(out)` evaluated inside a returned collection literal is an output action before publication.
+The direct and staged traces and the downstream readers agree in steps 0, 1
+and 2. The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7, END-3, END-4
+
+Status:
+    proposed
+*/
+test invalidate_inside_returned_collection_matches_staged_trace_and_reader {
+    assert eval return_invalidating_nested_element(step: [0, 1, 2]) == [
+        {"a": {1, 2}, "z": {8,}},
+        delta<dict<str, set<i64>>>(
+            updated: {"z": delta<set<i64>>(added: {9,}, removed: {8,})},
+        ),
+        delta<dict<str, set<i64>>>(),
+    ]
+    assert eval return_invalidating_nested_element_with_untaken(step: [0, 1, 2]) == [
+        {"a": {1, 2}, "z": {8,}},
+        delta<dict<str, set<i64>>>(
+            updated: {"z": delta<set<i64>>(added: {9,}, removed: {8,})},
+        ),
+        delta<dict<str, set<i64>>>(),
+    ]
+    assert eval check_return_elem_direct(step: [0, 1, 2]) == [0, 1, 2]
+    assert eval check_return_elem_untaken(step: [0, 1, 2]) == [0, 1, 2]
+    assert eval wake_return_elem_direct(step: [0, 1, 2]) == [true, true, true]
+    assert eval wake_return_elem_untaken(step: [0, 1, 2]) == [true, true, true]
+}

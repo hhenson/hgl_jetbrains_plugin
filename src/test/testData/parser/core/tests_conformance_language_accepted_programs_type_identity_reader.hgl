@@ -1,0 +1,25 @@
+module conformance.type_identity.reader
+
+use conformance.type_identity.shapes::{Price, Box}
+use conformance.type_identity.relay::{quoted, boxed}
+
+const fn doubled(price: Price) -> f64 => price.value * 2.0
+const fn unboxed(box: Box<i64>) -> i64 => box.item
+
+/**
+A type reached through an alias and through two imports is one type: the
+`dep::Price` and `dep::Box<i64>` that `relay` returns are this module's
+`Price` and `Box<i64>`, so `doubled(quoted())` is 5.0, `unboxed(boxed())`
+is 4, and `quoted()` equals a `Price` built here.
+
+Rules:
+    UNIT-4, UNIT-2
+
+Status:
+    agreed
+*/
+test one_type_through_an_alias_and_two_imports {
+    assert doubled(quoted()) == 5.0
+    assert unboxed(boxed()) == 4
+    assert quoted() == Price(value: 2.5)
+}

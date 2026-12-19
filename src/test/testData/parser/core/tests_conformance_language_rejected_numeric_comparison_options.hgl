@@ -1,0 +1,33 @@
+module conformance.language.rejected part numeric_comparison_options
+
+/**
+In temporal composition a comparison's tolerance is fixed when the graph is
+built. A parameter of a graph is a connection, so it cannot be the infix
+spelling's `abs`.
+
+Rules:
+    NUM-11, EXPR-14
+
+Status:
+    agreed
+*/
+fn an_infix_tolerance_from_a_connection(left: f64, right: f64, tolerance: f64) -> bool {
+    # expect-error(phase, "connection.as_constant")
+    return left =={abs: tolerance} right
+}
+
+/**
+In temporal composition a comparison's tolerance is fixed when the graph is
+built. A parameter of a graph is a connection, so it cannot be the named
+spelling's `rel`.
+
+Rules:
+    NUM-11, EXPR-14
+
+Status:
+    agreed
+*/
+fn a_named_tolerance_from_a_connection(left: f64, right: f64, tolerance: f64) -> bool {
+    # expect-error(phase, "connection.as_constant")
+    return ne_{rel: tolerance}(left, right)
+}

@@ -1,0 +1,61 @@
+module conformance.language.rejected part boolean_operands
+
+/**
+A number has no truth value, so `&&` rejects one.
+`&&` takes bools: `1` is an `i64`, and the operand of `&&` is a `bool`.
+
+Rules:
+    OPS-5, OPS-1
+
+Status:
+    agreed
+*/
+const fn number_as_a_truth_value(flag: bool) -> bool {
+    # expect-error(type, "type.mismatch")
+    return 1 && flag
+}
+
+/**
+A string has no truth value, so `||` rejects one.
+The operand of `||` is a `bool`, and `"yes"` is a `str`.
+
+Rules:
+    OPS-5, OPS-1
+
+Status:
+    agreed
+*/
+const fn string_as_a_truth_value(flag: bool) -> bool {
+    # expect-error(type, "type.mismatch")
+    return flag || "yes"
+}
+
+/**
+`!` takes a bool, so a number is not negated.
+The operand of `!` is a `bool`, and `count` is an `i64`.
+
+Rules:
+    OPS-5, OPS-1
+
+Status:
+    agreed
+*/
+const fn number_negated(count: i64) -> bool {
+    # expect-error(type, "type.mismatch")
+    return !count
+}
+
+/**
+A chain of three or more joined by `&&` alone is `all_`, which takes bools too.
+A number anywhere in the chain is rejected: an operand of `&&` is a `bool`.
+
+Rules:
+    OPS-5, OPS-1
+
+Status:
+    agreed
+*/
+const fn number_in_a_chain(first: bool, second: bool) -> bool {
+    # expect-error(type, "type.mismatch")
+    return first && second && 0
+}

@@ -1,0 +1,6 @@
+module conformance.native_temporal_hooks
+
+native fn start_without_when(value: i64) -> i64
+native fn duplicate_start_hook(value: i64) -> i64
+native fn duplicate_stop_hook(value: i64) -> i64
+native fn repeated_when_hook(value: i64) -> i64

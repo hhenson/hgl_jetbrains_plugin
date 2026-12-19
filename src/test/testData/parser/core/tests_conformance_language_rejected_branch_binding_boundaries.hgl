@@ -1,0 +1,57 @@
+module conformance.language.rejected part branch_binding_boundaries
+
+/**
+A branch-local binding is out of scope after the `if`, even when only its
+branch reaches the use.
+
+Rules:
+    CTRL-4, UNIT-10
+
+Status:
+    agreed
+*/
+fn branch_local_used_after_if(flag: bool) -> i64 {
+    if flag {
+        return 1
+    } else {
+        let hidden = 2
+    }
+    # expect-error(name, "name.unknown")
+    return hidden
+}
+
+/**
+A temporal branch cannot assign an enclosing `var` that holds a wiring-time
+value.
+
+Rules:
+    CTRL-14
+
+Status:
+    agreed
+*/
+fn temporal_branch_assigns_wiring_value(flag: bool, input: i64) -> i64 {
+    var selected = 1
+    if flag {
+        # expect-error(type, "binding.category")
+        selected = 2
+    }
+    return input + selected
+}
+
+# expect-error(type, "return.missing")
+/**
+A graph with a return in a temporal branch must also yield a value on the
+continuation path.
+
+Rules:
+    CTRL-5, CTRL-14, FN-7
+
+Status:
+    agreed
+*/
+fn temporal_return_missing_continuation(flag: bool, input: i64) -> i64 {
+    if flag {
+        return input
+    }
+}

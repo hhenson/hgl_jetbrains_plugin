@@ -1,0 +1,73 @@
+module conformance.language.accepted part pack_values
+
+const fn fares_fare(miles: i64, toll: i64 = 1, tip: i64 = 2) -> i64 =>
+    miles * 100 + toll * 10 + tip
+
+const fn fares_with_tip<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R {
+    let given = {for arg in arg_keys(Ps):
+        if arg == "tip" { 7 } else if arg in arg_keys(As) { args[arg] }}
+    return f(...given)
+}
+
+const fn fares_all<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R {
+    let given = {for arg in arg_keys(Ps): args[arg]}
+    return f(...given)
+}
+
+/**
+A loop over keys makes a pack, and `...` gives it to a call by name. A branch
+that yields nothing leaves its key out, so `fares_fare` takes its default:
+`toll` is left out unless the call gave it, and `tip` is always `7`.
+
+Rules:
+    FN-19, FN-8
+
+Status:
+    agreed
+*/
+test a_pack_made_by_a_loop_is_given_to_a_call {
+    assert fares_with_tip(fares_fare, 3) == 317
+    assert fares_with_tip(fares_fare, 3, tip: 9) == 317
+    assert fares_with_tip(fares_fare, 3, 4) == 347
+    assert fares_all(fares_fare, 3, 4, 5) == 345
+}
+
+struct LadingCrate {
+    wide: i64
+    tall: i64
+}
+
+const fn lading_code(a: i64, b: i64, c: i64) -> i64 => a * 100 + b * 10 + c
+
+const fn lading_sum(first: i64, rest: ...i64) -> i64 {
+    var n = first * 100
+    for r in rest { n += r }
+    return n
+}
+
+const fn lading_tail<...Ts>(items: ...Ts) -> i64 => lading_code(...items, c: 5)
+
+const fn lading_head<...Ts>(items: ...Ts) -> i64 => lading_code(...items, a: 9)
+
+const fn lading_spill<...Ts>(items: ...Ts) -> i64 => lading_sum(...items)
+
+const fn lading_boxed<...Fs>(fields: ...{Fs}) -> LadingCrate => LadingCrate(...fields)
+
+/**
+A positional pack given with `...` gives its entries by position, after the
+call's explicit arguments are bound: with `a` named, `1` and `2` are for `b`
+and `c`. A pack fills a fixed parameter and then a pack, and a named pack
+gives a struct's fields by name.
+
+Rules:
+    FN-19
+
+Status:
+    agreed
+*/
+test a_pack_given_with_spread_binds_after_explicit_arguments {
+    assert lading_tail(1, 2) == 125
+    assert lading_head(1, 2) == 912
+    assert lading_spill(1, 2, 3) == 105
+    assert lading_boxed(tall: 2, wide: 1) == LadingCrate(wide: 1, tall: 2)
+}

@@ -258,3 +258,21 @@ const fn format_specializes_pattern() -> str {
     # expect-error(type, "format.specifier")
     return format_with_generic_pattern<"{:.2f}">(42)
 }
+
+/**
+A graph call that formats a borrowed input checks each place's specifier
+against the input's payload type when it compiles. A floating-point
+specifier on an `i64` price rejects at the specifier, even though
+`require_valid: false` lets the absent price bypass formatting. Its
+`format.specifier` code is proposed.
+
+Rules:
+    FMT-3, FMT-4, FMT-8
+
+Status:
+    proposed
+*/
+fn format_borrowed_price_with_wrong_specifier(price: i64) -> str {
+    # expect-error(type, "format.specifier")
+    return format{require_valid: false}("{*label}={*:.1f}", price, label: "bid")
+}

@@ -1,0 +1,39 @@
+module conformance.language.accepted part selection_function_arguments
+
+const fn r5_note(value: i64) {
+}
+
+operator r5_each<T, R>(f: fn(T), items: list<R>) -> str
+impl const fn r5_each<R>(f: const fn(R), items: list<R>) -> str => "as given"
+impl const fn r5_each<R>(f: const fn(R?), items: list<R>) -> str => "widened"
+
+/**
+R5 compares a function given as an argument by the parameter types each
+candidate's function type gives it. Over a `list<i64>`, the first candidate's
+function type gives `x` the `i64` the list gives, so it is selected.
+
+Rules:
+    GEN-5, FN-17
+
+Status:
+    agreed
+*/
+test an_anonymous_function_takes_the_type_the_call_gives_it {
+    let items: list<i64> = [1, 2]
+    assert r5_each(fn(x) => r5_note(x), items) == "as given"
+}
+
+/**
+R5 selects the candidate whose function type gives `x` the widened `i64?` where
+the function writes that parameter type itself.
+
+Rules:
+    GEN-5, FN-17
+
+Status:
+    agreed
+*/
+test a_function_that_writes_a_nullable_parameter_selects_the_widened_candidate {
+    let items: list<i64> = [1, 2]
+    assert r5_each(fn(x: i64?) => r5_note(x), items) == "widened"
+}

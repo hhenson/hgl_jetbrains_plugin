@@ -1,0 +1,38 @@
+module conformance.language.accepted part selection_nullable_whole
+
+operator r4_same<A, B>(a: A, b: B) -> str
+impl const fn r4_same<T>(a: T, b: T) -> str => "whole"
+impl const fn r4_same(a: i64, b: i64) -> str => "read"
+
+const fn r4_maybe(value: i64) -> i64? => value
+
+/**
+R4 prefers the candidate that takes every `T?` operand whole to one that reads
+the T of one. For two `i64?`, the generic candidate with T an `i64?` is selected
+and neither operand is read, though the second candidate is concrete (R6).
+
+Rules:
+    GEN-5, ERR-12
+
+Status:
+    agreed
+*/
+test a_candidate_that_takes_nullable_operands_whole_outranks_one_that_reads_them {
+    let x: i64? = r4_maybe(1)
+    let y: i64? = null
+    assert r4_same(x, y) == "whole"
+}
+
+/**
+R4 applies only to a nullable operand. For two `i64` the concrete candidate is
+selected, as R6 ranks it above the generic one.
+
+Rules:
+    GEN-5, GEN-12
+
+Status:
+    agreed
+*/
+test non_nullable_operands_leave_the_choice_to_specificity {
+    assert r4_same(1, 2) == "read"
+}

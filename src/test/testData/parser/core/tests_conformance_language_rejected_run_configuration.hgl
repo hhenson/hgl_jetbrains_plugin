@@ -94,7 +94,7 @@ under a key a `put` of an `i64` used before rejects with the code
 `store.key_type`, at the later use.
 
 Rules:
-    TIME-8, CAP-6
+    TIME-8, TIME-12, CAP-6
 
 Status:
     agreed
@@ -114,7 +114,7 @@ A `get` of the store is a use of its key too. A `get` of an `f64` under a
 key a `put` of an `i64` used before rejects with the code `store.key_type`.
 
 Rules:
-    TIME-8, CAP-6
+    TIME-8, TIME-12, CAP-6
 
 Status:
     agreed
@@ -126,4 +126,143 @@ fn reading_read_as_another_type(reading: i64) -> f64 {
         # expect-error(injectable, "store.key_type")
         return get<f64>(global_state, "conformance.rejections.scaled")
     }
+}
+
+/**
+The run reserves the global-store key `"run.output"`. A literal use of
+that key rejects with the code `store.reserved_key`; TIME-12 proposes
+this source-phase rejection.
+
+Rules:
+    TIME-12, CAP-6
+
+Status:
+    proposed
+*/
+fn writing_to_the_runs_reserved_key(reading: i64) -> i64 {
+    inject global_state
+    when {
+        # expect-error(injectable, "store.reserved_key")
+        put(global_state, "run.output", reading)
+        return reading
+    }
+}
+
+/**
+A nullable place `i64?` leaves the value type parameter `V` of `get`
+unbound, and the store key `"k"` supplies no type parameter, so the
+unwritten `get(global_state, "k")` rejects with `generic.unresolved`. The
+`eval` only triggers the rejection.
+
+Rules:
+    GEN-2, GEN-8
+
+Status:
+    agreed
+*/
+test an_unwritten_store_read_rejects {
+    fn inferred_read(value: i64?) -> bool {
+        inject global_state
+        when {
+            put(global_state, "k", value)
+            # expect-error(type, "generic.unresolved")
+            let saved: i64? = get(global_state, "k")
+            return saved == null
+        }
+    }
+    assert eval inferred_read(value: [7]) == [false]
+}
+
+fn output_key<const K: str>(value: i64) -> i64 {
+    inject clock, global_state
+    when { return value }
+    stop { put(global_state, K, [(clock.evaluation_time, 999)]) }
+}
+
+fn has_key<const K: str>(value: i64) -> i64 {
+    inject global_state
+    when { return value }
+    stop { let present = has(global_state, K) }
+}
+
+fn store_graph<const K: str>(value: i64) -> i64 {
+    inject global_state
+    put(global_state, K, 7)
+    return value
+}
+
+const fn write_with_key(store: GlobalState, const key: str) {
+    put(store, key, 7)
+}
+
+fn indirect_key<const K: str>(value: i64) -> i64 {
+    inject global_state
+    when { return value }
+    stop { write_with_key(global_state, K) }
+}
+
+/**
+A generic `const K: str` parameter instantiated with `"run.output"` in a
+node's `stop` write rejects with `store.reserved_key`. Depends on TIME-12's
+proposed source-phase rejection for keys fixed through generic arguments.
+
+Rules:
+    TIME-12, CAP-6, CRUN-8
+
+Status:
+    proposed
+*/
+test output_key_rejects {
+    # expect-error(injectable, "store.reserved_key")
+    eval output_key<"run.output">(value: [1])
+}
+
+/**
+A generic `const K: str` parameter instantiated with `"run.output"` in a
+node's `stop` membership check (`has`) rejects with `store.reserved_key`.
+Depends on TIME-12's proposed source-phase rejection for keys fixed through
+generic arguments.
+
+Rules:
+    TIME-12, CAP-6, CRUN-8
+
+Status:
+    proposed
+*/
+test has_key_rejects {
+    # expect-error(injectable, "store.reserved_key")
+    eval has_key<"run.output">(value: [1])
+}
+
+/**
+A generic `const K: str` parameter instantiated with `"run.output"` in a
+graph-level `put` rejects with `store.reserved_key`. Depends on TIME-12's
+proposed source-phase rejection for keys fixed through generic arguments.
+
+Rules:
+    TIME-12, CAP-6, CRUN-8
+
+Status:
+    proposed
+*/
+test graph_key_rejects {
+    # expect-error(injectable, "store.reserved_key")
+    eval store_graph<"run.output">(value: [1])
+}
+
+/**
+A generic `const K: str` parameter forwarded through a `const fn` store
+helper and instantiated with `"run.output"` rejects with
+`store.reserved_key`. Depends on TIME-12's proposed source-phase rejection
+for keys fixed through generic and `const` arguments.
+
+Rules:
+    TIME-12, CAP-6, CRUN-8
+
+Status:
+    proposed
+*/
+test indirect_key_rejects {
+    # expect-error(injectable, "store.reserved_key")
+    eval indirect_key<"run.output">(value: [1])
 }

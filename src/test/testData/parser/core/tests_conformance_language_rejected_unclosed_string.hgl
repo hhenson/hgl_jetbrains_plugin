@@ -1,0 +1,17 @@
+module conformance.language.rejected part unclosed_string
+
+# This file holds one case, last: the scanner of this repository reads a string to its
+# closing quote, so the case has a file of its own.
+
+# expect-error(parse, "string.unclosed")
+/**
+A string with no closing quote on its line is unclosed. It ends before the line
+break, so the declarations after it are read.
+
+Rules:
+    LEX-2
+
+Status:
+    agreed
+*/
+const UNCLOSED_STRING: str = "no closing quote

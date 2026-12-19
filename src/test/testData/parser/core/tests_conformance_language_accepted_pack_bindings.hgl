@@ -1,0 +1,136 @@
+module conformance.language.accepted part pack_bindings
+
+const fn ticket_code<K, ...Xs>(tag: K, entries: ...Xs) -> i64
+    requires any X in types(Xs) { X == list<K> } && K == str => 13
+
+const fn stub_code<K, ...Xs>(entries: ...Xs) -> i64
+    requires any X in types(Xs) { X == list<K> } && K == i64 => 6
+
+const fn ticket_total() -> i64 {
+    let zones: list<i64> = [9]
+    let labels: list<str> = ["amber"]
+    return ticket_code("map", zones, labels) + stub_code(true, zones, labels)
+}
+
+/**
+A positive `any` binds only a generic nothing has resolved yet.
+`ticket_code`'s fixed first argument binds `K` to `str`, so the `any` tests
+and the later `list<str>` meets it. In `stub_code` the `bool` is skipped
+and the first list binds `K` to `i64`. The two calls give 13 and 6.
+
+Rules:
+    GEN-10, GEN-2
+
+Status:
+    agreed
+*/
+test a_prebound_generic_is_tested_and_an_unbound_one_is_bound {
+    assert ticket_total() == 19
+}
+
+abstract struct Labelled<A> { label: A }
+struct Cabinet : Labelled<str> { shelves: i64 }
+
+operator glyph<T>(v: T) -> str
+impl const fn glyph(v: str) -> str => "L"
+impl const fn glyph(v: i64) -> str => "N"
+
+const fn cabinet_marks<S>(cabinet: S) -> str
+    requires each F in field_types(S) { glyph(F) -> str }
+{
+    var marks = ""
+    for name, field in cabinet { marks += glyph(field) + name }
+    return marks
+}
+
+/**
+An `each` over a struct's fields makes its operation known for each field
+in a loop over them. The loop visits the inherited `label`, a `str` after
+substitution, and then `shelves`, an `i64`, though `Cabinet` declares one
+field.
+
+Rules:
+    GEN-10, CTRL-15
+
+Status:
+    agreed
+*/
+test a_field_loop_visits_inherited_then_own_fields {
+    assert cabinet_marks(Cabinet(label: "elm", shelves: 3)) == "LlabelNshelves"
+}
+
+struct Link {
+    turn: Knot?
+    strand: str
+}
+
+struct Knot { loopback: Link? }
+
+operator weave<T>(v: T) -> i64
+impl const fn weave(v: str) -> i64 => 4
+impl const fn weave<U>(v: U?) -> i64 requires weave(U) -> i64 => 7
+impl const fn weave<S>(v: S) -> i64
+    requires S in struct && each F in field_types(S) { weave(F) -> i64 } => 19
+
+/**
+A requirement that comes round through `field_types` to itself, with no
+negation on the way, holds there. `Link` reaches `weave(Link)` again
+through `Knot?`, `Knot` and `Link?`. Its `str` field has a candidate, so
+the struct candidate is admitted and selected for the outer call.
+
+Rules:
+    GEN-10, GEN-16, GEN-5
+
+Status:
+    agreed
+*/
+test a_mutually_recursive_field_requirement_holds {
+    assert weave(Link(turn: Knot(loopback: null), strand: "k")) == 19
+}
+
+struct Lantern { flame: f64 }
+
+operator flare<S>(v: S) -> i64
+    requires S == Lantern || any F in field_types(S) { F == bool }
+impl const fn flare<S>(v: S) -> i64 => 8
+
+const fn flare_response<S>(v: S) -> i64 requires flare(S) -> i64 => 5
+
+/**
+The whole operator `requires` decides, not the quantifier alone.
+`Lantern`'s `f64` field fails the `any`, but the identity holds, so both a
+direct call and a named requirement admit the candidate: 8 and 5.
+
+Rules:
+    GEN-10, GEN-15, GEN-16
+
+Status:
+    agreed
+*/
+test an_operator_requires_admits_through_its_other_disjunct {
+    assert flare(Lantern(flame: 2.5)) + flare_response(Lantern(flame: 0.5)) == 13
+}
+
+struct Unwired {}
+
+const fn slots<...Xs>(marker: str, args: ...Xs) -> i64
+    requires each X in types(Xs) { X == bool } => 3
+
+const fn idle_code<S>(v: S) -> i64
+    requires each F in field_types(S) { F == bool }
+          && !any F in field_types(S) { F == bool } => 2
+
+/**
+Over no element, `each` holds and `any` does not. The pack of `slots`
+is empty after the fixed `marker`, and `Unwired` has no field, so both
+requirements hold: 3 times 2.
+
+Rules:
+    GEN-10, GEN-3
+
+Status:
+    agreed
+*/
+test an_empty_pack_and_a_fieldless_struct_meet_each_and_not_any {
+    assert slots("port") * idle_code(Unwired()) == 6
+}

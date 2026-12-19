@@ -1,0 +1,117 @@
+module conformance.language.rejected part recursive_structs
+
+abstract struct DefaultNodeParent {
+    next: atomic<DefaultNodeParent?> = null
+}
+
+abstract struct ChildrenParent {
+    children: atomic<list<ChildrenParent>> = []
+}
+
+struct SeedChild : ChildrenParent {}
+struct SeedNode : DefaultNodeParent {}
+
+const seed_child: SeedChild = SeedChild()
+const seed_node: SeedNode = SeedNode()
+
+/**
+A recursive field that holds its struct through collection elements outside an
+`atomic<...>` has no value that ends the recursion.
+
+Rules:
+    TYPE-6
+
+Status:
+    agreed
+*/
+struct ListChildren {
+    # expect-error(type, "field.recursive")
+    children: list<ListChildren>
+}
+
+/**
+A recursive field inside an `atomic<...>` that is not optional rejects.
+
+Rules:
+    TYPE-6
+
+Status:
+    agreed
+*/
+struct RequiredAtomicNext {
+    # expect-error(type, "field.recursive")
+    next: atomic<RequiredAtomicNext>
+}
+
+/**
+A tuple always holds its elements, so a tuple of the struct does not end the
+recursion.
+
+Rules:
+    TYPE-6
+
+Status:
+    agreed
+*/
+struct TupleChildren {
+    # expect-error(type, "field.recursive")
+    pair: atomic<tuple<TupleChildren, TupleChildren>>
+}
+
+/**
+A recursive field's default is null or the empty collection, a descendant's
+included: a default that holds a struct of its cycle rejects.
+
+Rules:
+    TYPE-6
+
+Status:
+    agreed
+*/
+struct NonEmptyDescendantDefault : ChildrenParent {
+    # expect-error(type, "field.recursive")
+    children = [seed_child]
+}
+
+/**
+A recursive field of a generic struct gives the struct of its cycle each
+generic parameter whole: a type built from a parameter names a new type at
+every step.
+
+Rules:
+    TYPE-6
+
+Status:
+    agreed
+*/
+struct BuiltFromParameter<T> {
+    # expect-error(type, "field.recursive")
+    next: atomic<BuiltFromParameter<list<T>>?> = null
+}
+
+/**
+A descendant cannot remove a null default its parent gives a recursive field.
+
+Rules:
+    TYPE-6
+
+Status:
+    agreed
+*/
+struct DescendantRemovesNull : DefaultNodeParent {
+    # expect-error(type, "field.recursive")
+    next = seed_node
+}
+
+# expect-error(type, "struct.inheritance_cycle")
+/**
+A struct that inherits from itself forms a cycle through inheritance, which
+rejects.
+
+Rules:
+    TYPE-6
+
+Status:
+    agreed
+*/
+abstract struct InheritsItself : InheritsItself {}

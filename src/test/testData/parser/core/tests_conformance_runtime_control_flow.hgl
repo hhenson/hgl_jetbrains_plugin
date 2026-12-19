@@ -1,0 +1,176 @@
+module conformance.runtime part control_flow
+
+fn hook_magnitude(value: i64) -> i64 {
+    when {
+        var outcome = value
+        if value < 0 { outcome = -value }
+        return outcome
+    }
+}
+
+/**
+A condition in a node's hook is ordinary local control flow, evaluated on the
+value of each tick.
+
+Rules:
+    CTRL-1
+
+Status:
+    agreed
+*/
+test a_hook_condition_runs_its_branch_in_place {
+    assert eval hook_magnitude(value: [-4, 3, -1]) == [4, 3, 1]
+}
+
+fn running_total(value: i64) -> i64 {
+    state total: i64 = 0
+    when {
+        total += value
+        return total
+    }
+}
+
+fn running_count(value: i64) -> i64 {
+    state count: i64 = 0
+    when {
+        count += 1
+        return count
+    }
+}
+
+fn selected_aggregate(sum: bool, value: i64) -> i64 {
+    if sum { running_total(value) } else { running_count(value) }
+}
+
+/**
+A temporal condition in composition selects a child graph at runtime. The
+same syntax calls a node in each branch, so it makes no node of the function.
+Each selection starts its child fresh, so its state begins again.
+
+Rules:
+    CTRL-1, CTRL-2
+
+Status:
+    agreed
+*/
+test a_temporal_condition_selects_a_child_graph {
+    assert eval selected_aggregate(
+        sum:   [true, _, false, _, true],
+        value: [5,    6, 7,     8, 9]) == [5, 11, 1, 2, 9]
+}
+
+fn wired_increment(value: i64) -> i64 => value + 1
+fn wired_double(value: i64) -> i64 => value * 2
+
+fn wired_choice(value: i64, const increment: bool) -> i64 {
+    if increment { wired_increment(value) } else { wired_double(value) }
+}
+
+/**
+A wiring-time condition chooses which branch to compose.
+
+Rules:
+    CTRL-1
+
+Status:
+    agreed
+*/
+test a_wiring_time_condition_chooses_the_composed_branch {
+    assert eval wired_choice(value: [3, 5], increment: true) == [4, 6]
+    assert eval wired_choice(value: [3, 5], increment: false) == [6, 10]
+}
+
+fn hook_index_digits(items: list<i64>) -> i64 {
+    when {
+        var outcome = 0
+        for item in items {
+            if item > 0 { outcome = outcome * 10 + item }
+        }
+        return outcome
+    }
+}
+
+/**
+A hook's `for` over a list visits its elements in index order. The condition
+inside the loop is local control flow.
+
+Rules:
+    CTRL-8, CTRL-1
+
+Status:
+    agreed
+*/
+test a_hook_loop_over_a_list_keeps_index_order {
+    assert eval hook_index_digits(items: [[1, 2, 3], [3, 1, 2]]) == [123, 312]
+}
+
+fn braced_hook_condition(ready: bool, value: i64) -> i64 {
+    when ({ ready }) { return value }
+}
+
+/**
+A hook condition that is itself a block stands in parentheses, and the next
+brace opens the hook's body.
+
+Rules:
+    CTRL-9
+
+Status:
+    agreed
+*/
+test a_parenthesized_block_is_a_hook_condition {
+    assert eval braced_hook_condition(
+        ready: [false, true, false],
+        value: [1,     2,    3]) == [_, 2, _]
+}
+
+fn seen_passes(value: i64) -> i64 {
+    state seen: list<i64> = [1, 2]
+    when modified(value) {
+        var passes = 0
+        for item in seen {
+            append(seen, item)
+            passes += 1
+        }
+        return passes
+    }
+}
+
+/**
+A hook's `for` over a `state` evaluates it once at the start of each cycle's
+hook, so appending in the loop changes the `state` for later cycles and adds
+no pass to the current one.
+
+Rules:
+    CTRL-17, CTRL-8
+
+Status:
+    agreed
+*/
+test a_hook_loop_over_state_holds_its_snapshot {
+    assert eval seen_passes(value: [0, 0]) == [2, 4]
+}
+
+fn added(value: i64) -> i64 {
+    var items: list<i64> = [1, 2]
+    var total = value
+    for item in items {
+        append(items, item)
+        total = total + item
+    }
+    return total
+}
+
+/**
+A composition `for` over an ordinary list unrolls once for each element the
+list had before the first pass; appending in the body changes no pass.
+
+Rules:
+    CTRL-17, CTRL-15
+
+Status:
+    agreed
+*/
+test a_graph_loop_over_an_ordinary_list_holds_its_snapshot {
+    assert eval added(value: [10]) == [13]
+}

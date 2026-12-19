@@ -117,3 +117,293 @@ test a_branch_runs_once_with_the_values_held_when_it_starts {
         value:   [   10,    _,     _,    _]) ==
                  [    _,    1,     _,    1]
 }
+
+fn read_branch_scalar_delta(value: i64) -> i64 {
+    when modified(value) { return delta_value(value) }
+}
+
+fn branch_scalar_delta(open: bool, value: i64) -> i64 {
+    if open { read_branch_scalar_delta(value) }
+}
+
+/**
+An `i64` branch input supplies its held scalar as the first delta.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_scalar_delta {
+    assert eval branch_scalar_delta(
+        open: [false, _, true],
+        value: [10, 20, _],
+    ) == [_, _, 20]
+    assert eval branch_scalar_delta(
+        open: [false, true],
+        value: [10, 20],
+    ) == [_, 20]
+}
+
+fn read_branch_nullable_scalar_delta(value: i64?) -> i64? {
+    when modified(value) { return delta_value(value) }
+}
+
+fn branch_nullable_scalar_delta(open: bool, value: i64?) -> i64? {
+    if open { read_branch_nullable_scalar_delta(value) }
+}
+
+/**
+An `i64?` branch input supplies its held value, including a published null.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_nullable_scalar_delta {
+    assert eval branch_nullable_scalar_delta(
+        open: [false, _, true],
+        value: [10, null, _],
+    ) == [_, _, null]
+    assert eval branch_nullable_scalar_delta(
+        open: [false, true],
+        value: [10, null],
+    ) == [_, null]
+}
+
+fn read_branch_growing_list_delta(values: list<i64>) -> list<i64> {
+    when modified(values) { return delta_value(values) }
+}
+
+fn branch_growing_list_delta(open: bool, values: list<i64>) -> list<i64> {
+    if open { read_branch_growing_list_delta(values) }
+}
+
+/**
+A growing list's first branch delta supplies every held position.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_growing_list_delta {
+    assert eval branch_growing_list_delta(
+        open: [false, _, true],
+        values: [[10, 20], delta<list<i64>>(updated: {1: 21}), _],
+    ) == [_, _, [10, 21]]
+    assert eval branch_growing_list_delta(
+        open: [false, true],
+        values: [[10, 20], delta<list<i64>>(updated: {1: 21})],
+    ) == [_, [10, 21]]
+}
+
+fn read_branch_fixed_list_delta(values: list<i64, 2>) -> list<i64, 2> {
+    when modified(values) { return delta_value(values) }
+}
+
+fn branch_fixed_list_delta(open: bool, values: list<i64, 2>) -> list<i64, 2> {
+    if open { read_branch_fixed_list_delta(values) }
+}
+
+/**
+A fixed list's first branch delta supplies every held position.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_fixed_list_delta {
+    assert eval branch_fixed_list_delta(
+        open: [false, _, true],
+        values: [[10, 20], delta<list<i64, 2>>(updated: {1: 21}), _],
+    ) == [_, _, [10, 21]]
+    assert eval branch_fixed_list_delta(
+        open: [false, true],
+        values: [[10, 20], delta<list<i64, 2>>(updated: {1: 21})],
+    ) == [_, [10, 21]]
+}
+
+fn read_branch_dictionary_delta(entries: dict<str, i64>) -> dict<str, i64> {
+    when modified(entries) { return delta_value(entries) }
+}
+
+fn branch_dictionary_delta(open: bool, entries: dict<str, i64>) -> dict<str, i64> {
+    if open { read_branch_dictionary_delta(entries) }
+}
+
+/**
+A dictionary's first branch delta supplies every held entry.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_dictionary_delta {
+    assert eval branch_dictionary_delta(
+        open: [false, _, true],
+        entries: [{"a": 1, "b": 2}, delta<dict<str, i64>>(updated: {"b": 3}), _],
+    ) == [_, _, {"a": 1, "b": 3}]
+    assert eval branch_dictionary_delta(
+        open: [false, true],
+        entries: [{"a": 1, "b": 2}, delta<dict<str, i64>>(updated: {"b": 3})],
+    ) == [_, {"a": 1, "b": 3}]
+}
+
+fn read_branch_set_delta(members: set<i64>) -> set<i64> {
+    when modified(members) { return delta_value(members) }
+}
+
+fn branch_set_delta(open: bool, members: set<i64>) -> set<i64> {
+    if open { read_branch_set_delta(members) }
+}
+
+/**
+A set's first branch delta supplies every held member.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_set_delta {
+    assert eval branch_set_delta(
+        open: [false, _, true],
+        members: [{1, 2}, delta<set<i64>>(added: {3,}, removed: {2,}), _],
+    ) == [_, _, {1, 3}]
+    assert eval branch_set_delta(
+        open: [false, true],
+        members: [{1, 2}, delta<set<i64>>(added: {3,}, removed: {2,})],
+    ) == [_, {1, 3}]
+}
+
+fn read_branch_struct_delta(quote: MarketQuote) -> MarketQuote {
+    when modified(quote) { return delta_value(quote) }
+}
+
+fn branch_struct_delta(open: bool, quote: MarketQuote) -> MarketQuote {
+    if open { read_branch_struct_delta(quote) }
+}
+
+/**
+A struct's first branch delta supplies every held field.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_struct_delta {
+    assert eval branch_struct_delta(
+        open: [false, _, true],
+        quote: [MarketQuote(bid: 10, ask: 20), delta<MarketQuote>(ask: 21), _],
+    ) == [_, _, MarketQuote(bid: 10, ask: 21)]
+    assert eval branch_struct_delta(
+        open: [false, true],
+        quote: [MarketQuote(bid: 10, ask: 20), delta<MarketQuote>(ask: 21)],
+    ) == [_, MarketQuote(bid: 10, ask: 21)]
+}
+
+fn read_branch_tuple_delta(pair: tuple<i64, i64>) -> tuple<i64, i64> {
+    when modified(pair) { return delta_value(pair) }
+}
+
+fn branch_tuple_delta(open: bool, pair: tuple<i64, i64>) -> tuple<i64, i64> {
+    if open { read_branch_tuple_delta(pair) }
+}
+
+/**
+A tuple's first branch delta supplies every held position.
+The input changes before branch entry in the first run and on branch entry
+in the second.
+
+Rules:
+    CTRL-2, ERR-14
+
+Status:
+    agreed
+*/
+test a_branch_starts_with_the_whole_tuple_delta {
+    assert eval branch_tuple_delta(
+        open: [false, _, true],
+        pair: [(10, 20), (null, 21), _],
+    ) == [_, _, (10, 21)]
+    assert eval branch_tuple_delta(
+        open: [false, true],
+        pair: [(10, 20), (null, 21)],
+    ) == [_, (10, 21)]
+}
+
+/**
+A partially populated struct's first branch delta carries the fields that hold values.
+Only the bid has published when the branch starts.
+
+Rules:
+    CTRL-2, TYPE-16
+
+Status:
+    agreed
+*/
+test a_branch_struct_delta_carries_only_held_fields {
+    assert eval branch_struct_delta(
+        open: [false, true],
+        quote: [delta<MarketQuote>(bid: 10), _],
+    ) == [_, delta<MarketQuote>(bid: 10)]
+}
+
+fn count_branch_signal(tick: signal) -> i64 {
+    state count: i64 = 0
+    when modified(tick) {
+        count += 1
+        return count
+    }
+}
+
+fn branch_signal_count(open: bool, source_tick: bool) -> i64 {
+    if open { count_branch_signal(source_tick) }
+}
+
+/**
+A signal counts as modified at branch entry if its connection has ticked.
+A connection that has yet to tick wakes the reader only on its first publication.
+
+Rules:
+    CTRL-2, TYPE-12
+
+Status:
+    agreed
+*/
+test a_branch_signal_wakes_on_entry_if_it_has_ticked {
+    assert eval branch_signal_count(
+        open:        [false, _, true, _],
+        source_tick: [true,  _, _, true],
+    ) ==             [_,     _, 1,    2]
+    assert eval branch_signal_count(
+        open:        [false, true, _],
+        source_tick: [_,     _, true],
+    ) ==             [_,     _,    1]
+}

@@ -18,6 +18,51 @@ fn keyed_map_with_a_wrong_key_type(items: dict<i64, i64>) -> dict<i64, i64> {
     return map(keyed_callback_with_text_key, items)
 }
 
+const fn mapping_rejection_twice(x: i64) -> i64 => x * 2
+const fn mapping_rejection_halve(x: f64) -> f64 => x / 2.0
+fn mapping_rejection_stepped(member: i64, step: fn(i64) -> i64) -> i64 => step(member)
+fn mapping_rejection_noted(member: i64, step: fn(i64) -> i64) { let seen = step(member) }
+
+# The fixed-size forms give a whole function to the function parameter of
+# every child. These fixtures check, in contrast to the rejections below.
+fn map_whole_function(items: list<i64, 3>) -> list<i64, 3> =>
+    map(mapping_rejection_stepped, items, mapping_rejection_twice)
+fn map_whole_named_function(items: list<i64, 3>) -> list<i64, 3> =>
+    map(mapping_rejection_stepped, items, step: mapping_rejection_twice)
+fn map_resultless_whole_function(items: list<i64, 3>) {
+    map(mapping_rejection_noted, items, mapping_rejection_twice)
+}
+
+/**
+A whole function reaching a child's function parameter is held to that
+parameter's function type.
+
+Rules:
+    MAP-2, FN-17
+
+Status:
+    agreed
+*/
+fn map_whole_function_of_another_signature(items: list<i64, 3>) -> list<i64, 3> {
+    # expect-error(type, "type.mismatch")
+    return map(mapping_rejection_stepped, items, mapping_rejection_halve)
+}
+
+/**
+A resultless fixed-size map holds a whole function to its child's
+function parameter as well.
+
+Rules:
+    MAP-2, MAP-10, FN-17
+
+Status:
+    agreed
+*/
+fn map_resultless_whole_function_of_another_signature(items: list<i64, 3>) {
+    # expect-error(type, "type.mismatch")
+    map(mapping_rejection_noted, items, mapping_rejection_halve)
+}
+
 const fn reduction_rejection_step(accumulated: i64, item: i64) -> i64 =>
     accumulated * 10 + item
 
@@ -135,6 +180,68 @@ fn tree_without_a_position(values: list<i64, 0>, supplied_zero: i64) -> i64 {
     return reduce(add_, values, supplied_zero)
 }
 
+fn dictionary_with_both_laws(values: dict<str, i64>, supplied_zero: i64) -> i64 =>
+    reduce{associative: true, commutative: true}(add_, values, supplied_zero)
+
+fn set_with_both_laws(values: set<i64>, supplied_zero: i64) -> i64 =>
+    reduce{associative: true, commutative: true}(add_, values, supplied_zero)
+
+/**
+A commutative but nonassociative `add_` callback has no dictionary reduction candidate.
+
+Rules:
+    RED-4
+
+Status:
+    agreed
+*/
+fn dictionary_without_associative(values: dict<str, i64>, supplied_zero: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce{associative: false, commutative: true}(add_, values, supplied_zero)
+}
+
+/**
+An associative but noncommutative `add_` callback has no dictionary reduction candidate.
+
+Rules:
+    RED-4
+
+Status:
+    agreed
+*/
+fn dictionary_without_commutative(values: dict<str, i64>, supplied_zero: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce{associative: true, commutative: false}(add_, values, supplied_zero)
+}
+
+/**
+A commutative but nonassociative `add_` callback has no set reduction candidate.
+
+Rules:
+    RED-4
+
+Status:
+    agreed
+*/
+fn set_without_associative(values: set<i64>, supplied_zero: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce{associative: false, commutative: true}(add_, values, supplied_zero)
+}
+
+/**
+An associative but noncommutative `add_` callback has no set reduction candidate.
+
+Rules:
+    RED-4
+
+Status:
+    agreed
+*/
+fn set_without_commutative(values: set<i64>, supplied_zero: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce{associative: true, commutative: false}(add_, values, supplied_zero)
+}
+
 /**
 A dictionary reduction needs an associative and commutative callback.
 
@@ -147,4 +254,59 @@ Status:
 fn unordered_without_laws(values: dict<str, i64>, supplied_zero: i64) -> i64 {
     # expect-error(operator, "operator.no_candidate")
     return reduce(reduction_rejection_step, values, supplied_zero)
+}
+
+const fn mapping_rejection_or_zero(member: i64?) -> i64 {
+    if member != null { return member }
+    return 0
+}
+
+const fn mapping_rejection_sized_or(member: i64?, name: str?) -> i64 =>
+    mapping_rejection_or_zero(member)
+
+const fn mapping_rejection_doubled(member: i64) -> i64 => member * 2
+
+/**
+A map never narrows a member: a function of `i64` takes no `dict<str, i64?>`.
+
+Rules:
+    MAP-2
+
+Status:
+    agreed
+*/
+fn map_narrowing_nullable_members(values: dict<str, i64?>) -> dict<str, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(mapping_rejection_doubled, values)
+}
+
+/**
+A parameter of `T?` takes a `T` or a collection of `T`, and no other member type.
+
+`names` would split for `member`, an `i64?`, and `count` go whole to `name`,
+a `str?`: neither is its parameter's type with or without the `?`.
+
+Rules:
+    MAP-2
+
+Status:
+    agreed
+*/
+fn map_nullable_parameters_given_other_types(names: dict<str, str>, count: i64) -> dict<str, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(mapping_rejection_sized_or, names, count)
+}
+
+/**
+A map for a parameter of `T?` still requires lists of one size.
+
+Rules:
+    MAP-1, MAP-2, MAP-6
+
+Status:
+    agreed
+*/
+fn map_nullable_lists_of_two_sizes(first: list<i64, 2>, second: list<str, 3>) -> list<i64, 2> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(mapping_rejection_sized_or, first, second)
 }

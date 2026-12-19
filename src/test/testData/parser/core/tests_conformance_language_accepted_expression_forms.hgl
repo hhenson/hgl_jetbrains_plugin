@@ -1,0 +1,269 @@
+module conformance.language.accepted part expression_forms
+
+/**
+A form of a higher tier takes its operands before one of a lower tier.
+Multiplication binds before addition, addition before comparison, comparison
+before equality, equality before `&&` and `&&` before `||`. Each assertion
+is true only under that tier order: the other order gives a different value
+or no candidate.
+
+Rules:
+    EXPR-1
+
+Status:
+    agreed
+*/
+test precedence_runs_from_low_or_to_high_postfix {
+    assert 1 + 2 * 3 == 7
+    assert (1 + 2) * 3 == 9
+    assert 2 + 3 < 4 + 2
+    assert 1 < 2 == true
+    assert 1 == 1 && 2 == 2
+    assert true || false && false
+    assert !true || true
+    assert -2 + 5 == 3
+    let pair = (3, 4)
+    assert -pair[0] == -3
+    assert - -2 == 2
+    assert !!true
+}
+
+/**
+A repeated binary form of one tier associates left. The right grouping of
+each expression gives another value.
+
+Rules:
+    EXPR-1
+
+Status:
+    agreed
+*/
+test repeated_binary_forms_associate_left {
+    assert 10 - 4 - 3 == 3
+    assert 64 // 4 // 2 == 8
+    assert 100 / 10 / 5 == 2.0
+}
+
+/**
+A chained comparison is no conjunction: `a == b == c` is `(a == b) == c`.
+With `false == false == true` the left operands agree and the last differs, so
+a conjunction of the links would be false and the left grouping is true.
+
+Rules:
+    EXPR-1
+
+Status:
+    agreed
+*/
+test a_chain_of_equalities_is_not_a_conjunction {
+    assert false == false == true
+    assert 1 == 1 == true
+    assert !(false == false == false)
+}
+
+/**
+A tuple of one entry has a comma, and parentheses alone group. `(7,)` is a
+`tuple<i64>` whose entry is 7, and `(7)` is the `i64` 7.
+
+Rules:
+    EXPR-1, EXPR-8
+
+Status:
+    agreed
+*/
+test a_one_entry_tuple_needs_its_comma {
+    let single: tuple<i64> = (7,)
+    assert single[0] == 7
+    let grouped: i64 = (7)
+    assert grouped + 1 == 8
+}
+
+/**
+`<=>` returns a `CmpResult`. It stands at the tier of the other comparisons,
+above equality: `1 <=> 2 == CmpResult.less` compares the outcome with `less`.
+A NaN operand gives `unordered`.
+
+Rules:
+    EXPR-11, EXPR-1, NUM-6
+
+Status:
+    agreed
+*/
+test full_comparison_returns_a_cmp_result {
+    let ordered: CmpResult = 1 <=> 2
+    assert ordered == CmpResult.less
+    assert 1 <=> 2 == CmpResult.less
+    assert 2 <=> 2 == CmpResult.equivalent
+    assert 2.5 <=> 1.5 == CmpResult.greater
+    let nan: f64 = 0.0 /{zero: .nan} 0.0
+    assert nan <=> 1.0 == CmpResult.unordered
+}
+
+/**
+The other comparisons return a bool: each binding below is annotated with
+`bool`, and each holds the outcome the numeric order gives.
+
+Rules:
+    EXPR-11, NUM-6
+
+Status:
+    agreed
+*/
+test the_other_comparisons_return_a_bool {
+    let equal: bool = 1 == 1
+    let unequal: bool = 1 != 2
+    let below: bool = 1 < 2
+    let at_most: bool = 2 <= 2
+    let above: bool = 3 > 2
+    let at_least: bool = 3 >= 4
+    assert equal && unequal && below && at_most && above
+    assert !at_least
+}
+
+const fn ieee_ratio(a: f64, b: f64) -> f64 => a / b
+
+const fn checked_ratio(a: f64, b: f64) -> result<f64, error> =>
+    a /{zero: .error} b
+
+const fn unchecked_ratio(a: f64, b: f64) -> f64 =>
+    a /{zero: .error} b
+
+/**
+A division selected by a constant `zero` policy has the result type that
+policy gives. `.error` selects the candidate of `result<f64, error>`: an `err`
+for a zero divisor, an `ok` otherwise. The default policy gives an `f64`.
+No expected type changes the policy: `unchecked_ratio` selects the
+`result` candidate and its place takes the result's form, so a zero divisor
+raises the error.
+
+Rules:
+    EXPR-12, NUM-9, ERR-15
+
+Status:
+    agreed
+*/
+test a_constant_zero_policy_selects_the_result_type {
+    assert ieee_ratio(6.0, 2.0) == 3.0
+    assert ieee_ratio(1.0, 0.0) > 1e308
+
+    let failure: result<f64, error> = checked_ratio(1.0, 0.0)
+    assert is_err(failure)
+    if is_err(failure) {
+        assert failure.error.code == "numeric.division_by_zero"
+    }
+
+    let success: result<f64, error> = checked_ratio(6.0, 2.0)
+    assert is_ok(success)
+    if is_ok(success) {
+        assert success.value == 3.0
+    }
+
+    assert unchecked_ratio(6.0, 2.0) == 3.0
+    assert raises("numeric.division_by_zero") { unchecked_ratio(1.0, 0.0) }
+}
+
+/**
+A symbol is the call of its identity: each operator below is the call of the
+core operator it names. Configuration after the symbol gives the call's
+named arguments, so `a /{zero: .nan} b` is `div_{zero: .nan}(a, b)`.
+
+Rules:
+    EXPR-19, EXPR-10, EXPR-11
+
+Status:
+    agreed
+*/
+test a_symbol_is_the_call_of_its_identity {
+    assert 7 + 1 == add_(7, 1)
+    assert 7 - 1 == sub_(7, 1)
+    assert 7 * 2 == mul_(7, 2)
+    assert 7 / 2 == div_(7, 2)
+    assert 7 // 2 == floordiv_(7, 2)
+    assert 7 % 2 == mod_(7, 2)
+    assert -7 == neg_(7)
+    assert (7 == 7) == eq_(7, 7)
+    assert (7 != 8) == ne_(7, 8)
+    assert (7 < 8) == lt_(7, 8)
+    assert (7 <= 7) == le_(7, 7)
+    assert (8 > 7) == gt_(8, 7)
+    assert (8 >= 8) == ge_(8, 8)
+    assert (1 <=> 2) == compare_(1, 2)
+    assert (7 /{zero: .ieee} 2) == div_{zero: .ieee}(7, 2)
+    let policy: result<f64, error> = 1.0 /{zero: .error} 0.0
+    assert is_err(policy)
+    assert is_err(div_{zero: .error}(1.0, 0.0))
+}
+
+const fn sum_beside_a_local_named_add() -> i64 {
+    let add_ = 100
+    return 1 + 2 + add_ - add_
+}
+
+/**
+A symbol is the call of its identity wherever a binding of the same name is in
+scope: a local named `add_` neither hides nor replaces the operator `+` calls.
+
+Rules:
+    EXPR-19, UNIT-12
+
+Status:
+    agreed
+*/
+test a_local_of_the_identitys_name_does_not_replace_the_call {
+    assert sum_beside_a_local_named_add() == 3
+}
+
+const fn boom() -> bool => 1 // 0 == 0
+
+/**
+Written as a symbol, `&&` and `||` evaluate their right operand only as
+EXPR-6 says, and a chain of three or more does too. Called by name, `and_`,
+`or_`, `all_` and `any_` evaluate every argument, once each, and so raise
+the error the skipped operand would have.
+
+Rules:
+    EXPR-20, EXPR-6, EXPR-2
+
+Status:
+    agreed
+*/
+test a_chain_short_circuits_and_a_call_by_name_does_not {
+    assert !(false && boom())
+    assert true || boom()
+    assert !(false && boom() && boom())
+    assert true || boom() || boom()
+    assert !(true && false && boom())
+    assert raises("numeric.division_by_zero") { and_(false, boom()) }
+    assert raises("numeric.division_by_zero") { or_(true, boom()) }
+    assert raises("numeric.division_by_zero") { all_(false, boom(), true) }
+    assert raises("numeric.division_by_zero") { any_(true, boom(), false) }
+}
+
+/**
+The Boolean forms bind `and_`, `or_` and `not_`, and a chain of three or more
+operands joined by `&&` alone, with no parentheses among them, is one call of
+`all_`; one joined by `||` alone is one call of `any_`. For bools, where
+core's candidates apply the links left to right, each form below equals the
+call it binds. A chain with a parenthesized link, or one that mixes `&&` and
+`||`, is no chain, and is `and_` and `or_` as written.
+
+Rules:
+    EXPR-20, EXPR-19, OPS-5
+
+Status:
+    agreed
+*/
+test the_boolean_forms_and_their_chains_bind_their_identities {
+    let yes = true
+    let no = false
+    assert (yes && no) == and_(yes, no)
+    assert (yes || no) == or_(yes, no)
+    assert !yes == not_(yes)
+    assert (yes && yes && no) == all_(yes, yes, no)
+    assert (yes && yes && yes) == all_(yes, yes, yes)
+    assert (no || no || yes) == any_(no, no, yes)
+    assert (no || no || no) == any_(no, no, no)
+    assert ((yes && yes) && no) == and_(and_(yes, yes), no)
+    assert (yes && no || yes) == or_(and_(yes, no), yes)
+    assert (yes || no && no) == or_(yes, and_(no, no))
+}

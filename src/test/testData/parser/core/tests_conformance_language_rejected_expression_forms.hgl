@@ -1,0 +1,160 @@
+module conformance.language.rejected part expression_forms
+
+/**
+A chained comparison is no conjunction: `1 < 2 < 3` is `(1 < 2) < 3`, a
+comparison of a bool with an `i64`, for which no candidate stands.
+
+Rules:
+    EXPR-1
+
+Status:
+    agreed
+*/
+const fn chained_comparison() -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return 1 < 2 < 3
+}
+
+/**
+Parentheses alone group: `(7)` is the `i64` 7 and no tuple, so it does not
+fit a `tuple<i64>`. The tuple of one entry is written `(7,)`.
+
+Rules:
+    EXPR-1, EXPR-8
+
+Status:
+    agreed
+*/
+const fn one_entry_without_its_comma() -> tuple<i64> {
+    # expect-error(type, "type.mismatch")
+    let single: tuple<i64> = (7)
+    return single
+}
+
+/**
+Full comparison returns a `CmpResult` and no bool, so a `bool` binding
+rejects it.
+
+Rules:
+    EXPR-11, GEN-5
+
+Status:
+    agreed
+*/
+const fn full_comparison_as_a_bool() -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    let outcome: bool = 1 <=> 2
+    return outcome
+}
+
+/**
+The other comparisons return a bool and no `CmpResult`, so a `CmpResult`
+binding rejects one.
+
+Rules:
+    EXPR-11, GEN-5
+
+Status:
+    agreed
+*/
+const fn bool_comparison_as_a_cmp_result() -> CmpResult {
+    # expect-error(operator, "operator.no_candidate")
+    let outcome: CmpResult = 1 < 2
+    return outcome
+}
+
+/**
+The selector of a division's `zero` policy is a compile-time constant, since
+it selects the result type. A parameter is known only as the call runs, so
+it cannot select a candidate and rejects with `generic.argument_constant`.
+
+Rules:
+    EXPR-12, NUM-9
+
+Status:
+    agreed
+*/
+const fn ratio_under_a_runtime_policy(a: f64, b: f64, policy: ZeroPolicy) -> f64 {
+    # expect-error(type, "generic.argument_constant")
+    return a /{zero: policy} b
+}
+
+/**
+A graph `var` that holds an ordinary value takes no connection. Assigning the
+connection `price` to `level`, which holds the ordinary value 5, crosses
+categories.
+
+Rules:
+    EXPR-4
+
+Status:
+    agreed
+*/
+fn a_connection_assigned_to_a_scalar_var(price: i64) -> i64 {
+    var level = 5
+    # expect-error(type, "binding.category")
+    level = price
+    return level
+}
+
+/**
+A graph `var` that holds a connection takes no ordinary value. Assigning the
+value 5 to `level`, which holds the connection `price`, crosses categories.
+
+Rules:
+    EXPR-4
+
+Status:
+    agreed
+*/
+fn a_scalar_assigned_to_a_connection_var(price: i64) -> i64 {
+    var level = price
+    # expect-error(type, "binding.category")
+    level = 5
+    return level
+}
+
+/**
+A list made by a loop is unrolled in composition, so the bounds of its range
+are fixed when the graph is built. A connection is no such constant.
+
+Rules:
+    EXPR-17, EXPR-16
+
+Status:
+    agreed
+*/
+fn a_loop_bounded_by_a_connection(count: i64) -> list<i64> {
+    # expect-error(phase, "connection.as_constant")
+    return [for i in 0..<count: i]
+}
+
+/**
+An operand of `&&` is a bool (EXPR-6). A number has no
+truth value, so `1 && true` rejects.
+
+Rules:
+    EXPR-20, EXPR-6, OPS-5
+
+Status:
+    agreed
+*/
+const fn a_number_in_a_conjunction() -> bool {
+    # expect-error(type, "type.mismatch")
+    return 1 && true
+}
+
+/**
+The operand of `!` is a bool (EXPR-6). A number has no truth
+value, so `!1` rejects.
+
+Rules:
+    EXPR-20, EXPR-6, OPS-5
+
+Status:
+    agreed
+*/
+const fn a_number_in_a_negation() -> bool {
+    # expect-error(type, "type.mismatch")
+    return !1
+}

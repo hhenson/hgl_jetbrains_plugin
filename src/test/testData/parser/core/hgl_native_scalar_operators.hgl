@@ -155,6 +155,14 @@ native impl const fn compare_(lhs: bytes, rhs: bytes) -> CmpResult
 native impl const fn compare_(lhs: i64, rhs: f64) -> CmpResult
 native impl const fn compare_(lhs: f64, rhs: i64) -> CmpResult
 
+# OPS-14: two values typed as one abstract struct, compared at run time.
+# Two of different concrete structs, or of one generic struct with
+# different arguments, are `unordered`. Two of one concrete struct compare
+# field by field, a parent's fields first; a field whose type has no value
+# candidate of `compare_` counts by its `==`.
+native impl const fn compare_<S>(lhs: S, rhs: S) -> CmpResult
+    requires S in abstract struct
+
 # OPS-4, OPS-6: the conversions that cannot fail. A list of structs to a
 # list of their parent is not declared here.
 native impl const fn convert(value: i64) -> f64

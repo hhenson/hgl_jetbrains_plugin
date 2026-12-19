@@ -1,0 +1,125 @@
+module conformance.runtime part generic_instances
+
+# The resultless callback stores each count. Only a probe wakes the
+# reader, in a cycle with no count, so the two nodes need no order.
+fn record_count(value: i64) {
+    inject global_state
+    when { put(global_state, "recorded", value) }
+}
+
+fn passed_through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+
+fn read_recorded(probe: bool) -> i64? {
+    inject global_state
+    when modified(probe) {
+        if has(global_state, "recorded") {
+            let saved: i64 = get(global_state, "recorded")
+            return saved
+        }
+        return null
+    }
+}
+
+fn relayed_count(count: i64, probe: bool) -> i64? {
+    passed_through(record_count, count)
+    return read_recorded(probe)
+}
+
+/**
+An instance in which a type parameter is bound to none is judged as a
+function that declares no result (GEN-7, entry I4). Given `record_count`,
+which gives none, `passed_through` binds `R` to none, and its body
+`=> f(a)` is a statement there. The call still runs: each probe reads the
+count it stored last, and the first, before any count, reads none.
+
+Rules:
+    GEN-7, GEN-1, FN-7
+
+Status:
+    agreed
+*/
+test a_resultless_instance_composes_its_call_as_a_statement {
+    assert eval relayed_count(
+        count: [_,    1, _,    3, _],
+        probe: [true, _, true, _, true]
+    )  ==      [null, _, 1,    _, 3]
+}
+
+# `Ps` holds the named parameter types of `op`, and `As` the argument pack.
+# The loop makes a named pack of the keys of `Ps`, which `...picked` passes.
+fn freight_dispatch<R, ...Ps, ...As>(op: fn(...{Ps}) -> R, items: ...{As for op}) -> R {
+    let picked = {for k in arg_keys(Ps):
+        if k in arg_keys(As) { items[k] }}
+    return op(...picked)
+}
+
+fn parcel_cost(weight: i64, express: bool) -> i64 {
+    when { if express { return weight + 10 } else { return weight } }
+}
+
+struct Freight<T> { charge: T }
+
+fn repriced<T>(freight: Freight<T>, amount: T) -> Freight<T> {
+    var updated = freight
+    updated.charge = amount
+    return updated
+}
+
+fn shipment(freight: Freight<i64>, fast: bool) -> i64 {
+    let cost = freight_dispatch(parcel_cost, express: fast, weight: freight.charge)
+    return repriced(freight, cost).charge
+}
+
+/**
+What a pass over a pack composes, and the pack given to a call, are
+judged in each instance (GEN-7, entry I6). In the instance that
+`parcel_cost` makes, both of its keys are among the arguments, so each
+pass gives one, and `op(...picked)` gives `weight` and `express` by name.
+`repriced` writes the cost to the struct's field: 8 + 10, then 3.
+
+Rules:
+    GEN-7, FN-19
+
+Status:
+    agreed
+*/
+test a_pass_over_a_pack_gives_each_named_argument {
+    assert eval shipment(
+        freight: [Freight<i64>(charge: 8), Freight<i64>(charge: 3)],
+        fast:    [true,                    false]
+    ) ==         [18,                      3]
+}
+
+fn delta_seen<T>(x: T) -> bool {
+    when modified(x) {
+        let d: result<delta<T>, error> = delta_value(x)
+        return is_ok(d)
+    }
+}
+
+# A window of 3us at most and 1us at least, of each reading.
+fn recent_prices(reading: f64) -> rolling_window<f64, 3us, 1us> {
+    when { return reading }
+}
+
+fn price_delta_seen(reading: f64) -> bool => delta_seen(recent_prices(reading))
+
+/**
+The delta of a type parameter is the delta of each instance's type
+(GEN-7, entry I9). `delta_seen` is accepted where it is declared, and
+for an `i64` and for a window of a duration alike: a `result` place
+admits every instance that has a delta. For the `i64`, each publication
+has its delta. For the window, a reading arrives at 0us and 1us, and the
+two leave at 4us and 5us with none arriving, where the read is an error.
+
+Rules:
+    GEN-7, TYPE-16, ERR-14
+
+Status:
+    agreed
+*/
+test the_delta_of_a_type_parameter_is_its_instances {
+    assert eval delta_seen<i64>(x: [1, _, 3]) == [true, _, true]
+    assert eval price_delta_seen(reading: [1.0, 2.0]) ==
+        [true, true, _, _, false, false]
+}

@@ -1,0 +1,220 @@
+module core_conformance part parent_order
+
+abstract struct Leg {}
+
+struct Fixed : Leg {
+    rate: f64
+}
+
+struct Timed : Leg {
+    rank: i64
+    at: zoned_datetime
+}
+
+abstract struct Keyed : Leg {
+    id: i64
+}
+
+struct Child : Keyed {
+    size: i64
+}
+
+struct Boxed<T> : Leg {
+    value: T
+}
+
+abstract struct Inner {}
+
+struct One : Inner {
+    n: i64
+}
+
+struct Two : Inner {
+    n: i64
+}
+
+struct Holder : Leg {
+    inner: Inner
+}
+
+struct Reversed : Leg {
+    rank: i64
+}
+
+impl const fn compare_(lhs: Reversed, rhs: Reversed) -> CmpResult => rhs.rank <=> lhs.rank
+
+abstract struct Badge {}
+
+struct Gold : Badge {
+    rank: i64
+}
+
+struct Silver : Badge {
+    rank: i64
+}
+
+impl const fn compare_(lhs: Badge, rhs: Badge) -> CmpResult => .equivalent
+
+const fn order(lhs: Leg, rhs: Leg) -> CmpResult => lhs <=> rhs
+
+const fn badge_order(lhs: Badge, rhs: Badge) -> CmpResult => lhs <=> rhs
+
+/**
+Two values typed as one abstract struct compare by the concrete struct each
+holds: field by field where it is one struct, and `unordered` where they hold
+different structs. A `zoned_datetime` field, which has no `compare_`, counts by
+its `==`.
+
+Rules:
+    OPS-14, OPS-3, TYPE-3, GEN-3
+
+Status:
+    agreed
+*/
+test values_typed_as_one_abstract_struct_compare_by_the_struct_each_holds {
+    let low = Fixed(rate: 1.0)
+    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
+    let utc = Timed(rank: 1, at: @2026-09-03T08:30+00:00[UTC])
+    assert order(low, Fixed(rate: 2.0)) == .less
+    assert order(Fixed(rate: 2.0), low) == .greater
+    assert order(low, london) == .unordered
+    assert order(london, low) == .unordered
+    assert order(london, london) == .equivalent
+    assert order(london, utc) == .unordered
+    assert order(london, Timed(rank: 2, at: utc.at)) == .less
+}
+
+/**
+A NaN field makes two values seen through their parent `unordered`, and `0.0`
+and `-0.0` are `equivalent`, as the field's own `<=>` has them.
+
+Rules:
+    OPS-14, NUM-5, NUM-6
+
+Status:
+    agreed
+*/
+test a_field_through_the_parent_compares_by_its_own_order {
+    let nan: f64 = 0.0 /{zero: .nan} 0.0
+    assert order(Fixed(rate: nan), Fixed(rate: nan)) == .unordered
+    assert order(Fixed(rate: 0.0), Fixed(rate: -0.0)) == .equivalent
+}
+
+/**
+The fields are compared in the order the struct has them, its parents' fields
+first, and the first outcome that is not `equivalent` decides.
+
+Rules:
+    OPS-14, CTRL-15
+
+Status:
+    agreed
+*/
+test inherited_fields_compare_first {
+    assert order(Child(id: 1, size: 9), Child(id: 2, size: 0)) == .less
+    assert order(Child(id: 2, size: 0), Child(id: 2, size: 9)) == .less
+    assert order(Child(id: 2, size: 9), Child(id: 2, size: 9)) == .equivalent
+}
+
+/**
+Two values of one generic struct with different generic arguments are
+`unordered` through their parent, and with the same arguments compare by their
+fields.
+
+Rules:
+    OPS-14, TYPE-3
+
+Status:
+    agreed
+*/
+test one_generic_struct_with_different_arguments_is_unordered {
+    assert order(Boxed<i64>(value: 1), Boxed<i64>(value: 2)) == .less
+    assert order(Boxed<i64>(value: 1), Boxed<f64>(value: 1.0)) == .unordered
+}
+
+/**
+A field typed as an abstract struct compares by the same rule again: by the
+struct it holds, and `unordered` where the two hold different structs.
+
+Rules:
+    OPS-14
+
+Status:
+    agreed
+*/
+test a_field_typed_as_an_abstract_struct_compares_again {
+    assert order(Holder(inner: One(n: 1)), Holder(inner: One(n: 2))) == .less
+    assert order(Holder(inner: One(n: 1)), Holder(inner: Two(n: 1))) == .unordered
+}
+
+/**
+Through the parent a struct compares field by field even where it declares a
+`compare_` of its own; typed as that struct, its own candidate is selected.
+
+Rules:
+    OPS-14, GEN-5
+
+Status:
+    agreed
+*/
+test a_struct_own_compare_is_not_used_through_the_parent {
+    let low = Reversed(rank: 1)
+    let high = Reversed(rank: 2)
+    assert order(low, high) == .less
+    assert (low <=> high) == .greater
+}
+
+/**
+A `compare_` a program declares for the parent is more specific than core's, and
+is selected for two values typed as that parent.
+
+Rules:
+    OPS-14, GEN-5
+
+Status:
+    agreed
+*/
+test a_program_compare_for_the_parent_is_selected {
+    assert badge_order(Gold(rank: 1), Silver(rank: 2)) == .equivalent
+    assert badge_order(Gold(rank: 1), Gold(rank: 2)) == .equivalent
+}
+
+/**
+Two values typed as one concrete struct do not take the parent's candidate: a
+`Timed`, whose `at` has no `compare_`, keeps OPS-2's structural `==`, field by
+field.
+
+Rules:
+    OPS-14, OPS-2, GEN-3
+
+Status:
+    agreed
+*/
+test a_concrete_struct_keeps_structural_equality {
+    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
+    let utc = Timed(rank: 1, at: @2026-09-03T08:30+00:00[UTC])
+    assert london == london
+    assert london != utc
+    assert london != Timed(rank: 2, at: london.at)
+}
+
+/**
+OPS-12's defaults read the outcome of core's candidate for the parent: `==` is
+true only for one struct with equal fields, and `<` only for `less`.
+
+Rules:
+    OPS-14, OPS-12
+
+Status:
+    agreed
+*/
+test the_comparisons_read_the_parent_outcome {
+    let low: Leg = Fixed(rate: 1.0)
+    let high: Leg = Fixed(rate: 2.0)
+    let london: Leg = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
+    assert low < high && low <= high && high > low && high >= low
+    assert low == low && low != high
+    assert !(low < london) && !(low >= london)
+    assert low != london && !(low == london)
+    assert london == london
+}

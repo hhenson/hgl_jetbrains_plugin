@@ -1,0 +1,22 @@
+module conformance.runtime part structural_connections
+
+fn quoted_sides(bid: f64, ask: f64) -> list<f64, 2> => [bid, ask]
+fn second_quoted_side(bid: f64, ask: f64) -> f64 => quoted_sides(bid, ask)[1]
+
+/**
+An entry read by index from a list written out given connections is the
+connection given there. The second entry ticks with `ask`, a repeated value
+included, and stays silent when only `bid` ticks.
+
+Rules:
+    EXPR-9, EXPR-7
+
+Status:
+    agreed
+*/
+test an_entry_of_a_list_written_out_is_the_connection_given {
+    assert eval second_quoted_side(
+        bid: [99.0, _,     98.0, _],
+        ask: [_,    101.0, _,    101.0]
+    )  ==    [_,    101.0, _,    101.0]
+}

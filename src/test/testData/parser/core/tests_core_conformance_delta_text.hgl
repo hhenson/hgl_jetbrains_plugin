@@ -13,12 +13,12 @@ Status:
 */
 test delta_list_constructor_text {
     assert convert<str>(delta<list<i64, 0>>()) == "delta<list<i64, 0>>()"
-    assert convert<str>(delta<list<i64>>(updated: [], removed: [], size_modified: null)) == "delta<list<i64>>()"
+    assert convert<str>(delta<list<i64>>(updated: {:}, removed: {,}, size_modified: null)) == "delta<list<i64>>()"
     assert convert<str>(delta<list<i64>>()) == "delta<list<i64>>()"
     assert convert<str>(delta<list<i64, 2>>()) == "delta<list<i64, 2>>()"
-    assert convert<str>(delta<list<i64>>(updated: [0: 4])) == "delta<list<i64>>(updated: [0: 4])"
-    assert convert<str>(delta<list<i64, 2>>(updated: [1: 7], removed: [0])) == "delta<list<i64, 2>>(updated: [1: 7], removed: [0])"
-    assert convert<str>(delta<list<i64>>(removed: [1])) == "delta<list<i64>>(removed: [1])"
+    assert convert<str>(delta<list<i64>>(updated: {0: 4})) == "delta<list<i64>>(updated: {0: 4})"
+    assert convert<str>(delta<list<i64, 2>>(updated: {1: 7}, removed: {0,})) == "delta<list<i64, 2>>(updated: {1: 7}, removed: {0,})"
+    assert convert<str>(delta<list<i64>>(removed: {1,})) == "delta<list<i64>>(removed: {1,})"
     assert convert<str>(delta<list<i64>>(size_modified: 0)) == "delta<list<i64>>(size_modified: 0)"
     assert convert<str>(delta<list<i64>>(size_modified: -1)) == "delta<list<i64>>(size_modified: -1)"
 }
@@ -35,9 +35,9 @@ Status:
 */
 test delta_set_constructor_text {
     assert convert<str>(delta<set<i64>>()) == "delta<set<i64>>()"
-    assert convert<str>(delta<set<i64>>(added: [1])) == "delta<set<i64>>(added: [1])"
-    assert convert<str>(delta<set<i64>>(removed: [2])) == "delta<set<i64>>(removed: [2])"
-    assert convert<str>(delta<set<i64>>(added: [1], removed: [2])) == "delta<set<i64>>(added: [1], removed: [2])"
+    assert convert<str>(delta<set<i64>>(added: {1,})) == "delta<set<i64>>(added: {1,})"
+    assert convert<str>(delta<set<i64>>(removed: {2,})) == "delta<set<i64>>(removed: {2,})"
+    assert convert<str>(delta<set<i64>>(added: {1,}, removed: {2,})) == "delta<set<i64>>(added: {1,}, removed: {2,})"
 }
 
 /**
@@ -52,9 +52,9 @@ Status:
 */
 test delta_dictionary_constructor_text {
     assert convert<str>(delta<dict<str, i64>>()) == "delta<dict<str, i64>>()"
-    assert convert<str>(delta<dict<str, i64>>(updated: ["a": 1])) == "delta<dict<str, i64>>(updated: [\"a\": 1])"
-    assert convert<str>(delta<dict<str, i64>>(removed: ["b"])) == "delta<dict<str, i64>>(removed: [\"b\"])"
-    assert format("{}", delta<dict<str, i64>>(updated: ["a": 1], removed: ["b"])) == "delta<dict<str, i64>>(updated: [\"a\": 1], removed: [\"b\"])"
+    assert convert<str>(delta<dict<str, i64>>(updated: {"a": 1})) == "delta<dict<str, i64>>(updated: {\"a\": 1})"
+    assert convert<str>(delta<dict<str, i64>>(removed: {"b",})) == "delta<dict<str, i64>>(removed: {\"b\",})"
+    assert format("{}", delta<dict<str, i64>>(updated: {"a": 1}, removed: {"b",})) == "delta<dict<str, i64>>(updated: {\"a\": 1}, removed: {\"b\",})"
 }
 
 
@@ -73,12 +73,12 @@ Status:
     agreed
 */
 test delta_nested_and_custom_text {
-    let nested = delta<list<list<i64>>>(updated: [0: delta<list<i64>>(updated: [1: 7])])
-    assert convert<str>(nested) == "delta<list<list<i64>>>(updated: [0: delta<list<i64>>(updated: [1: 7])])"
-    let mapped = delta<dict<str, list<i64>>>(updated: ["x": delta<list<i64>>(size_modified: 0)])
-    assert convert<str>(mapped) == "delta<dict<str, list<i64>>>(updated: [\"x\": delta<list<i64>>(size_modified: 0)])"
-    let custom = delta<list<DeltaTextEntry>>(updated: [0: delta<DeltaTextEntry>(number: 4)])
-    assert convert<str>(custom) == "delta<list<DeltaTextEntry>>(updated: [0: entry 4])"
+    let nested = delta<list<list<i64>>>(updated: {0: delta<list<i64>>(updated: {1: 7})})
+    assert convert<str>(nested) == "delta<list<list<i64>>>(updated: {0: delta<list<i64>>(updated: {1: 7})})"
+    let mapped = delta<dict<str, list<i64>>>(updated: {"x": delta<list<i64>>(size_modified: 0)})
+    assert convert<str>(mapped) == "delta<dict<str, list<i64>>>(updated: {\"x\": delta<list<i64>>(size_modified: 0)})"
+    let custom = delta<list<DeltaTextEntry>>(updated: {0: delta<DeltaTextEntry>(number: 4)})
+    assert convert<str>(custom) == "delta<list<DeltaTextEntry>>(updated: {0: entry 4})"
 }
 
 /**
@@ -92,10 +92,10 @@ Status:
     agreed
 */
 test delta_member_text {
-    let words = delta<list<str>>(updated: [0: "a\n\"b\\c"])
-    assert convert<str>(words) == "delta<list<str>>(updated: [0: \"a\\n\\\"b\\\\c\"])"
-    assert convert<str>(delta<dict<str, duration>>(updated: ["d": 90m])) == "delta<dict<str, duration>>(updated: [\"d\": 1h30m])"
-    assert convert<str>(delta<set<DeltaTextSide>>(added: [DeltaTextSide.left])) == "delta<set<DeltaTextSide>>(added: [left])"
+    let words = delta<list<str>>(updated: {0: "a\n\"b\\c"})
+    assert convert<str>(words) == "delta<list<str>>(updated: {0: \"a\\n\\\"b\\\\c\"})"
+    assert convert<str>(delta<dict<str, duration>>(updated: {"d": 90m})) == "delta<dict<str, duration>>(updated: {\"d\": 1h30m})"
+    assert convert<str>(delta<set<DeltaTextSide>>(added: {DeltaTextSide.left,})) == "delta<set<DeltaTextSide>>(added: {left,})"
 }
 
 /**
@@ -109,7 +109,7 @@ Status:
     agreed
 */
 test delta_text_uses_property_iteration_order {
-    let members = delta<set<str>>(added: ["z", "a"])
+    let members = delta<set<str>>(added: {"z", "a"})
     var parts = ""
     var separator = ""
     for member in members.added {
@@ -117,8 +117,8 @@ test delta_text_uses_property_iteration_order {
         parts += format("{:?}", member)
         separator = ", "
     }
-    assert convert<str>(members) == "delta<set<str>>(added: [" + parts + "])"
-    let entries = delta<dict<str, str>>(updated: ["z": "last", "a": "first"])
+    assert convert<str>(members) == "delta<set<str>>(added: {" + parts + "})"
+    let entries = delta<dict<str, str>>(updated: {"z": "last", "a": "first"})
     parts = ""
     separator = ""
     for key, value in entries.updated {
@@ -126,11 +126,11 @@ test delta_text_uses_property_iteration_order {
         parts += format("{:?}: {:?}", key, value)
         separator = ", "
     }
-    assert convert<str>(entries) == "delta<dict<str, str>>(updated: [" + parts + "])"
+    assert convert<str>(entries) == "delta<dict<str, str>>(updated: {" + parts + "})"
 }
 
 fn delta_text_fixed_source(slot: i64, reading: i64) -> list<i64, 2> {
-    when { return delta<list<i64, 2>>(updated: [slot: reading]) }
+    when { return delta<list<i64, 2>>(updated: {slot: reading}) }
 }
 fn delta_text_fixed_render(values: list<i64, 2>) -> str {
     when modified(values) {
@@ -142,8 +142,8 @@ fn delta_text_fixed_view(slot: i64, reading: i64) -> str => delta_text_fixed_ren
 
 fn delta_text_growing_source(step: i64) -> list<i64> {
     when {
-        if step == 0 { return delta<list<i64>>(updated: [0: 4], size_modified: 1) }
-        if step == 1 { return delta<list<i64>>(updated: [0: 7]) }
+        if step == 0 { return delta<list<i64>>(updated: {0: 4}, size_modified: 1) }
+        if step == 1 { return delta<list<i64>>(updated: {0: 7}) }
         return delta<list<i64>>(size_modified: 0)
     }
 }
@@ -154,8 +154,8 @@ fn delta_text_growing_view(step: i64) -> str => delta_text_growing_render(delta_
 
 fn delta_text_set_source(step: i64) -> set<str> {
     when {
-        if step == 0 { return delta<set<str>>(added: ["a"]) }
-        return delta<set<str>>(removed: ["a"])
+        if step == 0 { return delta<set<str>>(added: {"a",}) }
+        return delta<set<str>>(removed: {"a",})
     }
 }
 fn delta_text_set_render(values: set<str>) -> str {
@@ -165,8 +165,8 @@ fn delta_text_set_view(step: i64) -> str => delta_text_set_render(delta_text_set
 
 fn delta_text_dict_source(step: i64) -> dict<str, i64> {
     when {
-        if step == 0 { return delta<dict<str, i64>>(updated: ["a": 4]) }
-        return delta<dict<str, i64>>(removed: ["a"])
+        if step == 0 { return delta<dict<str, i64>>(updated: {"a": 4}) }
+        return delta<dict<str, i64>>(removed: {"a",})
     }
 }
 fn delta_text_dict_render(values: dict<str, i64>) -> str {
@@ -188,15 +188,15 @@ Status:
 */
 test delta_text_from_collection_ticks {
     assert eval delta_text_fixed_view(slot: [0, _, 1], reading: [3, _, 8]) == [
-        "delta<list<i64, 2>>(updated: [0: 3])", _, "delta<list<i64, 2>>(updated: [1: 8])"]
+        "delta<list<i64, 2>>(updated: {0: 3})", _, "delta<list<i64, 2>>(updated: {1: 8})"]
     assert eval delta_text_growing_view(step: [0, 1, 2]) == [
-        "delta<list<i64>>(updated: [0: 4], size_modified: 1)",
-        "delta<list<i64>>(updated: [0: 7])",
-        "delta<list<i64>>(removed: [0], size_modified: 0)"]
+        "delta<list<i64>>(updated: {0: 4}, size_modified: 1)",
+        "delta<list<i64>>(updated: {0: 7})",
+        "delta<list<i64>>(removed: {0,}, size_modified: 0)"]
     assert eval delta_text_set_view(step: [0, 1]) == [
-        "delta<set<str>>(added: [\"a\"])", "delta<set<str>>(removed: [\"a\"])"]
+        "delta<set<str>>(added: {\"a\",})", "delta<set<str>>(removed: {\"a\",})"]
     assert eval delta_text_dict_view(step: [0, 1]) == [
-        "delta<dict<str, i64>>(updated: [\"a\": 4])", "delta<dict<str, i64>>(removed: [\"a\"])"]
+        "delta<dict<str, i64>>(updated: {\"a\": 4})", "delta<dict<str, i64>>(removed: {\"a\",})"]
 }
 
 /**
@@ -213,35 +213,35 @@ Status:
 */
 test delta_nullable_member_text {
     assert convert<str>(delta<list<i64?>>()) == "delta<list<i64?>>()"
-    assert convert<str>(delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)])) ==
-        "delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)])"
-    assert convert<str>(delta<list<i64?>>(updated: [0: delta<i64?>()])) ==
-        "delta<list<i64?>>(updated: [0: delta<i64?>()])"
-    assert convert<str>(delta<list<i64?>>(removed: [0])) ==
-        "delta<list<i64?>>(removed: [0])"
-    assert convert<str>(delta<list<i64?>>(updated: [0: delta<i64?>()], removed: [1])) ==
-        "delta<list<i64?>>(updated: [0: delta<i64?>()], removed: [1])"
-    assert convert<str>(delta<list<i64?>>(updated: [1: delta<i64?>(value: 7)], removed: [0])) ==
-        "delta<list<i64?>>(updated: [1: delta<i64?>(value: 7)], removed: [0])"
-    assert convert<str>(delta<list<i64?, 2>>(updated: [0: delta<i64?>()], removed: [1])) ==
-        "delta<list<i64?, 2>>(updated: [0: delta<i64?>()], removed: [1])"
-    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>(value: 7)])) ==
-        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>(value: 7)])"
-    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>()])) ==
-        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>()])"
-    assert convert<str>(delta<dict<str, i64?>>(removed: ["a"])) ==
-        "delta<dict<str, i64?>>(removed: [\"a\"])"
-    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>()], removed: ["b"])) ==
-        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>()], removed: [\"b\"])"
-    assert convert<str>(delta<dict<str, i64?>>(updated: ["a": delta<i64?>(value: 7)], removed: ["b"])) ==
-        "delta<dict<str, i64?>>(updated: [\"a\": delta<i64?>(value: 7)], removed: [\"b\"])"
-    assert format("{}", delta<dict<str, str?>>(updated: ["a": delta<str?>(value: "hi\n")])) ==
-        "delta<dict<str, str?>>(updated: [\"a\": delta<str?>(value: \"hi\\n\")])"
+    assert convert<str>(delta<list<i64?>>(updated: {0: delta<i64?>(value: 7)})) ==
+        "delta<list<i64?>>(updated: {0: delta<i64?>(value: 7)})"
+    assert convert<str>(delta<list<i64?>>(updated: {0: delta<i64?>()})) ==
+        "delta<list<i64?>>(updated: {0: delta<i64?>()})"
+    assert convert<str>(delta<list<i64?>>(removed: {0,})) ==
+        "delta<list<i64?>>(removed: {0,})"
+    assert convert<str>(delta<list<i64?>>(updated: {0: delta<i64?>()}, removed: {1,})) ==
+        "delta<list<i64?>>(updated: {0: delta<i64?>()}, removed: {1,})"
+    assert convert<str>(delta<list<i64?>>(updated: {1: delta<i64?>(value: 7)}, removed: {0,})) ==
+        "delta<list<i64?>>(updated: {1: delta<i64?>(value: 7)}, removed: {0,})"
+    assert convert<str>(delta<list<i64?, 2>>(updated: {0: delta<i64?>()}, removed: {1,})) ==
+        "delta<list<i64?, 2>>(updated: {0: delta<i64?>()}, removed: {1,})"
+    assert convert<str>(delta<dict<str, i64?>>(updated: {"a": delta<i64?>(value: 7)})) ==
+        "delta<dict<str, i64?>>(updated: {\"a\": delta<i64?>(value: 7)})"
+    assert convert<str>(delta<dict<str, i64?>>(updated: {"a": delta<i64?>()})) ==
+        "delta<dict<str, i64?>>(updated: {\"a\": delta<i64?>()})"
+    assert convert<str>(delta<dict<str, i64?>>(removed: {"a",})) ==
+        "delta<dict<str, i64?>>(removed: {\"a\",})"
+    assert convert<str>(delta<dict<str, i64?>>(updated: {"a": delta<i64?>()}, removed: {"b",})) ==
+        "delta<dict<str, i64?>>(updated: {\"a\": delta<i64?>()}, removed: {\"b\",})"
+    assert convert<str>(delta<dict<str, i64?>>(updated: {"a": delta<i64?>(value: 7)}, removed: {"b",})) ==
+        "delta<dict<str, i64?>>(updated: {\"a\": delta<i64?>(value: 7)}, removed: {\"b\",})"
+    assert format("{}", delta<dict<str, str?>>(updated: {"a": delta<str?>(value: "hi\n")})) ==
+        "delta<dict<str, str?>>(updated: {\"a\": delta<str?>(value: \"hi\\n\")})"
     assert convert<str>(delta<list<DeltaTextEntry?>>(
-        updated: [0: delta<DeltaTextEntry?>(value: delta<DeltaTextEntry>(number: 4))])) ==
-        "delta<list<DeltaTextEntry?>>(updated: [0: delta<DeltaTextEntry?>(value: entry 4)])"
-    assert convert<str>(delta<dict<str, list<i64>?>>(updated: ["x": delta<list<i64>?>()])) ==
-        "delta<dict<str, list<i64>?>>(updated: [\"x\": delta<list<i64>?>()])"
+        updated: {0: delta<DeltaTextEntry?>(value: delta<DeltaTextEntry>(number: 4))})) ==
+        "delta<list<DeltaTextEntry?>>(updated: {0: delta<DeltaTextEntry?>(value: entry 4)})"
+    assert convert<str>(delta<dict<str, list<i64>?>>(updated: {"x": delta<list<i64>?>()})) ==
+        "delta<dict<str, list<i64>?>>(updated: {\"x\": delta<list<i64>?>()})"
 }
 
 /**
@@ -263,44 +263,44 @@ test delta_atomic_nullable_member_text {
     assert convert<str>(delta<list<atomic<list<i64>?>>>()) ==
         "delta<list<atomic<list<i64>?>>>()"
     assert convert<str>(delta<list<atomic<list<i64>?>>>(
-        updated: [0: delta<atomic<list<i64>?>>()])) ==
-        "delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>()])"
-    assert convert<str>(delta<list<atomic<list<i64>?>>>(updated: [0: [1, 2]])) ==
-        "delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>(value: [1, 2])])"
-    assert convert<str>(delta<list<atomic<list<i64>?>>>(removed: [1])) ==
-        "delta<list<atomic<list<i64>?>>>(removed: [1])"
+        updated: {0: delta<atomic<list<i64>?>>()})) ==
+        "delta<list<atomic<list<i64>?>>>(updated: {0: delta<atomic<list<i64>?>>()})"
+    assert convert<str>(delta<list<atomic<list<i64>?>>>(updated: {0: [1, 2]})) ==
+        "delta<list<atomic<list<i64>?>>>(updated: {0: delta<atomic<list<i64>?>>(value: [1, 2])})"
+    assert convert<str>(delta<list<atomic<list<i64>?>>>(removed: {1,})) ==
+        "delta<list<atomic<list<i64>?>>>(removed: {1,})"
     assert convert<str>(delta<list<atomic<list<i64>?>>>(
-        updated: [0: delta<atomic<list<i64>?>>()], removed: [1])) ==
-        "delta<list<atomic<list<i64>?>>>(updated: [0: delta<atomic<list<i64>?>>()], removed: [1])"
+        updated: {0: delta<atomic<list<i64>?>>()}, removed: {1,})) ==
+        "delta<list<atomic<list<i64>?>>>(updated: {0: delta<atomic<list<i64>?>>()}, removed: {1,})"
     assert convert<str>(delta<list<atomic<list<i64>?>>>(
-        updated: [1: delta<atomic<list<i64>?>>(value: [1, 2])], removed: [0])) ==
-        "delta<list<atomic<list<i64>?>>>(updated: [1: delta<atomic<list<i64>?>>(value: [1, 2])], removed: [0])"
+        updated: {1: delta<atomic<list<i64>?>>(value: [1, 2])}, removed: {0,})) ==
+        "delta<list<atomic<list<i64>?>>>(updated: {1: delta<atomic<list<i64>?>>(value: [1, 2])}, removed: {0,})"
     assert convert<str>(delta<list<atomic<list<i64>?>, 2>>(
-        updated: [0: delta<atomic<list<i64>?>>()], removed: [1])) ==
-        "delta<list<atomic<list<i64>?>, 2>>(updated: [0: delta<atomic<list<i64>?>>()], removed: [1])"
+        updated: {0: delta<atomic<list<i64>?>>()}, removed: {1,})) ==
+        "delta<list<atomic<list<i64>?>, 2>>(updated: {0: delta<atomic<list<i64>?>>()}, removed: {1,})"
     assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
-        updated: ["a": delta<atomic<list<i64>?>>(value: [1, 2])])) ==
-        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>(value: [1, 2])])"
+        updated: {"a": delta<atomic<list<i64>?>>(value: [1, 2])})) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: {\"a\": delta<atomic<list<i64>?>>(value: [1, 2])})"
     assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
-        updated: ["a": delta<atomic<list<i64>?>>()])) ==
-        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>()])"
-    assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(removed: ["a"])) ==
-        "delta<dict<str, atomic<list<i64>?>>>(removed: [\"a\"])"
+        updated: {"a": delta<atomic<list<i64>?>>()})) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: {\"a\": delta<atomic<list<i64>?>>()})"
+    assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(removed: {"a",})) ==
+        "delta<dict<str, atomic<list<i64>?>>>(removed: {\"a\",})"
     assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
-        updated: ["a": delta<atomic<list<i64>?>>()], removed: ["b"])) ==
-        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>()], removed: [\"b\"])"
+        updated: {"a": delta<atomic<list<i64>?>>()}, removed: {"b",})) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: {\"a\": delta<atomic<list<i64>?>>()}, removed: {\"b\",})"
     assert convert<str>(delta<dict<str, atomic<list<i64>?>>>(
-        updated: ["a": delta<atomic<list<i64>?>>(value: [1, 2])], removed: ["b"])) ==
-        "delta<dict<str, atomic<list<i64>?>>>(updated: [\"a\": delta<atomic<list<i64>?>>(value: [1, 2])], removed: [\"b\"])"
+        updated: {"a": delta<atomic<list<i64>?>>(value: [1, 2])}, removed: {"b",})) ==
+        "delta<dict<str, atomic<list<i64>?>>>(updated: {\"a\": delta<atomic<list<i64>?>>(value: [1, 2])}, removed: {\"b\",})"
     assert convert<str>(delta<dict<str, atomic<tuple<i64, str>?>>>(
-        updated: ["p": delta<atomic<tuple<i64, str>?>>(value: (1, "a"))])) ==
-        "delta<dict<str, atomic<tuple<i64, str>?>>>(updated: [\"p\": delta<atomic<tuple<i64, str>?>>(value: (1, \"a\"))])"
+        updated: {"p": delta<atomic<tuple<i64, str>?>>(value: (1, "a"))})) ==
+        "delta<dict<str, atomic<tuple<i64, str>?>>>(updated: {\"p\": delta<atomic<tuple<i64, str>?>>(value: (1, \"a\"))})"
 }
 
 fn delta_text_nullable_growing_source(step: i64) -> list<i64?> {
     when {
-        if step == 0 { return delta<list<i64?>>(updated: [0: delta<i64?>()], size_modified: 1) }
-        if step == 1 { return delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)]) }
+        if step == 0 { return delta<list<i64?>>(updated: {0: delta<i64?>()}, size_modified: 1) }
+        if step == 1 { return delta<list<i64?>>(updated: {0: delta<i64?>(value: 7)}) }
         return delta<list<i64?>>(size_modified: 0)
     }
 }
@@ -312,9 +312,9 @@ fn delta_text_nullable_growing_view(step: i64) -> str =>
 
 fn delta_text_nullable_fixed_source(step: i64) -> list<i64?, 2> {
     when {
-        if step == 0 { return delta<list<i64?, 2>>(updated: [0: delta<i64?>()]) }
-        if step == 1 { return delta<list<i64?, 2>>(updated: [1: delta<i64?>(value: 7)]) }
-        return delta<list<i64?, 2>>(removed: [0])
+        if step == 0 { return delta<list<i64?, 2>>(updated: {0: delta<i64?>()}) }
+        if step == 1 { return delta<list<i64?, 2>>(updated: {1: delta<i64?>(value: 7)}) }
+        return delta<list<i64?, 2>>(removed: {0,})
     }
 }
 fn delta_text_nullable_fixed_render(values: list<i64?, 2>) -> str {
@@ -336,11 +336,11 @@ Status:
 */
 test delta_text_from_nullable_list_ticks {
     assert eval delta_text_nullable_growing_view(step: [0, 1, 2]) == [
-        "delta<list<i64?>>(updated: [0: delta<i64?>()], size_modified: 1)",
-        "delta<list<i64?>>(updated: [0: delta<i64?>(value: 7)])",
-        "delta<list<i64?>>(removed: [0], size_modified: 0)"]
+        "delta<list<i64?>>(updated: {0: delta<i64?>()}, size_modified: 1)",
+        "delta<list<i64?>>(updated: {0: delta<i64?>(value: 7)})",
+        "delta<list<i64?>>(removed: {0,}, size_modified: 0)"]
     assert eval delta_text_nullable_fixed_view(step: [0, 1, 2]) == [
-        "delta<list<i64?, 2>>(updated: [0: delta<i64?>()])",
-        "delta<list<i64?, 2>>(updated: [1: delta<i64?>(value: 7)])",
-        "delta<list<i64?, 2>>(removed: [0])"]
+        "delta<list<i64?, 2>>(updated: {0: delta<i64?>()})",
+        "delta<list<i64?, 2>>(updated: {1: delta<i64?>(value: 7)})",
+        "delta<list<i64?, 2>>(removed: {0,})"]
 }

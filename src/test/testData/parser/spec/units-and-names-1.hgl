@@ -1,3 +1,19 @@
+module examples.inherited_default_order
+
 abstract struct Fast { speed: i64 = 2 }
 abstract struct Slow { speed: i64 = 1 }
 struct Cruise : Fast, Slow {}
+struct Esiurc : Slow, Fast {}
+
+abstract struct Root { d: i64 = 0 }
+abstract struct Left : Root { d = 1 }
+abstract struct Right : Root {}
+struct LeftRight : Left, Right {}
+struct RightLeft : Right, Left {}
+
+test inherited_default_order {
+    assert Cruise().speed == 1
+    assert Esiurc().speed == 2
+    assert LeftRight().d == 0
+    assert RightLeft().d == 1
+}

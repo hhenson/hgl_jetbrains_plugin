@@ -47,6 +47,7 @@ test least_duration_remainder_by_minus_one_microsecond {
     assert least_duration % 1us == 0us
     assert least_duration % 3us == 1us
     assert least_duration % -3us == -2us
+    assert raises("numeric.out_of_range") { least_duration // -1us }
 }
 
 /**

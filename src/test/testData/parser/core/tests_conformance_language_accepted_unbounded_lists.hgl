@@ -1,0 +1,57 @@
+module conformance.language.accepted part unbounded_lists
+
+# TYPE-10: `list<T, unbounded>` is `list<T>`, the growing list.
+
+# TYPE-10 and FN-15: either spelling matches the same mutable list place.
+const fn grown() -> list<i64, unbounded> {
+    var made: list<i64, unbounded> = []
+    append(made, 4)
+    append(made, 5)
+    return made
+}
+
+/**
+A list written `unbounded` takes `append` as any growing list does.
+
+Rules:
+    TYPE-10, FN-15
+
+Status:
+    agreed
+*/
+test append_to_an_unbounded_list {
+    assert grown() == [4, 5]
+}
+
+const fn first_plain(values: list<i64>) -> i64 => values[0]
+const fn first_unbounded(values: list<i64, unbounded>) -> i64 => values[0]
+
+/**
+An argument of either spelling is given to a parameter of the other.
+
+Rules:
+    TYPE-10
+
+Status:
+    agreed
+*/
+test growing_arguments_use_either_spelling {
+    let explicit: list<i64, unbounded> = [6, 7]
+    let plain: list<i64> = [8, 9]
+    assert first_plain(explicit) == 6
+    assert first_unbounded(plain) == 8
+}
+
+/**
+A parameter written `unbounded` accepts a fixed-size list.
+
+Rules:
+    TYPE-10
+
+Status:
+    agreed
+*/
+test an_unbounded_parameter_accepts_a_fixed_list {
+    let fixed: list<i64, 2> = [4, 5]
+    assert first_unbounded(fixed) == 4
+}

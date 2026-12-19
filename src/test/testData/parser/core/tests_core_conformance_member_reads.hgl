@@ -1,0 +1,72 @@
+module core_conformance part member_reads
+
+struct MemberQuote {
+    bid: f64
+    ask: f64
+    venue: str
+}
+
+/**
+Core's value candidate of `getattr_` reads a struct's field by a constant name, and `quote.bid` binds it.
+The read gives each field's value, whatever the field's type.
+
+Rules:
+    IDX-1, IDX-5, GEN-19, EXPR-7
+
+Status:
+    agreed
+*/
+test a_struct_field_is_read_by_its_constant_name {
+    let quote = MemberQuote(bid: 101.5, ask: 102.0, venue: "XNAS")
+    assert quote.bid == 101.5
+    assert quote.ask == 102.0
+    assert quote.venue == "XNAS"
+}
+
+/**
+Core's value candidate of `getattr_` reads an `error`'s fields by a constant name.
+The message is the text given, and the code is null where none was given.
+
+Rules:
+    IDX-5, GEN-19, EXPR-7
+
+Status:
+    agreed
+*/
+test an_error_field_is_read_by_its_constant_name {
+    let plain = error(message: "bad")
+    let coded = error(message: "bad", code: "convert.invalid")
+    assert plain.message == "bad"
+    assert plain.code == null
+    assert coded.message == "bad"
+    assert coded.code == "convert.invalid"
+}
+
+struct HookQuote {
+    bid: i64
+    ask: i64
+}
+
+fn hook_child_read(quote: HookQuote) -> i64 {
+    when valid(quote.bid) { return quote.bid }
+}
+
+fn hook_child_validity(quote: HookQuote) -> bool {
+    when { return valid(quote.bid) }
+}
+
+/**
+In a hook a struct's child is an endpoint: it is read, and its validity asked, where the node runs.
+A node's `when` that reads `quote.bid` of its input reads the child connection,
+and gets the field the quote holds. `valid(quote.bid)` asks of the child itself.
+
+Rules:
+    IDX-2, GEN-19, ERR-14, TIME-9
+
+Status:
+    agreed
+*/
+test a_hook_reads_a_struct_child_as_an_endpoint {
+    assert eval hook_child_read(quote: [HookQuote(bid: 7, ask: 8)]) == [7]
+    assert eval hook_child_validity(quote: [HookQuote(bid: 7, ask: 8)]) == [true]
+}

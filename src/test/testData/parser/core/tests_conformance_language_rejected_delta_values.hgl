@@ -1,0 +1,158 @@
+module conformance.language.rejected part delta_values
+
+/**
+Reading a property that a dictionary delta lacks rejects.
+
+Rules:
+    TYPE-16, EXPR-7
+
+Status:
+    agreed
+*/
+const fn pages(change: delta<dict<str, i64>>) -> set<str> {
+    # expect-error(name, "member.unknown")
+    return change.added
+}
+
+/**
+An argument that names no property of a dictionary delta rejects.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn ink() -> delta<dict<str, i64>> {
+    # expect-error(name, "delta.argument_name")
+    return delta<dict<str, i64>>(added: {"ink": 2})
+}
+
+/**
+Naming the same delta constructor argument twice rejects at the second name.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn repeat() -> delta<list<i64>> {
+    # expect-error(name, "delta.duplicate_argument")
+    return delta<list<i64>>(removed: {3,}, removed: {7,})
+}
+
+/**
+The optional delta of an atomic nullable list has a different type from the delta of a nullable list.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn hatch(change: delta<atomic<list<i64>?>>) -> delta<list<i64>?> {
+    # expect-error(type, "type.mismatch")
+    return change
+}
+
+/**
+A delta's properties are immutable even when the binding that holds it is mutable.
+
+Rules:
+    TYPE-16, EXPR-3, GEN-20
+
+Status:
+    agreed
+*/
+const fn seal(change: delta<dict<i64, str>>) -> delta<dict<i64, str>> {
+    var next = change
+    # expect-error(name, "binding.immutable")
+    next.removed = {3,}
+    return next
+}
+
+/**
+A nonnullable atomic list's delta is the list type and has no delta constructor.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn spool() -> delta<atomic<list<str>>> {
+    # expect-error(name, "delta.argument_name")
+    return delta<atomic<list<str>>>()
+}
+
+/**
+A concrete signal has no delta type.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn whistle(
+    # expect-error(shape, "delta.unsupported_shape")
+    change: delta<signal>
+) -> bool => true
+
+/**
+A complete dictionary cannot be returned where its own delta type is expected.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn nets(held: dict<i64, str>) -> delta<dict<i64, str>> {
+    # expect-error(type, "type.mismatch")
+    return held
+}
+
+/**
+A constant dictionary delta rejects an update and a removal of the same key.
+Decimal 16 and hexadecimal 0x10 name the same integer key.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn chart() -> delta<dict<i64, str>> {
+    # expect-error(type, "delta.overlap")
+    return delta<dict<i64, str>>(updated: {16: "inlet"}, removed: {0x10,})
+}
+
+/**
+A constant removal at the upper bound of a fixed list rejects.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn pier() -> delta<list<str, 3>> {
+    # expect-error(type, "delta.index_bounds")
+    return delta<list<str, 3>>(removed: {3,})
+}
+
+/**
+A constant negative position in a list delta rejects.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+const fn channel() -> delta<list<str>> {
+    # expect-error(type, "delta.index_bounds")
+    return delta<list<str>>(updated: {-2: "buoy"})
+}

@@ -1,0 +1,189 @@
+module conformance.runtime part test_assertions
+
+fn assertion_doubled(value: i64) -> i64 {
+    when { return value * 2 }
+}
+
+/**
+A trace comparison drops a dense trace's trailing placeholders, then compares presence, data and length.
+`[2]`, `[2, _, _]` and the result of `[1, _]` are one trace. A publication
+one cycle later, a different value, or one publication more or less makes
+the traces differ, and so does a timed entry at another time.
+
+Rules:
+    TST-4, TST-6
+
+Status:
+    agreed
+*/
+test a_trace_comparison_checks_presence_data_and_length {
+    assert eval assertion_doubled(value: [1]) == [2]
+    assert eval assertion_doubled(value: [1]) == [2, _, _]
+    assert eval assertion_doubled(value: [1, _]) == [2]
+    assert eval assertion_doubled(value: [1]) != [_, 2]
+    assert eval assertion_doubled(value: [1]) != [3]
+    assert eval assertion_doubled(value: [1, 2]) != [2]
+    assert eval assertion_doubled(value: [1]) != [2, 4]
+    assert eval assertion_doubled(value: [1, _, 2]) != [2, 4]
+    assert eval assertion_doubled(value: [0s: 1, 2s: 2]) == [0s: 2, 2s: 4]
+    assert eval assertion_doubled(value: [0s: 1, 2s: 2]) != [0s: 2, 1s: 4]
+}
+
+fn assertion_summed(value: f64) -> f64 {
+    when { return value + 0.2 }
+}
+
+/**
+A trace comparison of `f64` publications is exact: no tolerance is implied.
+`0.1 + 0.2` publishes the `f64` nearest 0.30000000000000004, which is not
+the one nearest 0.3.
+
+Rules:
+    TST-4
+
+Status:
+    agreed
+*/
+test a_trace_comparison_of_floats_is_exact {
+    assert eval assertion_summed(value: [0.1]) == [0.30000000000000004]
+    assert eval assertion_summed(value: [0.1]) != [0.3]
+}
+
+struct AssertionTag {
+    label: str
+}
+
+impl const fn eq_(lhs: AssertionTag, rhs: AssertionTag) -> bool => true
+
+fn assertion_tagged(tag: AssertionTag) -> AssertionTag {
+    when all_valid(tag) { return tag }
+}
+
+/**
+A module's candidate of `eq_` does not change how a trace is compared.
+The candidate makes any two tags equal in value code; the trace comparison
+still compares the published data, so a tag with another label differs.
+
+Rules:
+    TST-4
+
+Status:
+    agreed
+*/
+test a_trace_comparison_ignores_a_module_eq_candidate {
+    assert AssertionTag(label: "a") == AssertionTag(label: "b")
+    assert eval assertion_tagged(tag: [AssertionTag(label: "a")]) == [AssertionTag(label: "a")]
+    assert eval assertion_tagged(tag: [AssertionTag(label: "a")]) != [AssertionTag(label: "b")]
+}
+
+fn assertion_running_total(value: i64) -> i64 {
+    state total: i64 = 0
+    when {
+        total += value
+        return total
+    }
+}
+
+/**
+Each eval is a fresh run: a node's state starts over in each.
+Two evals of one call give equal traces, and an eval may be compared with
+another eval.
+
+Rules:
+    TST-8, TST-3
+
+Status:
+    agreed
+*/
+test each_eval_is_a_fresh_run {
+    let first = eval assertion_running_total(value: [1, 2])
+    assert first == [1, 3]
+    let second = eval assertion_running_total(value: [1, 2])
+    assert second == [1, 3]
+    assert first == second
+    assert eval assertion_running_total(value: [5]) == eval assertion_running_total(value: [5, _])
+}
+
+const fn assertion_first_instant(seen: list<tuple<datetime, i64>>) -> datetime => seen[0][0]
+
+const fn assertion_last_instant(seen: list<tuple<datetime, i64>>) -> datetime => seen[-1][0]
+
+/**
+An eval given no start runs from the earliest start, and its configuration bounds the run.
+The trace given to a `const fn` holds each publication's instant. With a
+length of three steps the input at the fourth step is never replayed, and a
+run that publishes nothing gives an empty trace, which is a valid result.
+
+Rules:
+    TST-8, TST-16, RUN-6
+
+Status:
+    agreed
+*/
+test an_eval_runs_from_the_earliest_start_under_its_configuration {
+    let seen = eval assertion_doubled(value: [1, _, 2])
+    assert assertion_first_instant(seen) == earliest_start
+    assert assertion_last_instant(seen) == earliest_start + 2us
+    assert eval{length: 3us} assertion_doubled(value: [1, _, 2, 4]) == [2, _, 4]
+    assert eval{length: 1us} assertion_doubled(value: [_, 5]) == []
+}
+
+fn assertion_quotient(divisor: i64) -> i64 {
+    when { return 7 // divisor }
+}
+
+fn assertion_sink(divisor: i64) {
+    when { let quotient = 7 // divisor }
+}
+
+/**
+An eval of an outputless target stands as a statement, and a failed run is never an empty trace.
+The sink runs and the test goes on. When its run fails, or a target fails
+before it publishes anything, the failure escapes the eval.
+
+Rules:
+    TST-8, TST-10
+
+Status:
+    agreed
+*/
+test an_outputless_eval_stands_as_a_statement {
+    eval assertion_sink(divisor: [1, 7])
+    assert raises("numeric.division_by_zero") { eval assertion_sink(divisor: [1, 0]) }
+    assert raises("numeric.division_by_zero") { eval assertion_quotient(divisor: [0]) }
+}
+
+fn assertion_caught(divisor: i64) -> i64 {
+    let boundary = capture(assertion_quotient, divisor)
+    return boundary.value
+}
+
+/**
+A `raises` block that holds evals runs each once, keeps what it did before its failure, and the test goes on.
+A captured failure is ordinary data in the run and does not escape it; the
+block goes past it, and past a successful eval, to the eval that fails.
+
+Rules:
+    TST-10, TST-8, ERR-7
+
+Status:
+    agreed
+*/
+test a_raises_block_with_evals_goes_on_after_it {
+    var published = 0
+    assert raises("numeric.division_by_zero") {
+        let caught = eval assertion_caught(divisor: [7, 0])
+        published += assertion_count(caught)
+        let seen = eval assertion_quotient(divisor: [1, 7])
+        published += assertion_count(seen)
+        let failed = eval assertion_quotient(divisor: [0])
+    }
+    assert published == 3
+    assert eval assertion_quotient(divisor: [7]) == [1]
+}
+
+const fn assertion_count(seen: list<tuple<datetime, i64>>) -> i64 {
+    var count = 0
+    for entry in seen { count += 1 }
+    return count
+}

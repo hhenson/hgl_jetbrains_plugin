@@ -1,0 +1,27 @@
+module conformance.language.accepted part tagged_results
+
+/**
+Equality of two results compares the tag, then the selected payload: equal
+payloads under one tag are equal, unequal payloads under one tag differ,
+and a success and a failure with the same payload differ.
+
+Rules:
+    ERR-2
+
+Status:
+    agreed
+*/
+test result_equality_compares_tag_then_payload {
+    let success: result<i64, i64> = ok(7)
+    let same_success: result<i64, i64> = ok(7)
+    let other_success: result<i64, i64> = ok(8)
+    let failure: result<i64, i64> = err(7)
+    let same_failure: result<i64, i64> = err(7)
+    let other_failure: result<i64, i64> = err(8)
+    assert success == same_success
+    assert success != other_success
+    assert failure == same_failure
+    assert failure != other_failure
+    assert success != failure
+    assert failure != success
+}

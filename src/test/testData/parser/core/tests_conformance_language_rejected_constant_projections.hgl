@@ -1,0 +1,19 @@
+module conformance.language.rejected part constant_projections
+
+const fn take_fixed(const p: str) -> str => p
+
+/**
+An entry of a `const` parameter is a constant argument only at a constant
+index: `index` is a value of one call, so `items[index]` rejects as the
+argument of a `const` parameter.
+
+Rules:
+    FN-1
+
+Status:
+    agreed
+*/
+const fn indexed(const items: list<str>, index: i64) -> str {
+    # expect-error(type, "argument.constant")
+    return take_fixed(items[index])
+}

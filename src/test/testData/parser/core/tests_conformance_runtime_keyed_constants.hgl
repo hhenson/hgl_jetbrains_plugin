@@ -1,0 +1,36 @@
+module conformance.runtime part keyed_constants
+
+fn republish_members(members: set<i64>) -> set<i64> {
+    when { return members }
+}
+
+fn constant_members() -> set<i64> {
+    let members: set<i64> = {2, 3}
+    return republish_members(members)
+}
+
+fn constant_empty_members() -> set<i64> => {,}
+
+fn constant_empty_book() -> dict<str, i64> => {:}
+
+fn constant_groups() -> dict<str, set<i64>> {
+    let groups: dict<str, set<i64>> = {"both": {2, 3}, "none": {,}}
+    return groups
+}
+
+/**
+An ordinary set or dictionary value becomes one publication where a connection is expected.
+This holds for an empty collection and for nested values.
+
+Rules:
+    FN-3
+
+Status:
+    agreed
+*/
+test constant_keyed_collections_publish_on_graph_start {
+    assert eval constant_members() == [{2, 3}]
+    assert eval constant_empty_members() == [{,}]
+    assert eval constant_empty_book() == [{:}]
+    assert eval constant_groups() == [{"both": {2, 3}, "none": {,}}]
+}

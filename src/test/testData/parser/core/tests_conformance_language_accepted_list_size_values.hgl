@@ -1,0 +1,86 @@
+module conformance.language.accepted part list_size_values
+
+# GEN-7, GEN-13 and TYPE-10: read an inferred extent as a constant.
+const fn size_of<N>(xs: list<i64, N>) -> i64 => N
+const fn n_minus_one<N>(xs: list<i64, N>) -> i64 => N - 1
+const fn last_of_sized<N>(xs: list<i64, N>) -> i64 => xs[N - 1]
+const fn through_a_let<N>(xs: list<i64, N>) -> i64 {
+    let k = N - 1
+    return xs[k]
+}
+
+/**
+An inferred list size is read as a constant.
+
+Rules:
+    GEN-7, GEN-13, TYPE-10
+
+Status:
+    agreed
+*/
+test alone {
+    let xs: list<i64, 3> = [1, 2, 3]
+    assert size_of(xs) == 3
+}
+
+/**
+An inferred list size takes part in arithmetic.
+
+Rules:
+    GEN-7, GEN-13
+
+Status:
+    agreed
+*/
+test in_arithmetic {
+    let xs: list<i64, 3> = [1, 2, 3]
+    let ys: list<i64, 1> = [5]
+    assert n_minus_one(xs) == 2
+    assert n_minus_one(ys) == 0
+}
+
+/**
+An inferred list size indexes the list it was inferred from.
+
+Rules:
+    GEN-7, GEN-13
+
+Status:
+    agreed
+*/
+test in_an_index {
+    let xs: list<i64, 3> = [1, 2, 3]
+    assert last_of_sized(xs) == 3
+}
+
+/**
+A local computed from an inferred list size indexes the list.
+
+Rules:
+    GEN-7, GEN-13
+
+Status:
+    agreed
+*/
+test via_a_let {
+    let xs: list<i64, 3> = [1, 2, 3]
+    assert through_a_let(xs) == 3
+}
+
+const fn add_integer<const k: i64>(x: i64) -> i64 => x + k
+const fn add_duration<const d: duration>(x: duration) -> duration => x + d
+
+/**
+A generic value parameter declared with a type other than a size takes a
+value of that type.
+
+Rules:
+    GEN-13, TYPE-10
+
+Status:
+    agreed
+*/
+test declared_value_types {
+    assert add_integer<4>(3) == 7
+    assert add_duration<4s>(3s) == 7s
+}

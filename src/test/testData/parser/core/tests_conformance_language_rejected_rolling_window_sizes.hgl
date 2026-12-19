@@ -1,0 +1,116 @@
+module conformance.language.rejected part rolling_window_sizes
+
+# Accepted boundary control (TYPE-11): a duration window with a positive
+# maximum and a zero minimum is admitted.
+fn rolling_window_zero_minimum_duration_control(readings: rolling_window<f64, 5s, 0s>) -> bool {
+    when { return all_valid(readings) }
+}
+
+/**
+A rolling window's maximum and minimum must share one constant kind, either
+both tick counts or both durations.
+Mixing a tick-count maximum (`5`) with a duration minimum (`2s`) rejects with
+`type/rolling_window.size_kind` at the offending minimum.
+
+Rules:
+    TYPE-11
+
+Status:
+    agreed
+*/
+fn rolling_window_mixed_size_kinds(
+    readings: rolling_window<
+        f64,
+        5,
+        # expect-error(type, "rolling_window.size_kind")
+        2s
+    >
+) -> bool {
+    when { return all_valid(readings) }
+}
+
+/**
+A rolling window's size must be a tick count or a duration.
+A string literal size (`"5"`) rejects with `type/rolling_window.size_kind` at
+the offending size.
+
+Rules:
+    TYPE-11
+
+Status:
+    agreed
+*/
+fn rolling_window_string_size(
+    readings: rolling_window<
+        f64,
+        # expect-error(type, "rolling_window.size_kind")
+        "5"
+    >
+) -> bool {
+    when { return all_valid(readings) }
+}
+
+/**
+A rolling window of ticks must have a positive tick count.
+A zero tick size (`0`) rejects with `type/rolling_window.size_bounds` at the
+offending size.
+
+Rules:
+    TYPE-11
+
+Status:
+    agreed
+*/
+fn rolling_window_zero_ticks(
+    readings: rolling_window<
+        f64,
+        # expect-error(type, "rolling_window.size_bounds")
+        0
+    >
+) -> bool {
+    when { return all_valid(readings) }
+}
+
+/**
+A rolling window of a duration must have a positive maximum duration, even
+though its minimum may be `0s`.
+A zero maximum duration (`0s`) rejects with `type/rolling_window.size_bounds`
+at the offending size.
+
+Rules:
+    TYPE-11
+
+Status:
+    agreed
+*/
+fn rolling_window_zero_duration_maximum(
+    readings: rolling_window<
+        f64,
+        # expect-error(type, "rolling_window.size_bounds")
+        0s
+    >
+) -> bool {
+    when { return all_valid(readings) }
+}
+
+/**
+A rolling window's minimum cannot exceed its maximum.
+A tick-count window with maximum `3` and minimum `4` rejects with
+`type/rolling_window.size_bounds` at the offending minimum.
+
+Rules:
+    TYPE-11
+
+Status:
+    agreed
+*/
+fn rolling_window_minimum_above_maximum(
+    readings: rolling_window<
+        f64,
+        3,
+        # expect-error(type, "rolling_window.size_bounds")
+        4
+    >
+) -> bool {
+    when { return all_valid(readings) }
+}

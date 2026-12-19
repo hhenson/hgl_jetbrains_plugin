@@ -78,7 +78,7 @@ Zero invalidates the factor, so 3 is scaled by the default of 2. A second
 zero stays silent. The default still applies when value changes to 5.
 
 Rules:
-    FN-6, FN-11, END-4
+    FN-6, FN-11, END-4, LIFT-20
 
 Status:
     agreed

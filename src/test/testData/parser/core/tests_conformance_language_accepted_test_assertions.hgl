@@ -1,0 +1,97 @@
+module conformance.language.accepted part test_assertions
+
+const fn asserted_even(value: i64) -> bool => value % 2 == 0
+
+/**
+An assertion takes a `bool` that its test's value code gives.
+A literal, a negation, a comparison, a `const fn` that returns a `bool`
+and a bound `bool` each stand after `assert`.
+
+Rules:
+    TST-4, TST-3
+
+Status:
+    agreed
+*/
+test an_assertion_takes_a_bool {
+    assert true
+    assert !false
+    assert 1 + 2 == 3
+    assert asserted_even(4)
+    let odd = asserted_even(3)
+    assert !odd
+}
+
+/**
+An assertion compares two `f64` values exactly: no tolerance is implied.
+The sum of `0.1` and `0.2` is the `f64` nearest 0.30000000000000004, which
+is not the one nearest 0.3.
+
+Rules:
+    TST-4
+
+Status:
+    agreed
+*/
+test an_assertion_compares_floats_exactly {
+    assert 0.1 + 0.2 != 0.3
+    assert 0.1 + 0.2 == 0.30000000000000004
+}
+
+const fn asserted_quotient(numerator: i64, divisor: i64) -> i64 => numerator // divisor
+
+const fn asserted_entry(values: list<i64>, index: i64) -> i64 => values[index]
+
+/**
+`assert raises` passes when its block fails with the code it names, and the test goes on after it.
+The block runs once and in the test's own scope: the count it raises before
+its failure stays, one for each block. Each code is an execution code of the
+catalogue, which every module accepts.
+
+Rules:
+    TST-10, TST-11
+
+Status:
+    agreed
+*/
+test a_raises_block_runs_once_and_the_test_goes_on {
+    var runs = 0
+    assert raises("numeric.division_by_zero") {
+        runs += 1
+        let quotient = asserted_quotient(7, 0)
+    }
+    assert runs == 1
+    assert raises("value.index_out_of_range") {
+        runs += 1
+        let entry = asserted_entry([1, 2], 2)
+    }
+    assert runs == 2
+}
+
+const fn asserted_checked(divisor: i64) -> result<i64, error> {
+    if divisor == 0 { return err(error(message: "zero divisor", code: "numeric.division_by_zero")) }
+    return ok(7 // divisor)
+}
+
+const fn asserted_present(value: i64?) -> i64 => value
+
+/**
+A returned Err is ordinary data in a `raises` block, not an escaping failure.
+The block binds an Err with the code `numeric.division_by_zero`, goes past it,
+and then fails with `value.null`, the code the assertion names.
+
+Rules:
+    TST-10, ERR-15
+
+Status:
+    agreed
+*/
+test a_returned_err_does_not_escape_a_raises_block {
+    var past_the_err = false
+    assert raises("value.null") {
+        let held = asserted_checked(0)
+        past_the_err = is_err(held)
+        let read = asserted_present(null)
+    }
+    assert past_the_err
+}

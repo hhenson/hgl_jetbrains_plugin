@@ -1,0 +1,19 @@
+module conformance.bare_alias.reader
+
+use conformance.bare_alias.library as dep
+
+/**
+A bare use before a later local is rejected when the visible name is an import alias.
+
+Rules:
+    UNIT-2, UNIT-10
+
+Status:
+    agreed
+*/
+const fn read_bare_alias_before_local() -> i64 {
+    # expect-error(name, "alias.unqualified")
+    let before = dep
+    let dep = 5
+    return before
+}

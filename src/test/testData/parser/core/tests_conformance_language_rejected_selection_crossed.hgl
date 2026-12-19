@@ -1,0 +1,43 @@
+module conformance.language.rejected part selection_crossed
+
+operator r5_both<A, B>(a: A, b: B) -> str
+impl const fn r5_both<T>(a: T, b: any) -> str => "first"
+impl const fn r5_both(a: any, b: i64) -> str => "second"
+
+operator r6_amb<A, B>(a: A, b: B) -> str
+impl const fn r6_amb<B>(a: i64, b: B) -> str => "first"
+impl const fn r6_amb<A>(a: A, b: i64) -> str => "second"
+
+/**
+R5 compares the arguments one by one. The first candidate widens `b` to `any` and
+the second widens `a`, so each is better at one argument and the call is
+ambiguous, though R6 would rank the second candidate, the concrete one, above
+the first. R6 to R8 are not applied.
+
+Rules:
+    GEN-5, TYPE-8
+
+Status:
+    agreed
+*/
+test crossed_widenings_are_ambiguous_at_r5 {
+    let n: i64 = 1
+    # expect-error(operator, "operator.ambiguous")
+    assert r5_both(n, n) == "second"
+}
+
+/**
+R6 compares the parameters one by one. Each candidate of `r6_amb` is more
+specific at one parameter of `r6_amb(1, 1)`. Neither outranks, no later step
+parts them, and the call is ambiguous.
+
+Rules:
+    GEN-5, GEN-12
+
+Status:
+    agreed
+*/
+test crossed_specificity_is_ambiguous_at_r6 {
+    # expect-error(operator, "operator.ambiguous")
+    assert r6_amb(1, 1) == "first"
+}

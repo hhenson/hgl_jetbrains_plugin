@@ -1,0 +1,82 @@
+module conformance.language.rejected part enum_construction
+
+enum Side { buy, sell }
+
+# Accepted controls (TYPE-7): contextual member lookup with an expected enum
+# type, and constant construction from an in-range number or exact member name.
+const fn enum_construction_controls() -> tuple<Side, Side, Side> {
+    let contextual: Side = .buy
+    let by_number = Side(1)
+    let by_name = Side("buy")
+    return (contextual, by_number, by_name)
+}
+
+/**
+A leading-dot enum member requires an expected enum type from its surrounding
+context. Writing `let side = .buy` with no contextual enum type rejects with
+`type/enum.context_type`.
+
+Rules:
+    TYPE-7
+
+Status:
+    agreed
+*/
+const fn enum_member_without_context() -> i64 {
+    # expect-error(type, "enum.context_type")
+    let side = .buy
+    return 0
+}
+
+/**
+Constant enum construction from an integer requires a member with that number.
+`Side(2)` rejects with `name/member.unknown` at the constant argument when
+`Side` has only members `0` (`buy`) and `1` (`sell`).
+
+Rules:
+    TYPE-7
+
+Status:
+    agreed
+*/
+const fn enum_construction_unknown_number() -> Side {
+    return Side(
+        # expect-error(name, "member.unknown")
+        2
+    )
+}
+
+/**
+Constant enum construction from a string requires an exact, case-sensitive
+member name. `Side("BUY")` rejects with `name/member.unknown` at the constant
+argument when the member is spelled `buy`.
+
+Rules:
+    TYPE-7
+
+Status:
+    agreed
+*/
+const fn enum_construction_unknown_spelling() -> Side {
+    return Side(
+        # expect-error(name, "member.unknown")
+        "BUY"
+    )
+}
+
+/**
+An enum constructor accepts only an `i64` or a `str` argument. `Side(1.5)`
+rejects with `type/type.mismatch`.
+
+Rules:
+    TYPE-7
+
+Status:
+    agreed
+*/
+const fn enum_construction_wrong_argument_type() -> Side {
+    return Side(
+        # expect-error(type, "type.mismatch")
+        1.5
+    )
+}

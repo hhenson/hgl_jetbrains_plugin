@@ -1,0 +1,93 @@
+module conformance.runtime part eval_entry
+
+fn scaled_by(value: i64, const factor: i64) -> i64 => value * factor
+
+fn seeded_count(value: i64, const seed: i64) -> i64 {
+    state total: i64 = seed
+    when {
+        total += 1
+        return total
+    }
+}
+
+/**
+An eval binds a `const` argument once for the run, as an ordinary value.
+Every tick of the temporal input sees the same factor or seed. The entry's
+result is the target's result: the trace holds what the node published, and
+no more.
+
+Rules:
+    CEVAL-1, CEVAL-3, FN-3
+
+Status:
+    agreed
+*/
+test eval_binds_const_arguments_once_for_the_run {
+    assert eval scaled_by(value: [1, _, 3, 3], factor: 5) == [5, _, 15, 15]
+    assert eval seeded_count(value: [7, _, 7], seed: 10) == [11, _, 12]
+    assert eval seeded_count(value: [7, _, 7], seed: 20) == [21, _, 22]
+}
+
+fn asks_for_a_later_wake(value: i64) -> str {
+    inject scheduler
+    when scheduled() { return "woken" }
+    when modified(value) {
+        schedule(scheduler, 4us)
+        return "asked"
+    }
+}
+
+/**
+A run with no field of its configuration set ends when nothing is scheduled.
+The one input tick is at the start. The wake it asks for lies four steps later,
+past every replayed input, and the run goes on to it, and stops after it.
+
+Rules:
+    CEVAL-1, CRUN-2, CAP-4
+
+Status:
+    agreed
+*/
+test an_eval_runs_until_nothing_is_scheduled {
+    assert eval asks_for_a_later_wake(value: [1]) == ["asked", _, _, _, "woken"]
+}
+
+fn replay_target(value: i64) -> i64 => value + 1
+
+/**
+Eval wires one input of the target to its own replay, and the target's result is the entry's.
+The trace holds only the target's publications. A repeated input value
+publishes again, and a silent slot publishes nothing.
+
+Rules:
+    CEVAL-1, CEVAL-2, CEVAL-3
+
+Status:
+    agreed
+*/
+test eval_wires_each_temporal_input_to_a_replay {
+    assert eval replay_target(value: [1, _, 1, 2]) == [2, _, 2, 3]
+}
+
+fn issued_once(const amount: i64 = 3) -> i64 {
+    inject scheduler
+    start { schedule(scheduler, 1us) }
+    when scheduled() { return amount }
+}
+
+/**
+An entry is a temporal function with no temporal parameters, and an eval of
+it gives only its const arguments. One the call leaves out binds its default,
+and one the call gives replaces it. The trace is the entry's one publication,
+a step after the start where its one wake falls, and nothing else.
+
+Rules:
+    RUN-1, TST-5, CEVAL-1, CAP-4
+
+Status:
+    agreed
+*/
+test an_entry_with_only_a_const_parameter_publishes_its_argument {
+    assert eval issued_once() == [_, 3]
+    assert eval issued_once(amount: 7) == [_, 7]
+}

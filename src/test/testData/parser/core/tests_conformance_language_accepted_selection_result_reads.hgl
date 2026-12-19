@@ -1,0 +1,24 @@
+module conformance.language.accepted part selection_result_reads
+
+operator r1_sum3<A, B, C>(a: A, b: B, c: C) -> str
+impl const fn r1_sum3(a: i64, b: i64, c: result<i64, error>) -> str => "reads two"
+impl const fn r1_sum3(a: result<i64, error>, b: result<i64, error>, c: i64) -> str => "reads one"
+
+const fn r1_checked(value: i64) -> result<i64, error> => ok(value)
+
+/**
+R1 prefers the candidate that takes the T of fewer `result` operands, counted
+over the whole call. Given three `result<i64, error>`, the second candidate
+takes the T of the third alone and outranks the first, which takes the T of the
+first two.
+
+Rules:
+    GEN-5, ERR-15
+
+Status:
+    agreed
+*/
+test a_candidate_that_reads_fewer_results_outranks_one_that_reads_more {
+    let r: result<i64, error> = r1_checked(1)
+    assert r1_sum3(r, r, r) == "reads one"
+}

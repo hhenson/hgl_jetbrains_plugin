@@ -1,0 +1,67 @@
+module conformance.runtime part reference_timers
+
+fn alarm_once(input: i64, spare: i64) -> ref i64 {
+    cache ran: bool = false
+    inject alarm
+    start { schedule(alarm, 1us) }
+    when scheduled() {
+        if ran { return spare }
+        ran = true
+        return input
+    }
+}
+
+fn observed_alarm(key: str, input: dict<str, i64>, spare: i64) -> i64 =>
+    follow_item(alarm_once(select_entry(key, input), spare))
+
+/**
+A ref result that designates an ordinary input follows a rebinding without
+another alarm handler run.
+The handler would select the spare input if run again. Its reader
+instead goes silent on the missing entry and then observes the held 8.
+
+Rules:
+    END-10, FN-16, TIME-9, TIME-10
+
+Status:
+    agreed
+*/
+test rebinding_an_alarm_nodes_input_does_not_run_the_handler_again {
+    assert eval observed_alarm(
+        key: ["a", _, "missing", "b"],
+        input: [{"a": 7, "b": 8}, _, _, _],
+        spare: [100, _, _, _],
+    ) == [_, 7, _, 8]
+}
+
+fn scheduled_only(input: i64) -> ref i64 {
+    inject scheduler
+    start { schedule(scheduler, 1us) }
+    when scheduled() { return input }
+}
+
+fn alarm_only(input: i64) -> ref i64 {
+    inject alarm
+    start { schedule(alarm, 1us) }
+    when scheduled() { return input }
+}
+
+fn through_scheduler(input: i64) -> i64 => follow_item(scheduled_only(input))
+
+fn through_alarm(input: i64) -> i64 => follow_item(alarm_only(input))
+
+/**
+A scheduled handler can designate an ordinary input with either timer capability.
+The reader first samples the held 7 when the timer fires and follows
+both later publications, including the repeated 9.
+
+Rules:
+    FN-16, TIME-9, TIME-10
+
+Status:
+    agreed
+*/
+test a_timer_can_designate_an_ordinary_input {
+    assert eval through_scheduler(input: [7, _, 9, _, 9]) == [_, 7, 9, _, 9]
+    assert eval through_alarm(input: [7, _, 9, _, 9]) == [_, 7, 9, _, 9]
+}

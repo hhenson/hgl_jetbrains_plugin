@@ -1,0 +1,21 @@
+module conformance.language.accepted part constant_failures
+
+const fn seven_over_zero() -> i64 => 7 // 0
+
+/**
+Outside a required constant, `7 // 0` fails when it executes: an ordinary
+call of a value helper that evaluates it raises
+`numeric.division_by_zero`, and the module is accepted. The rejected pack's
+field default of the same expression is the required-constant side.
+
+Rules:
+    ERR-9, NUM-3
+
+Status:
+    agreed
+*/
+test a_helper_division_by_zero_raises_when_called {
+    assert raises("numeric.division_by_zero") {
+        let quotient = seven_over_zero()
+    }
+}

@@ -26,12 +26,12 @@ Examples:
         map{join: .outer}(label_key, first, second)
     fn left_labels(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, str> =>
         map{join: .left}(label_key, first, second)
-    assert eval inner_labels(first: [["a": 1, "b": 2]], second: [["b": 3, "c": 4]]) ==
-        [["b": "b"]]
-    assert eval outer_labels(first: [["a": 1, "b": 2]], second: [["b": 3, "c": 4]]) ==
-        [["a": "a", "b": "b", "c": "c"]]
-    assert eval left_labels(first: [["a": 1, "b": 2]], second: [["b": 3, "c": 4]]) ==
-        [["a": "a", "b": "b"]]
+    assert eval inner_labels(first: [{"a": 1, "b": 2}], second: [{"b": 3, "c": 4}]) ==
+        [{"b": "b"}]
+    assert eval outer_labels(first: [{"a": 1, "b": 2}], second: [{"b": 3, "c": 4}]) ==
+        [{"a": "a", "b": "b", "c": "c"}]
+    assert eval left_labels(first: [{"a": 1, "b": 2}], second: [{"b": 3, "c": 4}]) ==
+        [{"a": "a", "b": "b"}]
     ~~~
 
 Rules:
@@ -67,6 +67,8 @@ Apply a function to each key or position as its own child graph.
 An argument of the corresponding parameter's type goes whole to every
 child. A collection of that type is split so each child receives only
 the entry at its key or position. At least one argument must be split.
+A parameter of `T?` also takes a `T` whole and a collection of `T` split;
+a member is never narrowed from `T?` to `T`.
 
 | Split arguments | Result |
 | --- | --- |
@@ -100,7 +102,10 @@ Ticks:
 Validity:
     An entry is valid after its child publishes. With `.outer`, `.left` or
     explicit `keys`, a split input that lacks a child's key or position is
-    invalid until its entry arrives.
+    invalid until its entry arrives. A value function's parameter of `T?`
+    with no default is given null there, and at a fixed-size position
+    whose entry is not valid: a child that another input wakes runs with
+    null there, where a parameter of `T` with no default would wait.
 
 Raises:
     - `operator.no_candidate`: No argument splits, or the split arguments have incompatible collection types.
@@ -119,14 +124,47 @@ Examples:
     fn double_price(price: i64) -> i64 => price * 2
     fn selected_prices(prices: dict<str, i64>, selected: set<str>) -> dict<str, i64> =>
         map{keys: selected}(double_price, prices)
-    assert eval selected_prices(prices: [["west": 2, "east": 3]], selected: [["west"]]) ==
-        [["west": 4]]
+    assert eval selected_prices(prices: [{"west": 2, "east": 3}], selected: [{"west",}]) ==
+        [{"west": 4}]
     ~~~
 
-    A list can gain positions as it changes. The native positional
-    candidate has yet to be implemented.
+    A function that takes a member as nullable is given null at a
+    position that is not valid. Here each list has one valid position.
+
+    ~~~hgl
+    const fn or_zero(item: i64?) -> i64 {
+        if item != null { return item }
+        return 0
+    }
+    const fn sum_or_zero(first: i64?, second: i64?) -> i64 => or_zero(first) + or_zero(second)
+    fn sparse_sums(first: list<i64, 2>, second: list<i64, 2>) -> list<i64, 2> =>
+        map(sum_or_zero, first, second)
+    assert eval sparse_sums(
+        first: [delta<list<i64, 2>>(updated: {0: 1})],
+        second: [delta<list<i64, 2>>(updated: {1: 20})],
+    ) == [[1, 20]]
+    ~~~
+
+    Under `.outer` the same function is given null for a key one
+    dictionary lacks. The native keyed candidate for a parameter of `T?`
+    has yet to be implemented.
 
     ~~~hgl no-run
+    const fn or_zero(item: i64?) -> i64 {
+        if item != null { return item }
+        return 0
+    }
+    const fn sum_or_zero(first: i64?, second: i64?) -> i64 => or_zero(first) + or_zero(second)
+    fn every_sum(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+        map{join: .outer}(sum_or_zero, first, second)
+    assert eval every_sum(first: [{"x": 1, "y": 2}], second: [{"y": 10}]) ==
+        [{"x": 1, "y": 12}]
+    ~~~
+
+    The hgraph target supports one split growing list with a child that
+    returns a result. Here each position publishes twice its input.
+
+    ~~~hgl
     fn double_item(item: i64) -> i64 => item * 2
     fn double_items(items: list<i64>) -> list<i64> => map(double_item, items)
     assert eval double_items(items: [[2, 3]]) == [[4, 6]]
@@ -172,11 +210,55 @@ impl fn map<const N: i64, ...Ps, ...As, const key: str = "key">{
     }
 }
 
+# By position, over lists of one fixed size, for a parameter of `T?` given
+# a `T` or a list of `T`: a call the first candidate does not take. The
+# child is given null at a position whose entry is not valid (MAP-8).
+impl fn map<R, N, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: fn(...{Ps}) -> R, args: ...{As for f without key}) -> list<R, N>
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg], N>} }
+{
+    return [for i in 0..<N:
+        f(...{for arg in arg_keys(Ps):
+            if arg == key { i }
+            else if arg in arg_keys(As) { at_position<Ps[arg]>(args[arg], i) }})]
+}
+
+/**
+Run one child with no result for each fixed position, for a parameter of
+`T?` given a `T` or a list of `T`.
+
+Rules:
+    MAP-2, MAP-8, MAP-10, GEN-6
+*/
+impl fn map<const N: i64, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: fn(...{Ps}), args: ...{As for f without key})
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg], N>} }
+{
+    for i in 0..<N {
+        f(...{for arg in arg_keys(Ps):
+            if arg == key { i }
+            else if arg in arg_keys(As) { at_position<Ps[arg]>(args[arg], i) }})
+    }
+}
+
 # One argument at one position: its entry where it is split, itself where
-# it is whole. The candidates are selected by type. Not exported.
+# it is whole, a function included (FN-17). The selection is built in: a
+# compiler selects it by type. Not exported.
 operator at_position<P, A>(arg: A, const at: i64) -> P
-impl fn at_position<P, N>(arg: list<P, N>, const at: i64) -> P => arg[at]
-impl fn at_position<P>(arg: P, const at: i64) -> P => arg
+
+# What the selection does not take: a `T`, or a list of `T`, for a
+# parameter of `T?` (MAP-2). An entry that is not valid stays not valid,
+# and the child's parameter binds null there (MAP-8, FN-11).
+impl fn at_position<T, N>(arg: list<T, N>, const at: i64) -> T? => arg[at]
+impl fn at_position<T>(arg: T, const at: i64) -> T? => arg
 
 /**
 Combine a collection's valid members into one value.
@@ -253,9 +335,9 @@ Examples:
     ~~~hgl
     fn live_sum(items: list<i64, 3>) -> i64 => reduce(add_, items, 0)
     assert eval live_sum(items: [
-        delta<list<i64, 3>>(updated: [0: 2, 2: 7]),
-        delta<list<i64, 3>>(updated: [1: 4]),
-        delta<list<i64, 3>>(removed: [1]),
+        delta<list<i64, 3>>(updated: {0: 2, 2: 7}),
+        delta<list<i64, 3>>(updated: {1: 4}),
+        delta<list<i64, 3>>(removed: {1,}),
     ]) == [9, 13, 9]
     ~~~
 
@@ -267,8 +349,8 @@ Examples:
     }
     fn nullable_digits(digits: list<i64, 2>) -> i64 => reduce(append_published, digits, 1)
     assert eval nullable_digits(digits: [
-        delta<list<i64, 2>>(updated: [1: 7]),
-        delta<list<i64, 2>>(updated: [0: 2]),
+        delta<list<i64, 2>>(updated: {1: 7}),
+        delta<list<i64, 2>>(updated: {0: 2}),
     ]) == [157, 127]
     ~~~
 
@@ -280,9 +362,9 @@ Examples:
     fn list_digits(digits: list<i64>) -> i64 => reduce(append_digit, digits, 1)
     assert eval list_digits(digits: [
         [],
-        delta<list<i64>>(updated: [0: 2, 2: 7], size_modified: 3),
-        delta<list<i64>>(updated: [1: 4]),
-        delta<list<i64>>(removed: [1])
+        delta<list<i64>>(updated: {0: 2, 2: 7}, size_modified: 3),
+        delta<list<i64>>(updated: {1: 4}),
+        delta<list<i64>>(removed: {1,})
     ]) == [1, 127, 1247, 127]
     ~~~
 
@@ -298,7 +380,7 @@ Examples:
 
     ~~~hgl no-run
     fn set_sum(items: set<i64>) -> i64 => reduce(add_, items, 0)
-    assert eval set_sum(items: [[2, 3]]) == [5]
+    assert eval set_sum(items: [{2, 3}]) == [5]
     ~~~
 
     A dictionary reduces its values. Its native candidate has yet to
@@ -306,7 +388,7 @@ Examples:
 
     ~~~hgl no-run
     fn dictionary_sum(items: dict<str, i64>) -> i64 => reduce(add_, items, 0)
-    assert eval dictionary_sum(items: [["west": 2, "east": 3]]) == [5]
+    assert eval dictionary_sum(items: [{"west": 2, "east": 3}]) == [5]
     ~~~
 
 Rules:
@@ -400,7 +482,8 @@ fn nullable_reduction_member<V>(member: V, wake: signal) -> V? {
         let present = valid(member)
         # The other input can wake a position for its first publication.
         # A later tick of that input alone leaves the member idle.
-        if !valid(out) || present != was_valid || (present && modified(member)) {
+        if !valid(out) || (present && !was_valid) || (!present && was_valid)
+                || (present && modified(member)) {
             was_valid = present
             if valid(member) { return member }
             return null

@@ -1,0 +1,17 @@
+module conformance.language.rejected part constant_failures
+
+/**
+A field's default is a required constant: a default of `7 // 0` fails to
+evaluate and rejects on the field with `constant.failure`. The accepted
+pack's value helper of the same expression raises only when called.
+
+Rules:
+    ERR-9, UNIT-8, NUM-3
+
+Status:
+    agreed
+*/
+struct ZeroDivisorField {
+    # expect-error(type, "constant.failure")
+    quotient: i64 = 7 // 0
+}

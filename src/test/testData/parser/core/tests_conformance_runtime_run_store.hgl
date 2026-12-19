@@ -133,3 +133,28 @@ test a_store_write_does_not_wake_a_reader {
         sample: [true, _, true, _, true],
     )  ==       [   0, _,    7, _,    8]
 }
+
+fn stored_nullable(value: i64?) -> bool {
+    inject global_state
+    when {
+        let missing: result<i64?, error> = get<i64?>(global_state, "absent nullable")
+        put(global_state, "nullable", value)
+        let saved: result<i64?, error> = get<i64?>(global_state, "nullable")
+        return is_err(missing) && is_ok(saved) && saved.value == null
+    }
+}
+
+/**
+Reading an explicitly nullable type `get<i64?>` returns `result<i64?, error>`.
+An absent key gives an error result, while a stored `null` succeeds with
+`saved.value == null`, producing `[true, false]` for `[null, 7]`.
+
+Rules:
+    CAP-6
+
+Status:
+    agreed
+*/
+test a_written_null_is_a_success {
+    assert eval stored_nullable(value: [null, 7]) == [true, false]
+}

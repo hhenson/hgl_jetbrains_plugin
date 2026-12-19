@@ -1,0 +1,111 @@
+module conformance.runtime part tagged_results
+
+const fn signed_outcome(value: i64) -> result<i64, i64> {
+    if value >= 0 { return ok(7) }
+    return err(7)
+}
+
+/**
+A lifted call publishes its whole tagged outcome for each input. Equal
+successes and equal failures each publish again, and the tag alone tells
+the success and the failure with payload 7 apart.
+
+Rules:
+    ERR-2, TYPE-13
+
+Status:
+    agreed
+*/
+test tagged_outcomes_publish_each_repeat {
+    assert eval signed_outcome(value: [1, 1, -1, -1, 1]) ==
+        [ok(7), ok(7), err(7), err(7), ok(7)]
+}
+
+fn tagged_optional_outcome(command: i64) -> result<i64?, error> {
+    inject out
+    when {
+        if command < -1 {
+            invalidate(out)
+        } else if command == -1 {
+            return err(error(message: "bad"))
+        } else if command == 0 {
+            return ok(null)
+        } else {
+            return ok(command)
+        }
+    }
+}
+
+const fn describe_tagged_value(value: result<i64?, error>) -> str {
+    if is_err(value) { return "err:" + value.error.message }
+    let payload: i64? = value.value
+    if payload == null { return "ok:null" }
+    return format("ok:{}", payload)
+}
+
+fn classify_tagged_outcome(probe: bool, outcome: result<i64?, error>) -> str {
+    when modified(probe) && valid([]) {
+        if !valid(outcome) { return "invalid" }
+        let label = describe_tagged_value(outcome)
+        if !modified(outcome) { return "silent:" + label }
+        return label
+    }
+}
+
+fn sample_tagged_outcome(command: i64, probe: bool) -> str =>
+    classify_tagged_outcome(probe, tagged_optional_outcome(command))
+
+fn watch_tagged_outcome(outcome: result<i64?, error>) -> str {
+    when valid([]) {
+        if !valid(outcome) { return "invalid" }
+        return describe_tagged_value(outcome)
+    }
+}
+
+fn observe_tagged_outcome(command: i64) -> str =>
+    watch_tagged_outcome(tagged_optional_outcome(command))
+
+fn classify_nullable_control(probe: bool, value: i64?) -> str {
+    when modified(probe) && valid([]) {
+        if !valid(value) { return "invalid" }
+        let label = if value == null { "null" } else { format("val:{}", value) }
+        if !modified(value) { return "silent:" + label }
+        return label
+    }
+}
+
+fn sample_nullable_control(command: i64, probe: bool) -> str =>
+    classify_nullable_control(probe, invalidatable(command))
+
+/**
+A returned error envelope is a valid ordinary atomic value distinct from
+silence, invalidation and a published null, checked beside the nullable-only
+control (`invalidatable`) from `nullable_branches.hgl`. On the probe trace,
+before publication and after invalidation the endpoint is invalid; on silence
+it stays valid with its retained `ok`, `ok(null)` or `err` value and is not
+modified; a published null is a valid `ok(null)`; and each returned `err`
+publishes atomically as a failure whose message is read under `is_err`. On the
+direct observer trace, silence produces no tick, repeated errors each tick,
+invalidation wakes once as invalid and a second invalidation stays silent.
+
+Rules:
+    TYPE-13, ERR-2, ERR-3
+
+Status:
+    agreed
+*/
+test returned_error_differs_from_silence_invalidation_and_null {
+    assert eval sample_tagged_outcome(
+        command: [        _,      5,           _,         0,                _,        -1,        -1,                 _,        -2,      9],
+        probe:   [     true,   true,        true,      true,             true,      true,      true,              true,      true,   true],
+    ) ==         ["invalid", "ok:5", "silent:ok:5", "ok:null", "silent:ok:null", "err:bad", "err:bad", "silent:err:bad", "invalid", "ok:9"]
+
+    assert eval observe_tagged_outcome(
+        command: [_,      5, _,         0,        -1,        -1,        -2, -2,      9],
+    ) ==         [_, "ok:5", _, "ok:null", "err:bad", "err:bad", "invalid",  _, "ok:9"]
+
+    assert eval sample_nullable_control(
+        command: [        _,       5,            _,      0,             _,        -1,       9],
+        probe:   [     true,    true,         true,   true,          true,      true,    true],
+    ) ==         ["invalid", "val:5", "silent:val:5", "null", "silent:null", "invalid", "val:9"]
+}

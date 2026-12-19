@@ -1,0 +1,19 @@
+module conformance.language.accepted part selection_direct_or_lifted
+
+operator r8_joined<T>(a: T, b: T) -> str
+impl const fn r8_joined(a: i64, b: i64) -> str => "value"
+impl fn r8_joined(a: i64, b: i64) -> str => "graph"
+
+/**
+R8 selects the value candidate in a test's value code, where a value candidate
+and a temporal one take the same parameter types.
+
+Rules:
+    GEN-5, FN-4, TST-3
+
+Status:
+    agreed
+*/
+test value_code_selects_the_value_candidate {
+    assert r8_joined(1, 2) == "value"
+}

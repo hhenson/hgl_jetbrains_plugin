@@ -1,0 +1,181 @@
+module conformance.language.accepted part pack_expansion
+
+struct ExpandedPair<A, B> {
+    first: A
+    second: B
+}
+
+struct ExpandedRow<...Ts> {
+    cells: tuple<...Ts>
+}
+
+struct ExpandedTagged<...Ts> {
+    cells: tuple<str, ...Ts>
+}
+
+const fn expanded_echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
+
+const fn expanded_row<...Ts>(value: tuple<...Ts>) -> ExpandedRow<...Ts> =>
+    ExpandedRow<...Ts>(cells: value)
+
+const fn expanded_pair<...Ts{2}>(value: tuple<...Ts>) -> bool {
+    let pair: ExpandedPair<...Ts>? = null
+    return true
+}
+
+const fn expanded_columns<...Ts>(value: tuple<...list<Ts>>) -> tuple<...list<Ts>> => value
+
+const fn expanded_sample<R, ...Ps>(f: const fn(...{Ps}) -> R, given: tuple<...Ps>) -> bool => true
+
+const fn expanded_sized<...Ks>(kwargs: ...{Ks}) -> bool
+    requires tuple<...Ks> == tuple<i64, str> => true
+
+const fn expanded_after_flag<...Ts>(value: tuple<bool, ...Ts>) -> bool
+    requires tuple<...Ts> == tuple<i64, str> => value[0]
+
+const fn expanded_defaulted<...Ks>(defaults: tuple<...Ks>, kwargs: ...{Ks}) -> bool
+    requires any k in arg_keys(Ks) { k == "size" }
+          && any k in arg_keys(Ks) { k == "side" } => true
+
+const fn expanded_relay<...Us>(xs: tuple<...Us>) -> tuple<...Us> => expanded_echo<...Us>(xs)
+
+const fn expanded_scaled(scale: f64, count: i64) -> f64 => scale
+
+/**
+A type pack is given to a tuple as an expansion, `...` before its name.
+`tuple<...Ts>` is the tuple of the pack's types in their order, and a
+parameter of that type binds the pack from the tuple it is given, the
+empty tuple included. A `let` with no annotation gives its call no place
+to resolve the pack from, so the argument binds it.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+test an_expansion_gives_a_tuple_the_types_of_its_pack {
+    let same = expanded_echo((1, "a"))
+    let same_typed: tuple<i64, str> = same
+    let none = expanded_echo(())
+    let none_typed: tuple<> = none
+    assert same[0] == 1
+    assert same[1] == "a"
+}
+
+/**
+An expansion stands for as many generic arguments as its pack holds,
+among whatever other arguments the list writes.
+`ExpandedRow<...Ts>` is `ExpandedRow<i64, str>` in the instance a pack of
+`i64` and `str` makes, `ExpandedPair<...Ts>` gives `ExpandedPair` the two
+types its pack holds, and `tuple<str, ...Ts>` is a `str` and then the
+pack's types.
+
+Rules:
+    GEN-10
+
+Status:
+    agreed
+*/
+test an_expansion_gives_a_struct_an_argument_for_each_type {
+    let row = expanded_row((1, "a"))
+    let row_typed: ExpandedRow<i64, str> = row
+    let tagged = ExpandedTagged<i64, bool>(cells: ("n", 1, true))
+    assert row.cells[0] == 1
+    assert tagged.cells[2]
+    assert expanded_pair((1, "a"))
+}
+
+/**
+An expansion's pattern is written once for each type its pack holds.
+`tuple<...list<Ts>>` is a tuple of one list for each type, and a
+parameter of that type binds the pack from the lists' element types.
+The pattern is the language's proposed rule.
+
+Rules:
+    GEN-10
+
+Status:
+    proposed
+*/
+test an_expansion_writes_its_pattern_for_each_type {
+    let ints = [1, 2]
+    let names = ["a"]
+    let both = expanded_columns((ints, names))
+    let both_typed: tuple<list<i64>, list<str>> = both
+    assert both[1] == names
+}
+
+/**
+A type that writes an expansion binds its pack to the types the other
+arguments of the list leave. `tuple<bool, ...Ts>` given a `bool`, an
+`i64` and a `str` binds the pack to the last two, which the `requires`
+of `expanded_after_flag` asks for. This is the language's proposed rule.
+
+Rules:
+    GEN-2, GEN-10
+
+Status:
+    proposed
+*/
+test an_expansion_binds_the_types_the_fixed_arguments_leave {
+    assert expanded_after_flag((true, 1, "a"))
+}
+
+/**
+Binding a pack through an expansion decides its types in order, and a
+named pack of the declaration gives it its keys. The tuple makes the
+pack an `i64` and a `str`, and the named arguments `size` and `side`,
+of those types in that order, are admitted. The `requires` of
+`expanded_defaulted` reads the keys: it holds for `size` and `side`, and
+would not for the positions 0 and 1. This is the language's proposed
+rule.
+
+Rules:
+    GEN-2, GEN-10, GEN-17, FN-8
+
+Status:
+    proposed
+*/
+test an_expansion_decides_the_types_a_named_pack_gives_keys {
+    assert expanded_defaulted((0, ""), size: 2, side: "bid")
+}
+
+/**
+An expansion among type arguments gives a pack's types in its order and
+none of its keys. The parameters of `expanded_scaled` make
+`tuple<...Ps>` a `tuple<f64, i64>`, and the named arguments `size` and
+`side` make `tuple<...Ks>` a `tuple<i64, str>`. This is the language's
+proposed rule for a pack that holds its entries under names.
+
+Rules:
+    GEN-10, GEN-17, FN-8
+
+Status:
+    proposed
+*/
+test an_expansion_gives_the_types_of_a_pack_without_its_names {
+    assert expanded_sample(expanded_scaled, (2.0, 3))
+    assert expanded_sized(size: 2, side: "bid")
+}
+
+/**
+An expansion among a call's generic arguments writes the callee's type
+pack whole, and the call is judged where its body is declared.
+`expanded_relay` gives `expanded_echo` its own pack, so its argument is
+the tuple of the callee's pack whatever the pack holds, none included.
+This is the language's proposed rule.
+
+Rules:
+    GEN-7, GEN-8, GEN-10
+
+Status:
+    proposed
+*/
+test an_expansion_writes_the_pack_of_a_call {
+    let relayed = expanded_relay((1, "a"))
+    let relayed_typed: tuple<i64, str> = relayed
+    let none = expanded_relay(())
+    let none_typed: tuple<> = none
+    assert relayed[1] == "a"
+}
