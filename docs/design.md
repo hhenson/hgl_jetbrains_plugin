@@ -489,6 +489,53 @@ The compiler diagnoses reserved type declarations and candidate result guarantee
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
 
+### Parse rejections left to the compiler
+
+`HglExamplesParsingTest` reads every fixture under `src/test/testData/parser`,
+which includes Core's conformance cases. A `# expect-error(parse, "code")`
+annotation requires a parse error on its line, and no other line may have one.
+The editor does not make every rejection the compiler makes: a literal's value,
+an escape, where a string ends and where a documentation comment attaches are
+checked with the compiler's save-time diagnostics. The test names the codes it
+does not require, in `COMPILER_OWNED_PARSE_CODES`, and every other `parse` code
+stays enforced, `syntax.expected_token` and `syntax.unexpected_character`
+among them. A code stays on the list only while a case needs it. The compiler
+rejects each listed case: `hgl test --rejections-only` over Core's `hgl/` and
+`tests/conformance/language/rejected` passes all 625 rejection cases at the
+pinned hgl_core. Issue #260 asks for the editor to flag them.
+
+| Code | Rules | Why the editor leaves it |
+| --- | --- | --- |
+| `date_time.invalid_field` | LEX-11, LEX-19 | A calendar day, hour, minute or offset out of range. The lexer reads the shape; the compiler reads the value. |
+| `date_time.invalid_zone` | LEX-12 | A zone name whose components are not valid. The lexer takes zone characters; the compiler checks the name. |
+| `doc.repeated` | SDOC-1 | A second documentation comment before one declaration. Attachment is the compiler's. |
+| `doc.unattached` | SDOC-1 | A documentation comment that documents nothing. Attachment is the compiler's. |
+| `duration.invalid` | LEX-13, LEX-18 | Units out of order, repeated or with an early fraction. The lexer reads the shape of the run. |
+| `number.float_range` | LEX-7, LEX-20 | A float that rounds to infinity. The value is the compiler's. |
+| `number.integer_range` | LEX-7, LEX-23 | An integer outside the i64 range. The value is the compiler's. |
+| `string.malformed_text_block` | LEX-25 | A `"""` that no line break follows. The lexer reads the block. |
+| `string.unclosed` | LEX-2, LEX-15, LEX-25 | A string with no closing quote on its line, or a text block with none before the end of the file. The lexer reads one string. |
+| `string.unknown_escape` | LEX-2 | A backslash escape the language does not define. Escapes are checked with the string's value. |
+
+`PENDING_FIXTURE_LINES` names fixture lines by their text, where the pinned
+Core text causes an error: `spec_mapping-0.hgl`, the listing in hgl_core's
+`spec/mapping.md`, writes the `impl fn map` candidates for a `T?` parameter
+without the bodies it describes in prose (the compiler's own corpus lists the
+block as pending); and the lines of an unclosed text block in
+`unclosed_text_block.hgl`, which the lexer reads as an empty string and an
+unclosed one so that typing `"""` does not turn the rest of the file into a
+string (see Quotes). An entry that tolerates no error fails the test.
+
+Recovery after an error continues across a line break that the next line's
+leading binary operator continues (LEX-5). A blank line after a binary operator
+ends the statement, and the right operand is not a bare anonymous function
+(FN-10). A `{` that stands for a condition after `if`, or for a function body
+after a blank line, or a cardinality written apart from its pack's type, is one
+error group, so what follows is read as it would be after a correct form. The
+`<` of a container type touches its name (LEX-27). A byte order mark at the
+start of a file is ignored (LEX-16). A configuration parameter may carry `ref`
+or `var`; the compiler rejects the mark (FN-18).
+
 ## Parameter Info
 
 The popup lists the declared signature, generic parameters and `requires`

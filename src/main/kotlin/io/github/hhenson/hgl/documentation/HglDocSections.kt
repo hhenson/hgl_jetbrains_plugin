@@ -51,6 +51,16 @@ internal data class HglDocSection(
         paragraphs().firstOrNull { it.key == name && it.lines.any { line -> !line.docBlank() } }?.let { HglDocSection(null, it.lines) }
 }
 
+/**
+ * A colon-ended summary stays prose (SDOC-3); the compiler's export keeps the lines after it in `summary`
+ * as written. Dedent the indented lines that follow it so their Markdown blocks render, as for source.
+ */
+internal fun summaryLines(lines: List<String>): List<String> {
+    if (lines.firstOrNull()?.trimEnd(' ', '\t')?.endsWith(':') != true) return lines
+    val indented = lines.drop(1).takeWhile { it.docBlank() || it.startsWith("    ") }
+    return listOf(lines[0]) + indented.map { it.removePrefix("    ") } + lines.drop(1 + indented.size)
+}
+
 internal fun docSections(text: String, openingLineIsSummary: Boolean = false): List<HglDocSection> {
     val sections = mutableListOf<HglDocSection>()
     val lines = text.lines()
@@ -71,8 +81,9 @@ internal fun docSections(text: String, openingLineIsSummary: Boolean = false): L
         val body = mutableListOf<String>()
         // A colon-ended summary stays prose. Dedent its contents so that their Markdown blocks still render.
         if (i == 0 && openingLineIsSummary && lines[0].trimEnd(' ', '\t').endsWith(':')) {
-            body += lines[i++]
-            while (i < lines.size && (lines[i].docBlank() || lines[i].startsWith("    "))) body += lines[i++].removePrefix("    ")
+            val indented = lines.drop(1).takeWhile { it.docBlank() || it.startsWith("    ") }.size
+            body += summaryLines(lines.subList(0, 1 + indented))
+            i = 1 + indented
         }
         while (i < lines.size) {
             val line = lines[i]

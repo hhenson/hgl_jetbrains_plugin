@@ -91,7 +91,7 @@ private fun record(item: JsonObject, includeChildren: Boolean = true): ExportedD
         source.required("line").toInt(), source.required("column").toInt())
     val doc = item.get("documentation")?.takeUnless { it.isJsonNull }?.asJsonObject
     val sections = mutableListOf<HglDocSection>()
-    doc?.string("summary")?.takeIf { it.isNotBlank() }?.let { sections += HglDocSection(null, it.lines()) }
+    doc?.string("summary")?.takeIf { it.isNotBlank() }?.let { sections += HglDocSection(null, summaryLines(it.lines())) }
     val descriptions = mutableMapOf<String, String>()
     for (section in doc?.objects("sections").orEmpty()) {
         val heading = section.string("heading")
