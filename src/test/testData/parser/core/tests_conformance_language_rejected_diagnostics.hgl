@@ -1,13 +1,14 @@
 module conformance.language.rejected part diagnostics
 
 /**
-A marked place on a plain value rejects in value code.
+A marked place on a plain value rejects in value code. Its
+`type/format.specifier` diagnostic code is proposed.
 
 Rules:
     DBG-3, FMT-9
 
 Status:
-    agreed
+    proposed
 */
 const fn debug_print_marks_unmarked_value() {
     # expect-error(type, "format.specifier")
@@ -15,13 +16,14 @@ const fn debug_print_marks_unmarked_value() {
 }
 
 /**
-The evaluation-time place rejects in value code.
+The evaluation-time place rejects in value code. Its `type/format.argument`
+diagnostic code is proposed.
 
 Rules:
     DBG-3, FMT-9
 
 Status:
-    agreed
+    proposed
 */
 const fn debug_print_engine_time_in_value_code() {
     # expect-error(type, "format.argument")

@@ -1,0 +1,81 @@
+module conformance.language.rejected part stray_characters
+
+/**
+A character that begins no token, outside strings and comments, is a source
+error. `$` is no token.
+
+Rules:
+    LEX-16
+
+Status:
+    agreed
+*/
+const fn stray_dollar() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let value = 1 $
+    return value
+}
+
+/**
+Identifiers are ASCII, so a letter with an accent after a literal begins no
+token.
+
+Rules:
+    LEX-16, LEX-1
+
+Status:
+    agreed
+*/
+const fn stray_accent() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let value = 1 é
+    return value
+}
+
+/**
+A form feed between tokens is no whitespace: only a space and a tab are.
+
+Rules:
+    LEX-16
+
+Status:
+    agreed
+*/
+const fn stray_form_feed() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let value = 1 
+    return value
+}
+
+/**
+A `\` that ends no line is no continuation and begins no token, a comment
+after it included. The statement ends at its line, so `+ 2` continues it.
+
+Rules:
+    LEX-26, LEX-16
+
+Status:
+    agreed
+*/
+const fn backslash_before_a_comment() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let value = 1 \ # not a continuation
+        + 2
+    return value
+}
+
+/**
+A `\` followed on its line by a token is no continuation and begins no
+token.
+
+Rules:
+    LEX-26, LEX-16
+
+Status:
+    agreed
+*/
+const fn backslash_before_a_token() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let value = 1 \ + 2
+    return value
+}

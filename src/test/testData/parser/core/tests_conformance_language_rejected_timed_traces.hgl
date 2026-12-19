@@ -1,0 +1,48 @@
+module conformance.language.rejected part timed_traces
+
+fn pass_through_i64(value: i64) -> i64 => value
+
+/**
+Constant keys of a timed trace must strictly increase. The later `1s` key
+rejects with `trace.key_order`.
+
+Rules:
+    TST-7
+
+Status:
+    agreed
+*/
+test decreasing_constant_timed_trace_keys {
+    # expect-error(type, "trace.key_order")
+    assert eval pass_through_i64(value: [2s: 7, 1s: 9]) == [2s: 7]
+}
+
+/**
+A timed trace contains no `_` placeholder. The placeholder rejects with
+`trace.placeholder`.
+
+Rules:
+    TST-7
+
+Status:
+    agreed
+*/
+test a_timed_trace_placeholder {
+    # expect-error(type, "trace.placeholder")
+    assert eval pass_through_i64(value: [0s: 7, 2s: _]) == [0s: 7, 2s: 9]
+}
+
+/**
+All inputs and the expectation of one eval use the same dense or timed style.
+A dense input with a timed expectation rejects with `trace.style`.
+
+Rules:
+    TST-7
+
+Status:
+    agreed
+*/
+test dense_input_with_a_timed_expectation {
+    # expect-error(type, "trace.style")
+    assert eval pass_through_i64(value: [7, 9]) == [0s: 7]
+}

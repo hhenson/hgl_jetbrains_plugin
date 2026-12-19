@@ -1,0 +1,257 @@
+module conformance.runtime part lifted_observations
+
+# LIFT-3: a helper that takes a whole list.
+const fn list_total(values: list<f64>) -> f64 {
+    var sum: f64 = 0.0
+    for value in values { sum += value }
+    return sum
+}
+
+/**
+A lifted helper that takes a list is invoked once with the current list.
+The list [1.0, 2.0, 3.0] gives 6.0. A later change of the second element gives
+[1.0, 5.0, 3.0] and 9.0. The helper is not applied to each element.
+
+Rules:
+    LIFT-3, LIFT-1, FN-6, FN-12
+
+Status:
+    agreed
+*/
+test a_lifted_aggregate_helper_is_given_the_whole_list {
+    assert eval list_total(values: [
+        [1.0, 2.0, 3.0],
+        delta<list<f64>>(updated: {1: 5.0}),
+    ]) == [6.0, 9.0]
+}
+
+const fn count_listed(values: list<i64>) -> i64 {
+    var count: i64 = 0
+    for value in values { count += 1 }
+    return count
+}
+
+/**
+A valid unsized list that changes length is used as it then is.
+No length is inferred from an earlier list: the lists of two, three and one
+member give two, three and one.
+
+Rules:
+    LIFT-9, LIFT-1, FN-6, FN-12
+
+Status:
+    agreed
+*/
+test a_lifted_unsized_list_may_change_length {
+    assert eval count_listed(values: [[1, 2], [1, 2, 3], [7]]) == [2, 3, 1]
+}
+
+const fn count_items(values: list<f64>) -> i64 {
+    var count: i64 = 0
+    for value in values { count += 1 }
+    return count
+}
+
+fn list_with_a_missing_child(step: i64) -> list<f64> {
+    when {
+        if step == 0 { return delta<list<f64>>(updated: {1: 2.0}) }
+        if step == 1 { return delta<list<f64>>(updated: {0: 1.0}) }
+        return delta<list<f64>>(updated: {2: 3.0})
+    }
+}
+
+fn items_counted(step: i64) -> i64 => count_items(list_with_a_missing_child(step))
+
+/**
+An unsized list is invoked whole although a child of it is not valid.
+The first list has two positions and holds nothing at the first. A helper that
+counts positions publishes 2. When the missing child arrives it publishes 2
+again, and a third position then gives 3. No length is inferred and no element
+is read alone.
+
+Rules:
+    LIFT-21, LIFT-1, FN-6, FN-12, END-8
+
+Status:
+    agreed
+*/
+test a_lifted_unsized_list_is_not_held_back_by_an_invalid_child {
+    assert eval items_counted(step: [0, 1, 2]) == [2, 2, 3]
+}
+
+const fn with_a_default(value: i64, factor: i64 = 2) -> i64 => value * factor
+
+/**
+A default alone creates no evaluation and no tick.
+The factor never publishes, so it is the default whenever the helper runs.
+The helper runs only where the value ticks: the cycles before and after are
+silent although the fallback is available in each.
+
+Rules:
+    LIFT-8, LIFT-6, FN-6, FN-11
+
+Status:
+    agreed
+*/
+test a_fallback_alone_does_not_tick {
+    assert eval with_a_default(value: [_, _, 3, _, _, 4]) == [_, _, 6, _, _, 8]
+}
+
+struct LiftedQuote {
+    bid: i64
+    ask: i64
+}
+
+# Step 0 writes the bid alone, and step 1 the ask.
+fn write_quote_parts(step: i64) -> LiftedQuote {
+    when {
+        if step == 0 { return delta<LiftedQuote>(bid: 10) }
+        return delta<LiftedQuote>(ask: 15)
+    }
+}
+
+const fn spread_of(quote: LiftedQuote) -> i64 => quote.ask - quote.bid
+
+fn quote_spread(step: i64) -> i64 => spread_of(write_quote_parts(step))
+
+/**
+A struct that is valid but not all valid invokes nothing.
+The bid publishes first, so the quote is valid and its ask holds nothing. Lifting
+does not admit unreadable required data: no spread is published until the ask
+arrives, and then it is the ask less the bid.
+
+Rules:
+    LIFT-11, FN-6, FN-12, END-8
+
+Status:
+    agreed
+*/
+test a_struct_that_is_not_all_valid_is_not_lifted {
+    assert eval quote_spread(step: [0, 1]) == [_, 5]
+}
+
+const fn spread_or_default(
+    trigger: bool,
+    quote: LiftedQuote = LiftedQuote(bid: 0, ask: 1),
+) -> i64 => quote.ask - quote.bid
+
+fn defaulted_spread(trigger: bool, step: i64) -> i64 =>
+    spread_or_default(trigger, write_quote_parts(step))
+
+/**
+A default stands for an input that is not valid, not for a struct that is valid and not all valid.
+The trigger ticks with the quote still invalid and the helper uses the
+default: a spread of 1. When the bid has published, the quote is valid and
+not all valid: the helper is not invoked, and the default does not stand for it.
+The ask completes the quote, and the spread is its own.
+
+Rules:
+    LIFT-12, LIFT-6, FN-11, FN-12, END-8
+
+Status:
+    agreed
+*/
+test a_default_does_not_stand_for_a_struct_that_is_not_all_valid {
+    assert eval defaulted_spread(
+        trigger: [true, true, true],
+        step:    [_,    0,    1],
+    ) == [1, _, 5]
+}
+
+const fn windowed_total(readings: list<i64>) -> i64 => sum_readings(readings)
+
+fn total_of_the_window(reading: i64) -> i64 => windowed_total(collect_readings(reading))
+
+/**
+A window that is not all valid is not lifted.
+After the first reading the window is valid and holds fewer values than its
+minimum: no total is published. From the second reading the totals are 3
+and 6.
+
+Rules:
+    LIFT-11, FN-6, FN-12, TYPE-11, END-9
+
+Status:
+    agreed
+*/
+test a_window_below_its_minimum_is_not_lifted {
+    assert eval total_of_the_window(reading: [1, 2, 3]) == [_, 3, 6]
+}
+
+fn noted_bid_has_no_note(bid: i64) -> bool => note_is_null(write_bid(bid))
+
+/**
+A struct that is all valid with an optional field never published is invoked with that field null.
+The bid publishes and the note never does, so the helper sees a null note.
+
+Rules:
+    LIFT-13, END-7, FN-6, FN-12
+
+Status:
+    agreed
+*/
+test an_unpublished_optional_field_is_null_for_a_lifted_helper {
+    assert eval noted_bid_has_no_note(bid: [5, _, 6]) == [true, _, true]
+}
+
+const fn nullable_probe(trigger: i64, value: f64? = 2.0) -> f64? => value
+
+/**
+At each trigger a nullable parameter with a default publishes what its input holds.
+An input never published gives the declared default, a valid null is a present
+null, and a valid 3.0 is 3.0. The null is data, neither silence nor an invalid input.
+
+Rules:
+    LIFT-16, LIFT-18, LIFT-6, LIFT-7, FN-11
+
+Status:
+    agreed
+*/
+test a_nullable_parameter_with_a_default_publishes_what_its_input_holds {
+    assert eval nullable_probe(trigger: [1, 2, 3], value: [_, null, 3.0]) ==
+        [2.0, null, 3.0]
+}
+
+const fn value_or_zero(value: f64?) -> f64 {
+    if value == null { return 0.0 }
+    return value
+}
+
+/**
+A guarded helper may map a valid null to a value that is not null.
+The null that publishes is the helper's input and gives 0.0. A later 3.0 is
+passed on unchanged.
+
+Rules:
+    LIFT-19, LIFT-18, FN-11
+
+Status:
+    agreed
+*/
+test a_guarded_helper_maps_a_valid_null_to_a_value {
+    assert eval value_or_zero(value: [null, 3.0]) == [0.0, 3.0]
+}
+
+const fn count_null_members(values: list<f64?>) -> i64 {
+    var nulls: i64 = 0
+    for value in values {
+        if value == null { nulls += 1 }
+    }
+    return nulls
+}
+
+/**
+A list whose members are nullable is valid, and is invoked whole with a null member.
+Ordinary list validity adds no condition on the members: type syntax does not
+make `list<f64?>` require every member to hold a value. Two of the four
+members are null.
+
+Rules:
+    LIFT-20, LIFT-1, FN-12
+
+Status:
+    agreed
+*/
+test a_nullable_member_does_not_hold_back_a_list {
+    assert eval count_null_members(values: [[1.0, null, 2.0, null]]) == [2]
+}

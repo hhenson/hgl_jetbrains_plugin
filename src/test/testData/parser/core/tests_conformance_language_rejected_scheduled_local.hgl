@@ -1,0 +1,20 @@
+module conformance.language.rejected part scheduled_local
+
+/**
+A local in an inner block named `scheduled` rejects at its binding. A local
+takes none of the names of the language's forms, in a nested block as in the
+function body.
+
+Rules:
+    UNIT-12
+
+Status:
+    agreed
+*/
+const fn available(indoor: bool) -> i64 {
+    if indoor {
+        # expect-error(name, "name.duplicate")
+        let scheduled = "shed"
+        7
+    } else { 4 }
+}

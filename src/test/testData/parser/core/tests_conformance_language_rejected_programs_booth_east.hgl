@@ -2,15 +2,17 @@ module cold.booth part east
 
 use cold.tables as rates
 
-# A selective import binds an operator only in its own file, and an alias
-# import binds no operator name. With only `use cold.tables as rates` in this
-# sibling part, `impl const fn fee` names no operator and rejects with
-# `impl.unknown_operator`.
-#
-# Rules:
-#     GEN-4, UNIT-1, UNIT-2
-#
-# Status:
-#     agreed; DOC-11 annotation placement is blocked by hgl-compiler#1288
 # expect-error(operator, "impl.unknown_operator")
+/**
+A selective import binds an operator only in its own file, and an alias
+import binds no operator name. With only `use cold.tables as rates` in this
+sibling part, `impl const fn fee` names no operator and rejects with
+`impl.unknown_operator`.
+
+Rules:
+    GEN-4, UNIT-1, UNIT-2
+
+Status:
+    agreed
+*/
 impl const fn fee(s: str) -> i64 => 3

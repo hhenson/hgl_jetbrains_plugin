@@ -1,0 +1,82 @@
+module conformance.language.rejected part endpoint_escapes
+
+# A borrowed endpoint lives for one native call (the language's TIME-9):
+# source gives it no place to be kept past that call, and gives a borrowed
+# position nothing but a temporal input.
+
+/**
+A struct field cannot hold an endpoint.
+An endpoint type stands only as a native value function's parameter, so
+a borrow has no field to outlive its call in.
+
+Rules:
+    LIFT-23, TYPE-12
+
+Status:
+    agreed
+*/
+struct HeldEndpoint {
+    # expect-error(type, "endpoint.position")
+    input: endpoint<i64>
+}
+
+# expect-error(type, "endpoint.position")
+/**
+A value function with a body cannot take an endpoint.
+Only a native value function borrows one; an HGL body could keep it.
+
+Rules:
+    LIFT-23, FN-8
+
+Status:
+    agreed
+*/
+const fn endpoint_kept_by_a_body(input: endpoint<i64>) -> i64 => 1
+
+# expect-error(type, "endpoint.position")
+/**
+A native value function cannot return the endpoint it borrows.
+A result would carry the borrow past the call that supplied it.
+
+Rules:
+    LIFT-23, FN-8
+
+Status:
+    agreed
+*/
+native const fn endpoint_returned(input: endpoint<i64>) -> endpoint<i64>
+
+/**
+A local holding an input's payload is no endpoint to borrow.
+`kept` owns its value; `valid` takes only a temporal input, a child of
+one, or `out`.
+
+Rules:
+    LIFT-15, TIME-9
+
+Status:
+    agreed
+*/
+fn kept_payload_asked_valid(value: i64) -> bool {
+    when valid(value) {
+        let kept = value
+        # expect-error(phase, "endpoint.argument")
+        return valid(kept)
+    }
+}
+
+/**
+A literal is no endpoint to borrow.
+
+Rules:
+    LIFT-15, TIME-9
+
+Status:
+    agreed
+*/
+fn literal_asked_valid(value: i64) -> bool {
+    when valid(value) {
+        # expect-error(phase, "endpoint.argument")
+        return valid(3)
+    }
+}

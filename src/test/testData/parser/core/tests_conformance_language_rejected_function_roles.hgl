@@ -1,0 +1,124 @@
+module conformance.language.rejected part function_roles
+
+# expect-error(name, "name.unknown")
+/**
+Without a declaration of that name, `const(argument)` is no modifier and no
+intrinsic role selection: it is an ordinary call of a name that nothing binds.
+
+Rules:
+    FN-5
+
+Status:
+    agreed
+*/
+const fn const_names_no_function() -> i64 => const(7)
+
+# expect-error(parse, "syntax.expected_token")
+/**
+A bare anonymous function is a whole value: it rejects as the right operand of
+an operator, where it is parenthesized before an operation is applied to it.
+
+Rules:
+    FN-10
+
+Status:
+    agreed
+*/
+const fn bare_function_right_of_operator() -> i64 => 1 + fn(x) => x
+
+# expect-error(parse, "syntax.expected_token")
+/**
+A bare anonymous function rejects as the operand of a prefix operator.
+
+Rules:
+    FN-10
+
+Status:
+    agreed
+*/
+const fn bare_function_under_prefix_operator() -> i64 => -fn(x) => x
+
+/**
+A `state` makes the function a node, whose body holds only its declarations and
+its hooks: the `let` rejects.
+
+Rules:
+    FN-2
+
+Status:
+    agreed
+*/
+fn state_makes_a_node(a: i64) -> i64 {
+    state total: i64 = 0
+    # expect-error(phase, "node.statement")
+    let b = a + 1
+    when modified(a) { return total }
+}
+
+/**
+A `cache` makes the function a node: the `let` rejects.
+
+Rules:
+    FN-2
+
+Status:
+    agreed
+*/
+fn cache_makes_a_node(a: i64) -> i64 {
+    cache seen: i64 = 1
+    # expect-error(phase, "node.statement")
+    let b = a + 1
+    when modified(a) { return seen }
+}
+
+/**
+An `inject` of a capability other than `global_state` makes the function a
+node: the `let` rejects.
+
+Rules:
+    FN-2
+
+Status:
+    agreed
+*/
+fn inject_makes_a_node(a: i64) -> datetime {
+    inject clock
+    # expect-error(phase, "node.statement")
+    let b = a + 1
+    when modified(a) { return clock.evaluation_time }
+}
+
+/**
+A `when` hook makes the function a node: the `let` after it rejects.
+
+Rules:
+    FN-2
+
+Status:
+    agreed
+*/
+fn when_makes_a_node(a: i64) -> i64 {
+    when modified(a) { return a }
+    # expect-error(phase, "node.statement")
+    let b = a + 1
+}
+
+/**
+Classification precedes phase checking, even when the trigger stands in an
+invalid nested position: the `state` inside the `if` is the body's only
+trigger, and it makes the function a node, so the `if` rejects as a statement
+and the `state` as nested.
+
+Rules:
+    FN-2
+
+Status:
+    agreed
+*/
+fn nested_state_makes_a_node(a: i64) {
+    # expect-error(phase, "node.statement")
+    if a > 1 {
+        # expect-error(phase, "node.nested")
+        state total: i64 = 0
+    }
+}

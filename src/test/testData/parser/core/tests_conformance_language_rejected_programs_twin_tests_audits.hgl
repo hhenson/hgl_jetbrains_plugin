@@ -1,0 +1,31 @@
+module twin.audits
+
+/**
+The first of two tests named `twice_named_audit` is accepted; only the later
+one rejects.
+
+Rules:
+    TST-2
+
+Status:
+    agreed
+*/
+test twice_named_audit {
+    assert 1 + 1 == 2
+}
+
+# expect-error(name, "test.duplicate_name")
+/**
+Two tests of one name hold the conditions of `name.duplicate` and of
+`test.duplicate_name`. Each case of the second is a case of the first, so
+the later test rejects with the narrower code.
+
+Rules:
+    ERR-1, TST-2
+
+Status:
+    agreed
+*/
+test twice_named_audit {
+    assert 2 + 2 == 4
+}

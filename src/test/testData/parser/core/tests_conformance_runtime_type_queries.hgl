@@ -56,3 +56,95 @@ test cold_graph_type_query {
     assert eval cold_type_assignment(value: [2, 3]) == [1]
     assert eval unwired_type_label() == ["i64"]
 }
+
+fn labelled(value: i64, probe: bool) -> str {
+    when valid([]) { return convert<str>(type(value)) }
+}
+
+/**
+A handler that requires no valid input queries the type of `value` in each
+cycle the probe ticks, while `value` is silent as well as when it ticks, and
+reads no payload.
+
+Rules:
+    TYPE-18, FMT-5
+
+Status:
+    agreed
+*/
+test node {
+    assert eval labelled(value: [_, 7, _], probe: [true, true, true]) == ["i64", "i64", "i64"]
+}
+
+# TYPE-18: obtaining the declared type never reads an unassigned value.
+const fn declared_kind() -> Type {
+    var count: i64
+    let known = type(count)
+    count = 12
+    return known
+}
+fn graph_declared_kind(value: i64) -> i64 {
+    var count: i64
+    let known = type(count)
+    count = value
+    return count
+}
+
+/**
+The type of a `var` declared with a type and not yet assigned is its
+declared type, in value code and in a graph, and the query reads nothing.
+
+Rules:
+    TYPE-18, EXPR-3
+
+Status:
+    agreed
+*/
+test declared_types_without_values {
+    assert declared_kind() == type(1)
+    var count: i64
+    let known = type(count)
+    count = 12
+    assert convert<str>(known) == "i64"
+    assert type({ var nested: i64
+        nested }) == type(1)
+    assert eval graph_declared_kind(value: [1, 2]) == [1, 2]
+}
+
+# TYPE-18, GEN-7: select each instance's result, never run the operand.
+operator cold_items<T, C>(value: T) -> C
+impl const fn cold_items<T>(value: T) -> list<i64, 2> {
+    assert false
+    return [1, 2]
+}
+impl const fn cold_items(value: i64) -> list<i64, 3> {
+    assert false
+    return [1, 2, 3]
+}
+const fn selected_kind<T>(value: T) -> Type => type(cold_items(value))
+const SELECTED_KIND: Type = selected_kind(1)
+fn selected_graph<T>(value: T) -> str => convert<str>(type(cold_items(value)))
+fn selected_node<T>(value: T) -> str {
+    when valid(value) { return convert<str>(type(cold_items(value))) }
+}
+
+/**
+A type query of an operator call is the result type of the candidate each
+instance selects, and no candidate runs: in value code, in a constant, in a
+graph and in a handler.
+
+Rules:
+    TYPE-18, GEN-7, FMT-5
+
+Status:
+    agreed
+*/
+test instance_selected_query {
+    assert convert<str>(type(cold_items(1))) == "list<i64, 3>"
+    assert convert<str>(selected_kind(1)) == "list<i64, 3>"
+    assert convert<str>(selected_kind(true)) == "list<i64, 2>"
+    assert convert<str>(SELECTED_KIND) == "list<i64, 3>"
+    assert eval selected_graph(value: [1, 2]) == ["list<i64, 3>"]
+    assert eval selected_graph(value: [true]) == ["list<i64, 2>"]
+    assert eval selected_node(value: [1, 2]) == ["list<i64, 3>", "list<i64, 3>"]
+}

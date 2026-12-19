@@ -1,0 +1,243 @@
+module conformance.language.rejected part range_loops
+
+/**
+A range is no value: nothing binds one.
+
+Rules:
+    EXPR-16
+
+Status:
+    agreed
+*/
+test range_is_no_value {
+    # expect-error(parse, "syntax.expected_token")
+    let ranges = 0..<3
+}
+
+const fn take_list(values: list<i64>) -> i64 => 3
+
+/**
+A range is no argument: no parameter takes one.
+
+Rules:
+    EXPR-16
+
+Status:
+    agreed
+*/
+test range_is_no_argument {
+    # expect-error(parse, "syntax.expected_token")
+    assert take_list(0..<3) == 3
+}
+
+/**
+A range is no value an assignment gives.
+
+Rules:
+    EXPR-16
+
+Status:
+    agreed
+*/
+test range_is_no_assigned_value {
+    var values: list<i64> = []
+    # expect-error(parse, "syntax.expected_token")
+    values = 0..<3
+}
+
+/**
+A loop over a range binds one name per pass; two names reject.
+
+Rules:
+    CTRL-12, EXPR-16
+
+Status:
+    agreed
+*/
+test range_has_one_binding {
+    # expect-error(type, "type.mismatch")
+    for i, j in 0..<3 {}
+}
+
+# expect-error(type, "type.mismatch")
+/**
+A range's bounds are `i64`.
+
+Rules:
+    EXPR-16
+
+Status:
+    agreed
+*/
+const fn wrong_bound() -> list<i64> => [for index in "start"..<2: index]
+
+# expect-error(type, "type.mismatch")
+/**
+In value code a loop over a range of three passes is no `list<i64, 4>`.
+
+Rules:
+    EXPR-17
+
+Status:
+    agreed
+*/
+const fn wrong_fixed_size() -> list<i64, 4> => [for index in 0..<3: index]
+
+# expect-error(type, "type.mismatch")
+/**
+In composition a loop over a range of three passes is no connection of
+`list<i64, 2>`.
+
+Rules:
+    EXPR-17
+
+Status:
+    agreed
+*/
+fn wrong_graph_range_size(x: i64) -> list<i64, 2> => [for index in 0..<3: x + index]
+
+# expect-error(type, "type.mismatch")
+/**
+In composition a loop over a connection of `list<i64, 2>` is no connection of
+`list<i64, 3>`.
+
+Rules:
+    EXPR-17
+
+Status:
+    agreed
+*/
+fn wrong_graph_list_size(values: list<i64, 2>) -> list<i64, 3> => [for item in values: item]
+
+const fn triple() -> list<i64, 3> => [10, 20, 30]
+
+# expect-error(type, "type.mismatch")
+/**
+In value code a loop over a `list<i64, 3>` is no `list<i64, 2>`.
+
+Rules:
+    EXPR-17
+
+Status:
+    agreed
+*/
+const fn wrong_value_input_size() -> list<i64, 2> => [for item in triple(): item]
+
+# expect-error(type, "type.mismatch")
+/**
+A loop over a list of a generic size N is no `list<i64, 2>`, which the
+declaration's check finds for any N.
+
+Rules:
+    EXPR-17, GEN-7
+
+Status:
+    agreed
+*/
+const fn to_two<N>(xs: list<i64, N>) -> list<i64, 2> => [for x in xs: x]
+
+# expect-error(type, "type.mismatch")
+/**
+A loop over a list of a generic size N is no `list<i64, N + 1>`.
+
+Rules:
+    EXPR-17, GEN-7
+
+Status:
+    agreed
+*/
+const fn one_more<N>(xs: list<i64, N>) -> list<i64, N + 1> => [for x in xs: x]
+
+/**
+In composition a range's bounds are fixed where the graph is built: a bound
+that is a connection rejects.
+
+Rules:
+    EXPR-16, FN-3
+
+Status:
+    agreed
+*/
+fn live_bound(limit: i64) -> i64 {
+    var total = 0
+    # expect-error(phase, "connection.as_constant")
+    for index in 0..<limit { total = total + index }
+    return total
+}
+
+operator selected_extent<T>(value: T) -> i64
+impl const fn selected_extent<T>(value: T) -> i64 => 5
+impl fn selected_extent(value: i64) -> i64 {
+    when { return value }
+}
+
+fn selected_range_sum<T>(const value: T) -> i64 {
+    var total = 0
+    for index in 0..<selected_extent(value) { total = total + index }
+    return total
+}
+
+/**
+A range bound that an instance's selected temporal candidate makes a
+connection rejects in that instance.
+
+Rules:
+    EXPR-16, FN-3, GEN-7
+
+Status:
+    agreed
+*/
+test bound_settles_to_connection {
+    # expect-error(phase, "connection.as_constant")
+    assert eval selected_range_sum(value: 3) == [3]
+}
+
+operator appears<T>(value: T) -> bool
+impl const fn appears<T>(value: T) -> bool => false
+impl fn appears(value: i64) -> bool {
+    when { return value > 0 }
+}
+
+operator triple_items<T>(value: T) -> list<i64, 3>
+impl const fn triple_items<T>(value: T) -> list<i64, 3> => [10, 20, 30]
+impl fn triple_items(value: i64) -> list<i64, 3> {
+    when { return [value, value + 10, value + 20] }
+}
+
+fn wrong_extent<T>(const value: T) -> list<i64, 2> =>
+    [for item in (if appears(value) { triple_items(value) }): item]
+
+fn wrong_inferred_extent<T>(const value: T) -> list<i64, 2> {
+    let selected = [for item in (if appears(value) { triple_items(value) }): item]
+    return selected
+}
+
+/**
+Where an instance makes the iterable a connection of `list<i64, 3>`, the
+loop's three passes are no `list<i64, 2>` result.
+
+Rules:
+    EXPR-17, GEN-7
+
+Status:
+    agreed
+*/
+test iterable_settles_to_wrong_extent {
+    # expect-error(type, "type.mismatch")
+    assert eval wrong_extent(value: 10) == [[10, 20]]
+}
+
+/**
+A list a loop makes in an instance, bound to a local first, must fit the
+result as the returned loop does.
+
+Rules:
+    EXPR-17, GEN-7
+
+Status:
+    agreed
+*/
+test inferred_extent_must_also_fit_the_result {
+    # expect-error(type, "type.mismatch")
+    assert eval wrong_inferred_extent(value: 10) == [[10, 20]]
+}

@@ -1,0 +1,43 @@
+module conformance.language.rejected part comprehension_phases
+
+# GEN-7 and EXPR-17: the entry's selected candidate decides the category.
+operator phase_entry<T>(tag: T, i: i64) -> i64
+impl const fn phase_entry<T>(tag: T, i: i64) -> i64 => i
+impl fn phase_entry(tag: bool, i: i64) -> i64 {
+    when { return if tag { i } else { i + 1 } }
+}
+
+fn scaled_fixed(x: i64, const factors: list<i64, 2>) -> i64 {
+    return x * factors[0] * factors[1]
+}
+
+fn from_generic_fixed<T>(x: i64, const tag: T) -> i64 =>
+    scaled_fixed(x, [for i in 2..<4: phase_entry(tag, i)])
+
+/**
+Where an instance selects a temporal candidate for the entries, the list the
+loop makes is a connection, which a `const` parameter does not take.
+
+Rules:
+    GEN-7, EXPR-17, FN-3
+
+Status:
+    agreed
+*/
+test a_selected_connection_is_not_configuration {
+    # expect-error(phase, "connection.as_constant")
+    assert eval from_generic_fixed([1, 2], true) == [6, 12]
+}
+
+# expect-error(phase, "connection.as_constant")
+/**
+A loop over a connection of a fixed-size list makes a connection even with
+ordinary entries, which a `const` parameter does not take.
+
+Rules:
+    EXPR-17, FN-3
+
+Status:
+    agreed
+*/
+fn list_connection_is_not_configuration(x: i64, values: list<i64, 2>) -> i64 => scaled_fixed(x, [for value in values: 3])

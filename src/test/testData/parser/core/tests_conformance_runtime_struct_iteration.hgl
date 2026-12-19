@@ -1,0 +1,389 @@
+module conformance.runtime part struct_iteration
+
+# CTRL-12: a `for` over a struct runs its body once for each field.
+
+abstract struct Labelled<T> {
+    label: T
+}
+
+abstract struct Quoted {
+    bid: i64
+}
+
+struct Quote : Labelled<str>, Quoted {
+    ask: f64
+    open: bool
+}
+
+struct Empty {}
+
+struct Flags {
+    ready: bool
+    rank: i64
+}
+
+struct FieldTag<const Kind: Type> {
+    mark: i64
+}
+
+const fn describe(quote: Quote) -> str {
+    var text = ""
+    for name, value in quote {
+        text += name + ":"
+        if name == "label" {
+            text += value + ";"
+        } else if name == "bid" {
+            text += convert<str>(value + 1) + ";"
+        } else if name == "ask" {
+            text += convert<str>(value + 0.5) + ";"
+        } else {
+            if value { text += "yes;" } else { text += "no;" }
+        }
+    }
+    return text
+}
+
+# CTRL-12, GEN-3/7: the category supplies a layout in each instance.
+# FMT-5 selects the text for that pass's actual field type.
+const fn generic_fields<S>(row: S) -> str requires S in struct {
+    var text = ""
+    for name, item in row {
+        text += name
+        text += "="
+        text += format("{}", item)
+        text += ";"
+    }
+    return text
+}
+
+const fn generic_names<S>(row: S) -> str requires S in struct {
+    var text = ""
+    for name in row { text += name }
+    return text
+}
+
+const fn forward_fields<S>(row: S) -> str requires S in struct => generic_fields(row)
+
+# GEN-3, GEN-10, CTRL-15: a value typed as an abstract parent is in
+# `abstract struct`, not `struct`, and its loop visits the parent's fields.
+const fn parent_fields<S>(row: S) -> str requires S in abstract struct {
+    var text = ""
+    for name, item in row {
+        text += name + "=" + format("{}", item) + ";"
+    }
+    return text
+}
+
+const fn as_quoted(row: Quoted) -> str => parent_fields(row)
+const fn as_labelled(row: Labelled<str>) -> str => parent_fields(row)
+
+# GEN-19, CTRL-15: with the pass's constant name, `getattr_` reads the
+# same field of another value, in an ordinary body and a generic one.
+const fn same_fields(left: Flags, right: Flags) -> i64 {
+    var count = 0
+    for name, value in left {
+        if value == getattr_(right, name) { count += 1 }
+    }
+    return count
+}
+
+const fn changed_fields<S>(before: S, after: S) -> str
+    requires S in struct && each T in field_types(S) { ne_(T, T) -> bool }
+{
+    var text = ""
+    for name, value in before {
+        if value != getattr_(after, name) { text += name + ";" }
+    }
+    return text
+}
+
+# GEN-19, GEN-7: a constant name reads a member of a generic struct parameter.
+const fn rank_of<S>(row: S) -> i64 requires S in struct => getattr_(row, "rank")
+
+# CTRL-16: in each instance only the pass whose names match reads both.
+const fn paired_fields<S>(lhs: S, rhs: S) -> str requires S in struct {
+    var text = ""
+    for name, left in lhs {
+        for other, right in rhs {
+            if name == other {
+                text += name + "=" + format("{}", left) + "/" + format("{}", right) + ";"
+            }
+        }
+    }
+    return text
+}
+
+const fn written<T, const Key: T>() -> T => Key
+const fn later<const Key: T, T>(witness: T) -> T => Key
+
+const fn names(quote: Quote) -> str {
+    var text = ""
+    for name in quote { text += written<str, name>() + " " }
+    return text
+}
+
+const fn reflected_types(quote: Quote) -> str {
+    var text = convert<str>(type(quote.ask)) + " "
+    let flags = Flags(ready: true, rank: 1)
+    for name, value in quote {
+        text += written<str, name>() + "=" + convert<str>(type(value)) + ":"
+        for flag, item in flags {
+            text += convert<str>(type(item)) + ","
+        }
+        text += convert<str>(type(value)) + " "
+    }
+    return text + convert<str>(type(quote.label))
+}
+
+const fn describe_by_type(quote: Quote) -> str {
+    var text = ""
+    for name, value in quote {
+        if type(value) == type(1) {
+            let size: i64 = value
+            text += convert<str>(size + 2)
+        } else {
+            let field = value
+            if type(field) == type("") {
+                let venue: str = field
+                text += venue + "!"
+            }
+        }
+    }
+    return text
+}
+
+const fn constant_labels(quote: Quote) -> i64 {
+    var matches = 0
+    for name in quote {
+        switch "bid" {
+            case name:
+                matches += 1
+            default:
+                matches += 0
+        }
+    }
+    return matches
+}
+
+const fn once() -> i64 {
+    var calls = 0
+    for name, value in ({
+        calls += 1
+        Quote(label: "first", bid: 7, ask: 2.5, open: true)
+    }) { }
+    return calls
+}
+
+const fn from_snapshot() -> i64 {
+    var quote = Quote(label: "first", bid: 7, ask: 2.5, open: true)
+    var bid = 0
+    for name, value in quote {
+        quote.bid = 99
+        if name == "bid" { bid = value }
+    }
+    return bid
+}
+
+const fn explicit_read_after_field_assign() -> tuple<i64, i64, i64> {
+    var quote = Quote(label: "first", bid: 7, ask: 2.5, open: true)
+    var bound = 0
+    var attr = 0
+    var dot = 0
+    for name, value in quote {
+        if name == "label" {
+            quote.bid = 99
+        }
+        if name == "bid" {
+            bound = value
+            attr = getattr_(quote, name)
+            dot = quote.bid
+        }
+    }
+    return (bound, attr, dot)
+}
+
+const fn explicit_read_after_rebind() -> tuple<i64, i64> {
+    var quote = Quote(label: "first", bid: 7, ask: 2.5, open: true)
+    var bound = 0
+    var attr = 0
+    for name, value in quote {
+        if name == "label" {
+            quote = Quote(label: "next", bid: 1, ask: 3.5, open: false)
+        }
+        if name == "bid" {
+            bound = value
+            attr = getattr_(quote, name)
+        }
+    }
+    return (bound, attr)
+}
+
+const fn empty(structure: Empty) -> i64 {
+    var count = 0
+    for name in structure { count += 1 }
+    return count
+}
+
+fn hook_names(quote: Quote) -> str {
+    when all_valid(quote) {
+        var text = ""
+        for name, value in quote {
+            if name == "label" { text += written<str, name>() + "=" + value }
+            if name == "bid" { text += convert<str>(value) }
+        }
+        return text
+    }
+}
+
+/**
+A `for` over a struct visits its fields in the struct's order, parents
+first, each pass with the field's name as a constant and its value at its
+own type.
+
+Rules:
+    CTRL-12, CTRL-16, GEN-3, GEN-7, GEN-19, FMT-5
+
+Status:
+    agreed
+*/
+test field_types_and_order {
+    let quote = Quote(label: "first", bid: 7, ask: 2.5, open: true)
+    assert describe(quote) == "label:first;bid:8;ask:3.0;open:yes;"
+    assert names(quote) == "label bid ask open "
+    assert forward_fields(quote) == "label=first;bid=7;ask=2.5;open=true;"
+    assert generic_names(quote) == "labelbidaskopen"
+    assert forward_fields(Empty()) == ""
+    var copies = ""
+    for name in quote {
+        copies += later<name, str>("") + later<name>("") + " "
+    }
+    assert copies == "labellabel bidbid askask openopen "
+    assert constant_labels(quote) == 1
+    assert reflected_types(quote) ==
+        "f64 label=str:bool,i64,str bid=i64:bool,i64,i64 ask=f64:bool,i64,f64 open=bool:bool,i64,bool str"
+    assert describe_by_type(quote) == "first!9"
+    let flags = Flags(ready: true, rank: 2)
+    assert forward_fields(flags) == "ready=true;rank=2;"
+    assert same_fields(flags, Flags(ready: true, rank: 3)) == 1
+    assert rank_of(flags) == 2
+    assert changed_fields(quote, Quote(label: "first", bid: 8, ask: 2.5, open: false)) == "bid;open;"
+    assert paired_fields(flags, Flags(ready: false, rank: 3)) == "ready=true/false;rank=2/3;"
+    var pairs = ""
+    for name in quote {
+        for flag, item in flags {
+            pairs += written<str, (name + "." + flag)>() + " "
+        }
+    }
+    assert pairs == "label.ready label.rank bid.ready bid.rank ask.ready ask.rank open.ready open.rank "
+    for name, value in quote {
+        let marked: FieldTag<type(value)> = FieldTag<type(value)>(mark: 0)
+        if name == "bid" {
+            assert type(marked) == type(FieldTag<type(1)>(mark: 0))
+        }
+        if name == "open" {
+            assert type(marked) == type(FieldTag<type(true)>(mark: 0))
+        }
+    }
+}
+
+/**
+A value typed as an abstract parent is looped over by the parent's fields
+alone.
+
+Rules:
+    GEN-3, GEN-10, CTRL-15
+
+Status:
+    agreed
+*/
+test abstract_parent_fields {
+    let quote = Quote(label: "first", bid: 7, ask: 2.5, open: true)
+    assert as_quoted(quote) == "bid=7;"
+    assert as_labelled(quote) == "label=first;"
+    assert forward_fields(quote) == "label=first;bid=7;ask=2.5;open=true;"
+}
+
+/**
+A `for` over a struct with no field runs no pass.
+
+Rules:
+    CTRL-12
+
+Status:
+    agreed
+*/
+test a_struct_with_no_field_runs_no_pass {
+    assert empty(Empty()) == 0
+}
+
+/**
+A `for` over a struct evaluates the expression after `in` once, before the
+first pass, and an assignment to the place it read changes no pass.
+
+Rules:
+    CTRL-17
+
+Status:
+    agreed
+*/
+test whole_struct_is_held_once {
+    assert once() == 1
+    assert from_snapshot() == 7
+}
+
+/**
+While `value` holds the field from before the first pass, an explicit read
+`getattr_(quote, name)` or `quote.bid` reads `quote` as it is at that point of
+the body, after a field assignment or a rebind in an earlier pass.
+
+Rules:
+    CTRL-17, CTRL-15
+
+Status:
+    agreed
+*/
+test explicit_struct_read_sees_assigned_place {
+    assert explicit_read_after_field_assign() == (7, 99, 99)
+    assert explicit_read_after_rebind() == (7, 1)
+}
+
+/**
+A `for` over a struct in a hook reads the fields of the value the hook
+holds.
+
+Rules:
+    CTRL-12, CTRL-16
+
+Status:
+    agreed
+*/
+test guarded_hook_reads_ordinary_fields {
+    assert eval hook_names([
+        Quote(label: "top", bid: 1, ask: 2.5, open: true),
+        Quote(label: "next", bid: 2, ask: 3.5, open: false),
+    ]) == ["label=top1", "label=next2"]
+}
+
+# SOURCE-1/4, CTRL-12/16: each instance is a source, even when no pass yields.
+fn yield_rank<S>(const row: S) -> str requires S in struct {
+    for name, item in row {
+        if name == "rank" { yield 1s: name + "=" + format("{}", item) }
+    }
+}
+
+/**
+A source that yields from a `for` over a struct finishes when the loop
+ends, though no pass yields. The delay it yields is relative to the run's
+start, which is SOURCE-2's proposed timing, and finishing is SOURCE-4's.
+
+Rules:
+    CTRL-12, CTRL-16, SOURCE-1, SOURCE-2, SOURCE-4
+
+Status:
+    proposed
+*/
+test source_finishes_after_field_traversal {
+    assert eval yield_rank(row: Flags(ready: true, rank: 7)) == [1s: "rank=7"]
+    assert eval yield_rank(row: Empty()) == []
+    assert eval yield_rank(row: Quote(label: "top", bid: 1, ask: 2.5, open: true)) == []
+}

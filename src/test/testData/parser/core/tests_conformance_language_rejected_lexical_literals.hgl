@@ -1,0 +1,597 @@
+module conformance.language.rejected part lexical_literals
+
+/**
+An identifier is ASCII: in `café` the name ends at `caf`, and `é` begins no token
+outside a string, so a local of that name rejects.
+
+Rules:
+    LEX-1, LEX-16
+
+Status:
+    agreed
+*/
+fn non_ascii_in_a_name() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let café = 1
+    return 1
+}
+
+/**
+An identifier cannot begin with a non-ASCII letter: `Ω` begins no token, so a
+local named `Ωmega` rejects.
+
+Rules:
+    LEX-1, LEX-16
+
+Status:
+    agreed
+*/
+fn non_ascii_first_letter() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let Ωmega = 1
+    return 1
+}
+
+# expect-error(parse, "string.unknown_escape")
+/**
+`\q` is no escape, so a string that holds it rejects.
+
+Rules:
+    LEX-2
+
+Status:
+    agreed
+*/
+const UNKNOWN_LETTER_ESCAPE: str = "a\qb"
+
+# expect-error(parse, "string.unknown_escape")
+/**
+There is no `\x` escape: a byte is not written that way, and the string rejects.
+
+Rules:
+    LEX-2
+
+Status:
+    agreed
+*/
+const HEXADECIMAL_BYTE_ESCAPE: str = "\x41"
+
+# expect-error(parse, "string.unknown_escape")
+/**
+`\'` is no escape: a single quote is a plain character.
+
+Rules:
+    LEX-2
+
+Status:
+    agreed
+*/
+const SINGLE_QUOTE_ESCAPE: str = "it\'s"
+
+# expect-error(parse, "string.unknown_escape")
+/**
+`\0` is no escape.
+
+Rules:
+    LEX-2
+
+Status:
+    agreed
+*/
+const NUL_ESCAPE: str = "\0"
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A calendar date that does not exist rejects: 2026 is no leap year, so it has no
+29 February.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_LEAP_DAY: date = @2026-02-29
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A century year that is no leap year has no 29 February: 1900 is not divisible by
+400.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_CENTURY_LEAP_DAY: date = @1900-02-29
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+There is no month 13.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_MONTH_THIRTEEN: date = @2026-13-01
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+There is no month 0.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_MONTH_ZERO: date = @2026-00-10
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+There is no day 0.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_DAY_ZERO: date = @2026-09-00
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+April has thirty days, so 31 April does not exist.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_THIRTY_FIRST_OF_APRIL: date = @2026-04-31
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A time excludes `24:00:00`: the day ends at `23:59:59` and the next begins at
+`00:00:00`.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_HOUR_TWENTY_FOUR: datetime = @2026-09-03T24:00:00Z
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A time of day alone excludes `24:00`.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_TIME_HOUR_TWENTY_FOUR: time = @24:00
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A time excludes the leap second: seconds run from `00` to `59`.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_LEAP_SECOND: datetime = @2026-06-30T23:59:60Z
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+Minutes run from `00` to `59`.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const NO_MINUTE_SIXTY: time = @09:60
+
+# expect-error(parse, "date_time.malformed")
+/**
+`T` is uppercase: a lowercase `t` between the date and the time is no temporal
+form.
+
+Rules:
+    LEX-11, LEX-18
+
+Status:
+    agreed
+*/
+const LOWERCASE_T: datetime = @2026-09-03t09:30Z
+
+# expect-error(parse, "date_time.malformed")
+/**
+`Z` is uppercase: a lowercase `z` ends no temporal form.
+
+Rules:
+    LEX-11, LEX-18
+
+Status:
+    agreed
+*/
+const LOWERCASE_Z: datetime = @2026-09-03T09:30z
+
+# expect-error(type, "type.mismatch")
+/**
+A date and time with no offset is a `civil_datetime`, not an implicit UTC instant,
+so a place that wants a `datetime` rejects it.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+const CIVIL_IS_NOT_AN_INSTANT: datetime = @2026-09-03T09:30
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+An empty zone name is an invalid zone, not a malformed literal.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const EMPTY_ZONE: timezone = @[]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zone name has no leading slash: its first component is empty.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const LEADING_SLASH_ZONE: timezone = @[/Europe]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zone name has no trailing slash: its last component is empty.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const TRAILING_SLASH_ZONE: timezone = @[Europe/]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zone name has no repeated slash: the component between the two is empty.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const REPEATED_SLASH_ZONE: timezone = @[Europe//London]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zone component is not `.`.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const DOT_ZONE: timezone = @[.]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zone component is not `..`.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const DOT_DOT_ZONE: timezone = @[Europe/../London]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zone component is not `.`, whichever place it takes.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const INNER_DOT_ZONE: timezone = @[Europe/./London]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zone name is at most 255 bytes, and this one has 256.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const TOO_LONG_ZONE: timezone = @[aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]
+
+# expect-error(parse, "date_time.invalid_zone")
+/**
+A zoned time rejects a bad zone as a zone does: `@09:30[Europe//London]`.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+const BAD_ZONE_ON_A_TIME: zoned_time = @09:30[Europe//London]
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A UTC offset has hours `00` to `23`, so `+24:00` rejects.
+
+Rules:
+    LEX-19
+
+Status:
+    agreed
+*/
+const OFFSET_HOUR_TWENTY_FOUR: datetime = @2026-09-03T09:30+24:00
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A negative offset has the same hours: `-24:00` rejects.
+
+Rules:
+    LEX-19
+
+Status:
+    agreed
+*/
+const NEGATIVE_OFFSET_HOUR_TWENTY_FOUR: datetime = @2026-09-03T09:30-24:00
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+An offset written with hours only is held to the same range: `+24` rejects.
+
+Rules:
+    LEX-19
+
+Status:
+    agreed
+*/
+const OFFSET_HOURS_ONLY_TWENTY_FOUR: datetime = @2026-09-03T09:30+24
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A UTC offset has minutes `00` to `59`, so `+01:60` rejects.
+
+Rules:
+    LEX-19
+
+Status:
+    agreed
+*/
+const OFFSET_MINUTE_SIXTY: datetime = @2026-09-03T09:30+01:60
+
+# expect-error(parse, "date_time.invalid_field")
+/**
+A zoned date-time's offset is held to the same range: `+25:00` rejects.
+
+Rules:
+    LEX-19
+
+Status:
+    agreed
+*/
+const ZONED_OFFSET_HOUR_TWENTY_FIVE: zoned_datetime = @2026-09-03T09:30+25:00[Europe/London]
+
+# expect-error(parse, "number.float_range")
+/**
+A float literal that rounds to infinity rejects: `1e400` is far above the largest
+f64.
+
+Rules:
+    LEX-20, LEX-7
+
+Status:
+    agreed
+*/
+const FLOAT_ABOVE_THE_RANGE: f64 = 1e400
+
+# expect-error(parse, "number.float_range")
+/**
+`1.7976931348623159e308` is above the halfway point between the largest f64 and
+`2^1024`, so it rounds to infinity and rejects.
+
+Rules:
+    LEX-20, LEX-7
+
+Status:
+    agreed
+*/
+const FLOAT_JUST_ABOVE_THE_LARGEST: f64 = 1.7976931348623159e308
+
+# expect-error(parse, "number.float_range")
+/**
+A float with a fraction that is still above the range rejects: `2.5e308`
+rounds to infinity.
+
+Rules:
+    LEX-20, LEX-7
+
+Status:
+    agreed
+*/
+const FLOAT_WITH_A_FRACTION_ABOVE_THE_RANGE: f64 = 2.5e308
+
+# expect-error(parse, "number.malformed")
+/**
+`0x` with no digit after it has the form of no literal.
+
+Rules:
+    LEX-23, LEX-18
+
+Status:
+    agreed
+*/
+const HEXADECIMAL_PREFIX_ALONE: i64 = 0x
+
+# expect-error(parse, "number.malformed")
+/**
+`0b` with no digit after it has the form of no literal.
+
+Rules:
+    LEX-23, LEX-18
+
+Status:
+    agreed
+*/
+const BINARY_PREFIX_ALONE: i64 = 0b
+
+# expect-error(parse, "number.malformed")
+/**
+`2` is no binary digit, so `0b102` has the form of no literal.
+
+Rules:
+    LEX-23, LEX-18
+
+Status:
+    agreed
+*/
+const BINARY_DIGIT_OUT_OF_RANGE: i64 = 0b102
+
+# expect-error(parse, "number.malformed")
+/**
+The prefix letter is lowercase: `0XFF` has the form of no literal.
+
+Rules:
+    LEX-23, LEX-18
+
+Status:
+    agreed
+*/
+const UPPERCASE_HEXADECIMAL_PREFIX: i64 = 0XFF
+
+# expect-error(parse, "number.malformed")
+/**
+The prefix letter is lowercase: `0B1` has the form of no literal.
+
+Rules:
+    LEX-23, LEX-18
+
+Status:
+    agreed
+*/
+const UPPERCASE_BINARY_PREFIX: i64 = 0B1
+
+# expect-error(parse, "number.malformed")
+/**
+`g` is no hexadecimal digit, so `0x1g` has the form of no literal.
+
+Rules:
+    LEX-23, LEX-18
+
+Status:
+    agreed
+*/
+const HEXADECIMAL_DIGIT_OUT_OF_RANGE: i64 = 0x1g
+
+# expect-error(parse, "number.malformed")
+/**
+A hexadecimal literal is no duration candidate: the `s` after `0x1` ends no
+duration, and the run has the form of no literal.
+
+Rules:
+    LEX-23, LEX-18, LEX-8
+
+Status:
+    agreed
+*/
+const HEXADECIMAL_IS_NO_DURATION: i64 = 0x1s
+
+# expect-error(parse, "number.malformed")
+/**
+A binary literal is no duration candidate: `0b1m` is not one minute.
+
+Rules:
+    LEX-23, LEX-18, LEX-8
+
+Status:
+    agreed
+*/
+const BINARY_IS_NO_DURATION: i64 = 0b1m
+
+# expect-error(parse, "number.malformed")
+/**
+A `_` stands between two digits, so one right after the prefix has the form of no
+literal.
+
+Rules:
+    LEX-23, LEX-22, LEX-18
+
+Status:
+    agreed
+*/
+const SEPARATOR_AFTER_HEXADECIMAL_PREFIX: i64 = 0x_1
+
+# expect-error(parse, "number.integer_range")
+/**
+A hexadecimal literal is held to the i64 range: `0xFFFF_FFFF_FFFF_FFFF` is
+`2^64 - 1` and rejects.
+
+Rules:
+    LEX-23, LEX-7
+
+Status:
+    agreed
+*/
+const HEXADECIMAL_ABOVE_THE_RANGE: i64 = 0xFFFF_FFFF_FFFF_FFFF
+
+# expect-error(parse, "number.integer_range")
+/**
+`0x8000_0000_0000_0000` is `2^63`, which is admitted only as the direct operand
+of a unary minus. Alone, it rejects.
+
+Rules:
+    LEX-23, LEX-7
+
+Status:
+    agreed
+*/
+const HEXADECIMAL_TWO_TO_THE_SIXTY_THREE: i64 = 0x8000_0000_0000_0000
+
+# expect-error(parse, "number.integer_range")
+/**
+A binary literal is held to the i64 range too: sixty-four ones are `2^64 - 1`.
+
+Rules:
+    LEX-23, LEX-7
+
+Status:
+    agreed
+*/
+const BINARY_ABOVE_THE_RANGE: i64 = 0b1111111111111111111111111111111111111111111111111111111111111111

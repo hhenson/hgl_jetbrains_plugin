@@ -55,7 +55,7 @@ Status:
 */
 test type_pack_and_value_slot_resolve_type_by_kind {
     const Type: i64 = 5
-    const fn labels<...Parts>(record: tuple<Parts>) -> tuple<Parts> => record
+    const fn labels<...Parts>(record: tuple<...Parts>) -> tuple<...Parts> => record
     const fn lane<const Index: i64>(base: i64) -> i64 => base + Index
     const fn matched() -> bool {
         let pair = labels<Type, str>((type(11), "jetty"))

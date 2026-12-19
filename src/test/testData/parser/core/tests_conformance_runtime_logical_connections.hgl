@@ -1,0 +1,96 @@
+module conformance.runtime part logical_connections
+
+# EXPR-6, OPS-5, FN-6: Boolean symbols in composition use the same
+# inputs, admission and ticks as their named operators.
+# `negated` is declared in expression_forms.hgl.
+fn both(left: bool, right: bool) -> bool => left && right
+fn either(left: bool, right: bool) -> bool => left || right
+fn three(a: bool, b: bool, c: bool) -> bool => a && b && c
+fn any_of_three(a: bool, b: bool, c: bool) -> bool => a || b || c
+fn grouped(a: bool, b: bool, c: bool) -> bool => (a && b) && c
+fn masked_or_negated(value: bool, const mask: bool) -> bool => (value && mask) || !value
+fn named_chain(a: bool, b: bool, c: bool) -> bool => all_(a, b, c)
+
+# GEN-7: the selected edge makes the no-else expression a connection
+# of bool in this instance, so its enclosing chain can select all_.
+operator edge<T>(input: T) -> bool
+impl const fn edge<T>(input: T) -> bool => true
+impl fn edge(input: i64) -> bool { when { return true } }
+fn deferred<T>(const input: T, value: bool) -> bool => !(value && (if edge(input) { true }) && true)
+fn concrete(value: bool) -> bool => deferred(1, value)
+
+fn scalar_branch(const input: list<i64>) -> bool => true || input[0] > 0
+fn scalar_graph() -> bool => scalar_branch([])
+
+operator scalar_kind<T>(value: T) -> bool
+impl const fn scalar_kind<T>(value: T) -> bool => false
+impl const fn scalar_kind(value: i64) -> bool => true
+
+fn guarded_scalar_kind(const value: i64?) -> bool {
+    if !(value == null) { return scalar_kind(value) }
+    return false
+}
+
+fn guarded_graph() -> bool => guarded_scalar_kind(1)
+
+/**
+`&&`, `||` and `!` over connections are lifted calls that publish from the
+current operands in each cycle.
+
+Rules:
+    EXPR-6, OPS-5, FN-6
+
+Status:
+    agreed
+*/
+test boolean_symbols_on_connections {
+    assert eval both(left: [true, true], right: [true, false]) == [true, false]
+    assert eval either(left: [false, false], right: [true, false]) == [true, false]
+    assert eval negated(value: [true, false]) == [false, true]
+    assert eval three(a: [true], b: [true], c: [true]) == [true]
+}
+
+/**
+Over connections no operand short-circuits: the call publishes once every
+operand is valid, and in each cycle that any operand ticks. A chain is
+`all_` or `any_` over its operands, and an ordinary operand is configuration.
+In a generic instance a selected temporal candidate makes the no-else `if` a
+connection, and the chain around it is lifted likewise.
+
+Rules:
+    EXPR-6, OPS-5, GEN-7
+
+Status:
+    agreed
+*/
+test all_connected_operands_participate {
+    assert eval both(left: [false, _, true, _], right: [_, true, _, false]) == [_, false, true, false]
+    assert eval either(left: [true, _, false, _], right: [_, false, _, true]) == [_, true, false, true]
+    assert eval three(a: [false, _, true, _], b: [true, _, _, false], c: [_, true, _, _]) == [_, false, true, false]
+    assert eval any_of_three(a: [true, _, false, _], b: [false, _, _, true], c: [_, false, _, _]) == [_, true, false, true]
+    assert eval grouped(a: [true], b: [true], c: [false]) == [false]
+    assert eval named_chain(a: [true], b: [true], c: [false]) == [false]
+    assert eval masked_or_negated(value: [true, false, false], mask: false) == [false, true, true]
+    assert eval concrete(value: [true, false]) == [false, true]
+}
+
+/**
+In value code and over ordinary values in a graph, `&&` and `||`
+short-circuit left to right: the read of an empty list's first entry is
+never made.
+
+Rules:
+    EXPR-6, OPS-5, FN-6
+
+Status:
+    agreed
+*/
+test scalar_symbols_still_short_circuit {
+    let empty: list<i64> = []
+    assert !(false && empty[0] > 0)
+    assert true || empty[0] > 0
+    assert all_(true, true, true)
+    assert !any_(false, false, false)
+    assert eval scalar_graph() == [true]
+    assert eval guarded_graph() == [true]
+}

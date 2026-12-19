@@ -1,0 +1,237 @@
+module conformance.language.rejected part assignment_places
+
+struct CrateLine {
+    qty: i64
+    price: f64
+}
+
+struct CrateBook {
+    rows: list<CrateLine>
+}
+
+/**
+An element of a parameter that is not `var` is not assigned.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_parameter_element(entries: list<i64>) -> list<i64> {
+    # expect-error(name, "binding.immutable")
+    entries[0] = 7
+    return entries
+}
+
+/**
+A parameter that is not `var` is read-only all the way down.
+The place is a member of an element of one of its fields.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_parameter_member(book: CrateBook) -> CrateBook {
+    # expect-error(name, "binding.immutable")
+    book.rows[0].qty = 7
+    return book
+}
+
+/**
+An element of a `let` is not assigned.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_let_element(entries: list<i64>) -> list<i64> {
+    let next = entries
+    # expect-error(name, "binding.immutable")
+    next[0] = 7
+    return next
+}
+
+/**
+A key of a dictionary held by a `let` is not added.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_let_key(counts: dict<str, i64>) -> dict<str, i64> {
+    let next = counts
+    # expect-error(name, "binding.immutable")
+    next["nuts"] = 7
+    return next
+}
+
+/**
+A field of a `let` is not assigned.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_let_field(line: CrateLine) -> CrateLine {
+    let next = line
+    # expect-error(name, "binding.immutable")
+    next.qty = 7
+    return next
+}
+
+/**
+A field of an iteration binding is not assigned, though the list it walks is
+held by a `var`.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_iteration_field(book: CrateBook) -> CrateBook {
+    var next = book
+    for row in next.rows {
+        # expect-error(name, "binding.immutable")
+        row.qty = 7
+    }
+    return next
+}
+
+/**
+An element of an iteration binding is not assigned.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_iteration_element(grid: list<list<i64>>) -> list<list<i64>> {
+    var next = grid
+    for row in next {
+        # expect-error(name, "binding.immutable")
+        row[0] = 7
+    }
+    return next
+}
+
+/**
+In composition, an element of a parameter that is not `var` is not assigned.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+fn assigned_graph_input(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
+    # expect-error(name, "binding.immutable")
+    prices[1] = by
+    return prices
+}
+
+/**
+In a hook, a field of an input is not assigned.
+The header admits every field, so nothing else rejects.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+fn assigned_hook_input(line: CrateLine) -> i64 {
+    when all_valid(line) {
+        # expect-error(name, "binding.immutable")
+        line.qty = 7
+        return line.qty
+    }
+}
+
+/**
+A property of a capability is not assigned.
+
+Rules:
+    GEN-20, TIME-8
+
+Status:
+    agreed
+*/
+fn assigned_clock_property(value: i64) -> i64 {
+    inject clock
+    when modified(value) {
+        # expect-error(name, "binding.immutable")
+        clock.evaluation_time = clock.evaluation_time
+        return value
+    }
+}
+
+/**
+The value written to a field is of the field's type.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_wrong_field_value(var line: CrateLine) -> CrateLine {
+    # expect-error(type, "type.mismatch")
+    line.qty = "seven"
+    return line
+}
+
+/**
+The value written to a list element is of the element type.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_wrong_element_value(var entries: list<i64>) -> list<i64> {
+    # expect-error(type, "type.mismatch")
+    entries[0] = "seven"
+    return entries
+}
+
+/**
+The key of a dictionary write is of the dictionary's key type.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_wrong_key(var counts: dict<str, i64>) -> dict<str, i64> {
+    # expect-error(type, "type.mismatch")
+    counts[1] = 2
+    return counts
+}
+
+/**
+The value of a dictionary write is of the dictionary's value type.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+const fn assigned_wrong_entry_value(var counts: dict<str, i64>) -> dict<str, i64> {
+    # expect-error(type, "type.mismatch")
+    counts["nuts"] = "seven"
+    return counts
+}

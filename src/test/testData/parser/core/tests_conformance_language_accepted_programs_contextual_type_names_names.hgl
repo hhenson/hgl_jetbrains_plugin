@@ -1,0 +1,47 @@
+module conformance.contextual_type_names.names
+
+# A module of its own: `conformance.language.accepted` has test-local
+# helpers named `Type`, which a module-level `Type` would hide (TST-2).
+
+# LEX-10, TYPE-18: Type remains a field, enum member and argument label.
+struct NamedMember { Type: i64 }
+enum NamedChoice { Type }
+/**
+`Type` is an ordinary identifier as a field's name and an enum member's.
+
+Rules:
+    TYPE-18, LEX-10
+
+Status:
+    agreed
+*/
+test type_member_names {
+    let value = NamedMember(Type: 12)
+    assert value.Type == 12
+    assert NamedChoice.Type == NamedChoice.Type
+}
+
+# TYPE-18, LEX-10: names in one program keep their value/member roles while
+# a type annotation Type always names the descriptor type.
+const fn Type(Type: i64) -> i64 => Type + 1
+struct TypedMember { Type: Type }
+/**
+`Type` names a function, a parameter, a local and a field, while the
+annotation `Type` names the type of types.
+
+Rules:
+    TYPE-18, LEX-10
+
+Status:
+    agreed
+*/
+test contextual_type_names {
+    let answer = Type(41)
+    let Type = answer
+    let value = TypedMember(Type: type(1))
+    let descriptor: Type = type(Type)
+    assert Type == 42
+    assert value.Type == descriptor
+    assert NamedChoice.Type == NamedChoice.Type
+    assert convert<str>(descriptor) == "i64"
+}

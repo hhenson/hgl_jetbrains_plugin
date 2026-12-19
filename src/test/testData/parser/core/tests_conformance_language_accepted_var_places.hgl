@@ -1,0 +1,59 @@
+module conformance.language.accepted part var_places
+
+# FN-15: `list<bool>` element places, failures and evaluation order.
+const fn set_flag_then_fail(var v: bool) {
+    v = true
+    let missing = [1][5]
+}
+
+const fn set_flag_with(var v: bool, next: bool) {
+    v = next
+}
+
+/**
+A call that fails keeps what its `var` parameter held when it failed. An
+index outside the list fails where it is evaluated, before a later argument.
+The parameter's first value is the place's once every argument is
+evaluated, an argument that changes the place included, so the write goes
+to the list that argument left, and fails where that list has no element at
+the index.
+
+Rules:
+    FN-15, EXPR-7, EXPR-2
+
+Status:
+    agreed
+*/
+test list_bool_failures_and_order {
+    var failed = [false]
+    assert raises("value.index_out_of_range") {
+        set_flag_then_fail(failed[0])
+    }
+    assert failed == [true]
+
+    var seen = 0
+    var short = [false]
+    assert raises("value.index_out_of_range") {
+        set_flag_with(short[5], {
+            seen = 1
+            true
+        })
+    }
+    assert seen == 0
+
+    var replaced = [false]
+    set_flag_with(replaced[0], {
+        replaced = [false, true]
+        true
+    })
+    assert replaced == [true, true]
+
+    var shrunk = [false]
+    assert raises("value.index_out_of_range") {
+        set_flag_with(shrunk[0], {
+            shrunk = []
+            true
+        })
+    }
+    assert shrunk == []
+}

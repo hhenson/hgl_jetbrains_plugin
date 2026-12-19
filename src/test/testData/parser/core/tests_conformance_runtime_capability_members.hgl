@@ -1,0 +1,231 @@
+module conformance.runtime part capability_members
+
+# CAP-2: the four levels in the order they are declared, as numbers.
+const fn log_level_numbers() -> list<i64, 4> => [
+    convert<i64>(LogLevel.debug),
+    convert<i64>(LogLevel.info),
+    convert<i64>(LogLevel.warning),
+    convert<i64>(LogLevel.error),
+]
+
+fn declared_log_levels(probe: bool) -> list<i64, 4> {
+    when { return log_level_numbers() }
+}
+
+/**
+The levels of a log record are ordered as they are declared.
+Each level's number is one more than the level below it, from `debug` up to `error`.
+
+Rules:
+    CAP-2
+
+Status:
+    agreed
+*/
+test log_levels_are_ordered_as_declared {
+    assert eval declared_log_levels(probe: [true]) == [[0, 1, 2, 3]]
+}
+
+fn logged_at_every_level(value: i64) -> i64 {
+    inject logger
+    when {
+        log_debug(logger, "debug record")
+        log_info(logger, "info record")
+        log_warning(logger, "warning record")
+        log_error(logger, "error record")
+        log(logger, .info, "record at a given level")
+        return value
+    }
+}
+
+/**
+`log` and each `log_*` helper can be called from a node without changing what it publishes.
+A node calls each at every tick, including a repeated value. The trace holds the
+node's values alone: a record is no part of a run's result, and the log sink is
+not observable here, so what each record holds and whether the level filters it
+(CAP-2, CAP-8) is not asserted.
+
+Rules:
+    TIME-8
+
+Status:
+    agreed
+*/
+test a_record_at_each_level_changes_no_publication {
+    assert eval logged_at_every_level(value: [1, _, 2, 2]) == [1, _, 2, 2]
+}
+
+fn logger_level_is_declared(value: i64) -> bool {
+    inject logger
+    when {
+        let number = convert<i64>(logger.level)
+        return number >= 0 && number <= 3
+    }
+}
+
+fn logged_at_the_current_level(value: i64) -> i64 {
+    inject logger
+    when {
+        log(logger, logger.level, "record at the logger's level")
+        return value
+    }
+}
+
+/**
+`logger.level` reads as one of the four levels, and a record may be written at it.
+The run's level is not fixed here: whichever it is, its number is one of the
+declared four. What the logger drops at that level is not observable here.
+
+Rules:
+    CAP-1, TIME-8
+
+Status:
+    agreed
+*/
+test the_logger_level_is_one_of_the_levels {
+    assert eval logger_level_is_declared(value: [1, _, 2]) == [true, _, true]
+    assert eval logged_at_the_current_level(value: [3, _, 4]) == [3, _, 4]
+}
+
+fn clock_properties(value: i64) -> list<bool, 4> {
+    inject clock
+    when {
+        let opening = clock.evaluation_time
+        let spent = clock.cycle_time
+        let now = clock.now
+        let next = clock.next_cycle_evaluation_time
+        return [
+            opening == clock.evaluation_time,
+            spent >= 0s,
+            now >= opening + spent,
+            next == opening + smallest_step,
+        ]
+    }
+}
+
+/**
+The clock's four properties are read as each member gives.
+Within one evaluation the evaluation time is the same on every read. The
+cycle time is not negative, the wall-clock estimate is no earlier than the
+evaluation time plus the cycle time read before it, and the next cycle
+could come one smallest step after the evaluation time.
+
+Rules:
+    CAP-3, CAP-8, CRUN-3, TIME-8
+
+Status:
+    agreed
+*/
+test the_clock_properties_follow_their_definitions {
+    assert eval clock_properties(value: [1, _, 2]) ==
+        [[true, true, true, true], _, [true, true, true, true]]
+}
+
+fn stamp_of_cycle(value: i64) -> datetime {
+    inject clock
+    when { return clock.evaluation_time }
+}
+
+const fn same_instant(first: datetime, second: datetime) -> bool => first == second
+
+fn nodes_agree_on_the_cycle(value: i64) -> bool =>
+    same_instant(stamp_of_cycle(value), stamp_of_cycle(value))
+
+fn evaluation_time_in_start(value: i64) -> datetime {
+    inject clock
+    cache opening: datetime = never
+    start { opening = clock.evaluation_time }
+    when { return opening }
+}
+
+/**
+The evaluation time is the logical time of the cycle, for every node in it.
+Two nodes of one cycle read one instant, which is the instant of that tick
+of the input. In `start` it is the run's start time.
+
+Rules:
+    CAP-8, CRUN-2, TIME-8
+
+Status:
+    agreed
+*/
+test the_evaluation_time_is_one_instant_for_a_cycle {
+    let opening = @2026-01-05T09:30:00Z
+    assert eval{start: opening} nodes_agree_on_the_cycle(value: [1, _, 2]) ==
+        [true, _, true]
+    assert eval{start: opening} stamp_of_cycle(value: [1, _, 2]) ==
+        [opening, _, opening + 2us]
+    assert eval{start: opening} evaluation_time_in_start(value: [_, 1]) ==
+        [_, opening]
+}
+
+fn pending_wakes(value: i64) -> tuple<bool, datetime?> {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us, tag: "first")
+        schedule(scheduler, 3us, tag: "second")
+    }
+    when modified(value) {
+        return (scheduler.is_scheduled, scheduler.next_scheduled_time)
+    }
+}
+
+/**
+A scheduler is scheduled while a wake is pending, and says when the earliest is.
+Two wakes are asked for in `start`, one microsecond and three after the start.
+The input ticks at the start and after each of the first two cycles in
+which a wake could be due. The earliest pending time follows the wakes as
+they pass and is null when none is left.
+
+Rules:
+    CAP-4, CAP-8, TIME-8
+
+Status:
+    agreed
+*/
+test a_scheduler_reports_its_earliest_pending_wake {
+    let opening = @2026-01-05T09:30:00Z
+    assert eval{start: opening} pending_wakes(value: [1, _, 2, _, 3]) == [
+        (true, opening + 1us),
+        _,
+        (true, opening + 3us),
+        _,
+        (false, null),
+    ]
+}
+
+enum WakeChange { none, cancel_earliest, replace_tag, cancel_tag, reset_all }
+
+fn changed_wakes(const change: WakeChange) -> bool {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us, tag: "early")
+        schedule(scheduler, 3us, tag: "late")
+        if change == .cancel_earliest { un_schedule(scheduler) }
+        if change == .replace_tag { schedule(scheduler, 2us, tag: "early") }
+        if change == .cancel_tag { un_schedule(scheduler, tag: "early") }
+        if change == .reset_all { reset(scheduler) }
+    }
+    when modified([]) { return true }
+}
+
+/**
+Each scheduler operation changes the pending wakes as the table says.
+Two wakes are asked for under two tags, at 1us and 3us from the start. An
+untagged `un_schedule` cancels the earliest. A tag asked for again replaces
+that tag's pending wake, and `un_schedule` with a tag cancels that tag's.
+`reset` cancels every wake.
+
+Rules:
+    CAP-4, CAP-8, TIME-8
+
+Status:
+    agreed
+*/
+test scheduler_operations_change_the_pending_wakes {
+    assert eval changed_wakes(change: .none) == [_, true, _, true]
+    assert eval changed_wakes(change: .cancel_earliest) == [_, _, _, true]
+    assert eval changed_wakes(change: .replace_tag) == [_, _, true, true]
+    assert eval changed_wakes(change: .cancel_tag) == [_, _, _, true]
+    assert eval changed_wakes(change: .reset_all) == []
+}

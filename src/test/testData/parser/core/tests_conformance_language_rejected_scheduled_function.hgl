@@ -1,0 +1,16 @@
+module conformance.language.rejected part scheduled_function
+
+# expect-error(name, "name.reserved")
+/**
+An uncalled temporal function named `scheduled` rejects at its declared name:
+`scheduled` is the reserved activation form (TIME-9). The code `name.reserved`
+is a proposed catalogue entry; the portable obligation is the rejection at the
+declared name.
+
+Rules:
+    UNIT-10
+
+Status:
+    proposed
+*/
+fn scheduled(flag: bool) -> bool => flag

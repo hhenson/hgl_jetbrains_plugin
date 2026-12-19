@@ -1,22 +1,23 @@
 module conformance.runtime part scalar_transitions
 
-fn nullable_delta_payload(input: i64?) -> i64? {
+fn nullable_delta_payload(input: atomic<i64?>) -> i64? {
     when valid(input) && modified(input) {
         return delta_value(input).value
     }
 }
 
 /**
-A nullable scalar delta carries the value published in this cycle.
+A nullable atomic scalar delta carries the value published in this cycle.
 Both nulls produce output ticks, including the null after the silent cycle.
 
 Rules:
-    END-2, END-3
+    TYPE-16, END-2, END-3
 
 Status:
     agreed
 */
 test a_published_null_has_a_delta {
+    assert eval nullable_delta_payload(input: [2, null, 9]) == [2, null, 9]
     assert eval nullable_delta_payload(input: [7, null, _, null, 0]) ==
         [7, null, _, null, 0]
 }

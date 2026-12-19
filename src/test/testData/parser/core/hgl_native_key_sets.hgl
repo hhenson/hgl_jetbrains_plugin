@@ -26,8 +26,8 @@ Validity:
 
 Examples:
     ~~~hgl
-    let book: dict<str, i64> = ["bid": 100, "ask": 101]
-    let wanted: set<str> = ["ask", "bid"]
+    let book: dict<str, i64> = {"bid": 100, "ask": 101}
+    let wanted: set<str> = {"ask", "bid"}
     assert keys(book) == wanted
     ~~~
 
@@ -36,13 +36,13 @@ Examples:
     ~~~hgl
     fn watched_keys(book: dict<str, i64>) -> set<str> => keys(book)
     assert eval watched_keys(book: [
-        ["bid": 100],
-        delta<dict<str, i64>>(updated: ["bid": 99]),
-        delta<dict<str, i64>>(removed: ["bid"])
+        {"bid": 100},
+        delta<dict<str, i64>>(updated: {"bid": 99}),
+        delta<dict<str, i64>>(removed: {"bid",})
     ]) == [
-        delta<set<str>>(added: ["bid"]),
+        delta<set<str>>(added: {"bid",}),
         _,
-        delta<set<str>>(removed: ["bid"])
+        delta<set<str>>(removed: {"bid",})
     ]
     ~~~
 

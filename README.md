@@ -42,12 +42,13 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 
 | Pin | Revision |
 | --- | --- |
-| hgl_spec | `415c5ff5030f54fee5ac32f04d7341cba83e70a6` |
-| hgl_core | `2f1df0a633608abb50b955323090d9834938ba95` |
-| hgl-compiler (`tools/test-compiler.pin`) | `480102a3367ea6571e01cf2f44638ab769ae3036`, release 2026.12.3 |
-| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.35 |
+| hgl_spec | `7c5f280e607c2fbbecb2f9effcd3a4e34e4bfd44` |
+| hgl_core | `2189c2297f728427444a8583b1fb7f4346d2b801` |
+| hgl-compiler (`tools/test-compiler.pin`) | `d99fdd736abb5d2212b39174e934a5506bc5f980`, release 2026.12.6 |
+| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.36 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
+The plugin was tested with 2026.12.6; releases from 2026.12.2 on are accepted. Build probes the compiler first and stops before launching one older than 2026.12.2, naming the version to install. Run and Test probe while the compiler runs and report a version problem only if the run fails. A failure under any release other than 2026.12.6 names the tested release.
 
 Run `tools/refresh_test_data.sh` after changing the pins. The parser corpus
 includes complete modules and applications from both specifications, language

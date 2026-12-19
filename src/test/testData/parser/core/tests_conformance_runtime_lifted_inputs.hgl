@@ -9,7 +9,7 @@ A lifted function uses a default until its input first publishes.
 Thereafter it uses the retained factor. A repeated input still produces a tick.
 
 Rules:
-    FN-6, FN-11, END-2
+    FN-6, FN-11, END-2, LIFT-2, LIFT-6
 
 Status:
     agreed
@@ -26,7 +26,7 @@ A default on one input leaves the other required input's validity gate in place.
 The factor ticks first. Its retained value is used when the required value arrives.
 
 Rules:
-    FN-6, FN-11
+    FN-6, FN-11, LIFT-4, LIFT-6
 
 Status:
     agreed
@@ -47,7 +47,7 @@ A lifted nullable parameter binds null when its input has never published.
 Only a notification wakes the helper. The gap between the triggers stays silent.
 
 Rules:
-    FN-6, FN-11, TIME-7
+    FN-6, FN-11, TIME-7, LIFT-5, LIFT-17
 
 Status:
     agreed
@@ -64,7 +64,7 @@ A valid null takes precedence over a lifted parameter's default.
 The first trigger sees the default. After null is published, a later trigger sees null again.
 
 Rules:
-    FN-11, END-1, TIME-7
+    FN-11, END-1, TIME-7, LIFT-7, LIFT-16, LIFT-18
 
 Status:
     agreed

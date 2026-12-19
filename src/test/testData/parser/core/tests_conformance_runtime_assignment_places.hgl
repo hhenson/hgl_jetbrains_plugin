@@ -1,0 +1,152 @@
+module conformance.runtime part assignment_places
+
+struct DeskQuote {
+    bid: f64
+    ask: f64
+}
+
+fn rows_kept_in_state(value: i64) -> i64 {
+    state last: list<i64> = [0, 0]
+    when modified(value) {
+        var next = last
+        last[-1] = value
+        next[0] = value
+        return next[0] * 100 + next[1] * 10 + last[1]
+    }
+}
+
+/**
+In a hook, places in a `state` and in a local `var` hold ordinary values.
+Each cycle copies the retained list, then writes the last position of the
+`state` and the first of the copy. Neither write reaches the other: the copy's
+last position is still what the previous cycle retained.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_hook_assigns_into_its_state_and_its_var {
+    assert eval rows_kept_in_state(value: [4, 5]) == [404, 545]
+}
+
+fn first_seen(key: str, value: i64) -> i64 {
+    state seen: dict<str, i64> = {:}
+    when modified(value) {
+        seen[key] = value
+        return seen["a"]
+    }
+}
+
+/**
+A write into a `state` dictionary adds a new key and replaces an existing one,
+and the entries are retained between cycles.
+
+Rules:
+    GEN-20, EXPR-3
+
+Status:
+    agreed
+*/
+test a_hook_adds_and_replaces_keys_of_its_state {
+    assert eval first_seen(key: ["a", "b", "a"], value: [1, 2, 3]) == [1, 1, 3]
+}
+
+fn offset_by_table(value: i64) -> i64 {
+    var table = [1, 2]
+    table[1] = 10
+    return value + table[1]
+}
+
+/**
+In composition, a place of a `var` that holds an ordinary value is assigned
+as in value code.
+
+Rules:
+    GEN-20, GEN-21
+
+Status:
+    agreed
+*/
+test a_graph_assigns_into_its_ordinary_value {
+    assert eval offset_by_table(value: [1, 2]) == [11, 12]
+}
+
+fn desk_mid(quote: DeskQuote) -> f64 => (quote.bid + quote.ask) / 2.0
+
+fn rebid_quote(quote: DeskQuote, price: f64) -> DeskQuote {
+    var next = quote
+    next.bid = price
+    return next
+}
+
+fn new_and_old_mid(quote: DeskQuote, price: f64) -> f64 =>
+    desk_mid(rebid_quote(quote, price)) * 100.0 + desk_mid(quote)
+
+/**
+In composition, a write into a member of a connection rebinds the `var`.
+The new connection takes its `bid` from `price` and follows it. The
+connection that the `var` was made from is as it was.
+
+Rules:
+    GEN-20, GEN-21
+
+Status:
+    agreed
+*/
+test a_graph_write_rebinds_the_var_to_a_new_connection {
+    assert eval new_and_old_mid(
+        quote: [DeskQuote(bid: 1.0, ask: 3.0), _],
+        price: [5.0, 7.0],
+    ) == [402.0, 502.0]
+}
+
+fn sides_written_into_out(bid: f64, ask: f64) -> DeskQuote {
+    inject out
+    when {
+        if modified(bid) { out.bid = bid }
+        if modified(ask) { out.ask = ask }
+    }
+}
+
+/**
+A write into a member of `out` in a `when` publishes that child alone.
+
+Rules:
+    GEN-20, TIME-7
+
+Status:
+    agreed
+*/
+test a_write_into_a_member_of_out_publishes_that_child {
+    assert eval sides_written_into_out(bid: [1.0, 2.0, _], ask: [3.0, _, 4.0]) == [
+        DeskQuote(bid: 1.0, ask: 3.0),
+        delta<DeskQuote>(bid: 2.0),
+        delta<DeskQuote>(ask: 4.0),
+    ]
+}
+
+fn rewritten_rows() -> i64 {
+    cache row: list<i64> = [1, 2]
+    {
+        row[0] = 7
+        yield 1us: row[0] * 10 + row[1]
+        row[-1] = 9
+        yield 1us: row[0] * 10 + row[1]
+    }
+}
+
+/**
+A source's statements assign into places of its `cache`.
+The expected instants use the proposed timing of a delayed `yield`.
+
+Rules:
+    GEN-20, SOURCE-1, SOURCE-2
+
+Status:
+    proposed
+*/
+test a_source_assigns_into_its_cache {
+    assert eval rewritten_rows() == [_, 72, 79]
+}

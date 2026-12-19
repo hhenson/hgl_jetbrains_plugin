@@ -10,9 +10,9 @@ Status:
     agreed
 */
 test keys_of_an_ordinary_dictionary {
-    let counts: dict<str, i64> = ["a": 10, "b": 20]
-    let samples: dict<str, list<i64>> = ["a": [1, 2], "b": [3]]
-    let wanted: set<str> = ["a", "b"]
+    let counts: dict<str, i64> = {"a": 10, "b": 20}
+    let samples: dict<str, list<i64>> = {"a": [1, 2], "b": [3]}
+    let wanted: set<str> = {"a", "b"}
     assert keys(counts) == wanted
     assert keys(samples) == wanted
 }
@@ -35,18 +35,18 @@ test dictionary_keys_tick_with_membership {
     assert eval watch_keys(book: [
         _,
         delta<dict<str, i64>>(),
-        ["a": 10, "b": 20],
-        ["a": 11, "b": 20],
-        delta<dict<str, i64>>(updated: ["a": 12]),
-        delta<dict<str, i64>>(updated: ["c": 30], removed: ["a"]),
-        delta<dict<str, i64>>(removed: ["b", "c"])
+        {"a": 10, "b": 20},
+        {"a": 11, "b": 20},
+        delta<dict<str, i64>>(updated: {"a": 12}),
+        delta<dict<str, i64>>(updated: {"c": 30}, removed: {"a",}),
+        delta<dict<str, i64>>(removed: {"b", "c"})
     ]) == [
         _,
         delta<set<str>>(),
-        delta<set<str>>(added: ["a", "b"]),
+        delta<set<str>>(added: {"a", "b"}),
         _,
         _,
-        delta<set<str>>(added: ["c"], removed: ["a"]),
-        delta<set<str>>(removed: ["b", "c"])
+        delta<set<str>>(added: {"c",}, removed: {"a",}),
+        delta<set<str>>(removed: {"b", "c"})
     ]
 }

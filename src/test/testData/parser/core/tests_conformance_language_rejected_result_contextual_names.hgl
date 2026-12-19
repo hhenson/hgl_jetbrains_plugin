@@ -1,0 +1,55 @@
+module conformance.language.rejected part result_contextual_names
+
+# expect-error(name, "name.duplicate")
+/**
+The result form name `err` cannot name a function.
+
+Rules:
+    ERR-13
+
+Status:
+    agreed
+*/
+const fn err() -> i64 => 1
+
+# expect-error(name, "name.duplicate")
+/**
+The result form name `is_ok` cannot name a parameter.
+
+Rules:
+    ERR-13, UNIT-12
+
+Status:
+    agreed
+*/
+const fn result_form_parameter(is_ok: i64) -> i64 => 1
+
+/**
+The result form name `is_err` cannot name a `let` binding.
+
+Rules:
+    ERR-13, UNIT-12
+
+Status:
+    agreed
+*/
+const fn result_form_let() -> i64 {
+    # expect-error(name, "name.duplicate")
+    let is_err = 1
+    return 0
+}
+
+/**
+The result form name `capture` cannot name a `var` binding.
+
+Rules:
+    ERR-13, UNIT-12
+
+Status:
+    agreed
+*/
+const fn result_form_var() -> i64 {
+    # expect-error(name, "name.duplicate")
+    var capture = 2
+    return 0
+}

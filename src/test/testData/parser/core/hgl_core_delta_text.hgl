@@ -5,11 +5,8 @@ module core part delta_text
 # constructor, and call every other part's selected text conversion. This
 # operator is private.
 operator delta_text_member<T>(value: T) -> str
-impl const fn delta_text_member(value: str) -> str => format("{:?}", value)
-impl const fn delta_text_member(value: date) -> str => format("{}", value)
-impl const fn delta_text_member(value: time) -> str => format("{}", value)
-impl const fn delta_text_member(value: datetime) -> str => format("{}", value)
-impl const fn delta_text_member(value: duration) -> str => format("{}", value)
+impl const fn delta_text_member<T>(value: T) -> str
+    requires T in {str, date, time, datetime, duration} => collection_text_part(value)
 const fn delta_text_nullable<T>(prefix: str, value: T?) -> str
     requires delta_text_member(T) -> str {
     if value != null {
@@ -20,7 +17,8 @@ const fn delta_text_nullable<T>(prefix: str, value: T?) -> str
 }
 
 impl const fn delta_text_member<T>(value: T) -> str
-    requires convert(T) -> str => convert<str>(value)
+    requires !(T in {str, date, time, datetime, duration}) && convert(T) -> str =>
+    convert<str>(value)
 impl const fn delta_text_member<T>(value: delta<T?>) -> str
     requires delta_text_member(delta<T>) -> str =>
     delta_text_nullable(convert<str>(type(value)), value.value)
@@ -33,30 +31,20 @@ impl const fn delta_text_member<T>(value: delta<atomic<T?>>) -> str
 
 const fn delta_text_set<T>(values: set<T>) -> str
     requires delta_text_member(T) -> str {
-    var text = "["
-    var separator = ""
-    for value in values {
-        text += separator
-        text += delta_text_member(value)
-        separator = ", "
+    var parts: list<str> = []
+    for member in values {
+        append(parts, delta_text_member(member))
     }
-    text += "]"
-    return text
+    return collection_text_set_parts(parts)
 }
 
 const fn delta_text_dict<K, V>(values: dict<K, V>) -> str
     requires delta_text_member(K) -> str && delta_text_member(V) -> str {
-    var text = "["
-    var separator = ""
+    var parts: list<str> = []
     for key, value in values {
-        text += separator
-        text += delta_text_member(key)
-        text += ": "
-        text += delta_text_member(value)
-        separator = ", "
+        append(parts, delta_text_member(key) + ": " + delta_text_member(value))
     }
-    text += "]"
-    return text
+    return collection_text_dict_parts(parts)
 }
 
 const fn delta_text_has_updates<K, V>(values: dict<K, V>) -> bool {
@@ -71,27 +59,17 @@ const fn delta_text_has_members<T>(values: set<T>) -> bool {
 
 const fn delta_text_changes<K, V>(prefix: str, updated: dict<K, V>, removed: set<K>, size_modified: i64?) -> str
     requires delta_text_member(K) -> str && delta_text_member(V) -> str {
-    var text = prefix
-    text += "("
-    var separator = ""
+    var fields: list<str> = []
     if delta_text_has_updates(updated) {
-        text += "updated: "
-        text += delta_text_dict(updated)
-        separator = ", "
+        append(fields, "updated: " + delta_text_dict(updated))
     }
     if delta_text_has_members(removed) {
-        text += separator
-        text += "removed: "
-        text += delta_text_set(removed)
-        separator = ", "
+        append(fields, "removed: " + delta_text_set(removed))
     }
     if size_modified != null {
-        text += separator
-        text += "size_modified: "
-        text += convert<str>(size_modified)
+        append(fields, "size_modified: " + convert<str>(size_modified))
     }
-    text += ")"
-    return text
+    return prefix + "(" + join{separator: ", "}(fields) + ")"
 }
 
 /**
@@ -142,7 +120,7 @@ Returns:
 
 Examples:
     ~~~hgl
-    assert convert<str>(delta<list<i64, 2>>(updated: [1: 7])) == "delta<list<i64, 2>>(updated: [1: 7])"
+    assert convert<str>(delta<list<i64, 2>>(updated: {1: 7})) == "delta<list<i64, 2>>(updated: {1: 7})"
     ~~~
 
 Rules:
@@ -173,7 +151,7 @@ Returns:
 
 Examples:
     ~~~hgl
-    assert convert<str>(delta<dict<i64, i64>>(updated: [3: 9])) == "delta<dict<i64, i64>>(updated: [3: 9])"
+    assert convert<str>(delta<dict<i64, i64>>(updated: {3: 9})) == "delta<dict<i64, i64>>(updated: {3: 9})"
     ~~~
 
 Rules:
@@ -201,7 +179,7 @@ Returns:
 
 Examples:
     ~~~hgl
-    assert convert<str>(delta<set<i64>>(added: [1], removed: [2])) == "delta<set<i64>>(added: [1], removed: [2])"
+    assert convert<str>(delta<set<i64>>(added: {1,}, removed: {2,})) == "delta<set<i64>>(added: {1,}, removed: {2,})"
     ~~~
 
 Rules:
@@ -209,19 +187,13 @@ Rules:
 */
 impl const fn convert<T>(value: delta<set<T>>) -> str
     requires delta_text_member(T) -> str {
-    var text = convert<str>(type(value))
-    text += "("
-    var separator = ""
+    let prefix = convert<str>(type(value))
+    var fields: list<str> = []
     if delta_text_has_members(value.added) {
-        text += "added: "
-        text += delta_text_set(value.added)
-        separator = ", "
+        append(fields, "added: " + delta_text_set(value.added))
     }
     if delta_text_has_members(value.removed) {
-        text += separator
-        text += "removed: "
-        text += delta_text_set(value.removed)
+        append(fields, "removed: " + delta_text_set(value.removed))
     }
-    text += ")"
-    return text
+    return prefix + "(" + join{separator: ", "}(fields) + ")"
 }

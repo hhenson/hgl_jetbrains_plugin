@@ -26,3 +26,19 @@ test operator_owns_public_names_order_roles_and_defaults {
     assert second() == 681
     assert third() == 481
 }
+
+operator scale_by(value: f64, by: f64 = 2.0) -> f64
+impl const fn scale_by(value: f64, by: f64 = 3.0) -> f64 => value * by
+
+/**
+A candidate's parameter default takes precedence over the operator's default.
+
+Rules:
+    GEN-4, GEN-6
+
+Status:
+    agreed
+*/
+test a_candidate_default_overrides_the_operator_default {
+    assert scale_by(1.0) == 3.0
+}

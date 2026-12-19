@@ -1,0 +1,19 @@
+module conformance.language.accepted part prelude_names
+
+const fn first_instant() -> datetime => earliest_start
+
+/**
+The public declarations of core's module `core` bind in every module without
+a `use`: this part imports nothing and reads `earliest_start`, `never` and
+`smallest_step`, and calls the operator `add_`.
+
+Rules:
+    UNIT-11
+
+Status:
+    agreed
+*/
+test prelude_names_bind_without_a_use {
+    assert first_instant() == never + smallest_step
+    assert add_(2, 3) == 5
+}

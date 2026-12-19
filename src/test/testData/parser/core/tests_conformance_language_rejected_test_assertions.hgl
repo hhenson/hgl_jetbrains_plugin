@@ -1,0 +1,103 @@
+module conformance.language.rejected part test_assertions
+
+const asserted_code: str = "numeric.division_by_zero"
+
+const fn asserted_quotient(numerator: i64, divisor: i64) -> i64 => numerator // divisor
+
+/**
+An assertion takes a `bool`: an `i64` or a `str` after `assert` is rejected.
+
+Rules:
+    TST-4
+
+Status:
+    agreed
+*/
+test an_assertion_of_no_bool {
+    # expect-error(type, "type.mismatch")
+    assert 1
+    # expect-error(type, "type.mismatch")
+    assert "true"
+}
+
+/**
+`assert raises` names an accepted code of its test's module: a code no module declares is rejected.
+`"numeric.division_by_zeros"` is one letter off the execution code.
+
+Rules:
+    TST-10, ERR-16
+
+Status:
+    agreed
+*/
+test a_raises_code_no_module_declares {
+    # expect-error(type, "test.raises_code")
+    assert raises("numeric.division_by_zeros") { let quotient = asserted_quotient(7, 0) }
+}
+
+/**
+A code of the catalogue that is no execution code is no accepted code of a module that declares none.
+`type.mismatch` is a source rejection's code and `statement.no_effect` a
+warning's; neither names a failure that a block can raise.
+
+Rules:
+    TST-10, ERR-16
+
+Status:
+    agreed
+*/
+test a_raises_code_that_is_no_execution_code {
+    # expect-error(type, "test.raises_code")
+    assert raises("type.mismatch") { let quotient = asserted_quotient(7, 0) }
+    # expect-error(type, "test.raises_code")
+    assert raises("statement.no_effect") { let quotient = asserted_quotient(7, 0) }
+}
+
+/**
+`assert raises` takes one string literal: a constant's name or an integer is rejected.
+`asserted_code` holds an execution code, and is still no literal.
+
+Rules:
+    TST-10
+
+Status:
+    agreed
+*/
+test a_raises_argument_that_is_no_string_literal {
+    # expect-error(type, "test.raises_code")
+    assert raises(asserted_code) { let quotient = asserted_quotient(7, 0) }
+    # expect-error(type, "test.raises_code")
+    assert raises(7) { let quotient = asserted_quotient(7, 0) }
+}
+
+fn asserted_sink(value: i64) {
+    when { let seen = value }
+}
+
+/**
+An eval of an outputless target has no value: binding it is rejected.
+
+Rules:
+    TST-8
+
+Status:
+    agreed
+*/
+test an_outputless_eval_bound {
+    # expect-error(type, "eval.no_result")
+    let seen = eval asserted_sink(value: [7])
+}
+
+/**
+An eval of an outputless target has no value: comparing it, even with an empty trace, is rejected.
+
+Rules:
+    TST-8
+
+Status:
+    agreed
+*/
+test an_outputless_eval_compared {
+    # expect-error(type, "eval.no_result")
+    assert eval asserted_sink(value: [7]) == []
+}

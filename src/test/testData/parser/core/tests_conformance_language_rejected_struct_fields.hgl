@@ -1,0 +1,110 @@
+module conformance.language.rejected part struct_fields
+
+abstract struct NullBase<T> { value: T }
+
+abstract struct IntFieldParent { shared: i64 }
+
+abstract struct TextFieldParent { shared: str }
+
+/**
+A field whose type is not nullable is required, and only an optional field's
+default may be null.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+struct RequiredNullDefault {
+    # expect-error(type, "field.null_default")
+    size: i64 = null
+}
+
+/**
+An `atomic<...>` of a type that is not nullable is no optional field either.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+struct AtomicRequiredNullDefault {
+    # expect-error(type, "field.null_default")
+    size: atomic<i64> = null
+}
+
+/**
+A type parameter written with no `?` is not nullable: `value: T = null`
+rejects.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+struct GenericNullDefault<T> {
+    # expect-error(type, "field.null_default")
+    value: T = null
+}
+
+/**
+A field from a generic parent has the type the parent's arguments give it: with
+`NullBase<i64>` the inherited `value` is required, and its default may not be
+null.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+struct InheritedRequiredNullDefault : NullBase<i64> {
+    # expect-error(type, "field.null_default")
+    value = null
+}
+
+# expect-error(type, "field.conflict")
+/**
+A field a struct has from two parents has one type: two parents that give it
+different types conflict.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+struct ConflictingParents : IntFieldParent, TextFieldParent {}
+
+/**
+An untyped inherited override names a field of a parent: one that no parent
+has rejects.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+struct OverrideOfNoField : NullBase<i64> {
+    # expect-error(type, "field.not_inherited")
+    missing = 1
+}
+
+/**
+A struct's members have distinct names.
+
+Rules:
+    TYPE-4
+
+Status:
+    agreed
+*/
+struct DuplicateFieldName {
+    first: i64
+    # expect-error(type, "field.duplicate")
+    first: str
+}

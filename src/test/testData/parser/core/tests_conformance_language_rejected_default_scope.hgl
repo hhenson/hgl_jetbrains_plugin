@@ -1,0 +1,45 @@
+module conformance.language.rejected part default_scope
+
+# expect-error(name, "default.formal_argument")
+/**
+A default resolves without the callable's formal arguments: `value = base`
+names the parameter `base`.
+
+Rules:
+    UNIT-7
+
+Status:
+    agreed
+*/
+const fn choose_value(base: i64, value: i64 = base) -> i64 => base + value
+
+# expect-error(name, "default.formal_argument")
+/**
+An earlier `const` argument is excluded from a default too: `by = stride` names
+the `const` parameter `stride`, which is fixed at each call but is still a
+formal argument.
+
+Rules:
+    UNIT-7
+
+Status:
+    agreed
+*/
+const fn advance_by_stride(const stride: i64, value: i64, by: i64 = stride) -> i64 =>
+    value + by
+
+/**
+A field's default resolves without the struct's instance fields: `closing`'s
+default names the field `opening`.
+
+Rules:
+    UNIT-7
+
+Status:
+    agreed
+*/
+struct Span {
+    opening: i64 = 0
+    # expect-error(name, "default.formal_argument")
+    closing: i64 = opening
+}

@@ -1,0 +1,229 @@
+module conformance.runtime part expression_forms
+
+fn earlier_alias(first: i64, second: i64) -> i64 {
+    var chosen = first
+    let alias = chosen
+    chosen = second
+    return alias
+}
+
+fn later_read(first: i64, second: i64) -> i64 {
+    var chosen = first
+    chosen = second
+    return chosen
+}
+
+/**
+Reassigning a graph `var` changes the connection it describes. An alias taken
+before the assignment keeps the connection it had: `alias` follows `first`.
+A read after the assignment follows `second`.
+
+Rules:
+    EXPR-4, EXPR-3
+
+Status:
+    agreed
+*/
+test reassigning_a_graph_var_leaves_an_earlier_alias_on_its_connection {
+    assert eval earlier_alias(
+        first:  [1, 2, _, 4],
+        second: [10, _, 30, _]) ==
+                [1, 2, _, 4]
+    assert eval later_read(
+        first:  [1, 2, _, 4],
+        second: [10, _, 30, _]) ==
+                [10, _, 30, _]
+}
+
+fn rebuilt_sum(price: i64, step: i64) -> i64 {
+    var total = price
+    total = total + step
+    return total
+}
+
+/**
+Reassigning a graph `var` creates neither scalar storage that carries from one
+tick to the next nor feedback. `total` is `price + step` in each cycle, not a
+running sum: the cycle that ticks `step` alone adds it to the same price.
+
+Rules:
+    EXPR-4, EXPR-15
+
+Status:
+    agreed
+*/
+test a_graph_var_reassigned_from_itself_keeps_no_history {
+    assert eval rebuilt_sum(
+        price: [1,  _, 5],
+        step:  [10, 20, _]) ==
+               [11, 21, 25]
+}
+
+struct Point {
+    x: f64
+    y: f64
+}
+
+fn moved_x(first: Point, price: f64) -> Point {
+    var point = first
+    point.x = price
+    return point
+}
+
+fn point_before_move(first: Point, price: f64) -> Point {
+    var point = first
+    let before = point
+    point.x = price
+    return before
+}
+
+/**
+An assignment into a place of a graph `var` is copy on write: `point.x = price`
+rebinds `point` to a new connection, `first` with its `x` from `price`. The
+`y` follows `first`, and `x` follows `price`.
+
+Rules:
+    EXPR-15, EXPR-4, EXPR-3
+
+Status:
+    agreed
+*/
+test assigning_a_field_of_a_graph_var_rebinds_it_to_a_new_connection {
+    assert eval moved_x(
+        first: [Point(x: 1.0, y: 2.0), _, Point(x: 3.0, y: 4.0)],
+        price: [9.0, 8.0, _]) ==
+               [Point(x: 9.0, y: 2.0), Point(x: 8.0, y: 2.0), Point(x: 8.0, y: 4.0)]
+}
+
+/**
+What read `point` before the assignment keeps the connection it had. `before`
+follows `first` whole, whatever `price` publishes.
+
+Rules:
+    EXPR-15, EXPR-4
+
+Status:
+    agreed
+*/
+test a_read_before_a_field_assignment_keeps_its_connection {
+    assert eval point_before_move(
+        first: [Point(x: 1.0, y: 2.0), _, Point(x: 3.0, y: 4.0)],
+        price: [9.0, 8.0, _]) ==
+               [Point(x: 1.0, y: 2.0), _, Point(x: 3.0, y: 4.0)]
+}
+
+fn scaled_squares(scale: i64) -> list<i64, 3> =>
+    [for i in 0..<3: scale * i * i]
+
+fn doubled_entries(items: list<i64, 3>) -> list<i64, 3> =>
+    [for item in items: item * 2]
+
+/**
+A list made by a loop has one entry for each pass, in order. In composition the
+loop over a range of constant bounds is unrolled, and the result is a
+connection of `list<T, 3>`: it ticks when `scale` does.
+
+Rules:
+    EXPR-17, EXPR-16, CTRL-15
+
+Status:
+    agreed
+*/
+test a_list_made_by_a_loop_is_unrolled_over_its_range {
+    assert eval scaled_squares(scale: [2, _, 3]) ==
+        [[0, 2, 8], _, [0, 3, 12]]
+}
+
+/**
+Where the iterable is a connection of a fixed-size list, the result is a
+connection of `list<T, N>`: each publication of `items` makes a list.
+
+Rules:
+    EXPR-17, CTRL-15
+
+Status:
+    agreed
+*/
+test a_list_made_by_a_loop_over_a_connection_follows_it {
+    assert eval doubled_entries(items: [[1, 2, 3], _, [4, 5, 6]]) ==
+        [[2, 4, 6], _, [8, 10, 12]]
+}
+
+fn symbol_sum(n: i64) -> i64 => n + 1
+fn named_sum(n: i64) -> i64 => add_(n, 1)
+
+/**
+A symbol is the call of its identity wherever it stands: in a graph `n + 1` is
+`add_(n, 1)`, lifted in the same way.
+
+Rules:
+    EXPR-19, FN-6
+
+Status:
+    agreed
+*/
+test a_symbol_in_a_graph_is_the_lifted_call_of_its_identity {
+    assert eval symbol_sum(n: [1, _, 3]) == [2, _, 4]
+    assert eval named_sum(n: [1, _, 3]) == [2, _, 4]
+}
+
+fn full_order(a: i64, b: i64) -> CmpResult => a <=> b
+fn is_below(a: i64, b: i64) -> bool => a < b
+
+/**
+In a graph `<=>` publishes a `CmpResult` and `<` publishes a bool, each of
+the lifted operands.
+
+Rules:
+    EXPR-11, EXPR-19, FN-6
+
+Status:
+    agreed
+*/
+test a_graph_full_comparison_publishes_a_cmp_result {
+    assert eval full_order(a: [1, _, 3], b: [2, 1, _]) ==
+        [CmpResult.less, CmpResult.equivalent, CmpResult.greater]
+    assert eval is_below(a: [1, _, 3], b: [2, 1, _]) == [true, false, false]
+}
+
+fn all_three(first: bool, second: bool, third: bool) -> bool =>
+    first && second && third
+
+fn any_three(first: bool, second: bool, third: bool) -> bool =>
+    first || second || third
+
+fn and_then_or(first: bool, second: bool, third: bool) -> bool =>
+    first && second || third
+
+fn negated(value: bool) -> bool => !value
+
+/**
+In a graph a chain of `&&` or of `||` is a lifted call of `all_` or `any_`
+over its operands: it publishes once each operand is valid, and in each cycle
+that one of them ticks. A chain that mixes the two is `or_` over an `and_`.
+`!` is `not_`.
+
+Rules:
+    EXPR-20, FN-6, FN-11
+
+Status:
+    agreed
+*/
+test the_boolean_forms_are_lifted_calls_in_a_graph {
+    assert eval all_three(
+        first:  [true, _, false, true],
+        second: [true, _, _, _],
+        third:  [_, true, _, _]) ==
+                [_, true, false, true]
+    assert eval any_three(
+        first:  [false, _, true, false],
+        second: [false, _, _, _],
+        third:  [_, false, _, _]) ==
+                [_, false, true, false]
+    assert eval and_then_or(
+        first:  [true, _, false],
+        second: [false, _, _],
+        third:  [true, false, _]) ==
+                [true, false, false]
+    assert eval negated(value: [true, _, false]) == [false, _, true]
+}

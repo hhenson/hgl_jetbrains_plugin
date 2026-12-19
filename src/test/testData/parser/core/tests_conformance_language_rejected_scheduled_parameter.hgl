@@ -1,0 +1,14 @@
+module conformance.language.rejected part scheduled_parameter
+
+# expect-error(name, "name.duplicate")
+/**
+A braced configuration parameter named `scheduled` rejects at its binding. A
+parameter takes none of the names of the language's forms.
+
+Rules:
+    UNIT-12
+
+Status:
+    agreed
+*/
+fn lane_slot{scheduled: i64}(arrow: bool) -> bool => arrow

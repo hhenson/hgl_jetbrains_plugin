@@ -54,7 +54,7 @@ Status:
 */
 test dictionary_get_rejects_a_wrong_instance_fallback {
     const fn read<T>(book: dict<str, T>, fallback: T?) -> T => get(book, "missing", fallback)
-    let book: dict<str, i64> = ["held": 1]
+    let book: dict<str, i64> = {"held": 1}
     let fallback: i64? = null
     # expect-error(type, "lookup.default_type")
     let value = read(book, fallback)

@@ -50,7 +50,8 @@ test format_scalars {
 
 /**
 The quoted string specifier writes the same HGL literal as a string in a
-collection, preserving Unicode and escaping quotes, backslashes and controls.
+collection, preserving Unicode and escaping quotes, backslashes, the line
+breaks, the tab, U+0000 to U+001F and U+007F, and no other character.
 
 Rules:
     FMT-4, FMT-5, FMT-7, LEX-24
@@ -59,16 +60,16 @@ Status:
     agreed
 */
 test format_hgl_string_literal {
-    let text = "日'\"\\\n\r\t\u{0}\u{1}\u{7f}"
-    let literal = "\"日'\\\"\\\\\\n\\r\\t\\u{0}\\u{1}\\u{7f}\""
-    let texts: list<str> = [text]
-    assert format("{:?}", text) == literal
-    assert format("label={text:?}", text: text) == "label=" + literal
+    let raw = "日'\"\\\n\r\t\u{0}\u{1}\u{7f}\u{85}"
+    let literal = "\"日'\\\"\\\\\\n\\r\\t\\u{0}\\u{1}\\u{7f}\u{85}\""
+    let texts: list<str> = [raw]
+    assert format("{:?}", raw) == literal
+    assert format("label={text:?}", text: raw) == "label=" + literal
     assert format("{:?}", "") == "\"\""
-    assert format("{}", text) == text
+    assert format("{}", raw) == raw
     assert convert<str>(texts) == "[" + literal + "]"
 
-    let marked = Marked<str>(value: text, ticked: true)
+    let marked = Marked<str>(value: raw, ticked: true)
     let absent = Marked<str>(value: null, ticked: true)
     assert format("{*:?}", marked) == "*" + literal
     assert format("{*:?}", absent) == "*<not valid>"
@@ -258,12 +259,15 @@ Status:
 */
 test format_default_collection_values {
     let numbers: list<i64> = [1, 2]
-    let members: set<i64> = [1, 2]
-    let dictionary: dict<str, i64> = ["a": 1]
+    let fixed: list<i64, 2> = [1, 2]
+    let members: set<i64> = {1, 2}
+    let dictionary: dict<str, i64> = {"a": 1}
     assert format("{}", numbers) == "[1, 2]"
+    assert convert<str>(fixed) == "[1, 2]"
+    assert format("{}", fixed) == "[1, 2]"
     let set_text = format("{}", members)
-    assert set_text == "[1, 2]" || set_text == "[2, 1]"
-    assert format("{}", dictionary) == "[\"a\": 1]"
+    assert set_text == "{1, 2}" || set_text == "{2, 1}"
+    assert format("{}", dictionary) == "{\"a\": 1}"
 }
 
 /**
@@ -430,6 +434,55 @@ test graph_format_borrows_mixed_inputs {
         "{*label}={*:.1f}", px, label: "bid")
     assert eval line(px: [_, 7.0, _, 9.0]) == [
         "!bid=missing", "bid=!7.0", _, "bid=!9.0",
+    ]
+}
+
+# A valid null command invalidates the bid; a price publishes it.
+fn format_bid_feed(command: f64?) -> f64 {
+    inject out
+    when valid(command) {
+        if command != null { return command }
+        invalidate(out)
+    }
+}
+
+/**
+A published input that loses validity wakes the call without a text. While
+it is invalid, a tick of the other input gives the configured text unmarked,
+or no text under `require_valid`. Publishing the same value again, while
+invalid or valid, gives the marked value.
+
+Rules:
+    END-4, END-5, FMT-6, FMT-7, FMT-8, FMT-9
+
+Status:
+    agreed
+*/
+test graph_format_borrowed_input_loses_validity {
+    fn quote{const both: bool}(ask: f64, bid: f64?) -> str =>
+        format{require_valid: both, not_valid: "missing", ticked: "!"}(
+            "bid={*:.2f} ask={*ask:.2f}", format_bid_feed(bid), ask: ask)
+    assert eval quote{both: false}(
+                bid: [101.25, null, _, 101.25, null, 101.25, 101.25],
+                ask: [103.50, _, 103.50, _, 104.00, _, _]) == [
+        "bid=!101.25 ask=!103.50",
+        _,
+        "bid=missing ask=!103.50",
+        "bid=!101.25 ask=103.50",
+        "bid=missing ask=!104.00",
+        "bid=!101.25 ask=104.00",
+        "bid=!101.25 ask=104.00",
+    ]
+    assert eval quote{both: true}(
+                bid: [101.25, null, _, 101.25, null, 101.25, 101.25],
+                ask: [103.50, _, 103.50, _, 104.00, _, _]) == [
+        "bid=!101.25 ask=!103.50",
+        _,
+        _,
+        "bid=!101.25 ask=103.50",
+        _,
+        "bid=!101.25 ask=104.00",
+        "bid=!101.25 ask=104.00",
     ]
 }
 

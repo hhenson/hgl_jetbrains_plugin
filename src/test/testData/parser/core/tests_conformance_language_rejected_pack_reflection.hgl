@@ -1,0 +1,48 @@
+module conformance.language.rejected part pack_reflection
+
+const fn ferry(pier: str, riders: i64 = 3) -> str => pier
+
+const fn inspect<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, xs: ...{As for f}) -> i64
+    requires each k in arg_keys(As) { As[k] == Ps[k] } => 12
+
+/**
+A requirement can compare the supplied and declared types under the same
+pack key. Supplying `str` for `riders`, declared as `i64`, rejects the call
+with `requires.unmet`.
+
+Rules:
+    GEN-17, GEN-3
+
+Status:
+    agreed
+*/
+const fn supplied_argument_has_wrong_reflected_type() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return inspect(ferry, "east", riders: "three")
+}
+
+const marker: str = "berth"
+
+const fn dock(harbor: str) -> i64 {
+    let berth = 8
+    return berth
+}
+
+const fn count<T>() -> i64 => 1
+const fn locate<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 => count<Ps[marker]>()
+
+/**
+Looking up a missing reflected member type rejects at instantiation with
+`pack.name`. The callback's only parameter key is `harbor`. Its local
+`berth` adds no key to the pack.
+
+Rules:
+    GEN-17, FN-17
+
+Status:
+    agreed
+*/
+const fn callback_local_is_not_a_parameter_key() -> i64 {
+    # expect-error(type, "pack.name")
+    return locate(dock)
+}

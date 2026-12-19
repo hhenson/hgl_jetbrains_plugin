@@ -1,0 +1,64 @@
+module conformance.runtime part capture_keys
+
+# ERR-7, SET-1: a capture of the temporal key-set call, direct and through
+# an HGL graph; `.value` publishes what `keys(rows)` does.
+fn direct(rows: dict<str, i64>) -> set<str> {
+    let caught = capture(keys, rows)
+    return caught.value
+}
+
+fn wrapped(rows: dict<str, i64>) -> set<str> => keys(rows)
+
+fn observed(rows: dict<str, i64>) -> set<str> {
+    let caught = capture(wrapped, rows)
+    return caught.value
+}
+
+/**
+A direct capture of `keys` publishes the proposed set delta for each dictionary entry change.
+
+Rules:
+    ERR-7, SET-1
+
+Status:
+    proposed
+*/
+test direct_keys_follow_entries {
+    assert eval direct(rows: [{"a": 1}, {"b": 2}]) ==
+        [delta<set<str>>(added: {"a",}), delta<set<str>>(added: {"b",}, removed: {"a",})]
+}
+
+/**
+A capture through an HGL graph publishes the same proposed set deltas as `keys`.
+
+Rules:
+    ERR-7, SET-1
+
+Status:
+    proposed
+*/
+test wrapped_keys_follow_entries {
+    assert eval observed(rows: [{"a": 1}, {"b": 2}]) ==
+        [delta<set<str>>(added: {"a",}), delta<set<str>>(added: {"b",}, removed: {"a",})]
+}
+
+/**
+A value-only dictionary update leaves captured keys silent under the proposed set delta profile.
+
+Rules:
+    ERR-7, SET-1
+
+Status:
+    proposed
+*/
+test value_updates_leave_keys_silent {
+    assert eval observed(rows: [
+        {"bid": 100},
+        delta<dict<str, i64>>(updated: {"bid": 99}),
+        delta<dict<str, i64>>(removed: {"bid",})
+    ]) == [
+        delta<set<str>>(added: {"bid",}),
+        _,
+        delta<set<str>>(removed: {"bid",})
+    ]
+}

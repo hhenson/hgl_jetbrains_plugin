@@ -1,0 +1,5 @@
+module conformance.native_interface_visibility.api
+
+export native const fn scale(value: i64) -> i64
+export native fn smooth(value: i64) -> i64
+native const fn hidden(value: i64) -> i64

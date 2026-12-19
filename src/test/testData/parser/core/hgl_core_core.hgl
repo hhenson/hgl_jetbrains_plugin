@@ -16,10 +16,11 @@ The outcome of a full comparison, `a <=> b`: less, equivalent, greater or unorde
 
 `compare_`, which `<=>` stands for, returns one; `<`, `<=`, `>`, `>=`,
 `==` and `!=` return a bool. Of core's own candidates, only a numeric
-comparison and a tenor's give `unordered`; a candidate a program declares
-may. An outcome has no implicit bool or numeric conversion. Compare it
-with a member, `(a <=> b) == CmpResult.less`. An explicit `convert<i64>`
-gives the member's number.
+comparison, a tenor's and that of two values typed as one abstract struct
+give `unordered`; a candidate a program declares may. An outcome has no
+implicit bool or numeric conversion. Compare it with a member,
+`(a <=> b) == CmpResult.less`. An explicit `convert<i64>` gives the
+member's number.
 
 Under OPS-12, core's default candidates of the six Boolean comparisons
 read the outcome as this table shows:
@@ -49,7 +50,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-2, OPS-3, OPS-6, OPS-12, NUM-6, TEN-3, TYPE-7
+    OPS-2, OPS-3, OPS-6, OPS-12, OPS-14, NUM-6, TEN-3, TYPE-7
 */
 export enum CmpResult {
     /**
@@ -74,10 +75,10 @@ export enum CmpResult {
     */
     greater,
     /**
-    The operands have no order: a number compared with a NaN, or two tenors of which neither is less than or equal to the other.
+    The operands have no order: a number compared with a NaN, two tenors of which neither is less than or equal to the other, or two values typed as one abstract struct that hold different structs, or one struct whose first pair of fields that is not `equivalent` is unordered.
 
     Rules:
-        OPS-3, NUM-6, TEN-3
+        OPS-3, OPS-14, NUM-6, TEN-3
     */
     unordered,
 }
@@ -664,7 +665,7 @@ fn replay<T>(const items: list<tuple<datetime, delta<T>>>) -> T {
 # adds no tuple (END-3, END-9). A run wires one to its entry's result
 # under the run's key (CRUN-8).
 fn record<T>(input: T, const key: str) {
-    cache entries: list<tuple<datetime, delta<T>>> = []
+    state entries: list<tuple<datetime, delta<T>>> = []
     inject clock, global_state
     when valid(input) && modified(input) {
         let change: result<delta<T>, error> = delta_value(input)
@@ -678,9 +679,15 @@ Ask the node's scheduler or alarm for a wake, after a duration or at a datetime.
 
 When the wake comes the node is evaluated, and `scheduled()` holds there:
 with a scheduler whether or not an input ticks then, and with an alarm
-only where no input does. A node calls it in its hooks, and a source in
-its body, with the capability it injects, and so does a `const fn` given
-that capability; a graph and a value function inject neither.
+only where no input has woken the node. An active input wakes it by a
+tick or by turning invalid; a passive input wakes nothing, so its tick
+alone leaves the wake the alarm's.
+
+A node calls `schedule` from a hook with its injected `scheduler` or
+`alarm`. The hook can also pass that capability to a `const fn` helper
+with a parameter of its type. A source can inject only `clock`, `logger`,
+and `global_state`. It uses timed `yield` to publish and set its next
+evaluation (SOURCE-1).
 
 | `at` | What results |
 | --- | --- |
@@ -832,7 +839,7 @@ Examples:
     ~~~
 
 Rules:
-    CAP-4, CAP-5, CAP-8, TIME-8, TIME-9, FN-9, GEN-3
+    CAP-4, CAP-5, CAP-8, TIME-3, TIME-8, TIME-9, TIME-11, FN-9, GEN-3, SOURCE-1
 */
 export operator schedule<C, W>(capability: C, at: W)
     requires C in {Scheduler, Alarm} && W in {duration, datetime}
@@ -973,7 +980,7 @@ Examples:
     A dictionary's read, in value code.
 
     ~~~hgl
-    let prices: dict<str, f64> = ["a": 1.5, "b": 2.0]
+    let prices: dict<str, f64> = {"a": 1.5, "b": 2.0}
     let found: f64 = get(prices, "a")
     assert found == 1.5
     let missing: f64? = get(prices, "z")
@@ -984,11 +991,11 @@ Examples:
     A fallback gives a value directly. A present zero is kept.
 
     ~~~hgl
-    let counts: dict<str, i64> = ["full": 10, "empty": 0]
+    let counts: dict<str, i64> = {"full": 10, "empty": 0}
     assert get(counts, "full", 7) == 10
     assert get(counts, "missing", 7) == 7
     assert get(counts, "empty", 7) == 0
-    let samples: dict<str, i64?> = ["seen": 1]
+    let samples: dict<str, i64?> = {"seen": 1}
     let fallback: i64? = null
     assert get(samples, "missing", fallback) == null
     ~~~
@@ -997,7 +1004,7 @@ Examples:
 
     ~~~hgl
     fn price_of(book: dict<str, f64>) -> f64 => get(book, "a")
-    assert eval price_of(book: [["a": 1.0], _, ["a": 2.0, "b": 3.0]]) == [1.0, _, 2.0]
+    assert eval price_of(book: [{"a": 1.0}, _, {"a": 2.0, "b": 3.0}]) == [1.0, _, 2.0]
     ~~~
 
 Rules:
@@ -1705,8 +1712,10 @@ Options:
 Returns:
     The quotient, of the type the table gives, or under `.error` a
     `result` of it: `ok` even where the quotient is a NaN or an infinity.
-    `?` on an `err` returns it from the enclosing value function, or fails
-    the node in a `when`.
+    An `err` given where its T is expected raises (ERR-5): a value function
+    that gives a `result<U, error>` gives that error as its own failure; one
+    that gives a plain value or nothing has an execution failure; a `when`
+    node fails.
 
 Raises:
     - `numeric.division_by_zero`: a zero divisor under `.fail`.
@@ -1825,8 +1834,10 @@ Options:
 
 Returns:
     The floored quotient, of the type the table gives, or under `.error` a
-    `result` of it. `?` on an `err` returns it from the enclosing value
-    function, or fails the node in a `when`.
+    `result` of it. An `err` given where its T is expected raises (ERR-5): a
+    value function that gives a `result<U, error>` gives that error as its
+    own failure; one that gives a plain value or nothing has an execution
+    failure; a `when` node fails.
 
 Raises:
     - `numeric.division_by_zero`: a zero divisor under `.fail`.
@@ -1948,8 +1959,10 @@ Options:
 
 Returns:
     The remainder, of the type the table gives, or under `.error` a
-    `result` of it. `?` on an `err` returns it from the enclosing value
-    function, or fails the node in a `when`.
+    `result` of it. An `err` given where its T is expected raises (ERR-5): a
+    value function that gives a `result<U, error>` gives that error as its
+    own failure; one that gives a plain value or nothing has an execution
+    failure; a `when` node fails.
 
 Raises:
     - `numeric.division_by_zero`: a zero divisor under `.fail`.
@@ -2124,7 +2137,8 @@ declares a value `compare_`, `==` reads that outcome and not the fields.
 | Two of one type among `str`, `bool`, `bytes`, `date`, `time`, `datetime`, `civil_datetime` and `duration` | They are the same value |
 | Two `tenor` | They are of one form and their counts are equal, however each is written: `1Y` is `12M`, `1M` is not `30D`, `0B` is not `0D` |
 | Two `zoned_datetime` | Their instants and their zone names both are; with `utc: true`, their instants are |
-| Two structs with no declared `eq_` or `compare_` | They are of one struct with the same generic arguments, and each field is equal as `==` of its type has it |
+| Two concrete structs with no declared `eq_` or `compare_` | They are of one struct with the same generic arguments, and each field is equal as `==` of its type has it |
+| Two values typed as one abstract struct with no program-declared `eq_` or `compare_` for it | They hold one concrete struct with the same generic arguments, and core's `compare_` gives `equivalent` for them (OPS-14) |
 | Two lists, or two tuples | They are of one length and each position is equal |
 | Two dictionaries | They have the same keys and each value is equal |
 | Two sets | They have the same members |
@@ -2222,11 +2236,11 @@ Examples:
     assert odd != odd
     assert [1, 2] == [1, 2] && [1, 2] != [1, 2, 3]
     assert (1, "a") == (1, "a")
-    let book: dict<str, i64> = ["a": 1, "b": 2]
-    let again: dict<str, i64> = ["b": 2, "a": 1]
+    let book: dict<str, i64> = {"a": 1, "b": 2}
+    let again: dict<str, i64> = {"b": 2, "a": 1}
     assert book == again
-    let members: set<i64> = [1, 2]
-    let reordered: set<i64> = [2, 1]
+    let members: set<i64> = {1, 2}
+    let reordered: set<i64> = {2, 1}
     assert members == reordered
     assert convert<i64>("4") == convert<i64>("4")
     assert (1 <=> 2) == CmpResult.less && (1 <=> 2) != .greater
@@ -2237,13 +2251,27 @@ Examples:
     ~~~
 
     ~~~hgl
+    abstract struct Figure {}
+
+    struct Tagged<T> : Figure {
+        tag: T
+    }
+
+    const fn alike(lhs: Figure, rhs: Figure) -> bool => lhs == rhs
+
+    assert alike(Tagged(tag: 1), Tagged(tag: 1))
+    assert !alike(Tagged(tag: 1), Tagged(tag: 2))
+    assert !alike(Tagged(tag: 1), Tagged(tag: 1.0))
+    ~~~
+
+    ~~~hgl
     const fn equal_with_tolerance(tolerance: f64) -> bool => 1.0 =={abs: tolerance} 1.0
     assert raises("numeric.invalid_tolerance") { equal_with_tolerance(-0.5) }
     ~~~
 
 Rules:
     OPS-1, OPS-2, OPS-12, NUM-2, NUM-4, NUM-5, NUM-7, NUM-8, NUM-11, EXPR-10,
-    EXPR-14, TYPE-2, TYPE-3, TYPE-17, ERR-15, FN-6, FN-11, FN-12
+    EXPR-14, TYPE-2, TYPE-3, TYPE-17, ERR-15, FN-6, FN-11, FN-12, OPS-14
 */
 export operator eq_<L, R>(lhs: L, rhs: R) -> bool
 
@@ -2325,15 +2353,16 @@ export operator ne_<L, R>(lhs: L, rhs: R) -> bool
 Whether the left operand is below the right: `a < b` is `lt_(a, b)`.
 
 Core's built-in ordering covers two values of one ordered scalar or
-`tenor` type, and an `i64` with an `f64` in either order. A program may
-declare a direct candidate of `<`, `<=`, `>` or `>=` for any pair, or
-declare a value candidate of `compare_` (same-type or mixed-type) so
-OPS-12's defaults supply all four; a temporal-only `compare_` gives no
-default. Any pair with neither a built-in candidate, a direct program
-candidate, nor a value `compare_` candidate is rejected where it is
-written (`operator.no_candidate`): core declares no order of its own for
-the zoned types, collections, or structs. Under OPS-12's defaults, each
-of `<`, `<=`, `>` and `>=` gives `true` for the outcomes of `compare_`
+`tenor` type, an `i64` with an `f64` in either order, and two values
+typed as one abstract struct (OPS-14). A program may declare a direct
+candidate of `<`, `<=`, `>` or `>=` for any pair, or declare a value
+candidate of `compare_` (same-type or mixed-type) so OPS-12's defaults
+supply all four; a temporal-only `compare_` gives no default. Any pair
+with neither a built-in candidate, a direct program candidate, nor a
+value `compare_` candidate is rejected where it is written
+(`operator.no_candidate`): core declares no order of its own for the
+zoned types, collections, or concrete structs. Under OPS-12's defaults,
+each of `<`, `<=`, `>` and `>=` gives `true` for the outcomes of `compare_`
 that `compare_`'s table shows, so a NaN, two tenors that are not
 ordered, or any other `unordered` outcome makes all four false.
 `a < b < c` is no range test: it compares the `bool` of `a < b` with `c`.
@@ -2344,6 +2373,7 @@ ordered, or any other `unordered` outcome makes all four false.
 | Two of one type among `date`, `time`, `datetime`, `civil_datetime` and `duration`, two `str`, or two `bool` | Their type's order |
 | Two `bytes` | Lexicographically by unsigned octets |
 | Two `tenor` | Count by count: one is below another of its form where no count of it is greater and one is less. Two of different forms, or where one count is less and another greater, are unordered |
+| Two values typed as one abstract struct with no program-declared `lt_` or `compare_` for it | Where core's `compare_(lhs, rhs)` is `CmpResult.less`: they hold one concrete struct with the same generic arguments, and its first field that is not `equivalent` is below (OPS-14) |
 | Any pair with a program-declared direct `lt_` or value `compare_` | As the direct candidate says, or where `compare_(lhs, rhs)` is `CmpResult.less` (OPS-12) |
 
 Type Args:
@@ -2390,7 +2420,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-1, OPS-2, OPS-12, NUM-2, NUM-5, NUM-6, TEN-3, EXPR-1, TYPE-1, TYPE-2, FN-6, FN-11
+    OPS-1, OPS-2, OPS-12, OPS-14, NUM-2, NUM-5, NUM-6, TEN-3, EXPR-1, TYPE-1, TYPE-2, FN-6, FN-11
 */
 export operator lt_<L, R>(lhs: L, rhs: R) -> bool
 
@@ -2400,9 +2430,10 @@ Whether the left operand is below or equal to the right: `a <= b` is
 
 Core's built-in ordering covers two values of one ordered type (`i64`,
 `f64`, `str`, `bytes`, `bool`, `date`, `time`, `datetime`,
-`civil_datetime`, `duration` or `tenor`) or an `i64` and an `f64` in
-either order, ordered as `lt_`'s table says; tenors are only partly
-ordered. A program may declare a direct candidate of `le_` for any pair,
+`civil_datetime`, `duration` or `tenor`), an `i64` and an `f64` in
+either order, and two values typed as one abstract struct (OPS-14),
+ordered as `lt_`'s table says; tenors and abstract structs are only
+partly ordered. A program may declare a direct candidate of `le_` for any pair,
 or a value candidate of `compare_` (same-type or mixed-type) so OPS-12's
 default applies; a temporal-only `compare_` gives no default. Any pair
 with none of these is rejected where it is written
@@ -2449,7 +2480,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-1, OPS-2, OPS-12, NUM-2, NUM-5, NUM-6, TEN-3, TYPE-1, FN-6, FN-11
+    OPS-1, OPS-2, OPS-12, OPS-14, NUM-2, NUM-5, NUM-6, TEN-3, TYPE-1, FN-6, FN-11
 */
 export operator le_<L, R>(lhs: L, rhs: R) -> bool
 
@@ -2458,9 +2489,10 @@ Whether the left operand is above the right: `a > b` is `gt_(a, b)`.
 
 Core's built-in ordering covers two values of one ordered type (`i64`,
 `f64`, `str`, `bytes`, `bool`, `date`, `time`, `datetime`,
-`civil_datetime`, `duration` or `tenor`) or an `i64` and an `f64` in
-either order, ordered as `lt_`'s table says; tenors are only partly
-ordered. A program may declare a direct candidate of `gt_` for any pair,
+`civil_datetime`, `duration` or `tenor`), an `i64` and an `f64` in
+either order, and two values typed as one abstract struct (OPS-14),
+ordered as `lt_`'s table says; tenors and abstract structs are only
+partly ordered. A program may declare a direct candidate of `gt_` for any pair,
 or a value candidate of `compare_` (same-type or mixed-type) so OPS-12's
 default applies; a temporal-only `compare_` gives no default. Any pair
 with none of these is rejected where it is written
@@ -2505,7 +2537,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-1, OPS-2, OPS-12, NUM-2, NUM-5, NUM-6, TEN-3, TYPE-1, FN-6, FN-11
+    OPS-1, OPS-2, OPS-12, OPS-14, NUM-2, NUM-5, NUM-6, TEN-3, TYPE-1, FN-6, FN-11
 */
 export operator gt_<L, R>(lhs: L, rhs: R) -> bool
 
@@ -2515,9 +2547,10 @@ Whether the left operand is above or equal to the right: `a >= b` is
 
 Core's built-in ordering covers two values of one ordered type (`i64`,
 `f64`, `str`, `bytes`, `bool`, `date`, `time`, `datetime`,
-`civil_datetime`, `duration` or `tenor`) or an `i64` and an `f64` in
-either order, ordered as `lt_`'s table says; tenors are only partly
-ordered. A program may declare a direct candidate of `ge_` for any pair,
+`civil_datetime`, `duration` or `tenor`), an `i64` and an `f64` in
+either order, and two values typed as one abstract struct (OPS-14),
+ordered as `lt_`'s table says; tenors and abstract structs are only
+partly ordered. A program may declare a direct candidate of `ge_` for any pair,
 or a value candidate of `compare_` (same-type or mixed-type) so OPS-12's
 default applies; a temporal-only `compare_` gives no default. Any pair
 with none of these is rejected where it is written
@@ -2564,7 +2597,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-1, OPS-2, OPS-12, NUM-2, NUM-5, NUM-6, TEN-3, TYPE-1, FN-6, FN-11
+    OPS-1, OPS-2, OPS-12, OPS-14, NUM-2, NUM-5, NUM-6, TEN-3, TYPE-1, FN-6, FN-11
 */
 export operator ge_<L, R>(lhs: L, rhs: R) -> bool
 
@@ -2580,11 +2613,24 @@ ordered. A program may declare `compare_` for other types or mixed-type
 pairs; any pair with no candidate is rejected where it is written
 (`operator.no_candidate`). Of core's
 own candidates, a NaN on either side gives `unordered`, and so do two
-tenors that are not ordered; a candidate a program declares may give
+tenors that are not ordered and two values typed as one abstract struct
+as the next paragraph says; a candidate a program declares may give
 `unordered` too. `0.0` and `-0.0` are `equivalent`. The outcome is an
 enum, not a `bool` or a number: it is compared with a member,
 `(a <=> b) == .less`, and is no condition of an `if`. A tolerance does
 not configure it.
+
+Core also compares two values typed as one abstract struct, at run
+time, and asks nothing of the fields. Two that hold different concrete
+structs, or one generic struct with different arguments, are
+`unordered`. Two that hold one concrete struct compare field by field,
+a parent's fields first, and give the first outcome that is not
+`equivalent`. Each field compares by its own `<=>`, whatever `compare_`
+or `eq_` the struct itself declares. A field whose type has no value
+candidate of `compare_` counts by its `==`: `equivalent` where the two
+are equal, `unordered` where not. Two values typed as one concrete
+struct do not take this candidate. A more specific candidate a program
+declares for the parent is selected in its place.
 
 Under OPS-12, declaring a value candidate of `compare_` alone gives all
 six Boolean comparisons (a temporal-only candidate gives no defaults);
@@ -2642,23 +2688,48 @@ Examples:
     assert eval order(left: [1.0, 3.0], right: [2.0, _]) == [CmpResult.less, .greater]
     ~~~
 
+    ~~~hgl
+    abstract struct Leg {}
+
+    struct Fixed : Leg {
+        rate: f64
+    }
+
+    struct Timed : Leg {
+        rank: i64
+        at: zoned_datetime
+    }
+
+    const fn leg_order(lhs: Leg, rhs: Leg) -> CmpResult => lhs <=> rhs
+
+    let low = Fixed(rate: 1.0)
+    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
+    let utc = Timed(rank: 1, at: @2026-09-03T08:30+00:00[UTC])
+    assert leg_order(low, Fixed(rate: 2.0)) == .less
+    assert leg_order(low, london) == .unordered
+    assert leg_order(london, london) == .equivalent
+    assert leg_order(london, utc) == .unordered
+    assert leg_order(london, Timed(rank: 2, at: utc.at)) == .less
+    ~~~
+
 Rules:
-    OPS-1, OPS-2, OPS-3, OPS-12, NUM-5, NUM-6, NUM-7, TEN-3, EXPR-11, TYPE-1, FN-6, FN-11
+    OPS-1, OPS-2, OPS-3, OPS-12, OPS-14, NUM-5, NUM-6, NUM-7, TEN-3, EXPR-11, TYPE-1, TYPE-3,
+    GEN-3, FN-6, FN-11
 */
 export operator compare_<L, R>(lhs: L, rhs: R) -> CmpResult
 
 /**
 Convert a value to another type: `convert<f64>(count)`.
 
-Nothing changes a value's type without it, but an integer literal
-written where an `f64` is expected. A conversion that cannot fail gives
+An integer literal fits an expected `f64`. For an `i64` binding in that
+place, write `convert<f64>(count)`. A conversion that cannot fail gives
 the new value. One that can fail, as reading a number or a `bool` from
 a `str` can, gives a `result<T, error>`, or with `invalid: .fail` the
 value itself and an error that escapes where it fails. A `result` takes
 its form from its place: where an `i64` is expected, `convert<i64>(text)`
 gives the value or raises its error, and where an `i64?` is, null for a
-failure. Any conversion this table does not show is rejected where it
-is written.
+failure. The table lists core's conversions. A program can declare
+other candidates. A call with no matching candidate rejects.
 
 | From | To |
 | --- | --- |
@@ -2673,6 +2744,7 @@ is written.
 | `tenor` | `str` |
 | `Type` | `str` |
 | A list, a set, a dictionary, a tuple, a struct | `str` |
+| A list, set or dictionary delta | `str` |
 | A nullable whose payload's type has `str` | `str` |
 | `error` | `str` |
 | A `result` whose value and error types have text | `str` |
@@ -2734,7 +2806,7 @@ Returns:
     | `datetime` to `date` | The date of the instant, in UTC |
     | `tenor` to `str` | Its text, in its largest units, a unit whose count is zero not written, and `-` before the units of a count below zero: `1Y6M`, `2W`, `0D`, `1M-1D` |
     | `Type` to `str` | Its canonical diagnostic spelling: `list<i64, 2>`, `dict<str, f64>`, `i64?`, a struct by its name (TYPE-18, FMT-5) |
-    | A list, a set, a dictionary, a tuple or a struct to `str` | The value as a program writes it, a `str` among its parts in quotes: `[1, 2]`, `["a": 1]`, `(1, "a")`, `Point(x: 1.0, y: 2.0)` |
+    | A list, a set, a dictionary, a tuple or a struct to `str` | The value as a program writes it, a `str` among its parts in quotes: `[1, 2]`, `{1, 2}`, `{"a": 1}`, `(1, "a")`, `Point(x: 1.0, y: 2.0)` |
     | A list, set or dictionary delta to `str` | Its TYPE-16 constructor, omitting empty or null properties (FMT-5) |
     | A nullable to `str` | The payload's text, or `null` where the value has none |
     | `error` to `str` | Its constructor, a null `code` left out |
@@ -2751,17 +2823,16 @@ Raises:
       Err carries this code and nothing is raised.
 
 Ticks:
-    - With a value, the call is evaluated directly, with no timing of its
-      own.
-    - Where a graph gives it a connection, the call is lifted: the value
-      is an input, and the options bind when the graph is built. The
-      result ticks in each cycle in which the value ticks, an equal
-      result included. Under `.error` an Err is a tick of ordinary data,
-      and a later success ticks in its turn.
+    - With only ordinary values, the call is evaluated directly.
+    - In a lifted call, a connection given to `value`, `rounding` or
+      `nan` is an input. A tick of any input gives a result when the
+      call is admitted, an equal result included. Under `.error` an Err
+      is a tick of ordinary data, and a later success ticks in its turn.
 
 Validity:
-    The value is valid before the call is admitted; a silent one gives
-    the value it holds.
+    A silent input supplies its retained value. An invalid `rounding`
+    or `nan` input supplies its default. The value follows the selected
+    parameter's lifting rules (FN-11, FN-12).
 
 Examples:
     ~~~hgl
@@ -2774,6 +2845,8 @@ Examples:
     enum Side { buy = -2, sell = 7 }
 
     fn whole(value: f64) -> i64 => convert<i64>(value, invalid: .fail)
+    fn round_by(price: f64, mode: Rounding) -> i64 =>
+        convert<i64>(price, rounding: mode, invalid: .fail)
 
     assert convert<f64>(3) == 3.0
     assert convert<bool>(7) && !convert<bool>(0)
@@ -2819,6 +2892,7 @@ Examples:
     assert shapes == [Circle(radius: 1.0)]
 
     assert eval whole(value: [2.9, -2.9]) == [2, -2]
+    assert eval round_by(price: [1.5, _, _], mode: [_, .ceiling, .floor]) == [1, 2, 1]
     ~~~
 
     Proposed (OPS-7): an integer-to-enum conversion uses the checked
@@ -2838,7 +2912,7 @@ Examples:
 
 Rules:
     OPS-4, OPS-6, OPS-7, OPS-8, NUM-10, TEN-9, FMT-5, EXPR-5, EXPR-12, ERR-11,
-    ERR-15, TYPE-3, TYPE-7, FN-6, FN-11
+    ERR-15, TYPE-3, TYPE-7, FN-6, FN-11, FN-12, GEN-4, GEN-5
 */
 export operator convert<T, V, O>(value: V) -> O
     requires O in {T, result<T, error>}
@@ -2854,7 +2928,7 @@ element of an empty list. Called by name, `and_(a, b)` evaluates both
 arguments, once each, in written order, as any call does: it
 short-circuits nothing. Where a graph gives it connections, both are
 inputs and both must be valid. A chain of three or more joined by `&&`
-alone is `all_`.
+alone without intervening parentheses is `all_`.
 
 Args:
     lhs: The left operand.
@@ -2901,7 +2975,7 @@ element of an empty list. Called by name, `or_(a, b)` evaluates both
 arguments, once each, in written order, as any call does: it
 short-circuits nothing. Where a graph gives it connections, both are
 inputs and both must be valid. A chain of three or more joined by `||`
-alone is `any_`.
+alone without intervening parentheses is `any_`.
 
 Args:
     lhs: The left operand.
@@ -2977,8 +3051,9 @@ export operator not_(value: bool) -> bool
 Whether every one of a number of bools is true: a chain of three or
 more joined by `&&` alone, `a && b && c`, is `all_(a, b, c)`.
 
-A chain that mixes `&&` and `||` is not. Core's candidate for bools is
-`and_` applied left to right. Written as the chain, in value and runtime
+Grouping changes the calls. `(a && b) && c` calls `and_` twice. Core's
+candidate for an ungrouped chain applies `and_` from left to right.
+Written as the chain, in value and runtime
 contexts it short-circuits as its links do: an operand after a false one
 is not evaluated. Called by name, `all_(a, b, c)` evaluates every
 argument, once each, in written order, as any call does.
@@ -3012,7 +3087,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-5, EXPR-2, EXPR-6, FN-6, FN-11
+    OPS-5, EXPR-2, EXPR-6, EXPR-20, FN-6, FN-11
 */
 export operator all_(values: ...bool) -> bool
 
@@ -3020,8 +3095,9 @@ export operator all_(values: ...bool) -> bool
 Whether any one of a number of bools is true: a chain of three or more
 joined by `||` alone, `a || b || c`, is `any_(a, b, c)`.
 
-A chain that mixes `||` and `&&` is not. Core's candidate for bools is
-`or_` applied left to right. Written as the chain, in value and runtime
+Grouping changes the calls. `(a || b) || c` calls `or_` twice. Core's
+candidate for an ungrouped chain applies `or_` from left to right.
+Written as the chain, in value and runtime
 contexts it short-circuits as its links do: an operand after a true one
 is not evaluated. Called by name, `any_(a, b, c)` evaluates every
 argument, once each, in written order, as any call does.
@@ -3055,7 +3131,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-5, EXPR-2, EXPR-6, FN-6, FN-11
+    OPS-5, EXPR-2, EXPR-6, EXPR-20, FN-6, FN-11
 */
 export operator any_(values: ...bool) -> bool
 
@@ -3063,10 +3139,15 @@ export operator any_(values: ...bool) -> bool
 Read an element or entry by index or key: `x[k]` is `getitem_(x, k)`.
 
 Core's read contract covers lists, ordinary tuples, and dictionaries,
-alongside candidates a program declares for its own types. An assignment
-into a place, `x[k] = v`, calls `setitem_` rather than `getitem_`. In a
-hook, a collection's child such as `parts[i]` is an endpoint and makes
-no call, and `get` provides fallback and `result` dictionary reads.
+alongside candidates a program declares for its own types. Of a list, a
+dictionary or an ordinary tuple, the brackets and the written
+`getitem_(x, k)` bind core's candidate whatever a program declares
+(GEN-19d, condition 1), of an ordinary value, of a structural connection
+and of an atomic one. An assignment into a place, `x[k] = v`, calls
+`setitem_` rather than `getitem_`. In a hook, a child of a type with
+children (the language's TIME-9) such as `parts[i]` is an endpoint and
+makes no call (GEN-19c). `get` provides fallback and `result` dictionary
+reads.
 
 | Container | Key | Result |
 | --- | --- | --- |
@@ -3119,6 +3200,9 @@ Validity:
       `all_valid` (and invokes nothing with no fallback when valid but
       incomplete); an unsized list or dictionary requires ordinary
       `valid`.
+    - A lifted call also waits when a child at any depth of an input is a
+      struct, tuple, fixed-size list or window that is valid and not all
+      valid (LIFT-11).
 
 Examples:
     ~~~hgl
@@ -3135,7 +3219,7 @@ Examples:
 
 Rules:
     IDX-1, IDX-2, IDX-3, IDX-4, IDX-6, GEN-19, GEN-21, EXPR-7, ERR-6,
-    TIME-10, FN-6, FN-11, FN-12
+    TIME-10, FN-6, FN-11, FN-12, LIFT-11
 */
 export operator getitem_<C, K, V>(container: C, key: K) -> V
 
@@ -3143,17 +3227,28 @@ export operator getitem_<C, K, V>(container: C, key: K) -> V
 Read a named field or member: `x.name` is `getattr_(x, "name")`.
 
 Core's read contract covers fields of a struct or an `error`, alongside
-candidates a program declares for its own types. The member name is a
-constant `str`. An assignment into a field, `x.name = v`, calls
-`setattr_` rather than `getattr_`, and an `error`'s fields are
-read-only. Properties of a capability, a native type, or a `delta<T>`,
-`.value` and `.error` of a `result` or `capture`, and a collection's
-child in a hook (`quote.bid`) take no candidate.
+candidates a program declares for a type with no member of its own, such
+as an enum. A struct's or an `error`'s dot binds core's candidate
+whatever is declared, a generic candidate included, or, of a hook's
+child, calls none (GEN-19c); a candidate declared outside core naming one
+of them as its first parameter's type rejects where declared (GEN-19,
+condition 6).
+The member name is a constant `str`. Written with one,
+`getattr_(x, "name")` is the read `x.name` and binds as it does (GEN-19b):
+of a structural connection's field it is the structural projection. An
+assignment into a field, `x.name = v`, calls `setattr_` rather than
+`getattr_`, and an `error`'s fields are read-only. Properties of a
+capability, a native type, or a `delta<T>`, `.value` and `.error` of a
+`result` or `capture`, and a child of a type with children (the language's
+TIME-9) in a hook (`quote.bid`) take no candidate; any other name on a
+native type rejects (`member.unknown`) whatever is declared, and a
+candidate of `getattr_` declared outside core naming a native type as its
+first parameter's type rejects where declared (GEN-19c, condition 5).
 
 | Value | Member | Result |
 | --- | --- | --- |
 | Struct or `error` | Field name (`const str`) | That field's value |
-| User type with `getattr_` | Constant `str` | What the selected candidate returns |
+| User type that is no struct, with `getattr_` | Constant `str` | What the selected candidate returns |
 
 Type Args:
     S: The type of the value or connection read. It is inferred.
@@ -3183,23 +3278,24 @@ Validity:
       `all_valid` (and invokes nothing with no fallback when valid but
       incomplete); an unsized list or dictionary requires ordinary
       `valid`.
+    - A lifted call also waits when a child at any depth of an input is a
+      struct, tuple, fixed-size list or window that is valid and not all
+      valid (LIFT-11).
 
 Examples:
     ~~~hgl
-    struct FlagBox {
-        flag: bool
-    }
+    enum Side { buy, sell }
 
-    impl const fn getattr_(value: FlagBox, const name: str) -> bool => value.flag
+    impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
 
-    let enabled = FlagBox(flag: true)
-    let disabled = FlagBox(flag: false)
-    assert getattr_(enabled, "flag")
-    assert !getattr_(disabled, "flag")
+    let side = Side.buy
+    assert getattr_(side, "buy")
+    assert !getattr_(side, "sell")
     ~~~
 
 Rules:
-    IDX-1, IDX-2, IDX-5, IDX-6, GEN-19, GEN-21, EXPR-7, FN-6, FN-11, FN-12
+    IDX-1, IDX-2, IDX-5, IDX-6, GEN-19, GEN-21, EXPR-7, FN-6, FN-11, FN-12,
+    LIFT-11
 */
 export operator getattr_<S, V>(value: S, const name: str) -> V
 
@@ -3338,10 +3434,15 @@ Returns:
 
 Ticks:
     - A value call returns a string.
-    - A lifted call ticks when an input ticks and the call is admitted.
+    - A lifted call ticks when an input ticks and all inputs are admitted
+      and read successfully.
 
 Validity:
-    Each input connection of a lifted call must be valid.
+    Each input connection must be valid. A fixed list waits for `all_valid`.
+    An unsized list needs only `valid` for admission.
+
+Raises:
+    - `value.unset_read`: a lifted call reads an unsized `list<str>` with a gap.
 
 Examples:
     ~~~hgl
@@ -3351,7 +3452,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-11, EXPR-14, FN-6, FN-8, FN-18, GEN-6
+    OPS-11, END-8, EXPR-14, FN-6, FN-8, FN-11, FN-12, FN-18, GEN-6, TIME-1
 */
 export operator join<...As>{separator: str = " "}(pieces: ...As) -> str
 

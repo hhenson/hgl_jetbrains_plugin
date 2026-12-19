@@ -205,13 +205,13 @@ class HglOperatorGutterTest : HglEditorFixture() {
         val native = source("native/scalar_operators.hgl", fixtures.resolve("hgl_native_scalar_operators.hgl").readText())
         val operator = markers(core).single { it.element!!.text == "convert" }
         val candidates = targets(operator)
-        val expected = setOf("list<T>", "list<T, N>", "set<T>", "dict<K, V>", "tuple<>", "tuple<T>",
-            "tuple<Ts>", "T?", "error", "result<T, E>")
+        val expected = setOf("list<T>", "set<T>", "dict<K, V>", "tuple<>", "tuple<T>",
+            "tuple<...Ts>", "T?", "error", "result<T, E>")
         fun inputType(candidate: PsiElement) = candidate.text.substringAfter("(value: ").substringBefore(") -> str")
         assertEquals(expected, candidates.filter { it.containingFile == bodies }.map(::inputType).toSet())
         assertFalse(candidates.any { it.containingFile == native && inputType(it) in expected })
         val implementations = markers(bodies).filter { it.element!!.text == "convert" }
-        assertSize(10, implementations)
+        assertSize(9, implementations)
         assertTrue(implementations.all { targets(it).single() == operator.element!!.parent.parent })
     }
 
@@ -220,7 +220,7 @@ class HglOperatorGutterTest : HglEditorFixture() {
         val fixed = source("core/mapping.hgl", fixtures.resolve("hgl_core_mapping.hgl").readText())
         val native = source("native/mapping.hgl", fixtures.resolve("hgl_native_mapping.hgl").readText())
         val operators = markers(fixed).filter { it.icon == AllIcons.Gutter.ImplementedMethod }
-        for ((name, fixedCount, nativeCount) in listOf(Triple("map", 2, 2), Triple("reduce", 4, 4))) {
+        for ((name, fixedCount, nativeCount) in listOf(Triple("map", 4, 4), Triple("reduce", 4, 4))) {
             val marker = operators.single { it.element!!.text == name }
             val candidates = targets(marker).groupingBy { it.containingFile }.eachCount()
             assertEquals(name, mapOf(fixed to fixedCount, native to nativeCount), candidates)

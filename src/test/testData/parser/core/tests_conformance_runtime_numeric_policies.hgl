@@ -1,0 +1,65 @@
+module conformance.runtime part numeric_policies
+
+fn default_quotient_text(numerator: f64, divisor: f64) -> str {
+    when { return convert<str>(numerator / divisor) }
+}
+
+fn nan_quotient_text(numerator: f64, divisor: f64) -> str {
+    when { return convert<str>(numerator /{zero: .nan} divisor) }
+}
+
+fn failing_quotient(numerator: f64, divisor: f64) -> f64 {
+    when { return numerator /{zero: .fail} divisor }
+}
+
+/**
+A zero policy holds for each tick of a temporal division as operands change.
+The default `ieee` policy gives an infinity whose sign combines both operand
+signs; the `nan` policy gives NaN for either signed zero divisor; both give the
+ordinary quotient of a nonzero divisor. Each result is converted to text, so a
+NaN is observed without comparing it with itself. The `fail` policy publishes a
+valid quotient, then fails the run with `numeric.division_by_zero` when the
+divisor becomes zero.
+
+Rules:
+    ERR-11, NUM-3, NUM-8, OPS-6
+
+Status:
+    agreed
+*/
+test zero_policies_hold_as_operands_change {
+    assert eval default_quotient_text(
+        numerator: [ -1.0,   -1.0,   8.0],
+        divisor:   [ -0.0,    0.0,   2.0],
+    )  ==          ["inf", "-inf", "4.0"]
+    assert eval nan_quotient_text(
+        numerator: [ -1.0,  -1.0,   8.0],
+        divisor:   [ -0.0,   0.0,   2.0],
+    )  ==          ["nan", "nan", "4.0"]
+    assert eval failing_quotient(numerator: [8.0], divisor: [2.0]) == [4.0]
+    assert raises("numeric.division_by_zero") {
+        eval failing_quotient(numerator: [8.0, 8.0], divisor: [2.0, 0.0])
+    }
+}
+
+fn quarter_close(left: f64, right: f64) -> bool {
+    when { return left =={abs: 0.25} right }
+}
+
+/**
+Closeness under a tolerance is not transitive. With one absolute tolerance of
+0.25, 1.0 is close to 1.25 and 1.25 is close to 1.5, yet 1.0 is not close to
+1.5. Each gap is exact in binary, so the boundary ties compare close.
+
+Rules:
+    NUM-4, NUM-7, NUM-8
+
+Status:
+    agreed
+*/
+test closeness_is_not_transitive_across_ticks {
+    assert eval quarter_close(
+        left:  [ 1.0, 1.25,   1.0],
+        right: [1.25,  1.5,   1.5],
+    )  ==      [true, true, false]
+}

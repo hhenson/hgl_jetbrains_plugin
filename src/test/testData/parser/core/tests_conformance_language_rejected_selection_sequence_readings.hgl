@@ -1,0 +1,58 @@
+module conformance.language.rejected part selection_sequence_readings
+
+operator r2_cross<A, B>(a: A, b: B) -> str
+impl const fn r2_cross<T>(a: list<T>, b: set<i64>) -> str => "list, set"
+impl const fn r2_cross(a: set<i64>, b: list<i64>) -> str => "set, list"
+
+operator r2_cross_reversed<A, B>(a: A, b: B) -> str
+impl const fn r2_cross_reversed(a: set<i64>, b: list<i64>) -> str => "set, list"
+impl const fn r2_cross_reversed<T>(a: list<T>, b: set<i64>) -> str => "list, set"
+
+operator r2_cross_concrete<A, B>(a: A, b: B) -> str
+impl const fn r2_cross_concrete(a: list<i64>, b: set<i64>) -> str => "list, set"
+impl const fn r2_cross_concrete(a: set<i64>, b: list<i64>) -> str => "set, list"
+
+/**
+R2 leaves a call ambiguous where the readings cross. Each combination takes a
+list where the other takes a set, though R6 would rank the second candidate
+above the generic first.
+
+Rules:
+    GEN-5, EXPR-9, GEN-12
+
+Status:
+    agreed
+*/
+test crossed_readings_with_a_generic_first_candidate {
+    # expect-error(operator, "operator.ambiguous")
+    assert r2_cross([1], [2]) == "list, set"
+}
+
+/**
+Crossed readings are ambiguous in either declaration order: the declaration
+order of the candidates of `r2_cross_reversed` grants no priority.
+
+Rules:
+    GEN-5, EXPR-9
+
+Status:
+    agreed
+*/
+test crossed_readings_in_the_reverse_declaration_order {
+    # expect-error(operator, "operator.ambiguous")
+    assert r2_cross_reversed([1], [2]) == "list, set"
+}
+
+/**
+Crossed readings are ambiguous where both candidates are concrete.
+
+Rules:
+    GEN-5, EXPR-9
+
+Status:
+    agreed
+*/
+test crossed_readings_of_concrete_candidates {
+    # expect-error(operator, "operator.ambiguous")
+    assert r2_cross_concrete([1], [2]) == "list, set"
+}

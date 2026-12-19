@@ -1,0 +1,21 @@
+module conformance.language.rejected part selection_integer_literals
+
+operator r3_opt<T>(v: T) -> str
+impl const fn r3_opt<const fast: bool = false>(v: i64) -> str requires fast == true => "i64"
+impl const fn r3_opt(v: f64) -> str => "f64"
+
+/**
+A candidate that fails A6 alone takes `1` as an `i64` and so outranks the one
+that takes it as an `f64` at R3. The conditions then select none, so `r3_opt(1)`
+has no candidate: an option does not change what a literal is.
+
+Rules:
+    GEN-5, EXPR-5, GEN-6
+
+Status:
+    agreed
+*/
+test an_option_left_out_does_not_turn_the_integer_into_an_f64 {
+    # expect-error(operator, "operator.no_candidate")
+    assert r3_opt(1) == "f64"
+}

@@ -1,0 +1,123 @@
+module conformance.runtime part signal_forms
+
+# TYPE-12: any connection can supply a signal without exposing its payload.
+fn required_parameter(value: i64, trigger: signal) -> i64 {
+    when modified(trigger) && valid(value) { return value }
+}
+
+fn optional_parameter(value: i64, trigger: signal?) -> bool {
+    when modified(value, trigger) && valid([]) { return modified(trigger) }
+}
+
+fn required_configuration{trigger: signal}(value: i64) -> i64 {
+    when modified(trigger) && valid(value) { return value }
+}
+
+fn optional_configuration{trigger: signal?}(value: i64) -> bool {
+    when modified(value, trigger) && valid([]) { return modified(trigger) }
+}
+
+# A default of null is the other spelling of an omittable signal (UNIT-8).
+fn defaulted_parameter(value: i64, trigger: signal = null) -> bool {
+    when modified(value, trigger) && valid([]) { return modified(trigger) }
+}
+
+fn defaulted_configuration{trigger: signal = null}(value: i64) -> bool {
+    when modified(value, trigger) && valid([]) { return modified(trigger) }
+}
+
+fn relay_parameter(value: i64, trigger: signal?) -> bool =>
+    optional_parameter(value, trigger)
+
+fn relay_configuration{trigger: signal?}(value: i64) -> bool =>
+    optional_configuration{trigger: trigger}(value)
+
+fn trigger_parameter(value: i64, beat: str) -> i64 => required_parameter(value, beat)
+fn trigger_configuration(value: i64, beat: bool) -> i64 => required_configuration{trigger: beat}(value)
+fn trigger_optional_parameter(value: i64, beat: bool) -> bool => relay_parameter(value, beat)
+fn trigger_optional_configuration(value: i64, beat: str) -> bool => relay_configuration{trigger: beat}(value)
+fn trigger_from_tuple(value: i64, beat: tuple<i64, bool>) -> bool =>
+    relay_configuration{trigger: beat}(value)
+
+/**
+A connection of any type supplies a `signal`, which ticks on every
+publication, an equal one included.
+
+Rules:
+    END-2, TYPE-12
+
+Status:
+    agreed
+*/
+test required_parameters {
+    assert eval trigger_parameter(value: [7, _, 8, _], beat: [_, "same", _, "same"]) == [_, 7, _, 8]
+}
+
+/**
+A `signal` configuration parameter ticks on every publication, a `false`
+payload included.
+
+Rules:
+    END-2, TYPE-12, FN-18
+
+Status:
+    agreed
+*/
+test required_configurations {
+    assert eval trigger_configuration(value: [7, _, 8, _], beat: [_, false, _, false]) == [_, 7, _, 8]
+}
+
+/**
+An omitted optional `signal` input does not tick, also where a graph
+forwards it.
+
+Rules:
+    TYPE-12, UNIT-8
+
+Status:
+    agreed
+*/
+test optional_parameters {
+    assert eval trigger_optional_parameter(value: [7, _, 8], beat: [_, false, _]) == [false, true, false]
+    assert eval relay_parameter(value: [7, _, 8]) == [false, _, false]
+    assert eval defaulted_parameter(value: [7, _, 8]) == [false, _, false]
+}
+
+/**
+An omitted optional `signal` configuration does not tick, and a tuple
+connection supplies one.
+
+Rules:
+    TYPE-12, UNIT-8, FN-18
+
+Status:
+    agreed
+*/
+test optional_configurations {
+    assert eval trigger_optional_configuration(value: [7, _, 8], beat: [_, "beat", _]) == [false, true, false]
+    assert eval trigger_from_tuple(value: [7, _, 8], beat: [_, (1, false), _]) == [false, true, false]
+    assert eval relay_configuration(value: [7, _, 8]) == [false, _, false]
+    assert eval defaulted_configuration(value: [7, _, 8]) == [false, _, false]
+}
+
+# FN-19 and TYPE-12: composition passes a selected entry's connection.
+fn packed_signal(triggers: ...signal) -> i64 => required_parameter(7, triggers[0])
+fn fitted_pack_signal<...As>(inputs: ...As) -> i64 => required_parameter(7, inputs[0])
+fn relay_fitted_pack_signal(trigger: signal) -> i64 => fitted_pack_signal(trigger, 0)
+
+fn trigger_from_pack(beat: bool) -> i64 => packed_signal(beat)
+fn trigger_from_fitted_pack(beat: bool) -> i64 => relay_fitted_pack_signal(beat)
+
+/**
+Composition passes the connection of a selected pack entry to a `signal`.
+
+Rules:
+    FN-19, TYPE-12
+
+Status:
+    agreed
+*/
+test packed_connections {
+    assert eval trigger_from_pack(beat: [true, _, false]) == [7, _, 7]
+    assert eval trigger_from_fitted_pack(beat: [true, _, false]) == [7, _, 7]
+}

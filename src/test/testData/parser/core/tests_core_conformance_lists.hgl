@@ -72,6 +72,23 @@ test a_read_outside_a_list_is_an_error {
     assert raises("value.index_out_of_range") { entry_at([], 0) }
 }
 
+/**
+A negative list index reads from the end: `-1` is the last entry and `-3`
+is the first of three. An index below that range fails with
+`value.index_out_of_range`.
+
+Rules:
+    EXPR-7
+
+Status:
+    agreed
+*/
+test a_read_below_zero_counts_from_the_end {
+    assert entry_at([1, 2, 3], -1) == 3
+    assert entry_at([1, 2, 3], -3) == 1
+    assert raises("value.index_out_of_range") { entry_at([1, 2, 3], -4) }
+}
+
 const fn replaced(entries: list<i64>, position: i64, entry: i64) -> list<i64> {
     var changed = entries
     changed[position] = entry
@@ -83,7 +100,7 @@ An assignment at an index outside a list fails with
 `value.index_out_of_range` and adds no entry.
 
 Rules:
-    EXPR-3, EXPR-7
+    EXPR-3
 
 Status:
     agreed
@@ -92,4 +109,21 @@ test an_assignment_outside_a_list_is_an_error {
     assert replaced([1, 2], 1, 5) == [1, 5]
     assert raises("value.index_out_of_range") { replaced([1, 2], 2, 5) }
     assert raises("value.index_out_of_range") { replaced([1, 2], -3, 5) }
+}
+
+/**
+A negative list index assigns from the end: `-1` is the last entry and `-3`
+is the first of three. An index below that range fails with
+`value.index_out_of_range`.
+
+Rules:
+    EXPR-3
+
+Status:
+    agreed
+*/
+test an_assignment_below_zero_counts_from_the_end {
+    assert replaced([1, 2, 3], -1, 5) == [1, 2, 5]
+    assert replaced([1, 2, 3], -3, 5) == [5, 2, 3]
+    assert raises("value.index_out_of_range") { replaced([1, 2, 3], -4, 5) }
 }

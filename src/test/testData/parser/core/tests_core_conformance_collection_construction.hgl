@@ -1,0 +1,102 @@
+module core_conformance part collection_construction
+
+/**
+`make_set_` called by name with values is the set of its arguments, two
+equal arguments one member.
+
+A repeated constant is no error in the call; none gives the empty set.
+
+Rules:
+    COLL-7
+
+Status:
+    agreed
+*/
+test make_set_of_values {
+    let wanted: set<i64> = {1, 2}
+    let none: set<i64> = {,}
+    assert make_set_(1, 2) == wanted
+    assert make_set_(1, 2, 1) == wanted
+    assert make_set_(2, 1, 2, 1) == wanted
+    let empty: set<i64> = make_set_()
+    assert empty == none
+    let names: set<str> = {"bid",}
+    assert make_set_("bid", "bid") == names
+}
+
+/**
+`make_dict_` called by name with values is the dictionary of its pairs,
+the value written last held for a repeated key.
+
+A repeated key is no error in the call; none gives the empty dictionary.
+
+Rules:
+    COLL-7
+
+Status:
+    agreed
+*/
+test make_dict_of_values {
+    let quote: dict<str, f64> = {"bid": 1.0, "ask": 2.0}
+    let last: dict<str, f64> = {"a": 1.0}
+    let none: dict<str, f64> = {:}
+    assert make_dict_(("bid", 1.0), ("ask", 2.0)) == quote
+    assert make_dict_(("a", 2.0), ("a", 1.0)) == last
+    let empty: dict<str, f64> = make_dict_()
+    assert empty == none
+    let pair: tuple<str, f64> = ("a", 3.0)
+    let held: dict<str, f64> = {"a": 3.0}
+    assert make_dict_(pair) == held
+}
+
+fn both(bid: i64, ask: i64) -> set<i64> => make_set_(bid, ask)
+
+/**
+`make_set_` given connections is lifted and publishes its set as the
+change from the set it holds.
+
+Nothing is published until both are valid. An evaluation that gives the
+set already held is no tick, and two connections of one value are one
+member.
+
+Rules:
+    COLL-7, TIME-7
+
+Status:
+    agreed
+*/
+test make_set_lifted {
+    assert eval both(bid: [1, _, 3, 2, _], ask: [_, 2, 1, _, 2]) == [
+        _,
+        delta<set<i64>>(added: {1, 2}),
+        delta<set<i64>>(added: {3,}, removed: {2,}),
+        delta<set<i64>>(added: {2,}, removed: {3,}),
+        delta<set<i64>>(removed: {1,})
+    ]
+    assert eval both(bid: [1, 2, 3], ask: [2, 1, _]) == [
+        delta<set<i64>>(added: {1, 2}),
+        _,
+        delta<set<i64>>(added: {3,}, removed: {2,})
+    ]
+}
+
+fn one(entry: tuple<str, f64>) -> dict<str, f64> => make_dict_(entry)
+
+/**
+`make_dict_` given a pair that is a connection is lifted and writes its
+dictionary whole at each tick.
+
+A key that changes leaves no entry of the key it replaces.
+
+Rules:
+    COLL-7
+
+Status:
+    agreed
+*/
+test make_dict_lifted {
+    let first: dict<str, f64> = {"a": 1.0}
+    let second: dict<str, f64> = {"a": 2.0}
+    let third: dict<str, f64> = {"b": 2.0}
+    assert eval one(entry: [("a", 1.0), ("a", 2.0), ("b", 2.0)]) == [first, second, third]
+}

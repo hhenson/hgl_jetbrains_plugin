@@ -1,0 +1,79 @@
+module conformance.language.rejected part pack_values
+
+const fn fares_fare(miles: i64, toll: i64 = 1, tip: i64 = 2) -> i64 =>
+    miles * 100 + toll * 10 + tip
+
+const fn fares_all<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R {
+    let given = {for arg in arg_keys(Ps): args[arg]}
+    return f(...given)
+}
+
+/**
+A loop that reads every parameter's entry reads one the call did not give:
+`tip` has no entry.
+
+Rules:
+    FN-19, FN-8
+
+Status:
+    agreed
+*/
+const fn fares_short() -> i64 {
+    # expect-error(type, "pack.name")
+    return fares_all(fares_fare, 3, 4)
+}
+
+struct LadingCrate {
+    wide: i64
+    tall: i64
+}
+
+const fn lading_code(a: i64, b: i64, c: i64) -> i64 => a * 100 + b * 10 + c
+
+const fn lading_tail<...Ts>(items: ...Ts) -> i64 => lading_code(...items, c: 5)
+
+const fn lading_boxed<...Fs>(fields: ...{Fs}) -> LadingCrate => LadingCrate(...fields)
+
+/**
+A spread pack's entries go to the parameters the explicit arguments leave:
+with `c` named, a third entry has none to take it.
+
+Rules:
+    FN-19
+
+Status:
+    agreed
+*/
+const fn lading_tail_too_long() -> i64 {
+    # expect-error(type, "argument.unexpected")
+    return lading_tail(1, 2, 3)
+}
+
+/**
+A named pack gives a struct only its fields: `deep` is none.
+
+Rules:
+    FN-19
+
+Status:
+    agreed
+*/
+const fn lading_unknown_field() -> LadingCrate {
+    # expect-error(name, "argument.unknown")
+    return lading_boxed(wide: 1, tall: 2, deep: 3)
+}
+
+/**
+A spread pack that is too short leaves a parameter without an argument: `b`
+is given nothing.
+
+Rules:
+    FN-19
+
+Status:
+    agreed
+*/
+const fn lading_tail_too_short() -> i64 {
+    # expect-error(type, "argument.missing")
+    return lading_tail(1)
+}

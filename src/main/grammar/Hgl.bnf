@@ -285,7 +285,7 @@ instantiate_decl ::= INSTANTIATE_KW <<list_of instantiation>> {pin=1}
 instantiation ::= ident generic_arguments {pin=2}
 
 function_decl ::= warning_annotation* (EXPORT_KW | IMPL_KW)? (<<kw "CONST_KW">>)? FN_KW ident generic_parameters? configuration_parameters? function_signature opt_requires expect_clauses function_body {pin=4}
-private function_body ::= fat_arrow_body | body_gap block
+private function_body ::= fat_arrow_body | body_gap block | nls <<detachedBody>>
 // Pinned after `=>` so a missing body reads "expression expected".
 private fat_arrow_body ::= fat_arrow_op expr {pin=1}
 
@@ -343,10 +343,13 @@ timeout_annotation ::= AT <<kw "TIMEOUT_KW">> <<adjacent>> LPAREN nls TEMPORAL_L
 
 generic_parameters ::= <<adjacent>> LT nls <<list_of generic_parameter>> nls GT {pin=2}
 generic_parameter ::= <<kw "CONST_KW">> ident <<bound>> COLON nls grouped_type (EQ nls <<inGroup size_expression>>)?
-                    | ELLIPSIS ident <<boundType>> pack_cardinality? | ident <<boundType>>
+                    | ELLIPSIS ident <<boundType>> (pack_cardinality | <<braceGroupAsError "the cardinality touches the pack's name">>)?
+                    | ident <<boundType>>
 
 configuration_parameters ::= LBRACE nls <<list_of configuration_parameter>> nls RBRACE {pin=1}
-configuration_parameter ::= (<<kw "CONST_KW">>)? ident <<parameterName>> COLON nls type (EQ nls grouped_expr)? {pin=4}
+// FN-18: a `ref` or `var` mark on a configuration parameter reads as a parameter; the compiler rejects it
+// (`parameter.configuration`).
+configuration_parameter ::= (<<kw "CONST_KW">> | VAR_KW | REF_KW)? ident <<parameterName>> COLON nls type (EQ nls grouped_expr)? {pin=4}
 
 function_signature ::= <<adjacent>> LPAREN nls <<list_of parameter>>? nls RPAREN (arrow_op REF_KW? type)? <<bindParameters>> {pin=2}
 parameter ::= VAR_KW ident <<parameterName>> COLON nls type
@@ -356,7 +359,8 @@ parameter ::= VAR_KW ident <<parameterName>> COLON nls type
 private value_parameter ::= (pack | type) (EQ nls grouped_expr)?
 function_type ::= (<<kw "CONST_KW">>)? FN_KW <<adjacent>> LPAREN nls <<list_of function_type_parameter>>? nls RPAREN (arrow_op REF_KW? type)? {pin=2}
 function_type_parameter ::= pack | (ident COLON nls)? type
-pack ::= ELLIPSIS pack_type pack_cardinality? {pin=1}
+// LEX-27: a cardinality touches the type of its pack; one written apart is a single error group.
+pack ::= ELLIPSIS pack_type (pack_cardinality | <<braceGroupAsError "the cardinality touches the pack's type">>)? {pin=1}
 private pack_type ::= LBRACE nls type (FOR_KW simple_name (<<kw "WITHOUT_KW">> simple_name (comma_sep simple_name)*)?)? nls RBRACE | type
 pack_cardinality ::= <<adjacent>> LBRACE nls INT_LITERAL nls (COLON nls (INT_LITERAL | STAR) nls)? RBRACE {pin=2}
 
@@ -384,7 +388,7 @@ constraint_relation ::= (EQEQ | NEQ | IS_KW) constraint_operand
                       | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | constraint_operand)
 constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> constraint_operand LBRACE nls constraint nls RBRACE {pin=1}
 constraint_set ::= LBRACE nls <<list_of constraint_operand>> nls RBRACE {pin=1}
-constraint_call ::= &(ident (name_separator ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls <<list_of constraint_argument>>? nls RPAREN {pin=2}
+constraint_call ::= &(ident (name_separator ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls (!RPAREN <<list_of constraint_argument>>)? nls RPAREN {pin=2}
 private constraint_argument ::= (VAR_KW | <<constraintConst>>)? constraint_operand {pin=1}
 constraint_operand ::= implied_member_expr | constraint_set
                      | (strip_null_type | pack_member | container_type | scalar_type) QUESTION?
@@ -409,22 +413,22 @@ strip_null_type ::= <<kw "STRIP_NULL_KW">> <<adjacent>> LPAREN nls grouped_type 
 scalar_type ::= scalar_type_keyword
 private container_type ::= tuple_type | list_type | set_type | dict_type | rolling_type
                          | atomic_type | endpoint_type | signal_type | result_type | error_type | delta_type
-tuple_type ::= TUPLE_KW LT nls <<list_of tuple_member>>? nls GT {pin=1}
+tuple_type ::= TUPLE_KW <<adjacent>> LT nls <<list_of tuple_member>>? nls GT {pin=1}
 private tuple_member ::= type_expansion | grouped_type
 // GEN-10: a type pack among type arguments is written as an expansion, `tuple<str, ...Ts>`.
 type_expansion ::= ELLIPSIS grouped_type {pin=1}
-list_type ::= LIST_KW LT nls grouped_type (comma_sep list_size nls)? GT {pin=1}
+list_type ::= LIST_KW <<adjacent>> LT nls grouped_type (comma_sep list_size nls)? GT {pin=1}
 list_size ::= <<kw "UNBOUNDED_KW">> | <<inGroup size_expression>>
-set_type ::= SET_KW LT nls grouped_type nls GT {pin=1}
-dict_type ::= DICT_KW LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
-rolling_type ::= ROLLING_WINDOW_KW LT nls grouped_type comma_sep <<inGroup size_expression>> (comma_sep <<inGroup size_expression>>)? nls GT {pin=1}
-atomic_type ::= ATOMIC_KW LT nls grouped_type nls GT {pin=1}
-endpoint_type ::= ENDPOINT_KW LT nls grouped_type nls GT {pin=1}
+set_type ::= SET_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
+dict_type ::= DICT_KW <<adjacent>> LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
+rolling_type ::= ROLLING_WINDOW_KW <<adjacent>> LT nls grouped_type comma_sep <<inGroup size_expression>> (comma_sep <<inGroup size_expression>>)? nls GT {pin=1}
+atomic_type ::= ATOMIC_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
+endpoint_type ::= ENDPOINT_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
 pack_member ::= simple_name <<adjacent>> LBRACKET simple_name RBRACKET {pin=3}
 signal_type ::= SIGNAL_KW
-result_type ::= RESULT_KW LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
+result_type ::= RESULT_KW <<adjacent>> LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
 error_type ::= ERROR_KW
-delta_type ::= DELTA_KW LT nls grouped_type nls GT {pin=1}
+delta_type ::= DELTA_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
 named_type ::= qualified_name generic_arguments?
 
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
@@ -448,8 +452,9 @@ block ::= LBRACE <<inBlock block_items>> RBRACE {pin=1}
 private block_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (statement_item <<closeBlockItem>> | <<abandonBlockItem>>))
 private statement_item ::= !(NEWLINE | RBRACE | <<blockDeclarationAhead>>) statement_body {pin=1 recoverWhile=block_line_recover}
 private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
+// A line break that the next line's leading operator continues does not end recovery (LEX-5).
 // An ungrouped `in` after a comment break can start the next statement as a name.
-private statement_recover ::= !(NEWLINE | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
+private statement_recover ::= !(<<lineEnds>> | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
                                | START_KW | STOP_KW | WHEN_KW | FOR_KW | WHILE_KW | YIELD_KW
                                | RETURN_KW | ASSERT_KW | SWITCH_KW | (<<isKw "IN_KW">> <<afterCommentBreak>>))
 
@@ -531,17 +536,18 @@ add_expr ::= expr add_op expr
 mul_expr ::= expr mul_op expr
 unary_expr ::= <<unaryExpression>>
 
-// A binary operator may end a line or begin the next one (continued_operator).
-private or_op ::= nls OROR (<<operatorOptions>>)? nls {pin=2}
-private and_op ::= nls ANDAND (<<operatorOptions>>)? nls {pin=2}
-private equality_op ::= nls (EQEQ | NEQ) (<<operatorOptions>>)? nls {pin=2}
+// A binary operator may end a line or begin the next one (continued_operator). LEX-5: not across a blank line;
+// FN-10: its right operand is no bare anonymous function.
+private or_op ::= nls OROR (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private and_op ::= nls ANDAND (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private equality_op ::= nls (EQEQ | NEQ) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
 private comparison_op ::= ordering_op | membership_op
 // GEN-14c: inside generic arguments a `>` at their own level closes the list.
-private ordering_op ::= nls (LT | LE | <<gtCompares>> GT | GE | SPACESHIP) (<<operatorOptions>>)? nls {pin=2}
+private ordering_op ::= nls (LT | LE | <<gtCompares>> GT | GE | SPACESHIP) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
 // EXPR-21, LEX-5/21: `in` continues across a logical break only inside a group.
-private membership_op ::= (<<grouped>> nls)? <<membershipIn>> (<<operatorOptions>>)? nls {pin=2}
-private add_op ::= nls (PLUS | MINUS) (<<operatorOptions>>)? nls {pin=2}
-private mul_op ::= nls (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? nls {pin=2}
+private membership_op ::= (<<grouped>> nls)? <<membershipIn>> (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private add_op ::= nls (PLUS | MINUS) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private mul_op ::= nls (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
 
 // The index suffix is a private rule so
 // Grammar-Kit sees one operand and classifies the rule as postfix; written
@@ -583,7 +589,8 @@ pack_loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr 
 // FN-14: the parameters bind only within the anonymous function.
 fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
 anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?
-if_expr ::= IF_KW <<header expr>> body_gap block (nls else_arm)? {pin=1}
+// LEX-5/EXPR-1: a brace group that the body follows is no condition; it is one error, and the body follows it.
+if_expr ::= IF_KW (<<header expr>> | <<braceGroupBeforeBody "expression expected">>) body_gap block (nls else_arm)? {pin=1}
 else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
 run_expr ::= <<inIntegrationBody>> RUN_KW harness_target {pin=2}

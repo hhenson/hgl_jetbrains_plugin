@@ -1,0 +1,41 @@
+module conformance.language.accepted part default_scope
+
+const step_size: i64 = 5
+
+const fn advance(value: i64, by: i64 = step_size) -> i64 => value + by
+const fn advance_from(step_size: i64) -> i64 => advance(step_size)
+
+/**
+A default resolves where its function is declared, not at the call: the
+parameter `step_size` of `advance_from` hides the module constant in that
+body, but `advance`'s omitted `by` still reads the constant, so
+`advance_from(1)` is 6.
+
+Rules:
+    UNIT-7
+
+Status:
+    agreed
+*/
+test a_default_reads_the_declaring_scope {
+    assert advance(1) == 6
+    assert advance_from(1) == 6
+}
+
+const fn advance_by_width<const width: i64>(value: i64, by: i64 = width) -> i64 =>
+    value + by
+
+/**
+A default resolves with its function's generic environment: `by` reads the
+generic value parameter `width`, as each call binds it.
+
+Rules:
+    UNIT-7
+
+Status:
+    agreed
+*/
+test a_default_reads_a_generic_value_parameter {
+    assert advance_by_width<3>(1) == 4
+    assert advance_by_width<10>(1) == 11
+}

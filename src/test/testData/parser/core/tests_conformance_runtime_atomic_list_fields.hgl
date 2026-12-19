@@ -1,0 +1,169 @@
+module conformance.runtime part atomic_list_fields
+
+# TYPE-9: an atomic struct is one endpoint whose value is the whole struct,
+# and a list field of it is an ordinary list.
+
+struct Book {
+    levels: list<i64, 2>
+}
+
+fn position(book: atomic<Book>) -> i64 {
+    when { return book.levels[1] }
+}
+
+/**
+An atomic struct's fixed-list field is read at a position.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test a_fixed_list_field_is_read {
+    assert eval position(book: [Book(levels: [4, 5])]) == [5]
+}
+
+struct Sizes {
+    levels: list<i64>
+}
+
+fn size_at(sizes: atomic<Sizes>) -> i64 {
+    when { return sizes.levels[1] }
+}
+
+/**
+A growing list field of an atomic struct is read at a position, as a
+fixed one is.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test a_growing_list_field_is_read {
+    assert eval size_at(sizes: [Sizes(levels: [7, 8, 9])]) == [8]
+}
+
+struct Level {
+    price: i64
+    size: i64
+}
+
+struct BookLevels {
+    levels: list<Level, 2>
+}
+
+fn price_at(book: atomic<BookLevels>) -> i64 {
+    when { return book.levels[1].price }
+}
+
+/**
+A field of a struct that is an element of an atomic struct's fixed list is
+read.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test a_struct_list_field_is_read {
+    assert eval price_at(book: [BookLevels(levels: [
+        Level(price: 1, size: 10),
+        Level(price: 2, size: 20),
+    ])]) == [2]
+}
+
+struct Grid {
+    cells: list<list<i64, 2>, 2>
+}
+
+fn cell_at(grid: atomic<Grid>) -> i64 {
+    when { return grid.cells[1][0] }
+}
+
+/**
+A fixed list of fixed lists held in an atomic struct is read at both
+positions.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test a_nested_list_field_is_read {
+    assert eval cell_at(grid: [Grid(cells: [[1, 2], [3, 4]])]) == [3]
+}
+
+struct Moods {
+    levels: list<i64?, 2>
+}
+
+fn nullable_at(moods: atomic<Moods>) -> i64? {
+    when { return moods.levels[1] }
+}
+
+/**
+A nullable element of an atomic struct's list field gives the value it
+holds.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test a_nullable_list_element_is_read {
+    assert eval nullable_at(moods: [Moods(levels: [null, 6])]) == [6]
+}
+
+struct FlagLists {
+    fixed: list<bool, 2>
+    growing: list<bool>
+}
+
+fn second_flag(flags: atomic<FlagLists>) -> bool {
+    when { return flags.growing[1] }
+}
+
+/**
+A `bool` list field of an atomic struct is read at a position as a
+`bool`.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test a_bool_list_field_is_read {
+    assert eval second_flag(flags: [
+        FlagLists(fixed: [true, false], growing: [false, true, false]),
+    ]) == [true]
+}
+
+struct Empties {
+    none: list<i64, 0>
+    some: i64
+}
+
+fn some_at(empties: atomic<Empties>) -> i64 {
+    when { return empties.some }
+}
+
+/**
+A struct with a list field of size zero is still one whole value, and its
+other field is read.
+
+Rules:
+    TYPE-9, TYPE-10
+
+Status:
+    agreed
+*/
+test a_zero_size_list_field_is_read {
+    assert eval some_at(empties: [Empties(none: [], some: 3)]) == [3]
+}

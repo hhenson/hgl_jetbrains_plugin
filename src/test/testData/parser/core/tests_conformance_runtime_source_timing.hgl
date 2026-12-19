@@ -117,3 +117,137 @@ test a_resumed_source_keeps_its_locals_until_it_returns {
     assert eval finish_or_resume(finish_early: false) == [_, _, 10, _, 20]
     assert eval finish_or_resume(finish_early: true) == [_, _, 10]
 }
+
+fn unbounded_ticks(const period: duration) -> i64 {
+    while {
+        yield period: 1
+    }
+}
+
+/**
+A source's `while` with no condition repeats until the run ends. The end is
+exclusive, so a run of 3s has no third publication.
+
+Rules:
+    SOURCE-3, SOURCE-4, CRUN-2
+
+Status:
+    proposed
+*/
+test an_unbounded_source_publishes_until_the_run_ends {
+    assert eval{length: 3s} unbounded_ticks(period: 1s) == [1s: 1, 2s: 1]
+}
+
+fn divide_at_source_stop(const period: duration, const given: i64) -> i64 {
+    state count: i64 = 0
+    while {
+        count += 1
+        yield period: count
+    }
+    stop { let quotient = 1 // (count - given) }
+}
+
+/**
+A source's stop hook runs when the run ends with the source suspended at a
+yield. The third payload is evaluated and never due, so stop reads a count
+of 3: only the second run divides by zero.
+
+Rules:
+    SOURCE-1, SOURCE-2, SOURCE-4, CRUN-6
+
+Status:
+    proposed
+*/
+test a_suspended_source_is_stopped_when_the_run_ends {
+    assert eval{length: 3s} divide_at_source_stop(period: 1s, given: 2) == [1s: 1, 2s: 2]
+    assert raises("numeric.division_by_zero") {
+        eval{length: 3s} divide_at_source_stop(period: 1s, given: 3)
+    }
+}
+
+# SOURCE-2 and GEN-7. A source's declared bound admits the generic
+# time. Each instance chooses the concrete relative or absolute form.
+fn delay<T>(const t: T) -> i64 requires T == duration {
+    yield t: 11
+}
+
+fn timed<T>(const t: T) -> i64 requires T in {duration, datetime} {
+    yield t: 21
+}
+
+fn increment(value: i64) -> i64 {
+    when { return value + 1 }
+}
+
+const fn doubled_value(value: i64) -> i64 => value * 2
+
+# Wire the absolute instance to a node and lift a value call over its output.
+fn after_opening() -> i64 => doubled_value(increment(timed(t: @2026-11-21T12:00:00.000004Z)))
+
+/**
+A source whose time has a generic type takes, in each instance, the
+relative or the absolute form of `yield`. The times the trace shows are
+SOURCE-2's proposed timing.
+
+Rules:
+    GEN-7, SOURCE-2
+
+Status:
+    proposed
+*/
+test generic_yield_time {
+    let opening = @2026-11-21T12:00:00Z
+    assert eval{start: opening} delay(t: 1us) == [_, 11]
+    assert eval{start: opening} timed(t: 2us) == [_, _, 21]
+    assert eval{start: opening} after_opening() == [_, _, _, _, 44]
+}
+
+fn append_to_the_iterated_state() -> i64 {
+    state seen: list<i64> = [1, 2]
+    for item in seen {
+        append(seen, item + 10)
+        yield 1us: item
+    }
+}
+
+/**
+A source's `for` over a `state` list runs its passes over the elements the
+list held when the loop began, though each pass appends to that list before
+it suspends. The pinned specification admits this `for` (SOURCE-1) and does
+not yet say what it holds, and the publication instants use SOURCE-2's
+proposed timing.
+
+Rules:
+    SOURCE-1, SOURCE-2
+
+Status:
+    proposed
+*/
+test a_source_for_holds_its_list_across_appends_and_yields {
+    assert eval append_to_the_iterated_state() == [_, 1, 2]
+}
+
+fn read_step_on_each_pass() -> i64 {
+    state step: i64 = 1
+    for item in [2, 3] {
+        let read = step + item
+        step += 2
+        yield 1us: read
+    }
+}
+
+/**
+A `let` in a source's loop holds a working value that is evaluated again on
+each pass, after the source has suspended and resumed: the second pass reads
+the `state` as the first left it. The publication instants use SOURCE-2's
+proposed timing.
+
+Rules:
+    SOURCE-1, SOURCE-2
+
+Status:
+    proposed
+*/
+test a_source_evaluates_a_loop_let_again_after_each_yield {
+    assert eval read_step_on_each_pass() == [_, 3, 6]
+}

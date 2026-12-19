@@ -1,0 +1,390 @@
+module conformance.language.rejected part pack_parameters
+
+const fn cargo_crates(deck: str, weights: ...i64) -> i64 {
+    var n = 0
+    for w in weights { n += w }
+    return n
+}
+
+/**
+Every argument of a positional pack written `...i64` is an `i64`: `"five"`
+rejects.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn cargo_mixed() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return cargo_crates("aft", 4, "five")
+}
+
+# expect-error(type, "pack.default")
+/**
+A pack has no default.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn berths_pack_with_a_default(slots: ...i64 = 3) -> i64 => 0
+
+# expect-error(type, "pack.const")
+/**
+A pack is not `const`.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn berths_const_pack(const slots: ...i64) -> i64 => 0
+
+# expect-error(type, "pack.duplicate")
+/**
+A declaration holds at most one named pack: `right` is a second.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn berths_two_named_packs<...As, ...Bs>(left: ...{As}, right: ...{Bs}) -> i64 => 0
+
+# expect-error(type, "pack.order")
+/**
+No fixed parameter follows a pack: `last` follows `named`.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn berths_fixed_after_a_pack<...Fs>(named: ...{Fs}, last: str) -> i64 => 0
+
+native const fn watch_lit<...As>(args: ...endpoint<As>) -> i64
+
+native const fn watch_lit_named<...Ks>(const tag: str, lamps: ...{endpoint<Ks>}) -> i64
+
+native const fn watch_lit_floats(args: ...endpoint<f64>) -> i64
+
+# Accepted: a positional endpoint pack takes the function's temporal inputs.
+fn watch_positional(wind: f64, tide: i64) -> i64 {
+    when modified(wind) { return watch_lit(wind, tide) }
+}
+
+# Accepted: a named endpoint pack takes named inputs, and a pack may be empty.
+fn watch_named(wind: f64, tide: i64) -> i64 {
+    when modified(wind) {
+        return watch_lit_named("w", north: wind, south: tide) + watch_lit()
+    }
+}
+
+native const fn watch_lit_south<...Ks>(const tag: str, lamps: ...{endpoint<Ks>}) -> i64
+    requires any k in arg_keys(Ks) { k == "south" && Ks[k] == i64 }
+
+# Accepted: a named endpoint pack binds each name to its input's payload type,
+# so `Ks["south"]` is `i64`, the type of `tide`.
+fn watch_named_payloads(wind: f64, tide: i64) -> i64 {
+    when modified(wind) { return watch_lit_south("w", north: wind, south: tide) }
+}
+
+/**
+An endpoint pack written `...{endpoint<Ks>}` is a named pack: a positional
+argument after the fixed `tag` has no parameter left to take it.
+
+Rules:
+    FN-8, EXPR-2
+
+Status:
+    agreed
+*/
+fn watch_positional_to_a_named_pack(wind: f64) -> i64 {
+    # expect-error(type, "argument.unexpected")
+    when modified(wind) { return watch_lit_named("w", wind) }
+}
+
+# expect-error(type, "endpoint.position")
+/**
+Only a native value function has an endpoint pack.
+
+Rules:
+    FN-8, TYPE-12
+
+Status:
+    agreed
+*/
+const fn watch_endpoint_pack_with_a_body(args: ...endpoint<i64>) -> i64 => 0
+
+/**
+An endpoint pack's entry is given a temporal input: the `const` parameter
+`gain` is none.
+
+Rules:
+    FN-8, TIME-9
+
+Status:
+    agreed
+*/
+fn watch_constant_to_an_endpoint_pack(wind: f64, const gain: f64) -> i64 {
+    # expect-error(phase, "endpoint.argument")
+    when modified(wind) { return watch_lit_floats(wind, gain) }
+}
+
+const fn tolls_toll(tons: i64, rate: i64 = 3, surcharge: i64 = 0) -> i64 =>
+    tons * rate + surcharge
+
+const fn tolls_count<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> i64 {
+    var n = 0
+    for arg in arg_keys(As) { n += 1 }
+    return n
+}
+
+/**
+A pack declared for a function rejects as a call of the function would:
+`5` is for `tons`, and `tons:` names it again.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn tolls_twice_tons() -> i64 {
+    # expect-error(name, "argument.duplicate")
+    return tolls_count(tolls_toll, 5, tons: 6)
+}
+
+/**
+A pack declared for a function gives each parameter without a default an
+argument: `tons` has none.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn tolls_no_tons() -> i64 {
+    # expect-error(type, "argument.missing")
+    return tolls_count(tolls_toll, rate: 2)
+}
+
+const fn stacks_stack<...Ns>(base: str, layers: ...i64, notes: ...{Ns}) -> i64 => 0
+
+const fn stacks_at_zero<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> i64 =>
+    args[0]
+
+const fn stacks_at_layers<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> i64 =>
+    args["layers"]
+
+const fn stacks_at_notes<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str =>
+    args["notes"]
+
+/**
+A function's own positional pack keys its entries by position, not by the
+pack's name: `args["layers"]` has no entry.
+
+Rules:
+    FN-8, FN-19
+
+Status:
+    agreed
+*/
+const fn stacks_layers_by_name() -> i64 {
+    # expect-error(type, "pack.name")
+    return stacks_at_layers(stacks_stack, "b", 7, 8)
+}
+
+/**
+A position the call does not fill has no entry: `layers` is given nothing,
+so `args[0]` is none.
+
+Rules:
+    FN-8, FN-19
+
+Status:
+    agreed
+*/
+const fn stacks_empty_position() -> i64 {
+    # expect-error(type, "pack.name")
+    return stacks_at_zero(stacks_stack, "b")
+}
+
+/**
+A function's own named pack keys its entries by the names the call gives, not
+by the pack's name: `args["notes"]` has no entry.
+
+Rules:
+    FN-8, FN-19
+
+Status:
+    agreed
+*/
+const fn stacks_notes_by_name() -> str {
+    # expect-error(type, "pack.name")
+    return stacks_at_notes(stacks_stack, "b", 7, glaze: "blue")
+}
+
+const fn routes_route(port: str, miles: i64, toll: i64 = 0) -> i64 => miles + toll
+
+const fn routes_miles_of<R, ...Ps, ...As, const drop: str = "port">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without drop},
+) -> i64 => args["miles"]
+
+/**
+A parameter `without` leaves out has no entry: with `miles` left out,
+`args["miles"]` is none.
+
+Rules:
+    FN-8, FN-19
+
+Status:
+    agreed
+*/
+const fn routes_miles_left_out() -> i64 {
+    # expect-error(type, "pack.name")
+    return routes_miles_of{drop: "miles"}(routes_route, "x", 40)
+}
+
+/**
+After `without`, a positional argument goes to the next parameter left: with
+`port` left out, `"x"` is for `miles`, and `args["miles"]` is a `str` where the
+result is an `i64`.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn routes_argument_where_port_stood() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return routes_miles_of(routes_route, "x", 40)
+}
+
+const fn loads_load(site: str, tons: i64, grade: str = "b", cover: bool = false) -> i64 => tons
+
+const fn loads_taken<R, ...Ps, ...As, const hold: str = "tons">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without hold},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
+}
+
+const fn loads_count<R, ...Ps, ...As, const hold: str = "tons">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without hold},
+) -> i64 {
+    var n = 0
+    for arg in arg_keys(As) { n += 1 }
+    return n
+}
+
+/**
+A call cannot name a parameter `without` leaves out: the declaration gives
+`tons`.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn loads_named_left_out() -> i64 {
+    # expect-error(name, "argument.unknown")
+    return loads_count(loads_load, "pit", tons: 7)
+}
+
+/**
+A parameter left in that has no default is given an argument: `site` has
+none.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn loads_site_missing() -> str {
+    # expect-error(type, "argument.missing")
+    return loads_taken(loads_load)
+}
+
+/**
+With `tons` left out, three parameters are left: a fourth positional argument
+has none to take it.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn loads_one_too_many() -> i64 {
+    # expect-error(type, "argument.unexpected")
+    return loads_count(loads_load, "pit", 7, true, 1)
+}
+
+const fn blasts_blast(face: str, depth: i64, charge: i64 = 2, wet: bool = false) -> i64 =>
+    depth * charge
+
+const fn blasts_depth_of<R, ...Ps, ...As, const hold: set<str>>(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without hold},
+) -> i64 => args["depth"]
+
+const fn blasts_second<R, ...Ps, ...As, const one: str, const two: str = "wet">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without one, two},
+) -> i64 => args["charge"]
+
+/**
+A parameter left out by a set has no entry: `args["depth"]` is none.
+
+Rules:
+    FN-8, FN-19
+
+Status:
+    agreed
+*/
+const fn blasts_depth_left_out() -> i64 {
+    # expect-error(type, "pack.name")
+    return blasts_depth_of{hold: {"face", "depth"}}(blasts_blast, 9)
+}
+
+/**
+After `without`, a positional argument goes to the next parameter left,
+whatever its type: with `face` left out, `"north"` is for `depth`, and
+`args["depth"]` is a `str` where the result is an `i64`.
+
+Rules:
+    FN-8
+
+Status:
+    agreed
+*/
+const fn blasts_text_where_face_stood() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return blasts_depth_of{hold: {"face",}}(blasts_blast, "north", 9)
+}
+
+/**
+A parameter with a default that the call leaves out has no entry: `9` is for
+`depth`, and `charge` is given nothing.
+
+Rules:
+    FN-8, FN-19
+
+Status:
+    agreed
+*/
+const fn blasts_charge_not_given() -> i64 {
+    # expect-error(type, "pack.name")
+    return blasts_second{one: "face"}(blasts_blast, 9)
+}

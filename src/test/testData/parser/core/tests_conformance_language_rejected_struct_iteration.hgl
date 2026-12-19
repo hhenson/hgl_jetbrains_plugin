@@ -1,0 +1,88 @@
+module conformance.language.rejected part struct_iteration
+
+# CTRL-12, GEN-3 and GEN-19: the declarations the rejected ones call or read.
+
+abstract struct Labelled<T> {
+    label: T
+}
+
+abstract struct Quoted {
+    bid: i64
+}
+
+struct Quote : Labelled<str>, Quoted {
+    ask: f64
+    open: bool
+}
+
+struct Flags {
+    ready: bool
+    rank: i64
+}
+
+const fn generic_fields<S>(row: S) -> str requires S in struct {
+    var text = ""
+    for name, item in row {
+        text += name
+        text += "="
+        text += format("{}", item)
+        text += ";"
+    }
+    return text
+}
+
+const fn parent_fields<S>(row: S) -> str requires S in abstract struct {
+    var text = ""
+    for name, item in row {
+        text += name + "=" + format("{}", item) + ";"
+    }
+    return text
+}
+
+# expect-error(constraint, "requires.unmet")
+/**
+A value typed as an abstract parent is not in `struct`.
+
+Rules:
+    GEN-3, GEN-10
+
+Status:
+    agreed
+*/
+const fn parent_as_concrete(row: Quoted) -> str => generic_fields(row)
+
+# expect-error(constraint, "requires.unmet")
+/**
+A concrete struct is not in `abstract struct`.
+
+Rules:
+    GEN-3, GEN-10
+
+Status:
+    agreed
+*/
+const fn concrete_as_parent(row: Quote) -> str => parent_fields(row)
+
+# expect-error(operator, "operator.no_candidate")
+/**
+`getattr_` of a struct takes its name as a constant: a parameter is none.
+
+Rules:
+    GEN-19
+
+Status:
+    agreed
+*/
+const fn runtime_field(flags: Flags, name: str) -> i64 => getattr_(flags, name)
+
+# expect-error(name, "member.unknown")
+/**
+A constant name that is no field of the struct rejects.
+
+Rules:
+    GEN-19
+
+Status:
+    agreed
+*/
+const fn unknown_field(flags: Flags) -> i64 => getattr_(flags, "size")

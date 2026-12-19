@@ -1,0 +1,52 @@
+module conformance.runtime part recorded_replay
+
+fn same_scalar(value: i64) -> i64 => value
+fn same_list(value: list<i64>) -> list<i64> => value
+
+/**
+A recording that one `eval` gives is the trace of another, which replays
+its publications. An empty recording publishes nothing.
+
+Rules:
+    TST-3, TST-5, CEVAL-1
+
+Status:
+    agreed
+*/
+test recorded_argument {
+    let published = eval same_scalar(value: [1, 2])
+    assert eval same_scalar(value: published) == [1, 2]
+    assert eval same_scalar(value: eval same_scalar(value: [9])) == [9]
+    let empty = eval same_scalar(value: [])
+    assert eval same_scalar(value: empty) == []
+}
+
+/**
+A recording's times stay absolute in a run with another start.
+
+Rules:
+    TST-5, CEVAL-2
+
+Status:
+    agreed
+*/
+test recorded_times_are_absolute {
+    const origin: datetime = @2026-01-02T00:00:00Z
+    let published = eval{start: origin} same_scalar(value: [0s: 5, 4us: 7])
+    assert eval{start: origin - 2us} same_scalar(value: published) == [2us: 5, 6us: 7]
+}
+
+/**
+A recording holds a list's deltas, its shrink included, and replaying it
+gives the same trace.
+
+Rules:
+    TST-5, CEVAL-3, CEVAL-4
+
+Status:
+    agreed
+*/
+test recorded_collection_deltas_are_replayed {
+    let published = eval same_list(value: [[1, 2], _, [1]])
+    assert eval same_list(value: published) == [[1, 2], _, [1]]
+}

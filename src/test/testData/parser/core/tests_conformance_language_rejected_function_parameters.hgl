@@ -1,0 +1,359 @@
+module conformance.language.rejected part function_parameters
+
+/**
+A parameter that takes a function is called or given on, never read: `let g = f`
+stores it and rejects.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn stored_function_parameter(f: const fn(i64) -> i64, value: i64) -> i64 {
+    # expect-error(type, "function.value")
+    let g = f
+    return f(value)
+}
+
+# expect-error(type, "pack.function_type")
+/**
+The one pack a function type writes is a named pack: a positional pack,
+`fn(...Ts)`, rejects.
+
+Rules:
+    FN-17, GEN-17
+
+Status:
+    agreed
+*/
+const fn positional_pack_function_type<R, ...Ts>(f: const fn(...Ts) -> R) -> i64 => 0
+
+const fn pilots_steer(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+
+const fn pilots_port_side(x: i64) -> i64 => x - 1
+
+fn pilots_drift(f: fn(i64) -> i64, v: i64) -> i64 => f(v)
+
+/**
+A function parameter is given a function, not a call's value:
+`pilots_port_side(1)` is computed.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn pilots_by_call() -> i64 {
+    # expect-error(type, "function.argument")
+    return pilots_steer(pilots_port_side(1), 2)
+}
+
+/**
+A function parameter is given no connection: `w` is one.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+fn pilots_by_connection(w: i64, v: i64) -> i64 {
+    # expect-error(type, "function.argument")
+    return pilots_drift(w, v)
+}
+
+fn signals_held(v: i64) -> i64 {
+    state last: i64 = 0
+    when {
+        last = last + v
+        return last
+    }
+}
+
+fn signals_plus(v: i64) -> i64 => v + 1
+
+const fn signals_once(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+
+/**
+A temporal function given where `const fn(...)` is expected does not fit it.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn signals_temporal_to_const() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return signals_once(signals_plus, 1)
+}
+
+/**
+An anonymous function given where `const fn(...)` is expected has a value
+body, which calls no temporal function.
+
+Rules:
+    FN-17, FN-3
+
+Status:
+    agreed
+*/
+const fn signals_temporal_in_a_const_body() -> i64 {
+    # expect-error(function-kind, "call.role")
+    return signals_once(fn(p) => signals_held(p), 1)
+}
+
+const fn holds_turned(height: i64, width: i64) -> i64 => width * 10 + height
+
+const fn holds_deep(width: i64, height: i64) -> f64 => 1.5
+
+const fn holds_plain(f: const fn(i64, i64) -> i64) -> i64 => f(1, 2)
+
+const fn holds_sized(f: const fn(width: i64, height: i64) -> i64) -> i64 => f(1, 2)
+
+const fn holds_half(f: const fn(width: i64, i64) -> i64) -> i64 => f(1, 2)
+
+/**
+A name a function type writes is the given function's name at that position:
+`holds_turned` has `height` first.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn holds_names_turned() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return holds_sized(holds_turned)
+}
+
+/**
+The function given has the function type's result type: `holds_deep` gives
+an `f64`.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn holds_other_result() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return holds_plain(holds_deep)
+}
+
+/**
+A name a function type writes holds at its position when another parameter is
+unnamed: `holds_turned` has no `width` first.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn holds_one_name_turned() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return holds_half(holds_turned)
+}
+
+const fn logs_note(x: i64) { }
+
+const fn logs_label(x: i64) -> str => "n"
+
+const fn logs_run_each(f: const fn(i64), x: i64) -> i64 {
+    f(x)
+    return x
+}
+
+const fn logs_kept<R>(f: const fn(i64) -> R, x: i64, spare: R) -> R => spare
+
+/**
+A function type that writes no result takes only a function that gives none.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn logs_result_to_resultless() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return logs_run_each(logs_label, 1)
+}
+
+/**
+Where a generic result needs a type, a function that gives none does not fit:
+`spare` and the result need `R`.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn logs_resultless_where_a_type_is_needed() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return logs_kept(logs_note, 5, 1)
+}
+
+const fn gauges_echo<T>(x: T) -> T => x
+
+const fn gauges_probe<V>(f: const fn(V) -> V) -> i64 => 1
+
+const fn gauges_fixed(f: const fn(str) -> str, x: str) -> str => f(x)
+
+/**
+A generic function given bare takes its generic arguments from the function
+type; where nothing decides them, the call rejects.
+
+Rules:
+    FN-17, GEN-2
+
+Status:
+    agreed
+*/
+const fn gauges_nothing_decides() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return gauges_probe(gauges_echo)
+}
+
+/**
+Generic arguments written fix the function given: `gauges_echo<i64>` does not
+fit `const fn(str) -> str`.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn gauges_written_arguments_misfit() -> str {
+    # expect-error(type, "type.mismatch")
+    return gauges_fixed(gauges_echo<i64>, "a")
+}
+
+/**
+A body calls a function parameter by position or by a name its type writes:
+`tons` is not written.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn ledgers_half_named(f: const fn(rate: i64, i64) -> i64) -> i64 {
+    # expect-error(name, "argument.unknown")
+    return f(5, 2, tons: 2)
+}
+
+/**
+A function parameter is not returned.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn ledgers_returned(f: const fn(i64, i64) -> i64) -> i64 {
+    # expect-error(type, "function.value")
+    return f
+}
+
+/**
+A function parameter is not stored in a list.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn ledgers_listed(f: const fn(i64, i64) -> i64) -> i64 {
+    # expect-error(type, "function.value")
+    let fs = [f]
+    return 1
+}
+
+const fn add_one(x: i64) -> i64 => x + 1
+
+const fn ident<T>(x: T) -> T => x
+
+/**
+A declared function's name is not read or stored as an ordinary value.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn held() -> i64 {
+    # expect-error(type, "function.value")
+    let g = add_one
+    return 1
+}
+
+/**
+An operator's name is not read or stored as an ordinary value.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn held_operator() -> i64 {
+    # expect-error(type, "function.value")
+    let h = convert
+    return 1
+}
+
+/**
+A declared function's name is not returned as an ordinary value.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn held_returned() -> i64 {
+    # expect-error(type, "function.value")
+    return add_one
+}
+
+/**
+A declared function's name is not stored as a list element.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn held_listed() -> i64 {
+    # expect-error(type, "function.value")
+    let fs = [add_one]
+    return 1
+}
+
+/**
+A declared function's name is not passed to an ordinary generic parameter.
+
+Rules:
+    FN-17
+
+Status:
+    agreed
+*/
+const fn held_generic_argument() -> i64 {
+    # expect-error(type, "function.value")
+    let g = ident(add_one)
+    return 1
+}

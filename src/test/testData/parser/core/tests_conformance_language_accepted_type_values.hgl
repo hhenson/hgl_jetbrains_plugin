@@ -1,0 +1,653 @@
+module conformance.language.accepted part type_values
+
+struct FreightTag {
+    Type: Type
+    dock: str
+}
+
+const fn locate() -> str {
+    let Type = FreightTag(Type: type(false), dock: "south")
+    let bins: dict<Type, str> = {type(9): "north", type(true): Type.dock}
+    return bins[Type.Type]
+}
+
+/**
+Type is an ordinary name for a field and a local, and equal types are one dictionary key.
+The field holds the bool descriptor, so it finds the entry written under type(true).
+
+Rules:
+    TYPE-18, GEN-13
+
+Status:
+    agreed
+*/
+test a_field_and_a_local_named_type_look_up_the_bool_entry {
+    assert locate() == "south"
+}
+
+const fn damaged() -> i64 => 23 // 0
+
+const fn identify<V>(sample: V) -> str => convert<str>(type(sample))
+
+const fn cold_type_name() -> str => identify(type(damaged()))
+
+/**
+A type query evaluates nothing of its operand, and the query of a Type describes Type.
+The floor division by zero in damaged stays unevaluated.
+
+Rules:
+    TYPE-18, FMT-5
+
+Status:
+    agreed
+*/
+test a_nested_type_query_describes_type_without_evaluating {
+    assert cold_type_name() == "Type"
+}
+
+const BOXED: any = 1
+const INTEGER: Type = type(1)
+const FROM_CALL: Type = type(explosive())
+const fn explosive() -> i64 => 1 // 0
+const fn type_argument<const Kind: Type>(value: i64) -> str => convert<str>(Kind)
+const fn default_argument(value: Type = type(explosive())) -> str => convert<str>(value)
+struct Descriptor { tag: Type = type(explosive()) }
+
+/**
+A type query evaluates nothing of its operand: in a constant, a generic
+argument, a parameter's default and a field's default, the floor division by
+zero in `explosive` is never run. The type of an `any` is `any`.
+
+Rules:
+    TYPE-18, UNIT-7, FMT-5
+
+Status:
+    agreed
+*/
+test constants {
+    assert convert<str>(INTEGER) == "i64"
+    assert convert<str>(FROM_CALL) == "i64"
+    assert convert<str>(type(explosive())) == "i64"
+    assert type_argument<type(1)>(7) == "i64"
+    assert default_argument() == "i64"
+    assert convert<str>(Descriptor().tag) == "i64"
+    assert convert<str>(type(BOXED)) == "any"
+}
+
+/**
+Two types are equal where they are one type, and a `Type` is an element of
+a set and a key of a dictionary.
+
+Rules:
+    TYPE-18
+
+Status:
+    agreed
+*/
+test identity_and_keys {
+    let integer: Type = type(1)
+    let keys: set<Type> = {integer, type(2), type(1.0)}
+    let names: dict<Type, str> = {type(1): "integer", type(1.0): "real"}
+    assert integer == type(2)
+    assert integer != type(1.0)
+    assert keys == {type(1), type(1.0)}
+    assert names[integer] == "integer"
+    assert names[type(1.0)] == "real"
+}
+
+# TYPE-18: the type of a descriptor is Type, including a nested query.
+/**
+The type of a `Type` is `Type`, including the query of a query.
+
+Rules:
+    TYPE-18, FMT-5
+
+Status:
+    agreed
+*/
+test nested_descriptor_queries {
+    let t: Type = type(42)
+    assert type(t) == type(type(t))
+    assert convert<str>(type(t)) == "Type"
+}
+
+# TYPE-18, UNIT-7: defaults and bodies see the same selected type.
+operator cold_sample<T, R>(x: T) -> R
+impl const fn cold_sample<T>(x: T) -> list<str, 2> {
+    assert false
+    return ["a", "b"]
+}
+impl const fn cold_sample(x: list<str>) -> tuple<bool, bool> {
+    assert false
+    return (true, false)
+}
+const fn cold_make<T>() -> list<T> {
+    assert false
+    return []
+}
+const fn original<T>(x: T, tag: Type = type(cold_sample(cold_make<T>()))) -> str => format("{}", tag)
+const fn body_control<T>(x: T) -> str => format("{}", type(cold_sample(cold_make<T>())))
+/**
+A type query in a parameter's default and the same query in the body see
+the result of the candidate each call selects, and no candidate runs.
+
+Rules:
+    TYPE-18, UNIT-7, GEN-7
+
+Status:
+    agreed
+*/
+test concrete_query_defaults {
+    assert original(true) == "list<str, 2>"
+    assert original("one") == "tuple<bool, bool>"
+    assert body_control(true) == "list<str, 2>"
+    assert body_control("one") == "tuple<bool, bool>"
+    assert original("one", tag: type(1)) == "i64"
+}
+
+# TYPE-18, GEN-10, UNIT-7: identical body/default queries keep type packs.
+const fn pack_inspect<...Ts>(v: tuple<...Ts>, tag: Type = type(cold_make<tuple<...Ts>>())) -> str => format("{}", tag)
+const fn pack_body<...Ts>(v: tuple<...Ts>) -> str => format("{}", type(cold_make<tuple<...Ts>>()))
+/**
+A type query of a type pack in a default and in the body gives the type of
+each call's pack.
+
+Rules:
+    TYPE-18, GEN-10, UNIT-7
+
+Status:
+    agreed
+*/
+test packed_query_defaults {
+    assert pack_inspect((1, true)) == "list<tuple<i64, bool>>"
+    assert pack_body((1, true)) == "list<tuple<i64, bool>>"
+    assert pack_inspect(("one",)) == "list<tuple<str>>"
+    assert pack_body(("one",)) == "list<tuple<str>>"
+    assert pack_inspect((1, true, "two")) == "list<tuple<i64, bool, str>>"
+    assert pack_body((1, true, "two")) == "list<tuple<i64, bool, str>>"
+    assert pack_inspect((1, true), tag: type(true)) == "bool"
+}
+
+# GEN-6/10, UNIT-7, TYPE-18: the operator owns an inherited default's pack.
+operator public_inspect<...Ts>{tag: Type = type(cold_make<tuple<...Ts>>())}(v: tuple<...Ts>) -> str
+impl const fn public_inspect{tag: Type}(v: tuple<i64, bool>) -> str => format("{}", tag)
+impl const fn public_inspect{tag: Type}(v: tuple<str>) -> str => format("{}", tag)
+/**
+A candidate inherits its operator's default for a configuration parameter,
+and the operator's type pack is bound for it by each call.
+
+Rules:
+    GEN-6, GEN-10, TYPE-18
+
+Status:
+    agreed
+*/
+test inherited_packed_query_defaults {
+    assert public_inspect((1, true)) == "list<tuple<i64, bool>>"
+    assert public_inspect(("one",)) == "list<tuple<str>>"
+    assert public_inspect((1, true)) == pack_body((1, true))
+    assert public_inspect(("one",)) == pack_body(("one",))
+    assert public_inspect{tag: type(true)}((1, true)) == "bool"
+    assert public_inspect{tag: type(1)}(("one",)) == "i64"
+}
+
+# GEN-6/17, UNIT-7, TYPE-18: inherited defaults retain reflected parameter names.
+const SECOND: str = "second"
+const fn named_callback(one: i64, second: str) -> bool => true
+const fn other_callback(second: i64) -> bool => false
+const fn named_default<...Ps>(f: const fn(...{Ps}) -> bool, tag: Type = type(cold_make<Ps[SECOND]>())) -> str => format("{}", tag)
+const fn named_body<...Ps>(f: const fn(...{Ps}) -> bool) -> str => format("{}", type(cold_make<Ps[SECOND]>()))
+operator named_inspect<...Ps>{tag: Type = type(cold_make<Ps[SECOND]>())}(f: const fn(...{Ps}) -> bool) -> str
+impl const fn named_inspect<...Qs>{tag: Type}(f: const fn(...{Qs}) -> bool) -> str => format("{}", tag)
+/**
+An inherited default that reads a callback's parameter types by name reads
+them as the default and body of a function do.
+
+Rules:
+    GEN-6, GEN-17, TYPE-18
+
+Status:
+    agreed
+*/
+test inherited_named_query_defaults {
+    assert named_inspect(named_callback) == "list<str>"
+    assert named_inspect(other_callback) == "list<i64>"
+    assert named_default(named_callback) == named_body(named_callback)
+    assert named_default(other_callback) == named_body(other_callback)
+    assert named_inspect(named_callback) == named_body(named_callback)
+    assert named_inspect(other_callback) == named_body(other_callback)
+    assert named_inspect{tag: type(true)}(named_callback) == "bool"
+    assert named_inspect{tag: type(1)}(other_callback) == "i64"
+}
+
+# TYPE-18, GEN-13: late Type-valued generic arguments (locals, same-module
+# calls/constructors, module constants) and Type-valued generic structs.
+struct LocalQuote { value: i64 }
+struct Tagged<const Kind: Type> { value: i64 }
+struct WrappedTagged<const Kind: Type> { inner: Tagged<Kind> }
+const fn one_i64() -> i64 => 1
+const TAG_FROM_FN: Type = type(one_i64())
+const TAG_FROM_STRUCT: Type = type(LocalQuote(value: 1))
+const fn pick_kind<const Kind: Type>() -> Type => Kind
+const fn wrap_kind<T>(x: T) -> Type => pick_kind<type(x)>()
+const fn wrap_tagged<T>(x: T) -> i64 {
+    let t = Tagged<type(x)>(value: 19)
+    return t.value
+}
+const fn tagged_from_fn() -> Tagged<type(one_i64())> => Tagged<type(one_i64())>(value: 11)
+# TYPE-18: preserve the overload-dependent query until each concrete call.
+operator inspect_tag<A, R>(value: A) -> R
+impl const fn inspect_tag(value: bool) -> i64 => 1 // 0
+impl const fn inspect_tag(value: str) -> str => value
+const fn nested_query<T>(x: T) -> Type requires T in {bool, str} =>
+    pick_kind<type(inspect_tag(x))>()
+/**
+A `Type` written as a generic argument may be the type query of a local, an
+unassigned `var`, a call, a constructor or a module constant, and is settled
+in each call: through a generic caller, by name, in a generic struct, and
+for each candidate an overloaded query selects. Types with equal `Type`
+arguments are one type, and a generic struct's `Type` text writes its
+arguments in angle brackets.
+
+Rules:
+    TYPE-18, GEN-13, GEN-7
+
+Status:
+    agreed
+*/
+test late_type_generic_arguments {
+    assert nested_query(true) == type(1)
+    assert nested_query("s") == type("")
+    let x = 1
+    let local: i64 = 2
+    var unassigned: i64
+    assert pick_kind<type(x)>() == type(1)
+    assert pick_kind<type(local)>() == type(1)
+    assert pick_kind<type(unassigned)>() == type(1)
+    assert pick_kind<type(one_i64())>() == type(1)
+    assert pick_kind<type(LocalQuote(value: 1))>() == TAG_FROM_STRUCT
+    assert pick_kind<TAG_FROM_FN>() == type(1)
+    assert pick_kind(Kind: type(x)) == type(1)
+    assert wrap_kind(x) == type(1)
+    assert wrap_kind(1.0) == type(1.0)
+    assert wrap_tagged(x) == 19
+    assert wrap_tagged(1.0) == 19
+    let first: Tagged<type(1)> = Tagged<type(x)>(value: 7)
+    let second: Tagged<type(one_i64())> = tagged_from_fn()
+    let missing: Tagged<type(x)>? = null
+    let wrapped = WrappedTagged<type(x)>(inner: first)
+    assert first.value == 7
+    assert second.value == 11
+    assert missing == null
+    assert wrapped.inner.value == 7
+    assert type(first) == type(second)
+    assert type(first) != type(Tagged<type(1.0)>(value: 7))
+    assert convert<str>(type(first)) == "Tagged<i64>"
+    unassigned = 5
+    assert unassigned == 5
+}
+
+struct Named<const key: str> { value: i64 }
+struct Keyed<const names: list<str>> { value: i64 }
+struct Paired<const pair: tuple<str, i64>> { value: i64 }
+struct Maybe<const key: str?> { value: i64 }
+struct Two<const first: str, const second: str> { value: i64 }
+
+/**
+A `str` in a value argument of a generic struct's type is written as its
+string literal, in quotes and with the escapes FMT-5 gives a `str` among a
+compound value's parts, wherever it stands in the argument.
+
+Rules:
+    TYPE-18, FMT-5
+
+Status:
+    agreed
+*/
+test generic_struct_str_argument_text {
+    assert convert<str>(type(Named<"cost">(value: 1))) == "Named<\"cost\">"
+    assert convert<str>(type(Named<"a, b">(value: 1))) == "Named<\"a, b\">"
+    assert convert<str>(type(Named<"say \"hi\"">(value: 1))) ==
+        "Named<\"say \\\"hi\\\"\">"
+    assert convert<str>(type(Named<"i64">(value: 1))) == "Named<\"i64\">"
+    assert convert<str>(type(Named<"a\nb">(value: 1))) == "Named<\"a\\nb\">"
+    assert convert<str>(type(Keyed<["bid", "ask"]>(value: 1))) ==
+        "Keyed<[\"bid\", \"ask\"]>"
+    assert convert<str>(type(Paired<("bid", 1)>(value: 1))) ==
+        "Paired<(\"bid\", 1)>"
+    assert convert<str>(type(Maybe<"null">(value: 1))) == "Maybe<\"null\">"
+    assert convert<str>(type(Maybe<null>(value: 1))) == "Maybe<null>"
+    assert convert<str>(type(Two<"x, y", "z">(value: 1))) ==
+        "Two<\"x, y\", \"z\">"
+    assert convert<str>(type(Two<"x", "y, z">(value: 1))) ==
+        "Two<\"x\", \"y, z\">"
+    assert type(Two<"x, y", "z">(value: 1)) !=
+        type(Two<"x", "y, z">(value: 1))
+}
+
+# TYPE-18, GEN-13: a type query in a field depends on the concrete struct
+# arguments. A containing layout forwards the same identity to that field.
+const fn empty_items<T>() -> list<T> => []
+struct TaggedFrame<T> {
+    item: T
+    tag: Tagged<type(empty_items<T>())>
+}
+struct TaggedEnvelope<T> { frame: TaggedFrame<T> }
+const fn enclose<T>(item: T) -> TaggedEnvelope<T> =>
+    TaggedEnvelope<T>(frame: TaggedFrame<T>(item: item, tag: Tagged<type(empty_items<T>())>(value: 12)))
+/**
+A type query in a generic struct's field type depends on the struct's
+arguments, and a containing struct gives that field the same type.
+
+Rules:
+    TYPE-18, GEN-13
+
+Status:
+    agreed
+*/
+test reflected_field_layout {
+    let direct = TaggedFrame<i64>(item: 5, tag: Tagged<type(empty_items<i64>())>(value: 3))
+    let nested = enclose("ok")
+    assert direct.tag.value == 3
+    assert nested.frame.item == "ok"
+    assert nested.frame.tag.value == 12
+    assert type(direct.tag) != type(nested.frame.tag)
+}
+
+# GEN-7, TYPE-18: each concrete input selects the result used in the
+# field, parent and callable signatures. The selected body stays cold.
+operator label_kind<A, R>(value: A) -> R
+impl const fn label_kind(value: list<i64>) -> bool {
+    assert false
+    return true
+}
+impl const fn label_kind(value: list<str>) -> str {
+    assert false
+    return "label"
+}
+abstract struct KindLabelled<T> requires T in {i64, str} {
+    item: T
+    label: Tagged<type(label_kind(empty_items<T>()))>
+}
+struct LabelledItem<T> : KindLabelled<T> {}
+const fn make_label<T>(item: T, n: i64) -> Tagged<type(label_kind(empty_items<T>()))>
+    requires T in {i64, str} => Tagged<type(label_kind(empty_items<T>()))>(value: n)
+const fn read_label<T>(item: T, label: Tagged<type(label_kind(empty_items<T>()))>) -> i64
+    requires T in {i64, str} => label.value
+/**
+A type query of an operator call in a field, a parent and a signature is the
+result type of the candidate each instance selects, and no candidate runs.
+
+Rules:
+    GEN-7, TYPE-18
+
+Status:
+    agreed
+*/
+test instance_selected_field_layout {
+    let number = LabelledItem<i64>(item: 4, label: make_label(4, 11))
+    let text = LabelledItem<str>(item: "a", label: make_label("a", 13))
+    let parent: KindLabelled<i64> = number
+    assert read_label(4, parent.label) == 11
+    assert read_label("a", text.label) == 13
+    assert type(parent.label) == type(Tagged<type(true)>(value: 0))
+    assert type(text.label) == type(Tagged<type("")>(value: 0))
+}
+
+# The open application admits a generic candidate. A more specific
+# candidate supplies the layout identity when the argument becomes str.
+struct RankedLabel<T> {
+    item: T
+    label: Tagged<type(cold_sample(cold_make<T>()))>
+}
+/**
+A field's type query selects among candidates in each instance: the more
+specific one gives the type where the argument becomes `str`.
+
+Rules:
+    GEN-7, TYPE-18
+
+Status:
+    agreed
+*/
+test specific_candidate_field_layout {
+    let base = RankedLabel<i64>(item: 1, label: Tagged<type(cold_sample(cold_make<i64>()))>(value: 3))
+    let specific = RankedLabel<str>(item: "a", label: Tagged<type((true, false))>(value: 5))
+    assert base.label.value == 3
+    assert specific.label.value == 5
+    assert type(base.label) != type(specific.label)
+}
+
+# GEN-8, TYPE-18: an omitted Type argument is evaluated with the generic
+# arguments inferred from the call, including through a generic caller.
+const fn default_kind<T, const Kind: Type = type(cold_sample(cold_make<T>()))>(x: T) -> Type => Kind
+const fn reordered_default<const Kind: Type = type(cold_sample(cold_make<T>())), T>(x: T) -> Type => Kind
+const fn forwarded_default<T>(x: T) -> Type => default_kind(x)
+const fn default_kinds<T, const Ks: list<Type> = [type(cold_make<T>()), type(cold_sample(cold_make<T>()))]>(x: T) -> list<Type> => Ks
+const fn default_group<const N: i64 = 3, const Group: tuple<list<Type>, i64> = ([type(cold_make<T>()), type(cold_sample(cold_make<T>()))], N + 1), T>(x: T) -> tuple<list<Type>, i64> => Group
+const fn forward_group<T>(x: T) -> tuple<list<Type>, i64> => default_group(x)
+operator candidate_kinds<T>(x: T) -> list<Type>
+impl const fn candidate_kinds<T, const Ks: list<Type> = [type(cold_sample(cold_make<T>()))]>(x: T) -> list<Type> => Ks
+struct DefaultLabel<T, const Kind: Type = type(cold_sample(cold_make<T>()))> {
+    item: T
+    label: Tagged<Kind>?
+}
+/**
+An omitted `Type` generic argument's default is evaluated with the generic
+arguments the call infers, also through a generic caller, before or after
+the parameter it reads, inside a list or a tuple, and in a struct.
+
+Rules:
+    GEN-8, TYPE-18
+
+Status:
+    agreed
+*/
+test default_selected_in_instance {
+    assert format("{}", default_kind(3)) == "list<str, 2>"
+    assert default_kind("text") == type((true, false))
+    assert default_kind<str, type(1)>("text") == type(1)
+    assert forwarded_default("text") == type((true, false))
+    assert reordered_default("text") == type((true, false))
+    assert default_kinds(1) == [type(cold_make<i64>()), type(cold_sample(cold_make<i64>()))]
+    assert default_kinds<str, [type(1)]>("text") == [type(1)]
+    assert forward_group("text") == ([type(cold_make<str>()), type((true, false))], 4)
+    assert candidate_kinds("text") == [type((true, false))]
+    let selected = DefaultLabel(item: "text")
+    assert type(selected) == type(DefaultLabel<str, type((true, false))>(item: "text"))
+    assert type(selected) != type(DefaultLabel<str, type(1)>(item: "text"))
+}
+
+# GEN-2/8, TYPE-18: the bare type uses each preceding default when reading
+# the next cold query, in a formal, a field or a local annotation.
+struct Counted<const N: i64> { n: i64 }
+struct DefaultFrame<const N: i64 = 2, const Kind: Type = type(Counted<N>(n: 0)),
+                    const Marker: Type = type(Tagged<Kind>(value: 0))> { n: i64 }
+struct DefaultEnvelope { frame: DefaultFrame }
+const fn frame_kind(f: DefaultFrame) -> Type => type(f)
+/**
+A generic struct written bare takes each default in order, a later one
+reading the earlier ones, in a parameter, a field and a local's annotation.
+
+Rules:
+    GEN-2, GEN-8, TYPE-18
+
+Status:
+    agreed
+*/
+test bare_dependent_type_defaults {
+    let exact = DefaultFrame<2, type(Counted<2>(n: 0)), type(Tagged<type(Counted<2>(n: 0))>(value: 0))>(n: 7)
+    let bare: DefaultFrame = exact
+    assert frame_kind(exact) == type(bare)
+    assert type(DefaultEnvelope(frame: exact).frame) == type(bare)
+}
+
+# TYPE-3, TYPE-18: a generic parent supplies its selected Type to the
+# grandparent. Both concrete children convert directly to their own base.
+abstract struct LabelBase<const Kind: Type> { tag: Tagged<Kind> }
+abstract struct LabelFamily<T> : LabelBase<type(label_kind(empty_items<T>()))>
+    requires T in {i64, str} {}
+struct NumberLabel : LabelFamily<i64> {}
+struct TextLabel : LabelFamily<str> {}
+const fn bool_label_id(label: LabelBase<type(true)>) -> i64 => label.tag.value
+const fn str_label_id(label: LabelBase<type("")>) -> i64 => label.tag.value
+/**
+A generic parent gives its grandparent the `Type` its instance selects, and
+each concrete child converts to that grandparent.
+
+Rules:
+    TYPE-3, TYPE-18
+
+Status:
+    agreed
+*/
+test instance_selected_grandparent {
+    let number = NumberLabel(tag: Tagged<type(true)>(value: 12))
+    let text = TextLabel(tag: Tagged<type("")>(value: 37))
+    assert type(number.tag) != type(text.tag)
+    assert bool_label_id(number) == 12
+    assert str_label_id(text) == 37
+}
+
+# FN-14, GEN-2, TYPE-18: these applications occur only in a specialized
+# callback body. The enclosing functions expose neither concrete layout.
+struct CallbackLabel<T> {
+    item: T
+    tag: Tagged<type(cold_sample(cold_make<T>()))>
+}
+const fn call_once<T>(op: const fn(T) -> i64, item: T) -> i64 => op(item)
+const fn callback_label<T>(item: T) -> i64 => call_once(fn(value: T) => {
+    let local = CallbackLabel<T>(item: value, tag: Tagged<type(cold_sample(cold_make<T>()))>(value: 17))
+    local.tag.value
+}, item)
+/**
+A struct's dependent field type is laid out for an instance used only in a
+callback's body.
+
+Rules:
+    FN-14, GEN-2, TYPE-18
+
+Status:
+    agreed
+*/
+test layout_in_callback_only {
+    assert callback_label(2) == 17
+    assert callback_label("text") == 17
+}
+
+# UNIT-8, TYPE-18: only an omitted argument uses the selected default. Its
+# generic producer must be instantiated even when no ordinary body calls it.
+const BASE_LABEL: Type = type(cold_sample(cold_make<i64>()))
+struct DefaultSource<T> {
+    item: T?
+    label: Tagged<type(cold_sample(cold_make<T>()))>
+}
+const fn make_default_source<T>() -> DefaultSource<T> =>
+    DefaultSource<T>(label: Tagged<type(cold_sample(cold_make<T>()))>(value: 17))
+const fn default_label<T>(x: T, label: Tagged<BASE_LABEL> = make_default_source<T>().label) -> i64 =>
+    label.value
+const fn forwarded_label<T>(x: T) -> i64 => default_label(x)
+const fn dependent_place<T>(x: T, label: Tagged<type(cold_sample(cold_make<T>()))> = Tagged<BASE_LABEL>(value: 19)) -> i64 =>
+    label.value
+/**
+Only an omitted argument uses its default, whose generic producer is
+instantiated for that call alone, and the default fits the declared
+parameter type.
+
+Rules:
+    UNIT-8, TYPE-18
+
+Status:
+    agreed
+*/
+test ordinary_default_field_fit {
+    assert forwarded_label(2) == 17
+    assert default_label("s", Tagged<BASE_LABEL>(value: 23)) == 23
+    assert dependent_place(2) == 19
+    assert dependent_place("s", Tagged<type((true, false))>(value: 29)) == 29
+}
+
+# GEN-6, UNIT-8, TYPE-18: each candidate inherits the public default
+# in the operator's scope. Its helper is instantiated only if that call
+# omits the configuration argument.
+operator configured_label<T>{label: Tagged<type(cold_sample(cold_make<T>()))> = make_default_source<T>().label}(item: T) -> i64
+impl const fn configured_label{label: Tagged<BASE_LABEL>}(item: i64) -> i64 => label.value
+impl const fn configured_label{label: Tagged<type((true, false))>}(item: str) -> i64 => label.value
+/**
+A candidate inherits a type-dependent configuration default in the operator's
+scope; its helper is instantiated only where the call omits the argument.
+
+Rules:
+    GEN-6, UNIT-8, TYPE-18
+
+Status:
+    agreed
+*/
+test inherited_type_dependent_default {
+    assert configured_label(1) == 17
+    assert configured_label("x") == 17
+    assert configured_label{label: Tagged<type((true, false))>(value: 29)}("x") == 29
+}
+
+# UNIT-7 excludes value reads of same-declaration formals and fields.
+# A nominal type supplied to a type generic still resolves under UNIT-10.
+struct DefaultPrice { cents: i64 }
+struct DefaultQuote<T> { bid: T }
+const default_amount: DefaultPrice = DefaultPrice(cents: 77)
+const fn quote_descriptor<const Kind: Type = type(DefaultQuote<DefaultPrice>(bid: default_amount))>(DefaultPrice: i64) -> Type => Kind
+struct DefaultTrade<const Kind: Type = type(DefaultQuote<DefaultPrice>(bid: default_amount))> {
+    DefaultPrice: i64
+}
+const fn trade_price(trade: DefaultTrade<type(DefaultQuote<DefaultPrice>(bid: default_amount))>) -> i64 => trade.DefaultPrice
+
+/**
+A generic default names a type that shares its name with a parameter or a
+field of the same declaration.
+
+Rules:
+    UNIT-7, UNIT-10, TYPE-18
+
+Status:
+    agreed
+*/
+test generic_defaults_can_name_types_that_share_a_field_or_formal_name {
+    assert quote_descriptor(2) == type(DefaultQuote<DefaultPrice>(bid: default_amount))
+    assert trade_price(DefaultTrade(DefaultPrice: 77)) == 77
+}
+
+# FN-4, GEN-14 and UNIT-7: the temporal definition is written first, but
+# this cold default calls the value definition and supplies a nominal type.
+fn default_role<const units:i64>(amount:i64) -> i64 => units
+const fn default_role<V>(amount:V) -> V => amount
+const fn default_role_descriptor<const Kind:Type = type(default_role<DefaultPrice>(default_amount))>(DefaultPrice:i64) -> Type => Kind
+/**
+A cold default calls the value function of a name that also has a temporal
+function written first, and supplies a nominal type.
+
+Rules:
+    FN-4, GEN-14, UNIT-7
+
+Status:
+    agreed
+*/
+test generic_default_uses_the_selected_callee_role {
+    assert default_role_descriptor(3) == type(default_amount)
+}
+
+# TYPE-18, UNIT-13: a cold query of a typed constant reads its declared type
+# without evaluating its value, while reading its value still rejects a cycle.
+const SELF: Type = type(SELF)
+/**
+A type query of a typed constant reads its declared type and not its
+value, so a constant may query its own type.
+
+Rules:
+    TYPE-18, UNIT-13
+
+Status:
+    agreed
+*/
+test self_typed_constant_query {
+    assert SELF == type(type(1))
+    assert convert<str>(SELF) == "Type"
+}

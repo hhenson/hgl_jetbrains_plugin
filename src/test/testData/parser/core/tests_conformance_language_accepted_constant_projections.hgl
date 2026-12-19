@@ -1,0 +1,36 @@
+module conformance.language.accepted part constant_projections
+
+struct FixedSettings {
+    pattern: str
+    width: i64
+}
+
+const FIXED_SETTINGS: FixedSettings = FixedSettings(pattern: "x", width: 3)
+const FIXED_PAIR: tuple<str, i64> = ("y", 2)
+const FIXED_NESTED: tuple<FixedSettings, i64> = (FixedSettings(pattern: "z", width: 1), 4)
+
+const fn take_fixed(const p: str) -> str => p
+
+const fn from_parameter(const settings: FixedSettings) -> str => take_fixed(settings.pattern)
+const fn from_pair(const pair: tuple<str, i64>) -> str => take_fixed(pair[0])
+const fn from_constant() -> str => take_fixed(FIXED_SETTINGS.pattern)
+const fn from_nested(const pair: tuple<FixedSettings, i64>) -> str => take_fixed(pair[0].pattern)
+
+/**
+A `const` parameter of a value function takes a constant expression, which
+admits a field of an enclosing `const` parameter, an entry at a constant index
+of one, a field of a module constant, and a field of such an entry: each call
+of `take_fixed` receives the projected value.
+
+Rules:
+    FN-1
+
+Status:
+    agreed
+*/
+test a_projection_of_a_constant_is_a_constant_argument {
+    assert from_parameter(FIXED_SETTINGS) == "x"
+    assert from_pair(FIXED_PAIR) == "y"
+    assert from_constant() == "x"
+    assert from_nested(FIXED_NESTED) == "z"
+}

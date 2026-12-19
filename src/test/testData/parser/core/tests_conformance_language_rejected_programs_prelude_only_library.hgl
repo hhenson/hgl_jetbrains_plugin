@@ -1,0 +1,3 @@
+module conformance.prelude_only.library
+
+export const fn marker() -> i64 => 2

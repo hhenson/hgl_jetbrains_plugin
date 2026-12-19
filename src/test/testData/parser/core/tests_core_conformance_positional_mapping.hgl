@@ -1,0 +1,52 @@
+module core_conformance part positional_mapping
+
+const fn sum_pair(left: i64, right: i64) -> i64 => left + right
+
+fn fixed_pairs(left: list<i64, 3>, right: list<i64, 3>) -> list<i64, 3> =>
+    map(sum_pair, left, right)
+
+/**
+Lists of a fixed size share one `N`, which is the number of positions.
+The join has nothing to choose, so the result has the lists' size and one child
+for each position.
+
+Rules:
+    MAP-6, MAP-1
+
+Status:
+    agreed
+*/
+test fixed_lists_share_their_size_as_the_position_count {
+    assert eval fixed_pairs(left: [[1, 2, 3]], right: [[10, 20, 30]]) == [[11, 22, 33]]
+}
+
+fn tree_sum_i64(items: list<i64, 3>) -> i64 => reduce(add_, items)
+
+fn tree_product_i64(items: list<i64, 3>) -> i64 => reduce(mul_, items)
+
+fn tree_sum_f64(items: list<f64, 3>) -> f64 => reduce(add_, items)
+
+fn tree_product_f64(items: list<f64, 3>) -> f64 => reduce(mul_, items)
+
+fn ordered_sum_f64(items: list<f64, 3>) -> f64 => reduce{associative: false}(add_, items, 0.0)
+
+/**
+`add_` and `mul_` declare associativity, so a tree reduction takes them without an option.
+Over `i64` and over `f64` each reduces a fixed list, in the tree form, with
+no `{associative: true}`. The `f64` values are exact in binary, so the
+grouping the tree chooses changes no digit. A caller that needs one grouping
+asks for the ordered form, which folds in position order from its `zero`.
+
+Rules:
+    RED-7, RED-3, GEN-9
+
+Status:
+    agreed
+*/
+test add_and_mul_are_associative_tree_callbacks {
+    assert eval tree_sum_i64(items: [[2, 3, 4]]) == [9]
+    assert eval tree_product_i64(items: [[2, 3, 4]]) == [24]
+    assert eval tree_sum_f64(items: [[0.5, 0.25, 2.0]]) == [2.75]
+    assert eval tree_product_f64(items: [[0.5, 4.0, 2.0]]) == [4.0]
+    assert eval ordered_sum_f64(items: [[0.5, 0.25, 2.0]]) == [2.75]
+}

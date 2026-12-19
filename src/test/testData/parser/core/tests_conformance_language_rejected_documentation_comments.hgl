@@ -1,0 +1,130 @@
+module conformance.language.rejected part documentation_comments
+
+/**
+A documentation comment before a statement documents no declaration, since a
+statement is none.
+
+Rules:
+    SDOC-1
+
+Status:
+    agreed
+*/
+const fn a_comment_before_a_statement() -> i64 {
+    # expect-error(parse, "doc.unattached")
+    /** The first value. */
+    let first = 1
+    return first
+}
+
+/**
+A documentation comment that ends a body claims no declaration after the
+body: the brace stands between it and `gloss_claimed`.
+
+Rules:
+    SDOC-1
+
+Status:
+    agreed
+*/
+const fn a_body_comment_claiming_a_later_declaration() -> i64 {
+    return 1
+    # expect-error(parse, "doc.unattached")
+    /** Claims the function after this one. */
+}
+
+const fn gloss_claimed() -> i64 => 2
+
+/**
+An ordinary comment between a documentation comment and a field leaves the
+documentation comment unattached: only whitespace may stand between them.
+
+Rules:
+    SDOC-1
+
+Status:
+    agreed
+*/
+struct AnOrdinaryCommentIntervenes {
+    # expect-error(parse, "doc.unattached")
+    /** The value. */
+    # An ordinary comment.
+    value: i64
+}
+
+/**
+A documentation comment after an enum's last member documents nothing.
+
+Rules:
+    SDOC-1
+
+Status:
+    agreed
+*/
+enum ACommentAfterTheLastMember {
+    first,
+    # expect-error(parse, "doc.unattached")
+    /** Nothing follows. */
+}
+
+/**
+A field that has a documentation comment cannot have another before it. The
+earlier comment is the one rejected.
+
+Rules:
+    SDOC-1
+
+Status:
+    agreed
+*/
+struct ARepeatedFieldComment {
+    # expect-error(parse, "doc.repeated")
+    /** The value. */
+    /** The value, again. */
+    value: i64
+}
+
+/**
+A test's helper that has a documentation comment cannot have another before
+it.
+
+Rules:
+    SDOC-1, TST-1
+
+Status:
+    agreed
+*/
+test a_repeated_helper_comment {
+    # expect-error(parse, "doc.repeated")
+    /** One. */
+    /** One, again. */
+    const fn one() -> i64 => 1
+    assert one() == 1
+}
+
+/**
+Return a value unchanged.
+
+Examples:
+    ```hgl
+    const fn gloss_add_one(value: i64) -> i64 => value + 1
+    assert gloss_add_one(gloss_counted(1)) == 2
+    ```
+*/
+const fn gloss_counted(value: i64) -> i64 => value
+
+/**
+A helper an example declares is the example's own, as a test's helper is the
+test's: `gloss_add_one`, declared in the example of `gloss_counted`, names
+nothing in another test of the module.
+
+Rules:
+    SDOC-9, TST-1
+
+Status:
+    agreed
+*/
+test an_example_helper_is_its_own {
+    # expect-error(name, "name.unknown")
+    assert gloss_add_one(1) == 2
+}

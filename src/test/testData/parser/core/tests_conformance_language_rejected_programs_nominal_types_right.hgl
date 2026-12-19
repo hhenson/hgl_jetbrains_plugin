@@ -1,0 +1,3 @@
+module conformance.nominal_types.right
+
+export struct Price { value: f64 }

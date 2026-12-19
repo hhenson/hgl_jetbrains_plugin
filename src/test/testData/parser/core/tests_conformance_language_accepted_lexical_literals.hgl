@@ -1,0 +1,491 @@
+module conformance.language.accepted part lexical_literals
+
+/**
+An identifier is an ASCII letter or underscore followed by ASCII letters, digits
+or underscores, and its case counts. `_a1`, `A_b2`, `__` and `_1` are four
+names, and `Total` and `total` are two.
+
+Rules:
+    LEX-1
+
+Status:
+    agreed
+*/
+test identifiers_are_ascii_words_and_case_counts {
+    let _a1 = 1
+    let A_b2 = 2
+    let __ = 4
+    let _1 = 8
+    let Total = 16
+    let total = 32
+    assert _a1 + A_b2 + __ + _1 + Total + total == 63
+    assert Total != total
+}
+
+/**
+A word that only begins with a reserved word is an identifier: `lists`, `iffy`,
+`trues`, `nullable` and `i64x` are ordinary names, and the lone `_` stays the
+placeholder.
+
+Rules:
+    LEX-1
+
+Status:
+    agreed
+*/
+test a_name_that_begins_with_a_reserved_word_is_an_identifier {
+    let lists = 1
+    let iffy = 2
+    let trues = 4
+    let nullable = 8
+    let i64x = 16
+    assert lists + iffy + trues + nullable + i64x == 31
+}
+
+/**
+A string holds Unicode, and the same character written directly or as an
+escape is one value. `é` is U+00E9, `日本語` is three scalars, and the emoji is
+U+1F600. A different character is a different string.
+
+Rules:
+    LEX-2, LEX-24
+
+Status:
+    agreed
+*/
+test string_contents_may_be_unicode {
+    assert "é" == "\u{e9}"
+    assert "日本語" == "\u{65e5}\u{672c}\u{8a9e}"
+    assert "😀" == "\u{1F600}"
+    assert "é" != "e"
+    assert "café ☃" == "caf\u{e9} \u{2603}"
+}
+
+/**
+The escapes a string admits are `\"`, `\\`, `\n`, `\r` and `\t`. A backslash
+written twice is one backslash, and `\\n` is a backslash and an `n`, not a
+line feed.
+
+Rules:
+    LEX-2
+
+Status:
+    agreed
+*/
+test a_string_admits_its_escapes {
+    assert "a\"b" != "ab"
+    assert "\\" != "\n"
+    assert "\\n" != "\n"
+    assert "\n" != "\r"
+    assert "\t" != " "
+    assert "x\\\\y" == "x" + "\\" + "\\" + "y"
+}
+
+/**
+A date with no time is a `date`, a time with no date is a `time`, a time with a
+zone is a `zoned_time`, a date and time with no offset is a `civil_datetime`,
+with an offset a `datetime`, with an offset and a zone a `zoned_datetime`, and
+a zone alone a `timezone`. Each typed binding takes the literal only if it has
+the type it names.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+test a_temporal_literal_has_the_type_of_the_parts_it_writes {
+    let day: date = @2026-09-03
+    let clock: time = @09:30
+    let clock_in_zone: zoned_time = @09:30[Europe/London]
+    let civil: civil_datetime = @2026-09-03T09:30
+    let instant: datetime = @2026-09-03T09:30Z
+    let offset_instant: datetime = @2026-09-03T09:30+01:00
+    let zoned: zoned_datetime = @2026-09-03T09:30+01:00[Europe/London]
+    let zone: timezone = @[Europe/London]
+    assert day == @2026-09-03
+    assert clock == @09:30
+    assert civil == @2026-09-03T09:30
+    assert instant == @2026-09-03T09:30Z
+    assert offset_instant == @2026-09-03T09:30+01:00
+}
+
+/**
+Seconds default to zero in a time, a civil date-time and an instant alike, so
+the written second `:00` changes nothing.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+test omitted_seconds_default_to_zero {
+    assert @09:30 == @09:30:00
+    assert @2026-09-03T09:30 == @2026-09-03T09:30:00
+    assert @2026-09-03T09:30Z == @2026-09-03T09:30:00Z
+    assert @2026-09-03T09:30+01:00 == @2026-09-03T09:30:00+01:00
+}
+
+/**
+Offset minutes default to zero: `+01` is `+01:00`, and `-05` is `-05:00`.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+test omitted_offset_minutes_default_to_zero {
+    assert @2026-09-03T09:30+01 == @2026-09-03T09:30+01:00
+    assert @2026-09-03T09:30:15-05 == @2026-09-03T09:30:15-05:00
+}
+
+/**
+Fractional seconds have one to six digits, and trailing zeros of the fraction
+change no value: `.5` is `.500000`. `.999999` is the last microsecond of a
+second.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+test fractional_seconds_take_one_to_six_digits {
+    assert @09:30:00.5 == @09:30:00.500000
+    assert @09:30:00.25 == @09:30:00.250000
+    assert @2026-09-03T09:30:00.5Z == @2026-09-03T09:30:00.500000Z
+    assert @2026-09-03T09:30:00.000001Z != @2026-09-03T09:30:00Z
+    let last: time = @23:59:59.999999
+    assert last == @23:59:59.999999
+}
+
+/**
+Calendar fields must exist, and the leap day exists in a leap year: `2024` and
+`2000` have a 29 February, and `31 December` and `28 February` are valid in any
+year. `23:59:59` is the last second of a day.
+
+Rules:
+    LEX-11
+
+Status:
+    agreed
+*/
+test existing_calendar_and_clock_fields_are_accepted {
+    let leap: date = @2024-02-29
+    let century_leap: date = @2000-02-29
+    let end_of_year: date = @2026-12-31
+    let february: date = @2026-02-28
+    let last_second: time = @23:59:59
+    let midnight: time = @00:00
+    assert leap == @2024-02-29
+    assert century_leap == @2000-02-29
+    assert end_of_year == @2026-12-31
+    assert february == @2026-02-28
+    assert last_second == @23:59:59
+    assert midnight == @00:00:00
+}
+
+/**
+A zone name is components of letters, digits, `_`, `-`, `+` and `.`, separated by
+single slashes. These names have the form of a zone; whether the run provider
+knows each one is its own check, and the compiler's catalog plays no part.
+
+Rules:
+    LEX-12
+
+Status:
+    agreed
+*/
+test well_formed_zone_names_are_accepted {
+    let utc: timezone = @[UTC]
+    let london: timezone = @[Europe/London]
+    let buenos_aires: timezone = @[America/Argentina/Buenos_Aires]
+    let offset_zone: timezone = @[Etc/GMT+5]
+    let hyphen: timezone = @[America/Port-au-Prince]
+}
+
+/**
+A UTC offset of the largest hour and minute, `+23:59` and `-23:59`, and the
+zero offset in each spelling are valid.
+
+Rules:
+    LEX-19, LEX-11
+
+Status:
+    agreed
+*/
+test offsets_inside_the_hour_and_minute_ranges_are_accepted {
+    let east: datetime = @2026-09-03T09:30+23:59
+    let west: datetime = @2026-09-03T09:30-23:59
+    let zero: datetime = @2026-09-03T09:30+00:00
+    let zero_hour: datetime = @2026-09-03T09:30-00
+    let zulu: datetime = @2026-09-03T09:30Z
+    assert east == @2026-09-03T09:30+23:59
+    assert west == @2026-09-03T09:30-23:59
+    assert zero == @2026-09-03T09:30+00:00
+    assert zero_hour == @2026-09-03T09:30-00:00
+    assert zulu == @2026-09-03T09:30Z
+}
+
+/**
+A float literal denotes the f64 nearest its exact decimal value. `0.1 + 0.2`
+is `0.30000000000000004`, which is that sum's nearest f64.
+
+Rules:
+    LEX-20
+
+Status:
+    agreed
+*/
+test a_float_literal_is_the_nearest_f64 {
+    assert 0.1 + 0.2 == 0.30000000000000004
+    assert 0.1 + 0.2 != 0.3
+    assert 1.7976931348623157e308 > 1.0e308
+}
+
+/**
+A decimal exactly halfway between two f64 rounds to the one with an even
+significand. 2^53 + 1 lies halfway between 2^53 and 2^53 + 2 and goes down to
+2^53; 2^53 + 3 lies halfway between 2^53 + 2 and 2^53 + 4 and goes up to
+2^53 + 4.
+
+Rules:
+    LEX-20
+
+Status:
+    agreed
+*/
+test a_float_literal_halfway_rounds_to_even {
+    assert 9007199254740993.0 == 9007199254740992.0
+    assert 9007199254740995.0 == 9007199254740996.0
+    assert 9007199254740994.0 != 9007199254740992.0
+}
+
+/**
+A literal just under half the gap above the largest finite f64 rounds down to
+it and is accepted. `1.7976931348623158e308` is below the halfway point
+`1.797693134862315807e308`.
+
+Rules:
+    LEX-20
+
+Status:
+    agreed
+*/
+test a_float_literal_below_the_halfway_point_above_the_largest_f64_is_finite {
+    assert 1.7976931348623158e308 == 1.7976931348623157e308
+}
+
+/**
+A nonzero literal that rounds to zero or to a subnormal is accepted. `1e-400`
+rounds to zero, `5e-324` and `4.9e-324` are the smallest subnormal, and
+`1e-310` is a subnormal above it.
+
+Rules:
+    LEX-20
+
+Status:
+    agreed
+*/
+test a_float_literal_may_round_to_zero_or_to_a_subnormal {
+    assert 1e-400 == 0.0
+    assert 1.0e-1000 == 0.0
+    assert 5e-324 > 0.0
+    assert 5e-324 == 4.9e-324
+    assert 1e-310 > 5e-324
+    assert 1e-310 < 2.2250738585072014e-308
+}
+
+/**
+A hexadecimal literal is `0x` and hexadecimal digits of either case, and a
+binary literal is `0b` and binary digits. The digits of each may be separated by
+single underscores.
+
+Rules:
+    LEX-23, LEX-22
+
+Status:
+    agreed
+*/
+test hexadecimal_and_binary_literals_have_their_value {
+    assert 0xFF == 255
+    assert 0xff == 255
+    assert 0xFf == 255
+    assert 0x0 == 0
+    assert 0xDEAD_BEEF == 3735928559
+    assert 0x1_0 == 16
+    assert 0b0 == 0
+    assert 0b1010 == 10
+    assert 0b1010_0101 == 165
+    assert 0b1_1 == 3
+}
+
+/**
+`0x` takes every hexadecimal digit, `b`, `d` and `e` included, so `0x1d` is 29,
+`0xb` is 11 and `0xbe` is 190. A literal with the prefix is neither a duration
+nor a tenor.
+
+Rules:
+    LEX-23, LEX-8
+
+Status:
+    agreed
+*/
+test a_hexadecimal_literal_is_no_duration_candidate {
+    assert 0x1d == 29
+    assert 0xb == 11
+    assert 0xbe == 190
+    assert 0x1e5 == 485
+    assert 0b1 == 1
+}
+
+/**
+A hexadecimal literal is a non-negative integer in the i64 domain: the largest,
+`0x7FFF_FFFF_FFFF_FFFF`, is `9223372036854775807`, and `2^63` is admitted only
+as the direct operand of a unary minus, which gives the signed minimum.
+
+Rules:
+    LEX-23, LEX-7
+
+Status:
+    agreed
+*/
+test a_hexadecimal_literal_is_checked_against_the_i64_domain {
+    assert 0x7FFF_FFFF_FFFF_FFFF == 9223372036854775807
+    assert -0x8000_0000_0000_0000 == -9223372036854775807 - 1
+}
+
+const BLOCK_INDENT: str = """
+    alpha
+      beta
+    """
+
+/**
+The spaces before the closing `"""` are removed from the start of every line,
+so deeper indentation stays. No line feed follows the last line.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+test a_text_block_drops_the_closing_indentation {
+    assert BLOCK_INDENT == "alpha\n  beta"
+}
+
+const BLOCK_FLUSH: str = """
+  alpha
+  beta
+"""
+
+/**
+A closing `"""` at the start of its line removes nothing, so the lines keep
+their indentation.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+test a_flush_closing_delimiter_removes_no_indentation {
+    assert BLOCK_FLUSH == "  alpha\n  beta"
+}
+
+const BLOCK_TAB: str = """
+	alpha
+	  beta
+	"""
+
+/**
+The removed prefix may be tabs: a closing `"""` after one tab removes one tab
+from each line, and the spaces after it stay.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+test a_tab_before_the_closing_delimiter_is_removed {
+    assert BLOCK_TAB == "alpha\n  beta"
+}
+
+const BLOCK_BLANK: str = """
+    alpha
+  
+      
+    beta
+    """
+
+/**
+A line of only spaces and tabs contributes an empty line, even when it is
+shorter than the closing indentation. An empty line, and a line of six spaces
+against an indentation of four, give `""` and `""`.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+test a_blank_line_of_a_text_block_is_empty {
+    assert BLOCK_BLANK == "alpha\n\n\nbeta"
+}
+
+const BLOCK_EMPTY: str = """
+"""
+
+/**
+A block with no line between its delimiters is the empty string.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+test a_text_block_of_no_lines_is_empty {
+    assert BLOCK_EMPTY == ""
+}
+
+const BLOCK_ESCAPES: str = """
+    tab:\tend
+    quote:\" and \\ and \u{41}
+    """
+
+/**
+Escapes apply in a text block as in any string: `\t` is a tab, `\"` a quote,
+`\\` a backslash and `\u{41}` an `A`.
+
+Rules:
+    LEX-25, LEX-2, LEX-24
+
+Status:
+    agreed
+*/
+test escapes_apply_inside_a_text_block {
+    assert BLOCK_ESCAPES == "tab:\tend\nquote:\" and \\ and A"
+}
+
+const BLOCK_QUOTES: str = """
+    one: " two: "" and ""\"
+    """
+
+/**
+A `"` needs an escape in a text block only where it would begin `"""`. One
+quote and two quotes in a row are plain; `""\"` is two quotes and an escaped
+one, which are three quotes and do not close the block.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+test a_quote_in_a_text_block_needs_an_escape_only_to_avoid_three_in_a_row {
+    assert BLOCK_QUOTES == "one: \" two: \"\" and \"\"\""
+}

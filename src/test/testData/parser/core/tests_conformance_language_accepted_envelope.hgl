@@ -8,7 +8,7 @@ const fn vacant() -> bool {
 }
 
 const fn inscription() -> str {
-    let label = echo(error(message: "depot", code: "route.change").message)
+    let label = echo(error(message: "depot", code: "value.null").message)
     return label
 }
 

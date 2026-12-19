@@ -1,0 +1,67 @@
+module conformance.language.rejected part test_scope
+
+test {
+    const fn audit_count() -> i64 => 3
+}
+
+/**
+A production declaration cannot use a test-only one: `production_count`
+calls the test helper `audit_count`.
+
+Rules:
+    UNIT-6, TST-2
+
+Status:
+    agreed
+*/
+const fn production_count() -> i64 {
+    # expect-error(name, "name.test_only")
+    return audit_count()
+}
+
+test {
+    # expect-error(module, "test.export")
+    /**
+    A test-only declaration cannot be exported: `export` on a helper of a
+    test context rejects.
+
+    Rules:
+        UNIT-6, TST-1
+
+    Status:
+        agreed
+    */
+    export const fn exported_audit() -> i64 => 1
+}
+
+/**
+A test's name is not a binding, so it names nothing to call: a test that
+calls `probe_by_name()`, its own name, uses an unknown name.
+
+Rules:
+    UNIT-6, UNIT-10
+
+Status:
+    agreed
+*/
+test probe_by_name {
+    # expect-error(name, "name.unknown")
+    assert probe_by_name() == 1
+}
+
+/**
+An ordinary block local is visible only after its declaration: `running`
+read before its `var` binds nothing.
+
+Rules:
+    UNIT-6, UNIT-10
+
+Status:
+    agreed
+*/
+const fn running_before_var() -> i64 {
+    # expect-error(name, "name.used_before_declaration")
+    let doubled = running * 2
+    var running = 4
+    return doubled + running
+}

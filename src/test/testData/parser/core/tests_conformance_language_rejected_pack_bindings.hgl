@@ -1,0 +1,76 @@
+module conformance.language.rejected part pack_bindings
+
+# dict<Key, Value> names its key type first, then its value type.
+const fn manifest_stamp<K, ...Xs>(entries: ...Xs) -> i64
+    requires any X in types(Xs) { X in {dict<K, str>, dict<i64, K>} }
+          && K == str => 17
+
+/**
+The first element and alternative that can hold fix a positive `any`'s
+binding. The `bool` is skipped. On the first dictionary, `dict<i64, str>`,
+both alternatives can bind `K`, and the first written binds `i64`. The
+later `K == str` then fails with no search again, and the call rejects with
+`requires.unmet`.
+
+Rules:
+    GEN-10, GEN-3
+
+Status:
+    agreed
+*/
+const fn stamp_manifest_routes() -> i64 {
+    let manifest: dict<i64, str> = {2: "north"}
+    let routes: dict<str, str> = {"north": "east"}
+    # expect-error(constraint, "requires.unmet")
+    return manifest_stamp(false, manifest, routes)
+}
+
+const fn freight(permit: any, weights: ...i64{2:3}) -> i64 => 31
+
+/**
+A call that gives a pack fewer arguments than its cardinality admits
+rejects. The fixed `permit`, of the scalar type `any`, takes `true`, so the
+pack receives one weight, below two, and the call rejects with
+`pack.cardinality` at its closing parenthesis.
+
+Rules:
+    GEN-10, FN-8
+
+Status:
+    agreed
+*/
+const fn freight_one_weight() -> i64 {
+    return freight(true, 14
+        # expect-error(type, "pack.cardinality")
+    )
+}
+
+struct Spool<Tag, ...Wires{2:3}> { marker: Tag }
+
+# expect-error(type, "generic.argument_count")
+/**
+A struct application that gives its pack fewer arguments than it admits
+rejects at the struct's name. The fixed `Tag` takes `str`, leaving one wire
+where two are needed, so `Spool` in the result type rejects with
+`generic.argument_count`, not `pack.cardinality`.
+
+Rules:
+    GEN-10, GEN-2
+
+Status:
+    agreed
+*/
+const fn spare_spool() -> Spool<str, bool>? => null
+
+# expect-error(type, "type.not_a_type")
+/**
+A type pack is no type. Written alone in a dictionary's value-type slot,
+which needs one type, `Cargo` rejects with `type.not_a_type` at its name.
+
+Rules:
+    GEN-10, GEN-2
+
+Status:
+    agreed
+*/
+const fn relocate<...Cargo>(tag: i64, bins: dict<str, Cargo>) -> i64 => tag

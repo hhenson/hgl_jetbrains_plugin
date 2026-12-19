@@ -1,0 +1,23 @@
+module conformance.language.accepted part scheduled_names
+
+struct Booking {
+    scheduled: bool
+    berth: i64
+}
+
+const fn planned(item: Booking) -> bool => item.scheduled
+
+/**
+A member name is not a binding and may match any name: a struct member named
+`scheduled` is accepted, and `item.scheduled` selects it.
+
+Rules:
+    UNIT-12
+
+Status:
+    agreed
+*/
+test member_named_scheduled_is_selected {
+    assert planned(Booking(scheduled: true, berth: 3))
+    assert !planned(Booking(scheduled: false, berth: 3))
+}

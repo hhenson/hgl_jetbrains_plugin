@@ -1,0 +1,27 @@
+module conformance.runtime part error_codes
+
+# ERR-16: the runtime pack's one registry of its own failure codes.
+errors { "order.lot", "other.failed" }
+
+const fn whole_lots(quantity: i64) -> result<i64, error> {
+    if quantity % 100 != 0 {
+        return err(error(message: "quantity must be whole lots", code: "order.lot"))
+    }
+    return ok(quantity // 100)
+}
+
+fn lots(quantity: i64) -> i64 => whole_lots(quantity)
+
+/**
+A code of the module's `errors` block is an accepted code: `error(...)` writes it and `assert raises` names it.
+`lots` lifts `whole_lots`, whose failure for 250, no whole number of lots, stops the run with that code.
+
+Rules:
+    ERR-16, ERR-4, TST-10
+
+Status:
+    agreed
+*/
+test a_declared_code_stops_the_run {
+    assert raises("order.lot") { eval lots(quantity: [250]) }
+}

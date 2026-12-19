@@ -1,0 +1,54 @@
+module conformance.native_temporal_hooks part provider
+
+/**
+A native temporal `start` hook requires a `when` hook in the same body.
+
+Rules:
+    NATIVE-3
+
+Status:
+    agreed
+*/
+native fn start_without_when(value: i64) -> i64 {
+    # expect-error(phase, "native.hook_without_when")
+    start;
+}
+
+/**
+A native temporal implementation admits at most one `start` hook: the second
+`start;` rejects with `phase/native.duplicate_hook`.
+
+Rules:
+    NATIVE-3
+
+Status:
+    agreed
+*/
+native fn duplicate_start_hook(value: i64) -> i64 {
+    start;
+    # expect-error(phase, "native.duplicate_hook")
+    start;
+    when;
+}
+
+/**
+A native temporal implementation admits at most one `stop` hook: the second
+`stop;` rejects with `phase/native.duplicate_hook`.
+
+Rules:
+    NATIVE-3
+
+Status:
+    agreed
+*/
+native fn duplicate_stop_hook(value: i64) -> i64 {
+    when;
+    stop;
+    # expect-error(phase, "native.duplicate_hook")
+    stop;
+}
+
+native fn repeated_when_hook(value: i64) -> i64 {
+    when;
+    when;
+}

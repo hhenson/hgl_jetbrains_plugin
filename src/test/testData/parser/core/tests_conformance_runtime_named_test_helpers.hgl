@@ -1,0 +1,42 @@
+module conformance.runtime part named_test_helpers
+
+/**
+A test's helpers are its own. Of a value and a temporal definition of one
+name, value code takes the value one and `eval` the temporal one.
+
+Rules:
+    TST-1, FN-4
+
+Status:
+    agreed
+*/
+test first_helpers {
+    const fn adjust(value: i64) -> i64 => value + 1
+    fn adjust(value: i64) -> i64 {
+        when { return value + 2 }
+    }
+    const fn keep<T>(value: T) -> T => value
+
+    assert keep(adjust(1)) == 2
+    assert eval adjust(value: [1, _, 3]) == [3, _, 5]
+}
+
+/**
+Another test declares helpers of the same names, and takes its own.
+
+Rules:
+    TST-1, FN-4
+
+Status:
+    agreed
+*/
+test second_helpers {
+    const fn adjust(value: i64) -> i64 => value + 10
+    fn adjust(value: i64) -> i64 {
+        when { return value + 20 }
+    }
+    const fn keep<T>(value: T) -> T => value
+
+    assert keep(adjust(1)) == 11
+    assert eval adjust(value: [1, _, 3]) == [21, _, 23]
+}

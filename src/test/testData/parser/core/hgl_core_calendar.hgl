@@ -285,13 +285,23 @@ const fn on_or_before<C>(day: date, calendar: C) -> date
     return at
 }
 
+# `value > 0` and `value < 0` of an `i64`. Each reads core's concrete
+# `compare_(i64, f64)` through `cmp_outcome_number` and compares with core's
+# concrete `eq_(i64, i64)`, so no program candidate of `gt_` or `lt_` on two
+# `i64` redirects a count of business days (GEN-5).
+const fn above_zero(value: i64) -> bool =>
+    cmp_outcome_number(compare_(value, 0.0)) == cmp_outcome_number(CmpResult.greater)
+
+const fn below_zero(value: i64) -> bool =>
+    cmp_outcome_number(compare_(value, 0.0)) == cmp_outcome_number(CmpResult.less)
+
 # TEN-6: the business day `count` business days after the one on or after
 # `day`, for a count that is not negative.
 const fn business_days_on<C>(day: date, count: i64, calendar: C) -> date
     requires business_day(C, date) -> bool {
     var at: date = on_or_after(day, calendar)
     var left: i64 = count
-    while left > 0 {
+    while above_zero(left) {
         at = moved(at, 1D)
         if business_day(calendar, at) { left -= 1 }
     }
@@ -304,7 +314,7 @@ const fn business_days_back<C>(day: date, count: i64, calendar: C) -> date
     requires business_day(C, date) -> bool {
     var at: date = on_or_before(day, calendar)
     var left: i64 = count
-    while left > 0 {
+    while above_zero(left) {
         at = moved(at, -1D)
         if business_day(calendar, at) { left -= 1 }
     }
@@ -316,7 +326,7 @@ const fn moved_on<C>(day: date, by: tenor, calendar: C) -> date
     requires business_day(C, date) -> bool {
     let count = business_days(by)
     if count != null {
-        if count < 0 { return business_days_back(day, -count, calendar) }
+        if below_zero(count) { return business_days_back(day, -count, calendar) }
         return business_days_on(day, count, calendar)
     }
     return moved(day, by)
@@ -327,7 +337,7 @@ const fn moved_back<C>(day: date, by: tenor, calendar: C) -> date
     requires business_day(C, date) -> bool {
     let count = business_days(by)
     if count != null {
-        if count < 0 { return business_days_on(day, -count, calendar) }
+        if below_zero(count) { return business_days_on(day, -count, calendar) }
         return business_days_back(day, count, calendar)
     }
     return moved(day, -by)

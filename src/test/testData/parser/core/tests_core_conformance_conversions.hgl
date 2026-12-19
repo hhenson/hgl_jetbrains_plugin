@@ -319,9 +319,9 @@ Status:
     proposed
 */
 test enum_numbers_use_the_conversion_policy {
-    let checked = convert<ConversionSide>(-4, invalid: .error)
-    assert is_ok(checked)
-    if is_ok(checked) { assert checked.value == .left }
+    let converted = convert<ConversionSide>(-4, invalid: .error)
+    assert is_ok(converted)
+    if is_ok(converted) { assert converted.value == .left }
     let invalid = convert<ConversionSide>(0)
     assert is_err(invalid)
     if is_err(invalid) { assert invalid.error.code == "convert.invalid" }
@@ -414,8 +414,30 @@ Status:
     proposed
 */
 test reflected_enum_destination {
-    let checked = checked_reflected_enum(accepts_conversion_side, -4)
-    assert is_ok(checked)
-    if is_ok(checked) { assert checked.value == .left }
+    let reflected = checked_reflected_enum(accepts_conversion_side, -4)
+    assert is_ok(reflected)
+    if is_ok(reflected) { assert reflected.value == .left }
     assert forced_reflected_enum(accepts_conversion_side, 7) == .right
+}
+
+/**
+A tick of rounding or the NaN replacement converts the retained price.
+An invalid rounding input gives the default until its first tick.
+
+Rules:
+    OPS-8, FN-6, FN-11
+
+Status:
+    agreed
+*/
+test conversion_options_are_lifted_inputs {
+    fn by_mode(price: f64, mode: Rounding) -> i64 =>
+        convert<i64>(price, rounding: mode, invalid: .fail)
+
+    fn with_sentinel(price: f64, sentinel: i64?) -> i64 =>
+        convert<i64>(price, nan: sentinel, invalid: .fail)
+
+    assert eval by_mode(price: [1.5, _, _], mode: [_, .ceiling, .floor]) == [1, 2, 1]
+    let missing = 0.0 /{zero: .nan} 0.0
+    assert eval with_sentinel(price: [missing, _], sentinel: [7, 9]) == [7, 9]
 }

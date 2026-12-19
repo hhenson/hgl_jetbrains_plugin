@@ -3,8 +3,8 @@ module conformance.runtime part dictionary_ticks
 # A price updates one key. A null requests that key's removal.
 fn write_price(changed_key: str, price: i64?) -> dict<str, i64> {
     when {
-        if price == null { return delta<dict<str, i64>>(removed: [changed_key]) }
-        return delta<dict<str, i64>>(updated: [changed_key: price])
+        if price == null { return delta<dict<str, i64>>(removed: {changed_key,}) }
+        return delta<dict<str, i64>>(updated: {changed_key: price})
     }
 }
 
@@ -63,9 +63,9 @@ fn write_book(step: i64) -> dict<str, i64> {
     inject out
     when {
         if step == 0 { return delta<dict<str, i64>>() }
-        if step == 1 { return delta<dict<str, i64>>(updated: ["A": 7]) }
-        if step == 2 { return delta<dict<str, i64>>(updated: ["A": 9]) }
-        if step == 3 { return delta<dict<str, i64>>(removed: ["B"]) }
+        if step == 1 { return delta<dict<str, i64>>(updated: {"A": 7}) }
+        if step == 2 { return delta<dict<str, i64>>(updated: {"A": 9}) }
+        if step == 3 { return delta<dict<str, i64>>(removed: {"B",}) }
         invalidate(out)
     }
 }
@@ -96,11 +96,11 @@ test an_empty_dictionary_delta_ticks_only_where_it_makes_the_dictionary_valid {
     assert eval price_of_a(step: [0, 0, 1]) == [null, _, 7]
 }
 
-# 0 publishes the empty dictionary whole, and any other step ["A": 7] whole.
+# 0 publishes the empty dictionary whole, and any other step {"A": 7} whole.
 fn write_whole_book(step: i64) -> dict<str, i64> {
     when {
-        if step == 0 { return [] }
-        return ["A": 7]
+        if step == 0 { return {:} }
+        return {"A": 7}
     }
 }
 
@@ -109,7 +109,7 @@ fn whole_book_wakes(step: i64) -> bool => book_valid(write_whole_book(step))
 /**
 An empty dictionary given whole to a valid empty dictionary is no tick.
 The first empty dictionary makes it valid, and ticks; the second changes
-nothing. ["A": 7] given twice ticks twice: each entry given is a
+nothing. {"A": 7} given twice ticks twice: each entry given is a
 publication, as an equal scalar is.
 
 Rules:
@@ -135,4 +135,39 @@ Status:
 */
 test removing_only_an_absent_key_is_no_tick {
     assert eval book_wakes(step: [1, 3, 2]) == [true, _, true]
+}
+
+# 3 writes a delta that only removes "z", which the dictionary does not
+# hold; any other step invalidates the dictionary.
+fn write_ignored_key_removal(step: i64) -> dict<str, i64> {
+    inject out
+    when {
+        if step == 3 { return delta<dict<str, i64>>(removed: {"z",}) }
+        invalidate(out)
+    }
+}
+
+fn is_empty_removal_delta(book: dict<str, i64>) -> bool {
+    when modified(book) { return delta_value(book) == delta<dict<str, i64>>() }
+}
+
+fn reads_empty_removal_delta(step: i64) -> bool =>
+    is_empty_removal_delta(write_ignored_key_removal(step))
+
+/**
+A removal of an absent key that makes a dictionary valid reads back as no
+change. The dictionary is never published. Its first delta removes "z",
+which the dictionary does not hold: the dictionary becomes valid, empty and
+modified, and `delta_value` returns the empty delta, not the delta written.
+The same delta on the valid dictionary is no tick. After an invalidation, a
+write makes the dictionary valid again and still reads back empty.
+
+Rules:
+    END-3, TYPE-16, TIME-7
+
+Status:
+    agreed
+*/
+test a_removal_of_an_absent_key_reads_back_as_no_change {
+    assert eval reads_empty_removal_delta(step: [3, 3, 4, 3]) == [true, _, _, true]
 }

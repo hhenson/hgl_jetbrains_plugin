@@ -1,0 +1,92 @@
+module conformance.language.accepted part delta_values
+
+struct Slip<T> {
+    item: delta<T>
+}
+
+const fn manifest(batch: list<delta<delta<set<i64>>>>) -> delta<tuple<i64, str>> {
+    let saved = batch[0]
+    let removed = saved.removed
+    let marker: set<i64> = {12,}
+    if removed == marker { return (7, null) }
+    return (null, "docked")
+}
+
+const fn arrival() -> str? {
+    let change = delta<set<i64>>(added: {12,})
+    let pair = manifest([change])
+    return pair[1]
+}
+
+/**
+A set delta is its own delta and can be stored in a list and used to build an ordinary tuple delta.
+The tuple holds an optional delta at each position. Slip keeps its field's
+declared delta<T> until T is chosen. The case leaves Slip uninstantiated.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+test set_deltas_can_be_stored_and_used_to_build_a_tuple_delta {
+    assert arrival() == "docked"
+    let expected: tuple<i64?, str?> = (7, null)
+    assert manifest([delta<set<i64>>(removed: {12,})]) == expected
+}
+
+const fn tide_arrival(change: delta<rolling_window<i64?, 4>>) -> i64? => change.value
+const fn shoal(change: delta<rolling_window<list<i64>?, 4>>) -> list<i64>? => change.value
+
+/**
+A nullable window's delta carries each arrival as the delta of its atomic value.
+The scalar is supplied bare. The composite arrival supplies the
+whole list inside the optional atomic delta.
+
+Rules:
+    TYPE-11, TYPE-16
+
+Status:
+    agreed
+*/
+test nullable_window_deltas_carry_scalar_and_composite_arrivals {
+    assert tide_arrival(18) == 18
+    assert shoal(delta<atomic<list<i64>?>>(value: [6, 3])) == [6, 3]
+}
+
+const fn rope() -> list<i64>? {
+    let change = delta<dict<str, atomic<list<i64>?>>>(updated: {"red": [4, 6]})
+    return change.updated["red"].value
+}
+
+/**
+A dictionary delta update can supply a bare payload for a nullable atomic value.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+test a_dictionary_delta_accepts_a_bare_atomic_payload {
+    assert rope() == [4, 6]
+}
+
+const fn cargo(load: str, unload: str) -> delta<set<str>> =>
+    delta<set<str>>(added: {load,}, removed: {unload,})
+const fn observe() -> set<str> => cargo("rope", "sail").added
+
+/**
+A set delta constructor can take its added and removed members from independent arguments.
+The call gives distinct members and reads the additions.
+
+Rules:
+    TYPE-16
+
+Status:
+    agreed
+*/
+test a_set_delta_can_be_constructed_with_distinct_dynamic_members {
+    let expected: set<str> = {"rope",}
+    assert observe() == expected
+}

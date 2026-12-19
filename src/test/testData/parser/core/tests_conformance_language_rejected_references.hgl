@@ -50,7 +50,7 @@ field of the quote, so nothing else rejects. The assignment rejects with
 the code `binding.immutable`.
 
 Rules:
-    FN-16, TIME-7
+    FN-16, TIME-7, GEN-20
 
 Status:
     agreed
@@ -102,3 +102,15 @@ fn latest_price(
 ) -> f64 {
     when modified(prices) { return 0.0 }
 }
+
+# expect-error(function-kind, "ref.position")
+/**
+A value function marks no parameter `ref`, and the mark rejects.
+
+Rules:
+    FN-16
+
+Status:
+    agreed
+*/
+const fn marked_value_parameter(ref option: i64) -> i64 => 0

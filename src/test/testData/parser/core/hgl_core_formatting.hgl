@@ -7,6 +7,59 @@ const fn _at_least_one(count: i64) -> result<i64, error> {
     return ok(count)
 }
 
+# The graph candidate of `format`, under a name no program declares, so
+# that core's bodies select it whatever candidates a program adds (CORE-11).
+fn _format_on_inputs<...As, ...Ks>{
+    const require_valid: bool = true,
+    const not_valid: str = "<not valid>",
+    const ticked: str = "*",
+    const sample: i64 = 1,
+}(const fmt_str: str, args: ...As, kwargs: ...{Ks}) -> str
+    requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }
+          && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
+          && (any k in arg_keys(As) { k == k } || any k in arg_keys(Ks) { k == k })
+{
+    inject clock
+    state given: i64 = 0
+    start { let admitted: i64 = _at_least_one(sample) }
+    when valid([]) {
+        # modified([]) is true when no input published in this cycle.
+        if !modified([]) && (!require_valid || valid()) {
+            given = given + 1
+            if given % sample == 0 {
+                return _format{not_valid: not_valid, ticked: ticked}(
+                    fmt_str, clock, ...args, ...kwargs)
+            }
+        }
+    }
+}
+
+# The trigger candidate of `format`, under a name no program declares, so
+# that core's bodies select it whatever candidates a program adds (CORE-11).
+fn _format_on_trigger<...As, ...Ks>{
+    trigger: signal,
+    const require_valid: bool = true,
+    const not_valid: str = "<not valid>",
+    const ticked: str = "*",
+    const sample: i64 = 1,
+}(const fmt_str: str, args: ...As, kwargs: ...{Ks}) -> str
+    requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }
+          && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
+{
+    inject clock
+    state given: i64 = 0
+    start { let admitted: i64 = _at_least_one(sample) }
+    when modified(trigger) && valid([]) {
+        if !require_valid || valid() {
+            given = given + 1
+            if given % sample == 0 {
+                return _format{not_valid: not_valid, ticked: ticked}(
+                    fmt_str, clock, ...args, ...kwargs)
+            }
+        }
+    }
+}
+
 /**
 Format the current scalar inputs when one of them publishes.
 
@@ -76,19 +129,12 @@ impl fn format<...As, ...Ks>{
           && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
           && (any k in arg_keys(As) { k == k } || any k in arg_keys(Ks) { k == k })
 {
-    inject clock
-    state given: i64 = 0
-    start { let admitted: i64 = _at_least_one(sample) }
-    when valid([]) {
-        # modified([]) is true when no input published in this cycle.
-        if !modified([]) && (!require_valid || valid()) {
-            given = given + 1
-            if given % sample == 0 {
-                return _format{not_valid: not_valid, ticked: ticked}(
-                    fmt_str, clock, ...args, ...kwargs)
-            }
-        }
-    }
+    return _format_on_inputs{
+        require_valid: require_valid,
+        not_valid: not_valid,
+        ticked: ticked,
+        sample: sample,
+    }(fmt_str, ...args, ...kwargs)
 }
 
 /**
@@ -162,16 +208,11 @@ impl fn format<...As, ...Ks>{
     requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }
           && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
 {
-    inject clock
-    state given: i64 = 0
-    start { let admitted: i64 = _at_least_one(sample) }
-    when modified(trigger) && valid([]) {
-        if !require_valid || valid() {
-            given = given + 1
-            if given % sample == 0 {
-                return _format{not_valid: not_valid, ticked: ticked}(
-                    fmt_str, clock, ...args, ...kwargs)
-            }
-        }
-    }
+    return _format_on_trigger{
+        trigger: trigger,
+        require_valid: require_valid,
+        not_valid: not_valid,
+        ticked: ticked,
+        sample: sample,
+    }(fmt_str, ...args, ...kwargs)
 }

@@ -1,0 +1,16 @@
+module conformance.prelude_only.reader
+
+/**
+The prelude is core's module `core` and nothing else: another module's
+public `marker` binds no name here without a `use`.
+
+Rules:
+    UNIT-11, UNIT-10
+
+Status:
+    agreed
+*/
+const fn read_marker() -> i64 {
+    # expect-error(name, "name.unknown")
+    return marker()
+}

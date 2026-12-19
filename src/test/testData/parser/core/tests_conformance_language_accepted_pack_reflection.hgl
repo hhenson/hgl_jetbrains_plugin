@@ -1,0 +1,199 @@
+module conformance.language.accepted part pack_reflection
+
+const fn coastal(origin: str, pier: str, quay: i64) -> i64 => quay
+const fn inland(origin: str, quay: i64, pier: str) -> str => pier
+
+const fn suffix<R, ...Ps>(f: const fn(origin: str, ...{Ps}) -> R) -> str {
+    var s = ""
+    for k in arg_keys(Ps) { s += "/" + k }
+    return s
+}
+
+/**
+A reflected pack contains the parameters left after the fixed parameter in
+their declaration order. `origin` is fixed in both callback types.
+
+Rules:
+    GEN-17, FN-17, CTRL-15
+
+Status:
+    agreed
+*/
+test reflected_pack_keeps_remaining_parameter_order {
+    assert suffix(coastal) + "|" + suffix(inland) == "/pier/quay|/quay/pier"
+}
+
+const fn pulse(header: str, readings: ...i64) -> str => header
+
+const fn marks<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, xs: ...{As for f}) -> str
+    requires each k in arg_keys(Ps) { k == "header" || Ps[k] == i64 } {
+    var s = ""
+    for k in arg_keys(Ps) {
+        if k == 1 { s += "B" }
+        else if k != "header" { s += "A" }
+        else { s += "H" }
+    }
+    return s
+}
+
+/**
+A homogeneous positional tail starts at key zero and all its entries have
+the element type. Name and position keys compare unequal across kinds.
+The populated tail contributes `A` and `B` after `H`. The empty tail adds
+no keys.
+
+Rules:
+    GEN-17, GEN-3, FN-8
+
+Status:
+    agreed
+*/
+test reflected_positional_tail_has_zero_based_keys {
+    assert marks(pulse, "x", 21, 34) + "/" + marks(pulse, "x") == "HAB/H"
+}
+
+const fn collect_fields<...Fs>(fields: ...{Fs}) -> bool => true
+
+const fn cost<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, xs: ...{As for f}) -> i64 {
+    var n = 0
+    for k in arg_keys(Ps) {
+        if k == "north" { n += 7 }
+        else if k == "south" { n += 2 }
+        else { n += 1 }
+    }
+    return n
+}
+
+/**
+A callback's own named pack takes the names each call gives it. The two
+reflected packs score 9 for `north` and `south`, and 8 for `east` and `north`.
+
+Rules:
+    GEN-17, FN-8, CTRL-15
+
+Status:
+    agreed
+*/
+test reflected_named_pack_uses_each_calls_names {
+    let coastal_fields = cost(collect_fields, north: 3, south: "bay")
+    let inland_fields = cost(collect_fields, east: 4, north: false)
+    assert coastal_fields + inland_fields == 17
+}
+
+const depth_key: str = "depth"
+const fn sounding(depth: i64, port: str) -> str => port
+const fn preserve<T>(x: T) -> T => x
+
+const fn samples<...Ps>(f: const fn(...{Ps}) -> str, xs: list<Ps[depth_key]>) -> list<Ps[depth_key]> =>
+    preserve<list<Ps[depth_key]>>(xs)
+const fn chart() -> list<i64> => samples(sounding, [7, 11])
+
+/**
+A reflected member can supply the type inside a list in a parameter, a
+result and an explicit type argument outside an unrolled loop. `depth`
+supplies `i64` in all three positions and the list retains both values.
+
+Rules:
+    GEN-17
+
+Status:
+    agreed
+*/
+test reflected_member_supplies_parameter_result_and_type_argument {
+    assert chart() == [7, 11]
+}
+
+const fn cabin(deck: str, doors: i64 = 2) -> str => deck
+const fn score<T>() -> i64 => 9
+
+const fn survey<R, ...Ps, ...As, const key: str = "doors">(f: const fn(...{Ps}) -> R, xs: ...{As for f}) -> i64 {
+    if key in arg_keys(As) { return score<As[key]>() } else { return 4 }
+}
+
+/**
+An omitted defaulted parameter has no key in the supplied argument pack.
+The membership guard skips `As[key]` when `doors` is omitted and permits
+the type lookup when `doors` is supplied.
+
+Rules:
+    GEN-17, FN-8, CTRL-16
+
+Status:
+    agreed
+*/
+test membership_guards_lookup_of_a_defaulted_argument {
+    assert 10 * survey(cabin, "A") + survey(cabin, "B", doors: 5) == 49
+}
+
+const fn in_<T, U>(a: T, b: U) -> bool => false
+const fn paint(red: str, blue: str = "sea", gold: str = "sun") -> str => red
+
+const fn bands<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, xs: ...{As for f}) -> str {
+    var s = ""
+    for k in arg_keys(Ps) {
+        if k != "red" && k in arg_keys(As) { s += k } else { s += "." }
+    }
+    return s
+}
+
+const fn flag() -> str {
+    if in_("gold", "gold") { return "x" }
+    return bands(paint, "brick", gold: "sand")
+}
+
+/**
+Pack membership has comparison precedence and bypasses `in_`. The explicit
+call returns false. In the unrolled loop, `red` fails the other comparison,
+`blue` is absent from the supplied pack and `gold` passes both conditions.
+
+Rules:
+    GEN-17, CTRL-15, EXPR-21
+
+Status:
+    agreed
+*/
+test pack_membership_in_a_conjunction_bypasses_in_operator {
+    assert flag() == "..gold"
+}
+
+const fn has_position<const K: i64, ...Ps>(items: ...Ps) -> bool => K in arg_keys(Ps)
+
+/**
+A function can directly return membership as a compile-time `bool`.
+Position 1 is present with two arguments and absent with one.
+
+Rules:
+    GEN-17, FN-8
+
+Status:
+    agreed
+*/
+test pack_membership_is_a_function_result {
+    assert has_position<1>(3, 6)
+    assert !has_position<1>(3)
+}
+
+const gate_key: str = "gate"
+const fn with_gate(gate: i64) -> i64 => gate
+const fn with_lane(lane: i64) -> i64 => lane
+
+const fn binds_membership<...Ps>(f: const fn(...{Ps}) -> i64) -> bool {
+    let present = gate_key in arg_keys(Ps)
+    return present
+}
+
+/**
+A `let` can infer `bool` from membership in a reflected pack. With the same
+constant key, the callback with `gate` yields true and the one with `lane`
+yields false.
+
+Rules:
+    GEN-17, FN-17
+
+Status:
+    agreed
+*/
+test pack_membership_is_an_inferred_local {
+    assert binds_membership(with_gate)
+    assert !binds_membership(with_lane)
+}

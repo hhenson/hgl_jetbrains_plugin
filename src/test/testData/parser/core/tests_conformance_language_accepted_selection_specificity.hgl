@@ -1,0 +1,54 @@
+module conformance.language.accepted part selection_specificity
+
+operator r6_sized<T>(value: T) -> str
+impl const fn r6_sized<T>(value: T) -> str => "variable"
+impl const fn r6_sized<T>(value: list<T>) -> str => "list"
+impl const fn r6_sized<T, const N: i64>(value: list<T, N>) -> str => "sized list"
+impl const fn r6_sized(value: list<i64, 2>) -> str => "two i64"
+impl const fn r6_sized<...Ts>(value: tuple<...Ts>) -> str => "tuple"
+impl const fn r6_sized<A, B>(value: tuple<A, B>) -> str => "pair"
+
+/**
+R6 ranks a concrete parameter type above a variable. `[1, 2]` selects the
+`list<i64, 2>` candidate, and a `str` the bare variable.
+
+Rules:
+    GEN-5, GEN-12
+
+Status:
+    agreed
+*/
+test a_concrete_parameter_outranks_a_variable {
+    assert r6_sized("a") == "variable"
+    assert r6_sized([1, 2]) == "two i64"
+}
+
+/**
+R6 ranks the sized list pattern `list<T, N>` above the unsized `list<T>` and the
+bare variable, for a list of a fixed size.
+
+Rules:
+    GEN-5, GEN-12, TYPE-10
+
+Status:
+    agreed
+*/
+test a_sized_list_pattern_outranks_an_unsized_one {
+    assert r6_sized(["a", "b", "c"]) == "sized list"
+}
+
+/**
+R6 ranks a fixed-length tuple pattern above a tuple pattern with a pack that
+admits the same tuple. A pair selects `tuple<A, B>`; a triple, which no fixed
+pattern takes, selects the pack.
+
+Rules:
+    GEN-5, GEN-12, GEN-10
+
+Status:
+    agreed
+*/
+test a_fixed_tuple_pattern_outranks_one_with_a_pack {
+    assert r6_sized((1, "a")) == "pair"
+    assert r6_sized((1, "a", true)) == "tuple"
+}

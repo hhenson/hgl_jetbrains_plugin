@@ -1,0 +1,60 @@
+module conformance.language.rejected part duplicate_names
+
+const fn twin_total() -> i64 => 1
+
+# expect-error(name, "name.duplicate")
+/**
+Two value functions of one name in one module are duplicates: the later
+`twin_total` rejects.
+
+Rules:
+    UNIT-5, FN-4
+
+Status:
+    agreed
+*/
+const fn twin_total() -> i64 => 2
+
+# expect-error(name, "name.duplicate")
+/**
+Two parameters of one function take distinct names: the second `side` rejects.
+
+Rules:
+    UNIT-5
+
+Status:
+    agreed
+*/
+const fn square_area(side: i64, side: i64) -> i64 => side * side
+
+/**
+Two locals of one block take distinct names: the second `count` rejects.
+
+Rules:
+    UNIT-5, UNIT-12
+
+Status:
+    agreed
+*/
+const fn counted_twice() -> i64 {
+    let count = 1
+    # expect-error(name, "name.duplicate")
+    let count = 2
+    return count
+}
+
+operator gauge_reading(value: i64) -> i64
+impl const fn gauge_reading(value: i64) -> i64 => value
+
+# expect-error(name, "name.duplicate")
+/**
+An operator and a function do not share a name: a function named for the
+operator `gauge_reading` rejects.
+
+Rules:
+    UNIT-5
+
+Status:
+    agreed
+*/
+const fn gauge_reading(value: i64) -> i64 => value + 1

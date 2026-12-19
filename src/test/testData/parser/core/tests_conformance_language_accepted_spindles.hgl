@@ -8,7 +8,7 @@ const fn splice<const displacement: f64, const origin: f64>() -> i64
     requires displacement == origin => 27
 
 const fn spindle_readout() -> i64 {
-    let pins: dict<str, bool> = ["a": true]
+    let pins: dict<str, bool> = {"a": true}
     let winding_list = winding(14, pins)
     let verified: list<list<bool>> = winding_list
     return splice<-0.0, 0.0>()

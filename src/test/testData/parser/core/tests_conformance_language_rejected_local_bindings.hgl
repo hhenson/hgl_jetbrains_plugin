@@ -1,0 +1,47 @@
+module conformance.language.rejected part local_bindings
+
+/**
+A use of an otherwise unknown name before its local declaration is rejected.
+
+Rules:
+    UNIT-10
+
+Status:
+    agreed
+*/
+const fn read_before_later_let() -> i64 {
+    # expect-error(name, "name.used_before_declaration")
+    let before = later_scale
+    let later_scale = 3
+    return before
+}
+
+/**
+A local initializer cannot read the local that it declares.
+
+Rules:
+    UNIT-10
+
+Status:
+    agreed
+*/
+const fn read_in_own_initializer() -> i64 {
+    # expect-error(name, "name.used_before_declaration")
+    let total = total + 1
+    return total
+}
+
+/**
+A local cannot take the name of a parameter in the enclosing function.
+
+Rules:
+    UNIT-12
+
+Status:
+    agreed
+*/
+const fn duplicate_parameter(scale: i64) -> i64 {
+    # expect-error(name, "name.duplicate")
+    let scale = 3
+    return scale
+}

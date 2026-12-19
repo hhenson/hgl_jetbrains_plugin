@@ -1,0 +1,108 @@
+module conformance.runtime part endpoint_hooks
+
+# END-3: endpoint validity admits either checked form without a static
+# modified guard. A silent cycle has no delta while the input stays valid.
+fn checked_delta(pulse: bool, input: i64) -> bool {
+    when modified(pulse) && valid(input) {
+        let read: result<i64, error> = delta_value(input)
+        return is_ok(read)
+    }
+}
+fn optional_delta(pulse: bool, input: i64) -> i64? {
+    when modified(pulse) && valid(input) {
+        let read: i64? = delta_value(input)
+        return read
+    }
+}
+/**
+The result form of `delta_value` distinguishes publication from silence while the input stays valid.
+
+Rules:
+    END-3, TIME-4
+
+Status:
+    agreed
+*/
+test result_form_observes_publication_and_silence {
+    assert eval checked_delta(pulse: [true, true, true, true], input: [7, _, 8, _]) ==
+        [true, false, true, false]
+}
+/**
+The nullable form of `delta_value` publishes null on a silent cycle while the input stays valid.
+
+Rules:
+    END-3, TIME-4
+
+Status:
+    agreed
+*/
+test nullable_form_observes_publication_and_silence {
+    assert eval optional_delta(pulse: [true, true, true, true], input: [7, _, 8, _]) ==
+        [7, null, 8, null]
+}
+
+# TIME-7: the second handler sees a write by the first or the retained value.
+fn count_from_out(step: i64) -> i64 {
+    inject out
+    when {
+        if step < 0 { invalidate(out) }
+        if step == 1 { out = 5 }
+    }
+    when {
+        if step > 0 {
+            if valid(out) { return out + 1 }
+        }
+    }
+}
+
+# TIME-7: a scalar read in stop sees the last publication.
+fn final_word(word: str) -> str {
+    inject out
+    when { return word }
+    stop {
+        if valid(out) {
+            if out == "fail" { let failed = 1 // 0 }
+        }
+    }
+}
+
+/**
+A later handler reads its own output after an earlier write, and stop reads the last publication.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test scalar_out_reads_the_staged_or_retained_value {
+    assert eval count_from_out(step: [3, 1, 2, 0, 2, -1, 2, 1]) == [_, 6, 7, _, 8, _, _, 6]
+    assert eval final_word(word: ["fail", "pass"]) == ["fail", "pass"]
+    assert raises("numeric.division_by_zero") { eval final_word(word: ["pass", "fail"]) }
+}
+
+# EXPR-2, TIME-7: a failing output read is evaluated in written argument order.
+const fn combine_output_read(current: i64, amount: i64) -> i64 => current + amount
+fn ordered_out(step: i64, const reverse: bool) -> i64 {
+    inject out
+    when {
+        if step < 0 { return 7 }
+        if reverse { return combine_output_read(amount: 10 // step, current: out) }
+        return combine_output_read(out, 10 // step)
+    }
+}
+/**
+Written argument order determines which failure an output read observes.
+
+Rules:
+    EXPR-2, TIME-7
+
+Status:
+    agreed
+*/
+test output_reads_keep_argument_order {
+    assert raises("value.unset_read") { eval ordered_out(step: [0], reverse: false) }
+    assert raises("numeric.division_by_zero") { eval ordered_out(step: [0], reverse: true) }
+    assert raises("numeric.division_by_zero") { eval ordered_out(step: [-1, 0], reverse: false) }
+    assert eval ordered_out(step: [-1, 2, 5], reverse: false) == [7, 12, 14]
+}

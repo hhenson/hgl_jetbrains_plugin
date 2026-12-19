@@ -1,0 +1,170 @@
+module conformance.runtime part list_field_positions
+
+# `Level` is declared in the atomic_list_fields part.
+
+struct ToppedBook {
+    top: i64
+    levels: list<i64, 2>
+}
+
+# TIME-1: validity of the selected position admits its payload even
+# though the list field is never all valid.
+fn guarded_position(book: ToppedBook) -> i64 {
+    when valid(book.levels[1]) { return book.levels[1] }
+}
+
+/**
+A guard on one position of a fixed-list field admits that payload, though
+the list field is never all valid.
+
+Rules:
+    TIME-1
+
+Status:
+    agreed
+*/
+test a_guarded_position_reads_only_its_endpoint {
+    assert eval guarded_position(book: [
+        delta<ToppedBook>(top: 3),
+        delta<ToppedBook>(levels: delta<list<i64, 2>>(updated: {1: 5})),
+        delta<ToppedBook>(top: 1),
+    ]) == [_, 5, 5]
+}
+
+# FN-19: the fitted temporal pack entry supplies the same struct and list views.
+fn guarded_pack<...As>(items: ...As) -> i64 {
+    when valid(items[0].levels[1]) { return items[0].levels[1] }
+}
+
+fn fitted(book: ToppedBook) -> i64 => guarded_pack(book)
+
+/**
+A temporal pack entry gives the same struct and list views as the
+argument it was fitted from.
+
+Rules:
+    FN-19, TIME-1
+
+Status:
+    agreed
+*/
+test the_fitted_pack_reads_the_same_position {
+    assert eval fitted(book: [
+        delta<ToppedBook>(top: 3),
+        delta<ToppedBook>(levels: delta<list<i64, 2>>(updated: {1: 5})),
+        delta<ToppedBook>(top: 1),
+    ]) == [_, 5, 5]
+}
+
+struct ToppedBookLevels {
+    top: i64
+    levels: list<Level, 2>
+}
+
+fn level_price(book: ToppedBookLevels) -> i64 {
+    when valid(book.levels[1].price) { return book.levels[1].price }
+}
+
+/**
+A field below a position of a list is read while the element's other field
+is absent.
+
+Rules:
+    TIME-1
+
+Status:
+    agreed
+*/
+test a_field_below_a_fixed_position_reads_its_endpoint {
+    assert eval level_price(book: [
+        delta<ToppedBookLevels>(top: 1),
+        delta<ToppedBookLevels>(levels: delta<list<Level, 2>>(updated: {1: delta<Level>(price: 7)})),
+    ]) == [_, 7]
+}
+
+struct ToppedGrid {
+    top: i64
+    cells: list<list<i64, 2>, 2>
+}
+
+fn grid_cell(grid: ToppedGrid) -> i64 {
+    when valid(grid.cells[1][0]) { return grid.cells[1][0] }
+}
+
+/**
+A position below a position is read while the enclosing list element is
+partial.
+
+Rules:
+    TIME-1
+
+Status:
+    agreed
+*/
+test a_position_below_a_fixed_position_reads_its_endpoint {
+    assert eval grid_cell(grid: [
+        delta<ToppedGrid>(top: 1),
+        delta<ToppedGrid>(cells: delta<list<list<i64, 2>, 2>>(
+            updated: {1: delta<list<i64, 2>>(updated: {0: 4})},
+        )),
+    ]) == [_, 4]
+}
+
+struct Row {
+    slots: list<i64, 2>
+    size: i64
+}
+
+struct Table {
+    rows: list<Row, 2>
+    top: i64
+}
+
+const ROW: i64 = 1
+const SLOT: i64 = 0
+
+fn table_slot(table: Table) -> i64 {
+    when valid(table.rows[ROW].slots[SLOT]) { return table.rows[ROW].slots[SLOT] }
+}
+
+/**
+A path of fields and positions with constant selectors admits and reads
+its final child.
+
+Rules:
+    TIME-1
+
+Status:
+    agreed
+*/
+test mixed_fields_and_positions_read_the_final_child {
+    assert eval table_slot(table: [
+        delta<Table>(top: 1),
+        delta<Table>(rows: delta<list<Row, 2>>(
+            updated: {1: delta<Row>(slots: delta<list<i64, 2>>(updated: {0: 9}))},
+        )),
+    ]) == [_, 9]
+}
+
+fn leading_slot(rows: list<Row, 2>) -> i64 {
+    when valid(rows[ROW].slots[SLOT]) { return rows[ROW].slots[SLOT] }
+}
+
+/**
+A path that starts with a position reads the final child through a
+fixed-list field.
+
+Rules:
+    TIME-1
+
+Status:
+    agreed
+*/
+test a_fixed_list_field_below_a_position_reads_the_final_child {
+    assert eval leading_slot(rows: [
+        delta<list<Row, 2>>(updated: {0: delta<Row>(size: 1)}),
+        delta<list<Row, 2>>(updated: {1: delta<Row>(
+            slots: delta<list<i64, 2>>(updated: {0: 12}),
+        )}),
+    ]) == [_, 12]
+}

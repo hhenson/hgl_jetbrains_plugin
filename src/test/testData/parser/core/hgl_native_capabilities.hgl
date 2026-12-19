@@ -204,7 +204,8 @@ it logs their count when it stops.
 `schedule` on a scheduler takes a `tag`, a `str?` that is null when
 none is given, and `on_wall_clock`, a `bool` that is false when none is
 given. A wake asked for under a tag replaces the pending wake of that
-tag. In a run in real time `on_wall_clock: true` times the wake on the
+tag. The replaced wake is withdrawn: it wakes neither the node nor
+anything that holds it (CAP-4). In a run in real time `on_wall_clock: true` times the wake on the
 wall clock, `clock.now`. The request is then measured from the later of
 the evaluation time and `clock.now`: a `duration` asks for a wake that
 long after it, and a `datetime` is a time on the wall clock. A wake of
@@ -381,8 +382,14 @@ the start, the node's first evaluation. A `datetime` at the current
 evaluation time has the same effect in `start`. An earlier time, or the
 current time outside `start`, is dropped with the same run-log warning
 as a scheduler. In a node that injects an alarm `scheduled()`
-holds where the node is evaluated and no temporal input has ticked: where
-an input ticks it is false, whether or not the alarm is due.
+holds where the node is evaluated and no temporal input has woken it.
+
+- An active input wakes the node by a tick or by turning invalid. That
+  evaluation is the input's, and `scheduled()` is false there, whether
+  or not the alarm is due.
+- A passive input, one no handler subscribes to or one the node has
+  passivated, wakes nothing. Its tick alone does not evaluate the node,
+  and a due alarm's wake that lands with it is still the alarm's.
 
 Examples:
     ~~~hgl
@@ -395,8 +402,8 @@ Examples:
     assert eval alarm_at_start(value: [_, 7]) == ["alarm", "input"]
     ~~~
 
-    An input ticks at every step, so the node sees an input each time,
-    whether or not its alarm is delivered.
+    An active input ticks at every step, so each evaluation is the
+    input's, the one at 2us too, where the alarm is due.
 
     ~~~hgl
     fn alarm_or_input(value: i64) -> str {
@@ -409,8 +416,46 @@ Examples:
         ["input", "input", "input", "input"]
     ~~~
 
+    No handler subscribes to `value`, so it is passive: its ticks at 0us,
+    1us and 3us wake nothing, and the node is evaluated only at the
+    alarm's wake.
+
+    ~~~hgl
+    fn alarm_beside_passive(value: i64) -> str {
+        inject alarm
+        start { schedule(alarm, 2us) }
+        when modified([]) && valid([]) { return "alarm" }
+    }
+    assert eval alarm_beside_passive(value: [1, 2, _, 4]) ==
+        [_, _, "alarm", _]
+    ~~~
+
+    An active input that turns invalid wakes the node. At 1us the alarm
+    is due and `value` loses its value: the evaluation is the input's,
+    and the alarm's wake is not told from it.
+
+    ~~~hgl
+    fn held(command: i64) -> i64 {
+        inject out
+        when {
+            if command == 0 { invalidate(out) } else { return command }
+        }
+    }
+    fn alarm_or_invalid(value: i64) -> str {
+        inject alarm
+        start { schedule(alarm, 1us) }
+        when scheduled() && valid([]) { return "alarm" }
+        when valid([]) {
+            if !valid(value) { return "invalid" }
+        }
+    }
+    fn alarm_or_cleared(command: i64) -> str =>
+        alarm_or_invalid(held(command))
+    assert eval alarm_or_cleared(command: [7, 0]) == [_, "invalid"]
+    ~~~
+
 Rules:
-    CAP-1, CAP-4, CAP-5, TIME-8, TIME-9
+    CAP-1, CAP-4, CAP-5, TIME-3, TIME-8, TIME-9, TIME-11
 */
 export native type Alarm
 
@@ -667,7 +712,9 @@ Cancel a pending wake asked of the scheduler.
 
 `un_schedule(scheduler)` cancels the earliest pending wake, and
 `un_schedule(scheduler, tag: name)` the wake asked for under `name`;
-`reset` cancels every one. Where it is called in
+`reset` cancels every one. A wake cancelled before it is due is
+withdrawn: it wakes neither the node nor anything that holds it
+(CAP-4). Where it is called in
 an evaluation in which a wake is due, `is_scheduled_now`, and so
 `scheduled()`, stays true for the rest of that evaluation. An `Alarm`
 has no cancellation.

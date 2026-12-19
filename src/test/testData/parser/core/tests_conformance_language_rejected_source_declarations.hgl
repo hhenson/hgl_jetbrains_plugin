@@ -1,0 +1,65 @@
+module conformance.language.rejected part source_declarations
+
+# expect-error(phase, "source.result")
+/**
+A source declares the result it publishes: a temporal `fn` with a timed
+`yield` and no result arrow rejects at its name. The rejection is agreed;
+the code `source.result` is proposed.
+
+Rules:
+    SOURCE-1
+
+Status:
+    proposed
+*/
+fn ticking_without_a_result() {
+    yield 1s: 7
+}
+
+/**
+A source has no temporal parameters: a non-`const` parameter rejects at the
+parameter, though the result arrow and the timed `yield` are valid.
+
+Rules:
+    SOURCE-1
+
+Status:
+    agreed
+*/
+fn source_with_a_temporal_parameter(
+    # expect-error(phase, "source.input")
+    seed: i64
+) -> i64 {
+    yield 1s: 7
+}
+
+/**
+A bare `return` finishes a source; a valued `return` after a valid timed
+`yield` rejects. SOURCE-4 and the code `source.return_value` are proposed.
+
+Rules:
+    SOURCE-4
+
+Status:
+    proposed
+*/
+fn source_with_a_valued_return() -> i64 {
+    yield 1s: 7
+    # expect-error(phase, "source.return_value")
+    return 9
+}
+
+/**
+A `yield` is a statement, not a value: as the right-hand side of a local
+binding it is no expression and rejects as syntax. SOURCE-4 is proposed.
+
+Rules:
+    SOURCE-4
+
+Status:
+    proposed
+*/
+fn source_binding_a_yield() -> i64 {
+    # expect-error(parse, "syntax.expected_token")
+    let published = yield 1s: 7
+}

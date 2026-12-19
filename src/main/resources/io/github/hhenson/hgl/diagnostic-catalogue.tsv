@@ -135,7 +135,6 @@ type	struct.parent
 type	struct.duplicate_parent
 type	struct.inheritance_cycle
 type	field.conflict
-type	field.default_conflict
 type	field.not_inherited
 type	field.duplicate
 type	field.recursive

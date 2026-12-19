@@ -1,0 +1,228 @@
+module conformance.language.accepted part generic_instances
+
+# A range over a generic size, an index by its name, a switch label that
+# is a generic value, and an index by that value. The loop over `0..<2`
+# names no generic parameter.
+const fn shelf_price<N, const K: i64>(stock: list<i64, N>, mode: i64) -> i64 {
+    var tally = 0
+    for p in 0..<2 { if p == 0 { tally += 1 } }
+    for i in 0..<N { tally += stock[i] }
+    switch mode {
+        case 0: return tally
+        case K: return stock[K]
+    }
+    return 0
+}
+
+const fn shelf_basket() -> i64 {
+    let stock: list<i64, 3> = [12, 4, 19]
+    return shelf_price<3, 2>(stock, 0) - shelf_price<3, 2>(stock, 2)
+}
+
+/**
+A generic size may bound a range and a value parameter may be a switch
+label and an index where the body is declared; their values are judged in
+each instance. Where `shelf_price` is declared, `0..<N` and `stock[i]`
+are admitted for a size not known (GEN-7, entry D1). The instance
+`shelf_price<3, 2>` unrolls `0..<3` (entry I6), indexes within the list
+(entry I5) and has the labels 0 and 2, which differ (entry I8).
+`shelf_basket()` is (1 + 12 + 4 + 19) - 19, which is 17.
+
+Rules:
+    GEN-7, CTRL-16, EXPR-16
+
+Status:
+    agreed
+*/
+test an_instance_unrolls_its_range_and_judges_its_labels {
+    assert shelf_basket() == 17
+}
+
+operator stamp_impression<T, R>(item: T) -> R
+impl const fn stamp_impression<T>(item: T) -> i64 => 31
+impl const fn stamp_impression(item: bool) -> str => "round"
+
+operator stamp_weight<T>(item: T) -> i64
+impl const fn stamp_weight<T>(item: T) -> i64 => 2
+impl const fn stamp_weight(item: str) -> i64 => 7
+
+const fn stamp_weigh<T>(item: T) -> i64 {
+    let raw = stamp_impression(item)
+    let fixed: i64 = stamp_impression(item)
+    return stamp_weight(raw) + fixed
+}
+
+/**
+A generic body is admitted by candidates that take every type, and each
+instance selects its own candidate, for the result its call requests.
+`stamp_weigh` is admitted where it is declared: each operator it uses has a
+candidate for every `T` (GEN-7, entry D2). In `stamp_weigh<bool>` the
+unannotated `raw` selects the `bool` candidate, a `str` whose weight is 7,
+and in `stamp_weigh<i64>` the one for every `T`, an `i64` whose weight is 2
+(entries I1 and I3). `fixed` requests an `i64`, and is 31 in both.
+`stamp_weigh(false) + stamp_weigh(6)` is (7 + 31) + (2 + 31), which is 71.
+
+Rules:
+    GEN-7, GEN-5
+
+Status:
+    agreed
+*/
+test each_instance_selects_its_candidate_for_the_requested_result {
+    assert stamp_weigh(false) + stamp_weigh(6) == 71
+}
+
+const fn bounded_value<T>(a: T) -> T requires T in {i64, f64} => a
+const fn relayed_value<U>(a: U) -> U requires U in {i64, f64} => bounded_value(a)
+
+const fn unit_only<const X: f64>(v: f64) -> f64 requires X == 1.0 => v
+const fn unit_outer<const Y: f64>(v: f64) -> f64 requires Y == 1.0 => unit_only<Y>(v)
+
+/**
+A caller that states what its callee's `requires` needs is admitted where
+it is declared (GEN-7, entry D3). `relayed_value`'s membership is
+`bounded_value`'s, and `unit_outer` states `Y == 1.0`, which is what
+`unit_only<Y>` requires.
+
+Rules:
+    GEN-7, GEN-3
+
+Status:
+    agreed
+*/
+test a_caller_that_states_its_callee_requires_is_admitted {
+    assert unit_outer<1.0>(2.5) == 2.5
+    assert relayed_value(4) == 4
+    assert relayed_value(1.5) == 1.5
+}
+
+operator kind_of<V>(value: V) -> i64
+impl const fn kind_of(value: i64) -> i64 => 1
+impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+
+const fn kind_wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+
+/**
+A named operator requirement admits the call where the body is declared,
+and each instance selects its own candidate (GEN-7, entries D2 and I1).
+`kind_wrap(7)` selects the candidate for an `i64` and `kind_wrap(true)`
+the one for every other type.
+
+Rules:
+    GEN-7, GEN-16
+
+Status:
+    agreed
+*/
+test a_named_requirement_admits_each_instance_its_candidate {
+    assert kind_wrap(7) == 1
+    assert kind_wrap(true) == 2
+}
+
+operator tally_settle<T>(amount: T) -> i64
+impl const fn tally_settle<T>(amount: T) -> i64 => 9
+impl const fn tally_settle(var amount: i64) -> i64 {
+    amount += 1
+    return amount
+}
+
+const fn tally_book<T>(entry: T) -> i64 => tally_settle(entry)
+const fn tally_forward<T>(entry: T) -> i64 => tally_book(entry)
+
+/**
+An instance whose selected candidate asks nothing its call cannot give is
+accepted (GEN-7, entries I1 and I2). `tally_forward("paid")` makes
+`tally_book<str>`, which selects the candidate for every `T`, whose
+parameter is no `var`; the instance for an `i64` would select the other
+and reject.
+
+Rules:
+    GEN-7, GEN-5, FN-15
+
+Status:
+    agreed
+*/
+test an_instance_whose_candidate_takes_its_argument {
+    assert tally_forward("paid") == 9
+}
+
+operator fetch_kind<T, R>(value: T) -> R
+impl const fn fetch_kind<T>(value: T) -> i64 => 5
+impl const fn fetch_kind(value: i64) -> str => "other"
+
+const fn fetched<T>(value: T) -> i64 {
+    let answer: i64 = fetch_kind(value)
+    return answer
+}
+
+operator items_of<T, C>(value: T) -> C
+impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
+impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
+
+const fn first_item<T>(value: T) -> i64 => items_of(value)[0]
+
+/**
+Each instance uses the type its selected candidate gives (GEN-7, entry
+I3). `first_item(5)` indexes the `list<i64, 3>` of the candidate for an
+`i64`, and `first_item("s")` the `list<i64, 2>` of the one for every `T`.
+In `fetched`, the place requests an `i64`, which only the candidate for
+every `T` gives, so `fetched(3)` selects it.
+
+Rules:
+    GEN-7, GEN-5
+
+Status:
+    agreed
+*/
+test each_instance_uses_the_type_its_candidate_gives {
+    assert first_item(5) == 5
+    assert first_item("s") == 1
+    assert fetched(3) == 5
+    assert fetched("s") == 5
+}
+
+const fn chain_top<const N: i64>() -> i64 => chain_mid<N + 1>() + N
+const fn chain_mid<const M: i64>() -> i64 => chain_end<M * 2>()
+const fn chain_end<const L: i64>() -> i64 => L
+
+/**
+A call makes the instance its generic arguments name and those its body
+calls for, at any depth, and is accepted where they end within the
+implementation's bound (GEN-7, entry I7). `chain_top<3>` makes
+`chain_mid<4>` and `chain_end<8>`, and is 8 + 3.
+
+Rules:
+    GEN-7, GEN-13
+
+Status:
+    agreed
+*/
+test a_call_makes_instances_to_a_bounded_depth {
+    assert chain_top<3>() == 11
+}
+
+const fn label_pick<const K: i64>(v: i64) -> str {
+    switch v {
+        case 1: return "one"
+        case K: return "other"
+        default: return "none"
+    }
+}
+
+/**
+A switch label that is a generic value parameter is judged for its value
+in each instance (GEN-7, entry I8). `label_pick` is accepted where it is
+declared, and so is `label_pick<2>`, whose labels 1 and 2 differ.
+`label_pick<1>` would duplicate the label 1.
+
+Rules:
+    GEN-7, CTRL-6
+
+Status:
+    agreed
+*/
+test an_instance_whose_generic_label_is_distinct {
+    assert label_pick<2>(1) == "one"
+    assert label_pick<2>(2) == "other"
+    assert label_pick<2>(3) == "none"
+}

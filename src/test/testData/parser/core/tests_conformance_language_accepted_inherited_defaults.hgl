@@ -1,0 +1,38 @@
+module conformance.language.accepted part inherited_defaults
+
+abstract struct Priced { rate: f64 = 1 }
+abstract struct Quoted { rate: f64 = 1.0 }
+struct Bond : Priced, Quoted { coupon: f64 }
+
+/**
+Inherited defaults compare by bound expression and canonical type, not by how a
+literal is written: `= 1` and `= 1.0` of an `f64` field are one default, so
+`Bond` needs no override and its `rate` is 1.0.
+
+Rules:
+    UNIT-9, UNIT-13
+
+Status:
+    agreed
+*/
+test one_default_written_two_ways_needs_no_override {
+    assert Bond(coupon: 0.5).rate == 1.0
+}
+
+abstract struct Fast { speed: i64 = 2 }
+abstract struct Slow { speed: i64 = 1 }
+struct Cruise : Fast, Slow { speed = 3 }
+
+/**
+Parents that give one field two defaults need an explicit child override:
+`Cruise` writes `speed = 3`, which its construction takes.
+
+Rules:
+    UNIT-9, TYPE-4
+
+Status:
+    agreed
+*/
+test conflicting_inherited_defaults_take_the_child_override {
+    assert Cruise().speed == 3
+}

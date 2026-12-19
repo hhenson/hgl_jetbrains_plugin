@@ -1,0 +1,17 @@
+module conformance.doc_only_plain.provider
+
+export struct Parcel {
+    weight: i64
+}
+
+export const base_fee: i64 = 3
+
+export const fn total_fee(units: i64) -> i64 => units * base_fee + 1
+
+export operator score<T>(item: T) -> i64
+
+impl const fn score<T>(item: T) -> i64 => 10
+
+impl const fn score(item: i64) -> i64 => item * 4 + 2
+
+impl const fn score(item: Parcel) -> i64 => item.weight + 50

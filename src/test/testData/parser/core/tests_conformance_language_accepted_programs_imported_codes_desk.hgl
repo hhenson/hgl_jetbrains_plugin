@@ -1,0 +1,22 @@
+module conformance.imported_codes.desk
+
+use conformance.imported_codes.orders::{lots}
+
+const fn sized(quantity: i64) -> i64 => lots(quantity) * 2
+
+/**
+A module accepts the codes of a module it imports, and writes no block of its own for them.
+This module's `assert raises` names `"order.lot"`, raised through its `sized`, and its `error(...)`
+writes it.
+
+Rules:
+    ERR-16, ERR-4, TST-10
+
+Status:
+    agreed
+*/
+test an_imported_code_is_accepted {
+    assert raises("order.lot") { let doubled = sized(250) }
+    let bad = error(message: "bad lot", code: "order.lot")
+    assert bad.code == "order.lot"
+}

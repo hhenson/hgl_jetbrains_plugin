@@ -1,0 +1,187 @@
+module conformance.language.accepted part collection_literal_readings
+
+# GEN-5 and EXPR-9: a viable list reading takes precedence; a typed
+# set and a call that admits only a set use the set candidate.
+operator collection<T>(items: T) -> i64
+impl const fn collection(items: list<i64, 2>) -> i64 => 1
+impl const fn collection(items: set<i64>) -> i64 => 2
+
+operator reversed<T>(items: T) -> i64
+impl const fn reversed(items: set<i64>) -> i64 => 2
+impl const fn reversed(items: list<i64, 2>) -> i64 => 1
+
+operator limited<T>(items: T) -> i64
+impl const fn limited<const N: i64>(items: list<i64, N>) -> i64 requires N == 3 => 1
+impl const fn limited(items: set<i64>) -> i64 => 2
+
+operator combined<A, B, C>(a: A, b: B, c: C) -> i64
+impl const fn combined(a: list<i64>, b: set<i64>, c: i64) -> i64 => 1
+impl const fn combined(a: set<i64>, b: list<i64>, c: i64) -> i64 => 2
+impl const fn combined(a: list<i64>, b: list<i64>, c: f64) -> i64 => 3
+
+# ERR-15: taking a result whole takes precedence over GEN-5.
+operator retained<A, B>(items: A, outcome: B) -> i64
+impl const fn retained(items: list<i64, 1>, outcome: i64) -> i64 => 1
+impl const fn retained(items: set<i64>, outcome: result<i64, error>) -> i64 => 2
+
+const fn keep(outcome: result<i64, error>) -> i64 => retained([5], outcome)
+const fn set_only(items: set<i64>) -> i64 => 2
+
+/**
+A bracketed literal takes a viable list reading before a set reading, but
+for a candidate that admits only a set, a typed set, and a result taken
+whole.
+
+Rules:
+    GEN-5, ERR-15, EXPR-9
+
+Status:
+    agreed
+*/
+test contextual_collections {
+    let members: set<i64> = [8, 13]
+    assert collection([8, 13]) == 1 && reversed([8, 13]) == 1
+    assert collection(members) == 2 && set_only([8, 13]) == 2
+    assert collection<set<i64>>([8, 13]) == 2
+    assert collection([8, 13, 21]) == 2
+    assert collection([8, 8]) == 1
+    assert combined([1], [2], 7) == 3
+    assert keep(ok(7)) == 2
+    assert limited([8, 13]) == 2 && limited([8, 13, 21]) == 1
+}
+
+# GEN-5, GEN-8 and TYPE-10: a written public collection determines the
+# reading while fixed row extents remain available to the candidate.
+operator rows<T>(items: T) -> i64
+impl const fn rows<const N: i64>(items: list<list<i64, N>, 2>) -> i64 => 1
+impl const fn rows(items: set<list<i64, 2>>) -> i64 => 2
+
+operator table<T>(items: T) -> i64
+impl const fn table(items: dict<str, list<i64, 2>>) -> i64 => 1
+impl const fn table(items: dict<str, set<i64>>) -> i64 => 2
+
+operator keyed<T>(items: T) -> i64
+impl const fn keyed(items: dict<list<i64, 2>, str>) -> i64 => 1
+impl const fn keyed(items: dict<set<i64>, str>) -> i64 => 2
+
+/**
+A written collection type determines the reading of nested literals, and
+fixed row extents stay available to the candidate.
+
+Rules:
+    GEN-5, GEN-8, TYPE-10
+
+Status:
+    agreed
+*/
+test nested_collection_readings {
+    let row: list<i64, 2> = [3, 4]
+    assert rows<list<list<i64>>>([row, row]) == 1
+    assert rows<set<list<i64>>>([row]) == 2
+    assert table(["entry": [83, 84]]) == 1
+    assert table<dict<str, set<i64>>>(["entry": [83, 84]]) == 2
+    assert keyed([[83, 84]: "entry"]) == 1
+    assert keyed<dict<set<i64>, str>>([[83, 84]: "entry"]) == 2
+}
+
+# ERR-2: the constructor's expected result supplies its payload context.
+operator success<T>(v: T) -> i64
+impl const fn success(v: result<list<i64, 2>, error>) -> i64 => 1
+impl const fn success(v: result<set<i64>, error>) -> i64 => 2
+operator failure<T>(v: T) -> i64
+impl const fn failure(v: result<bool, set<i64>>) -> i64 => 2
+impl const fn failure(v: result<bool, list<i64, 2>>) -> i64 => 1
+
+/**
+The expected result type of `ok` and `err` supplies the context of the
+literal each is given.
+
+Rules:
+    ERR-2, GEN-5
+
+Status:
+    agreed
+*/
+test tagged_collection_readings {
+    assert success(ok([2, 3])) == 1
+    assert failure(err([2, 3])) == 1
+    assert success(ok([2, 3, 4])) == 2
+    assert failure<result<bool, set<i64>>>(err([2, 3])) == 2
+}
+
+# Braces determine the outer collection. Both readings of an inner
+# bracketed literal still participate in GEN-5 selection.
+operator bags<T>(items: T) -> i64
+impl const fn bags(items: set<list<i64, 2>>) -> i64 => 1
+impl const fn bags(items: set<set<i64>>) -> i64 => 2
+
+operator pairs<T>(items: T) -> i64
+impl const fn pairs(items: list<tuple<i64, list<i64, 2>>>) -> i64 => 1
+impl const fn pairs(items: list<tuple<i64, set<i64>>>) -> i64 => 2
+
+/**
+Braces determine the outer collection, and each inner bracketed literal
+still takes part in selection with both its readings.
+
+Rules:
+    GEN-5, EXPR-9
+
+Status:
+    agreed
+*/
+test shared_brackets_in_explicit_collections {
+    assert table({"k": [3, 4]}) == 1 && table({"k": {3, 4}}) == 2
+    assert keyed({[3, 4]: "k"}) == 1 && keyed({{3, 4}: "k"}) == 2
+    assert bags({[3, 4],}) == 1 && bags({[3, 4, 5],}) == 2
+    assert table<dict<str, any>>({"k": [3, 4]}) == 1
+    assert keyed<dict<any, str>>({[3, 4]: "k"}) == 1
+    assert bags<set<any>>({[3, 4],}) == 1
+    assert pairs([9: [3, 4]]) == 1 && pairs([9: [3, 4, 5]]) == 2
+}
+
+# EXPR-17: the iterable retains its own context. Each candidate supplies
+# its expected element type for the inner bracketed literal.
+operator generated<T>(items: T) -> i64
+impl const fn generated(items: tuple<i64, list<list<i64, 2>>>) -> i64 => 1
+impl const fn generated(items: tuple<i64, list<set<i64>>>) -> i64 => 2
+
+/**
+Each candidate supplies its expected element type to the literal inside a
+loop form.
+
+Rules:
+    EXPR-17, GEN-5
+
+Status:
+    agreed
+*/
+test generated_collection_readings {
+    assert generated((7, [for n in [2, 3]: [n, 5]])) == 1
+    assert generated((7, [for n in [2, 3]: [n, 5, 7]])) == 2
+    assert generated<tuple<i64, list<set<i64>>>>((7, [for n in [2, 3]: [n, 5]])) == 2
+}
+
+# GEN-5: an exact integer type fit settles precision within its bracket reading.
+enum Market { open, closed }
+operator quote<const market: Market>(book: any, units: any) -> i64
+impl const fn quote<const market: Market>(book: list<i64>, units: i64) -> i64 requires market == .open => 42
+impl const fn quote<const market: Market>(book: set<i64>, units: f64) -> i64 => 87
+impl const fn quote<const market: Market>(book: list<i64>, units: f64) -> i64 => 63
+
+/**
+An exact integer fit settles a numeric literal's precision within the
+bracket reading a candidate takes.
+
+Rules:
+    GEN-5
+
+Status:
+    agreed
+*/
+test collection_reading_and_literal_precision {
+    let stored: list<i64> = [3, 8]
+    assert quote{market: .open}([3, 8], 11) == 42
+    assert quote{market: .open}(stored, 11) == 42
+    assert quote{market: .closed}([3, 8], 11.0) == 63
+    assert quote{market: .closed}(stored, 11.0) == 63
+}

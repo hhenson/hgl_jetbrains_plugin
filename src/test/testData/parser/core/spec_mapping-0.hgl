@@ -15,12 +15,33 @@ native impl fn map<K, R, ...Ps, ...As, const key: str = "key">{
           && each arg in arg_keys(As) { As[arg] in {Ps[arg], dict<K, Ps[arg]>} }
           && (!(key in arg_keys(Ps)) || Ps[key] == K)
 
+# Keyed, for a parameter of `T?` given a `T` or a dictionary of `T`: a
+# call the first keyed candidate does not take.
+native impl fn map<K, R, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+    keys: set<K>? = null,
+}(f: fn(...{Ps}) -> R, args: ...{As for f without key}) -> dict<K, R>
+    requires any arg in arg_keys(As) { As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], dict<K, Ps[arg]>} }
+          && (!(key in arg_keys(Ps)) || Ps[key] == K)
+
 # By position: the same of a list.
 native impl fn map<R, ...Ps, ...As, const key: str = "key">{
     const join: Join = .inner,
 }(f: fn(...{Ps}) -> R, args: ...{As for f without key}) -> list<R>
     requires any arg in arg_keys(As) { As[arg] == list<Ps[arg]> }
           && each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg]>} }
+
+# By position, for a parameter of `T?` given a `T` or a list of `T`.
+native impl fn map<R, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: fn(...{Ps}) -> R, args: ...{As for f without key}) -> list<R>
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg]>, list<strip_null(Ps[arg])>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg]>, list<strip_null(Ps[arg])>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg]>} }
 
 # By position, over lists of one fixed size: written in HGL. One call of
 # `f` for each position, each given a pack made from `f`'s own parameters.
@@ -50,11 +71,34 @@ impl fn map<const N: i64, ...Ps, ...As, const key: str = "key">{
     }
 }
 
+# The two fixed-size candidates again, for a parameter of `T?` given a `T`
+# or a list of `T`: a call the first candidates do not take. Their bodies
+# are the first candidates'.
+impl fn map<R, N, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: fn(...{Ps}) -> R, args: ...{As for f without key}) -> list<R, N>
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg], N>} }
+
+impl fn map<const N: i64, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: fn(...{Ps}), args: ...{As for f without key})
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg], N>} }
+
 # One argument at one position: its entry where it is split, itself where
-# it is whole. The candidates are selected by type. Not exported.
+# it is whole, a function included (FN-17). The selection is built in: a
+# compiler selects it by type. Not exported.
 operator at_position<P, A>(arg: A, const at: i64) -> P
-impl fn at_position<P, N>(arg: list<P, N>, const at: i64) -> P => arg[at]
-impl fn at_position<P>(arg: P, const at: i64) -> P => arg
+
+# What the selection does not take: a `T`, or a list of `T`, for a
+# parameter of `T?` (MAP-2).
+impl fn at_position<T, N>(arg: list<T, N>, const at: i64) -> T? => arg[at]
+impl fn at_position<T>(arg: T, const at: i64) -> T? => arg
 
 # The operator: a function of what is accumulated and a member.
 export operator reduce<L, R, C,

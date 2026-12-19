@@ -137,6 +137,106 @@ test cancelling_the_later_tag_preserves_the_earlier_wake {
     assert eval wake_without_inputs(pending: .cancel_later) == [_, true]
 }
 
+fn moved() -> i64 {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us, tag: "poll")
+        schedule(scheduler, 3us, tag: "poll")
+    }
+    when { return 1 }
+}
+
+/**
+A wake replaced under its tag in `start` is withdrawn: the node is woken at the new time alone.
+The second request under `"poll"` replaces the first, so nothing is
+published at 1us. What holds the node is not checked: a run's observers
+have no contract yet (hgl_core#400).
+
+Rules:
+    CAP-4
+
+Status:
+    agreed
+*/
+test a_wake_replaced_in_start_is_withdrawn {
+    assert eval moved() == [_, _, _, 1]
+}
+
+fn cancelled() -> i64 {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us, tag: "poll")
+        un_schedule(scheduler, tag: "poll")
+    }
+    when { return 1 }
+}
+
+/**
+A wake cancelled in `start` is withdrawn: the node is never woken.
+`un_schedule` cancels the only pending wake, so the node publishes
+nothing. What holds the node is not checked: a run's observers have no
+contract yet (hgl_core#400).
+
+Rules:
+    CAP-4
+
+Status:
+    agreed
+*/
+test a_wake_cancelled_in_start_is_withdrawn {
+    assert eval cancelled() == []
+}
+
+fn moved_in_eval(value: i64) -> i64 {
+    inject scheduler
+    when modified(value) {
+        schedule(scheduler, 1us, tag: "poll")
+        schedule(scheduler, 3us, tag: "poll")
+    }
+    when modified([]) { return 2 }
+}
+
+/**
+A wake replaced under its tag in an evaluation is withdrawn: the node is woken at the new time alone.
+The input ticks once, at the start. The second request under `"poll"`
+replaces the first, so nothing is published at 1us. What holds the node is
+not checked: a run's observers have no contract yet (hgl_core#400).
+
+Rules:
+    CAP-4
+
+Status:
+    agreed
+*/
+test a_wake_replaced_in_an_evaluation_is_withdrawn {
+    assert eval moved_in_eval(value: [7]) == [_, _, _, 2]
+}
+
+fn cancelled_in_eval(value: i64) -> i64 {
+    inject scheduler
+    when modified(value) {
+        schedule(scheduler, 1us, tag: "poll")
+        un_schedule(scheduler, tag: "poll")
+    }
+    when modified([]) { return 2 }
+}
+
+/**
+A wake cancelled in an evaluation is withdrawn: the node is not woken again.
+The input ticks once, at the start, and `un_schedule` cancels the wake it
+asked for, so the node publishes nothing. What holds the node is not
+checked: a run's observers have no contract yet (hgl_core#400).
+
+Rules:
+    CAP-4
+
+Status:
+    agreed
+*/
+test a_wake_cancelled_in_an_evaluation_is_withdrawn {
+    assert eval cancelled_in_eval(value: [7]) == []
+}
+
 fn wall_clock_wakes() -> bool {
     inject scheduler, clock
     start {
@@ -193,16 +293,16 @@ fn wake_after(delay: duration) -> bool {
     }
 }
 
-fn wake_failures(delay: duration) -> bool {
+fn wake_failures(delay: duration) -> str {
     let boundary = capture(wake_after, delay)
-    return failure_seen(boundary.error)
+    return boundary.error.code
 }
 
 /**
 A wake asked of the scheduler outside `start` with a duration that is not more than zero fails.
 The delay is an input, asked for in a `when`, so the compiler does not see
 it. A delay of 1us is asked for without failure; one of 0s fails the node,
-and its capture's error stream ticks.
+and its capture's error stream publishes `schedule.non_positive_duration`.
 
 Rules:
     TIME-8, CAP-4, ERR-7
@@ -211,7 +311,7 @@ Status:
     agreed
 */
 test a_zero_duration_asked_of_the_scheduler_fails {
-    assert eval wake_failures(delay: [1us, 0s]) == [_, true]
+    assert eval wake_failures(delay: [1us, 0s]) == [_, "schedule.non_positive_duration"]
 }
 
 fn wake_at_start(value: i64) -> str {
@@ -325,4 +425,96 @@ Status:
 */
 test a_wake_stays_due_after_a_reset_inside_it {
     assert published(eval due_after_reset()) == [true]
+}
+
+fn count_alarm_wakes(passive_input: i64) -> i64 {
+    state count: i64 = 0
+    inject alarm
+    start { schedule(alarm, 2us) }
+    when modified([]) && valid([]) {
+        count += 1
+        if count < 3 { schedule(alarm, 2us) }
+        return count
+    }
+}
+
+/**
+An alarm wakes a handler with empty input selections while its passive input is silent.
+The handler reschedules and publishes at 2us, 4us and 6us.
+
+Rules:
+    TIME-9, TIME-11
+
+Status:
+    agreed
+*/
+test an_alarm_wakes_with_its_passive_input_silent {
+    assert eval count_alarm_wakes(passive_input: [_, _, _, _, _, _, _]) ==
+                                                [_, _, 1, _, 2, _, 3]
+}
+
+/**
+A passive input publishing between alarm wakes leaves the alarm's cadence intact.
+The input publishes at 0us, 1us and 3us. The handler publishes at 2us, 4us and 6us.
+
+Rules:
+    TIME-9, TIME-11
+
+Status:
+    agreed
+*/
+test an_alarm_wakes_between_passive_input_ticks {
+    assert eval count_alarm_wakes(passive_input: [1, 2, _, 4, _, _, _]) ==
+                                                [_, _, 1, _, 2, _, 3]
+}
+
+/**
+A tick on an unsubscribed input at 2us leaves the alarm handler free to
+publish and arrange its next two wakes.
+
+Rules:
+    TIME-3, TIME-9, TIME-11
+
+Status:
+    agreed
+*/
+test an_alarm_wakes_on_a_passive_input_tick {
+    assert eval count_alarm_wakes(passive_input: [1, 2, 3, _, _, _, _]) ==
+                                                [_, _, 1, _, 2, _, 3]
+}
+
+fn alarm_and_invalidation(active: i64, passive: i64) -> str {
+    inject alarm
+    start { schedule(alarm, 3us) }
+    when scheduled() { return "alarm" }
+    when valid([]) {
+        passivate(passive)
+        if valid(active) { return "valid" }
+        if modified(passive) { return "invalid with tick" }
+        return "invalid"
+    }
+}
+
+fn observe_alarm_and_invalidation(command: i64, passive: i64) -> str =>
+    alarm_and_invalidation(produce(command), passive)
+
+/**
+An active input becoming invalid wakes the input handler even when the
+passivated input publishes. Only the later alarm runs the scheduled handler.
+
+Rules:
+    TIME-3, TIME-9, TIME-11, END-4, END-5
+
+Status:
+    agreed
+*/
+test an_active_invalidation_wakes_the_input_handler {
+    assert eval observe_alarm_and_invalidation(
+        command: [1, 0, _, _],
+        passive: [_, 2, _, _],
+    ) == ["valid", "invalid with tick", _, "alarm"]
+    assert eval observe_alarm_and_invalidation(
+        command: [1, 0, _, _],
+        passive: [_, _, _, _],
+    ) == ["valid", "invalid", _, "alarm"]
 }

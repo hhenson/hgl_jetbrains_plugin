@@ -1,0 +1,105 @@
+module conformance.runtime part numeric_outcomes
+
+fn ieee_quotient(numerator: f64, divisor: f64) -> f64 {
+    when { return numerator / divisor }
+}
+
+fn order_against_zero(value: f64) -> CmpResult {
+    when { return value <=> 0.0 }
+}
+
+fn equals_itself(value: f64) -> bool {
+    when { return value == value }
+}
+
+fn quotient_order(numerator: f64, divisor: f64) -> CmpResult =>
+    order_against_zero(ieee_quotient(numerator, divisor))
+
+fn quotient_equals_itself(numerator: f64, divisor: f64) -> bool =>
+    equals_itself(ieee_quotient(numerator, divisor))
+
+/**
+NaN, an infinity and an unordered comparison are ordinary data: each is
+published, and none fails the run or is silence. Division by zero under the
+default `ieee` policy publishes the infinities and NaN; NaN compares
+`unordered` with zero and is not equal to itself. The expected infinities are
+parsed from text, not computed by the division under test.
+
+Rules:
+    ERR-11, NUM-3, NUM-5, NUM-6, NUM-8
+
+Status:
+    agreed
+*/
+test nan_infinity_and_unordered_are_published_data {
+    let positive_infinity = convert<f64>("inf", invalid: .fail)
+    let negative_infinity = convert<f64>("-inf", invalid: .fail)
+    assert eval ieee_quotient(
+        numerator: [              1.0,              -1.0],
+        divisor:   [              0.0,               0.0],
+    )  ==          [positive_infinity, negative_infinity]
+    assert eval quotient_order(
+        numerator: [                0.0,               1.0,            -1.0],
+        divisor:   [                0.0,               0.0,             0.0],
+    )  ==          [CmpResult.unordered, CmpResult.greater, CmpResult.less]
+    assert eval quotient_equals_itself(
+        numerator: [  0.0,  1.0],
+        divisor:   [  0.0,  2.0],
+    )  ==          [false, true]
+}
+
+fn checked_quotient(numerator: f64, divisor: f64) -> result<f64, error> {
+    when { return numerator /{zero: .error} divisor }
+}
+
+const fn checked_code(outcome: result<f64, error>) -> str {
+    if is_ok(outcome) { return "ok" }
+    let code = outcome.error.code
+    if code == null { return "no code" }
+    return code
+}
+
+fn checked_outcome(numerator: f64, divisor: f64) -> str =>
+    checked_code(checked_quotient(numerator, divisor))
+
+/**
+A policy whose outcome is a `result<f64, error>` gives that result whole. The
+`.error` zero policy publishes an Err for a zero divisor, not an empty output
+and not a failure; a later nonzero divisor publishes an Ok again.
+
+Rules:
+    ERR-11, NUM-9, NUM-10
+
+Status:
+    agreed
+*/
+test an_error_policy_publishes_its_err_whole {
+    assert eval checked_outcome(
+        numerator: [ 6.0,                        6.0,  6.0],
+        divisor:   [ 2.0,                        0.0,  3.0],
+    )  ==          ["ok", "numeric.division_by_zero", "ok"]
+    assert eval checked_quotient(numerator: [6.0, 6.0], divisor: [2.0, 3.0]) ==
+        [ok(3.0), ok(2.0)]
+}
+
+fn close_within(left: f64, right: f64, const tolerance: f64) -> bool =>
+    left =={abs: tolerance} right
+
+/**
+A graph's `const` parameter is fixed when the graph is built, so it can
+configure an infix comparison in composition. The absolute tolerance 0.25
+holds for every tick: gaps of 0.125 compare equal and a gap of 0.5 does not.
+
+Rules:
+    NUM-11, EXPR-14, FN-18
+
+Status:
+    agreed
+*/
+test a_const_argument_configures_an_infix_comparison {
+    assert eval close_within(
+        left:  [  1.0,   1.0,   2.0],
+        right: [1.125,   1.5, 2.125],
+        tolerance: 0.25,
+    )  ==      [ true, false,  true]
+}

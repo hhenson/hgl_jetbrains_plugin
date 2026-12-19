@@ -18,6 +18,16 @@ fn spreads(bids: dict<str, f64>, asks: dict<str, f64>) -> dict<str, f64> =>
 fn wanted_spreads(bids: dict<str, f64>, asks: dict<str, f64>, wanted: set<str>) -> dict<str, f64> =>
     map{keys: wanted}(spread, bids, asks)
 
+const fn or_zero(price: f64?) -> f64 {
+    if price != null { return price }
+    return 0.0
+}
+
+const fn spread_or_zero(bid: f64?, ask: f64?) -> f64 => or_zero(ask) - or_zero(bid)
+
+fn every_spread(bids: dict<str, f64>, asks: dict<str, f64>) -> dict<str, f64> =>
+    map{join: .outer}(spread_or_zero, bids, asks)
+
 fn by_position(prices: list<f64>, factor: f64) -> list<f64> =>
     map(scaled, prices, factor)
 

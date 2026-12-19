@@ -1,0 +1,22 @@
+module conformance.nominal_types.reader
+
+use conformance.nominal_types.left::{Price}
+use conformance.nominal_types.right as other
+
+const fn doubled(price: Price) -> f64 => price.value * 2.0
+
+/**
+Types have module-qualified nominal identity: `other::Price` has the fields
+of this module's `Price` but is another type, so giving it to `doubled`
+rejects.
+
+Rules:
+    UNIT-4, TYPE-3
+
+Status:
+    agreed
+*/
+const fn doubled_other() -> f64 {
+    # expect-error(type, "type.mismatch")
+    return doubled(other::Price(value: 1.0))
+}

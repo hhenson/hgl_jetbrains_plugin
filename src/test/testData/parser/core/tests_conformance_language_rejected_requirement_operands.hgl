@@ -1,0 +1,31 @@
+module conformance.language.rejected part requirement_operands
+
+operator operand_leaf<T>(value: T) -> T
+
+impl const fn operand_leaf(value: i64) -> i64 => value
+
+# expect-error(constraint, "requirement.operand")
+/**
+A named operator requirement is given types: a value, `operand_leaf(7)`, rejects
+where the requirement is written.
+
+Rules:
+    GEN-16
+
+Status:
+    agreed
+*/
+const fn value_requirement_operand<T>(value: T) -> T requires operand_leaf(7) => value
+
+# expect-error(constraint, "requirement.operand")
+/**
+A named operator requirement is given types: a set, `operand_leaf({i64, str})`,
+rejects where the requirement is written.
+
+Rules:
+    GEN-16
+
+Status:
+    agreed
+*/
+const fn set_requirement_operand<T>(value: T) -> T requires operand_leaf({i64, str}) => value

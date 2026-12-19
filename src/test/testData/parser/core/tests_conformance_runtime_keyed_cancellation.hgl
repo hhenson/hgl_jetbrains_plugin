@@ -1,0 +1,772 @@
+module conformance.runtime part keyed_cancellation
+
+fn dictionary_churn(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        if step == 2 {
+            out = delta<dict<i64, i64>>(updated: {8: 1})
+            out = delta<dict<i64, i64>>(removed: {8,})
+        }
+        if step == 3 {
+            out = delta<dict<i64, i64>>(updated: {5: 1, 8: 1})
+            return delta<dict<i64, i64>>(removed: {8,})
+        }
+    }
+}
+
+fn dictionary_wake(book: dict<i64, i64>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn observe_dictionary(step: i64) -> bool => dictionary_wake(dictionary_churn(step))
+
+/**
+The addition and removal of an absent key in one evaluation is silent.
+An equal dictionary value, written in the third cycle, still republishes and
+wakes the reader.
+
+Rules:
+    TIME-7, END-5
+
+Status:
+    agreed
+*/
+test dictionary_cancellation_is_silent {
+    assert eval dictionary_churn(step: [1, 2, 3]) ==
+        [{5: 1}, _, delta<dict<i64, i64>>(updated: {5: 1})]
+    assert eval observe_dictionary(step: [1, 2, 3]) == [true, _, true]
+}
+
+fn set_churn(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        if step == 2 {
+            out = delta<set<i64>>(added: {8,})
+            out = delta<set<i64>>(removed: {8,})
+        }
+        if step == 3 {
+            out = delta<set<i64>>(removed: {5,})
+            out = delta<set<i64>>(added: {5,})
+        }
+        if step == 4 { return delta<set<i64>>(added: {6,}) }
+    }
+}
+
+fn set_wake(members: set<i64>) -> bool {
+    when valid([]) { return valid(members) }
+}
+
+fn observe_set(step: i64) -> bool => set_wake(set_churn(step))
+
+/**
+A first empty set publication is valid, and once valid, unchanged membership stays silent in both orders.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7
+
+Status:
+    proposed
+*/
+test set_cancellation_is_silent_after_validity {
+    assert eval set_churn(step: [2, 2]) == [{,}, _]
+    assert eval set_churn(step: [1, 2, 3, 4]) ==
+        [{5,}, _, _, delta<set<i64>>(added: {6,})]
+    assert eval observe_set(step: [1, 2, 3, 4]) == [true, _, _, true]
+}
+
+fn nested_churn(step: i64) -> dict<i64, dict<i64, i64>> {
+    inject out
+    when {
+        if step == 1 { return {5: {1: 3}} }
+        if step == 2 {
+            out = delta<dict<i64, dict<i64, i64>>>(updated: {5: delta<dict<i64, i64>>(updated: {8: 2})})
+            out = delta<dict<i64, dict<i64, i64>>>(updated: {5: delta<dict<i64, i64>>(removed: {8,})})
+        }
+        if step == 3 {
+            out = delta<dict<i64, dict<i64, i64>>>(updated: {5: delta<dict<i64, i64>>(updated: {1: 3, 8: 2})})
+            return delta<dict<i64, dict<i64, i64>>>(updated: {5: delta<dict<i64, i64>>(removed: {8,})})
+        }
+    }
+}
+
+fn nested_wake(book: dict<i64, dict<i64, i64>>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn observe_nested(step: i64) -> bool => nested_wake(nested_churn(step))
+
+/**
+Cancellation inside an existing child leaves the parent dictionary still.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test nested_dictionary_cancellation_is_silent {
+    assert eval nested_churn(step: [1, 2, 3]) == [
+        {5: {1: 3}}, _,
+        delta<dict<i64, dict<i64, i64>>>(updated: {5: delta<dict<i64, i64>>(updated: {1: 3})}),
+    ]
+    assert eval observe_nested(step: [1, 2, 3]) == [true, _, true]
+}
+
+fn dictionary_observes_out(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        out = delta<dict<i64, i64>>(updated: {8: step})
+        if valid(out) && modified(out) && last_modified(out) != null {
+            out = delta<dict<i64, i64>>(removed: {8,})
+            return delta<dict<i64, i64>>(updated: {5: step})
+        }
+    }
+}
+
+fn set_observes_out(step: i64) -> set<i64> {
+    inject out
+    when {
+        out = delta<set<i64>>(added: {step,})
+        if valid(out) && modified(out) && last_modified(out) != null {
+            out = delta<set<i64>>(removed: {step,})
+            return delta<set<i64>>(added: {5,})
+        }
+    }
+}
+
+/**
+Between two writes a node observes the new output.
+The output is valid, modified and has a last modification after the first
+write, for a dictionary and for a set. The test uses the proposed set delta
+profile.
+
+Rules:
+    TIME-7, END-1, END-2
+
+Status:
+    proposed
+*/
+test output_observations_see_the_staged_write {
+    assert eval dictionary_observes_out(step: [2]) == [{5: 2}]
+    assert eval set_observes_out(step: [2]) == [{5,}]
+}
+
+fn observes_all_valid(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        out = delta<dict<i64, i64>>(updated: {8: step})
+        if all_valid(out) { out = delta<dict<i64, i64>>(removed: {8,}) }
+    }
+}
+
+fn observes_delta(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        let change = delta<dict<i64, i64>>(updated: {8: step})
+        out = change
+        if delta_value(out) == change { out = delta<dict<i64, i64>>(removed: {8,}) }
+    }
+}
+
+fn two_handlers_observe_and_cancel(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        out = delta<dict<i64, i64>>(updated: {8: step})
+    }
+    when {
+        if all_valid(out) && modified(out) {
+            if delta_value(out) == delta<dict<i64, i64>>(updated: {8: step}) {
+                out = delta<dict<i64, i64>>(removed: {8,})
+            }
+        }
+    }
+}
+
+fn observe_all_valid(step: i64) -> bool => dictionary_wake(observes_all_valid(step))
+fn observe_delta(step: i64) -> bool => dictionary_wake(observes_delta(step))
+fn observe_two_handlers(step: i64) -> bool => dictionary_wake(two_handlers_observe_and_cancel(step))
+
+/**
+Reading `all_valid` or `delta_value` of the output sees the staged write while a cancelling evaluation stays silent.
+One handler, or two handlers, write and then withdraw a key.
+
+Rules:
+    TIME-7, TIME-9, END-3
+
+Status:
+    agreed
+*/
+test output_all_valid_and_delta_observers_cancel_silently {
+    assert eval observes_all_valid(step: [1, 2]) == [{5: 1}, _]
+    assert eval observe_all_valid(step: [1, 2]) == [true, _]
+    assert eval observes_delta(step: [1, 2]) == [{5: 1}, _]
+    assert eval observe_delta(step: [1, 2]) == [true, _]
+    assert eval two_handlers_observe_and_cancel(step: [1, 2]) == [{5: 1}, _]
+    assert eval observe_two_handlers(step: [1, 2]) == [true, _]
+}
+
+fn observer_read_results(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 {
+            let before_all_valid = all_valid(out)
+            let before_delta: delta<dict<i64, i64>>? = delta_value(out)
+            let change = delta<dict<i64, i64>>(updated: {8: 1})
+            out = change
+            let mid_all_valid = all_valid(out)
+            let mid_result: result<delta<dict<i64, i64>>, error> = delta_value(out)
+            out = delta<dict<i64, i64>>(removed: {8,})
+            let after_all_valid = all_valid(out)
+            let after_delta = delta_value(out)
+            if !before_all_valid && before_delta == null && mid_all_valid &&
+               is_ok(mid_result) && after_all_valid && after_delta == delta<dict<i64, i64>>() {
+                return delta<dict<i64, i64>>()
+            }
+            return {99: 1}
+        }
+        if step == 2 { return {5: 1} }
+        if step == 3 {
+            let before_result: result<delta<dict<i64, i64>>, error> = delta_value(out)
+            let before_time = last_modified(out)
+            let change = delta<dict<i64, i64>>(updated: {8: 3})
+            out = change
+            let mid_nullable: delta<dict<i64, i64>>? = delta_value(out)
+            out = delta<dict<i64, i64>>(removed: {8,})
+            let after_result: result<delta<dict<i64, i64>>, error> = delta_value(out)
+            let after_nullable: delta<dict<i64, i64>>? = delta_value(out)
+            let ok_reads = is_err(before_result) && mid_nullable == change &&
+                !modified(out) && last_modified(out) == before_time &&
+                all_valid(out) && is_err(after_result) && after_nullable == null
+            if !ok_reads {
+                out = delta<dict<i64, i64>>(updated: {99: 3})
+            }
+        }
+        if step == 4 {
+            out = delta<dict<i64, i64>>(removed: {5,})
+            let saw_removed = delta_value(out) == delta<dict<i64, i64>>(removed: {5,})
+            out = delta<dict<i64, i64>>(updated: {5: 2})
+            let saw_restored = delta_value(out) == delta<dict<i64, i64>>(updated: {5: 2})
+            if !(saw_removed && saw_restored) {
+                out = delta<dict<i64, i64>>(updated: {99: 4})
+            }
+        }
+        if step == 5 {
+            out = delta<dict<i64, i64>>(updated: {5: 3})
+            let saw_updated = delta_value(out) == delta<dict<i64, i64>>(updated: {5: 3})
+            out = delta<dict<i64, i64>>(removed: {5,})
+            let saw_removed = delta_value(out) == delta<dict<i64, i64>>(removed: {5,})
+            if !(saw_updated && saw_removed) {
+                out = delta<dict<i64, i64>>(updated: {99: 5})
+            }
+        }
+    }
+}
+
+fn observe_read_results(step: i64) -> bool => dictionary_wake(observer_read_results(step))
+
+/**
+Plain, result and nullable reads of the output's delta and validity match its staged state before, between and after writes.
+
+Rules:
+    TIME-7, TIME-9, END-3, ERR-14
+
+Status:
+    agreed
+*/
+test output_observer_read_results_track_staged_state {
+    assert eval observer_read_results(step: [1, 2, 3, 4, 5]) == [
+        {:},
+        {5: 1},
+        _,
+        delta<dict<i64, i64>>(updated: {5: 2}),
+        delta<dict<i64, i64>>(removed: {5,}),
+    ]
+    assert eval observe_read_results(step: [1, 2, 3, 4, 5]) == [true, true, _, true, true]
+}
+
+fn observes_equal_publication(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        let first = delta<dict<i64, i64>>(updated: {5: 1, 8: step})
+        out = first
+        if all_valid(out) && delta_value(out) == first {
+            out = delta<dict<i64, i64>>(removed: {8,})
+            if delta_value(out) != delta<dict<i64, i64>>(updated: {5: 1}) {
+                out = delta<dict<i64, i64>>(updated: {99: 1})
+            }
+        }
+    }
+}
+
+fn observe_equal_publication(step: i64) -> bool => dictionary_wake(observes_equal_publication(step))
+
+/**
+A repeated equal dictionary update stays visible to `delta_value` of the output and wakes downstream when a sibling key cancels.
+
+Rules:
+    TIME-7, END-5
+
+Status:
+    agreed
+*/
+test output_observers_preserve_equal_dictionary_publication {
+    assert eval observes_equal_publication(step: [1, 2]) == [
+        {5: 1},
+        delta<dict<i64, i64>>(updated: {5: 1}),
+    ]
+    assert eval observe_equal_publication(step: [1, 2]) == [true, true]
+}
+
+fn set_observes_delta(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        if step == 2 {
+            let first = delta<set<i64>>(added: {8,})
+            out = first
+            if delta_value(out) == first {
+                out = delta<set<i64>>(removed: {8,})
+                let after: delta<set<i64>>? = delta_value(out)
+                if modified(out) || after != null {
+                    out = delta<set<i64>>(added: {99,})
+                }
+            }
+        }
+        if step == 3 {
+            let first = delta<set<i64>>(removed: {5,})
+            out = first
+            if delta_value(out) == first {
+                out = delta<set<i64>>(added: {5,})
+            }
+        }
+        if step == 4 {
+            out = delta<set<i64>>(added: {6, 8})
+            if delta_value(out) == delta<set<i64>>(added: {6, 8}) {
+                out = delta<set<i64>>(removed: {8,})
+                if delta_value(out) != delta<set<i64>>(added: {6,}) {
+                    out = delta<set<i64>>(added: {99,})
+                }
+            }
+        }
+    }
+}
+
+fn observe_set_delta(step: i64) -> bool => set_wake(set_observes_delta(step))
+
+/**
+`delta_value` of a set output sees intermediate changes and stays silent when the membership returns to its start.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7, END-3
+
+Status:
+    proposed
+*/
+test set_delta_observer_cancels_silently {
+    assert eval set_observes_delta(step: [1, 2, 3, 4]) == [
+        {5,}, _, _, delta<set<i64>>(added: {6,}),
+    ]
+    assert eval observe_set_delta(step: [1, 2, 3, 4]) == [true, _, _, true]
+}
+
+fn nested_observes_out(step: i64) -> dict<i64, dict<i64, i64>> {
+    inject out
+    when {
+        if step == 1 { return {5: {1: 3}} }
+        if step == 2 {
+            let first = delta<dict<i64, dict<i64, i64>>>(
+                updated: {5: delta<dict<i64, i64>>(updated: {8: 2})},
+            )
+            out = first
+            if all_valid(out) && delta_value(out) == first {
+                out = delta<dict<i64, dict<i64, i64>>>(
+                    updated: {5: delta<dict<i64, i64>>(removed: {8,})},
+                )
+            }
+        }
+        if step == 3 {
+            let first = delta<dict<i64, dict<i64, i64>>>(
+                updated: {5: delta<dict<i64, i64>>(updated: {1: 3, 8: 2})},
+            )
+            out = first
+            if delta_value(out) == first {
+                out = delta<dict<i64, dict<i64, i64>>>(
+                    updated: {5: delta<dict<i64, i64>>(removed: {8,})},
+                )
+                let expected = delta<dict<i64, dict<i64, i64>>>(
+                    updated: {5: delta<dict<i64, i64>>(updated: {1: 3})},
+                )
+                if delta_value(out) != expected {
+                    out = delta<dict<i64, dict<i64, i64>>>(
+                        updated: {99: delta<dict<i64, i64>>(updated: {1: 1})},
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn nested_set_observes_out(step: i64) -> dict<i64, set<i64>> {
+    inject out
+    when {
+        if step == 1 { return {5: {1,}} }
+        let first = delta<dict<i64, set<i64>>>(updated: {5: delta<set<i64>>(added: {8,})})
+        out = first
+        if all_valid(out) && delta_value(out) == first {
+            out = delta<dict<i64, set<i64>>>(updated: {5: delta<set<i64>>(removed: {8,})})
+        }
+    }
+}
+
+fn nested_set_wake(book: dict<i64, set<i64>>) -> bool {
+    when valid([]) { return valid(book) }
+}
+
+fn observe_nested_out(step: i64) -> bool => nested_wake(nested_observes_out(step))
+fn observe_nested_set_out(step: i64) -> bool => nested_set_wake(nested_set_observes_out(step))
+
+fn nested_set_withdraw_restore(step: i64) -> dict<i64, set<i64>> {
+    inject out
+    when {
+        if step == 1 { return {5: {1,}} }
+        if step == 2 {
+            out = delta<dict<i64, set<i64>>>(removed: {5,})
+            if delta_value(out) == delta<dict<i64, set<i64>>>(removed: {5,}) {
+                out = delta<dict<i64, set<i64>>>(updated: {5: delta<set<i64>>(added: {8,})})
+                let expected = delta<dict<i64, set<i64>>>(
+                    updated: {5: delta<set<i64>>(added: {8,}, removed: {1,})},
+                )
+                if delta_value(out) != expected {
+                    out = delta<dict<i64, set<i64>>>(updated: {99: delta<set<i64>>(added: {1,})})
+                }
+            }
+        }
+        if step == 3 {
+            # Removing and re-adding the exact same member leaves the set unchanged.
+            out = delta<dict<i64, set<i64>>>(removed: {5,})
+            out = delta<dict<i64, set<i64>>>(updated: {5: delta<set<i64>>(added: {8,})})
+        }
+    }
+}
+
+fn nested_dict_withdraw_restore(step: i64) -> dict<i64, dict<i64, i64>> {
+    inject out
+    when {
+        if step == 1 { return {5: {1: 3, 2: 4}} }
+        if step == 2 {
+            out = delta<dict<i64, dict<i64, i64>>>(removed: {5,})
+            out = delta<dict<i64, dict<i64, i64>>>(
+                updated: {5: delta<dict<i64, i64>>(updated: {8: 2})},
+            )
+            let expected = delta<dict<i64, dict<i64, i64>>>(
+                updated: {5: delta<dict<i64, i64>>(updated: {8: 2}, removed: {1, 2})},
+            )
+            if delta_value(out) != expected {
+                out = delta<dict<i64, dict<i64, i64>>>(
+                    updated: {99: delta<dict<i64, i64>>(updated: {1: 1})},
+                )
+            }
+        }
+    }
+}
+
+fn observe_nested_set_restore(step: i64) -> bool => nested_set_wake(nested_set_withdraw_restore(step))
+
+/**
+Nested keyed observers see intermediate inner deltas, stay silent on inner cancellation and keep equal inner updates.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7, TIME-9, END-3
+
+Status:
+    proposed
+*/
+test nested_output_observers_cancel_silently_and_keep_equal_updates {
+    assert eval nested_observes_out(step: [1, 2, 3]) == [
+        {5: {1: 3}}, _,
+        delta<dict<i64, dict<i64, i64>>>(updated: {5: delta<dict<i64, i64>>(updated: {1: 3})}),
+    ]
+    assert eval observe_nested_out(step: [1, 2, 3]) == [true, _, true]
+    assert eval nested_set_observes_out(step: [1, 2]) == [{5: {1,}}, _]
+    assert eval observe_nested_set_out(step: [1, 2]) == [true, _]
+}
+
+/**
+Removing and restoring a keyed child resets its earlier members instead of leaking them into the restored child.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7, END-3
+
+Status:
+    proposed
+*/
+test nested_withdraw_and_restore_resets_child_members {
+    assert eval nested_set_withdraw_restore(step: [1, 2, 3]) == [
+        {5: {1,}},
+        {5: {8,}},
+        _,
+    ]
+    assert eval observe_nested_set_restore(step: [1, 2, 3]) == [true, true, _]
+    assert eval nested_dict_withdraw_restore(step: [1, 2]) == [
+        {5: {1: 3, 2: 4}},
+        {5: {8: 2}},
+    ]
+}
+
+# TIME-7: a whole assignment replaces the provisional delta. Only its net
+# result reaches readers, and a later write sees the replacement in order.
+fn whole_dictionary_assignment(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {:} }
+        out = delta<dict<i64, i64>>(updated: {8: step})
+        if step == 2 {
+            let empty: dict<i64, i64> = {:}
+            out = empty
+        } else {
+            let book: dict<i64, i64> = {3: 10}
+            out = book
+            if step == 4 && all_valid(out) && delta_value(out) == delta<dict<i64, i64>>(updated: {3: 10}) {
+                out = delta<dict<i64, i64>>(updated: {4: 20}, removed: {3,})
+            }
+        }
+    }
+}
+
+fn see_whole_dictionary(step: i64) -> bool => dictionary_wake(whole_dictionary_assignment(step))
+
+/**
+A whole assignment replaces the provisional delta, so only its net result reaches readers.
+A later write sees the replacement in order.
+
+Rules:
+    TIME-7
+
+Status:
+    agreed
+*/
+test whole_dictionary_assignment_replaces_earlier_writes {
+    assert eval whole_dictionary_assignment(step: [1, 2, 3, 3, 4]) == [
+        {:}, _, {3: 10}, delta<dict<i64, i64>>(updated: {3: 10}),
+        delta<dict<i64, i64>>(updated: {4: 20}, removed: {3,}),
+    ]
+    assert eval see_whole_dictionary(step: [1, 2, 3, 3, 4]) == [true, _, true, true, true]
+}
+
+fn whole_set_assignment(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        out = delta<set<i64>>(added: {8,})
+        let replacement: set<i64> = {5,}
+        out = replacement
+        if step == 3 && !modified(out) {
+            out = delta<set<i64>>(added: {3,}, removed: {5,})
+        }
+    }
+}
+
+fn see_whole_set(step: i64) -> bool => set_wake(whole_set_assignment(step))
+
+/**
+A whole set assignment restores the membership a staged delta changed, before a later write.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7
+
+Status:
+    proposed
+*/
+test whole_set_assignment_restores_membership_before_a_later_write {
+    assert eval whole_set_assignment(step: [1, 2, 3]) == [{5,}, _, {3,}]
+    assert eval see_whole_set(step: [1, 2, 3]) == [true, _, true]
+}
+
+fn replace_nested_members(step: i64) -> dict<i64, set<i64>> {
+    inject out
+    when {
+        if step == 1 { return {1: {2, 3}, 9: {8,}} }
+        out = delta<dict<i64, set<i64>>>(removed: {1,})
+        let book: dict<i64, set<i64>> = {1: {3, 4}, 2: {,}}
+        out = book
+        out = delta<dict<i64, set<i64>>>(updated: {1: delta<set<i64>>(added: {5,}, removed: {4,})})
+    }
+}
+
+/**
+A whole replacement of a nested collection discards the staged withdrawal, and a later delta applies to the replacement.
+Omitted original keys are still removed, and a new empty child becomes valid.
+The test uses the proposed set delta profile.
+
+Rules:
+    TIME-7
+
+Status:
+    proposed
+*/
+test whole_nested_assignment_and_later_delta_apply_in_order {
+    assert eval replace_nested_members(step: [1, 2]) == [
+        {1: {2, 3}, 9: {8,}},
+        delta<dict<i64, set<i64>>>(
+            updated: {1: delta<set<i64>>(added: {5,}, removed: {2,}), 2: delta<set<i64>>()},
+            removed: {9,}),
+    ]
+}
+
+# TIME-7: a write in each of two handlers that together leave the collection
+# unchanged is no tick: nothing modified, no wake, nothing traced.
+fn two_handler_churn(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        if step == 2 { out = delta<dict<i64, i64>>(updated: {8: 1}) }
+    }
+    when {
+        if step == 2 { out = delta<dict<i64, i64>>(removed: {8,}) }
+    }
+}
+
+fn two_handler_set_churn(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        if step == 2 { out = delta<set<i64>>(added: {8,}) }
+    }
+    when {
+        if step == 2 { out = delta<set<i64>>(removed: {8,}) }
+    }
+}
+
+fn observe_two_handler_churn(step: i64) -> bool => dictionary_wake(two_handler_churn(step))
+fn observe_two_handler_set_churn(step: i64) -> bool => set_wake(two_handler_set_churn(step))
+
+# TIME-7: a loop whose writes cancel in its one iteration stays silent.
+fn loop_churn(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        if step == 2 {
+            for key in [8] {
+                out = delta<dict<i64, i64>>(updated: {key: 1})
+                out = delta<dict<i64, i64>>(removed: {key,})
+            }
+        }
+    }
+}
+
+fn loop_set_churn(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        if step == 2 {
+            for member in [8] {
+                out = delta<set<i64>>(added: {member,})
+                out = delta<set<i64>>(removed: {member,})
+            }
+        }
+    }
+}
+
+fn observe_loop_churn(step: i64) -> bool => dictionary_wake(loop_churn(step))
+fn observe_loop_set_churn(step: i64) -> bool => set_wake(loop_set_churn(step))
+
+# TIME-7: the removal first and the addition first are one silent pair.
+fn reverse_churn(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        if step == 2 {
+            out = delta<dict<i64, i64>>(removed: {8,})
+            out = delta<dict<i64, i64>>(updated: {8: 1})
+            out = delta<dict<i64, i64>>(removed: {8,})
+        }
+    }
+}
+
+fn reverse_set_churn(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        if step == 2 {
+            out = delta<set<i64>>(removed: {8,})
+            out = delta<set<i64>>(added: {8,})
+            out = delta<set<i64>>(removed: {8,})
+        }
+    }
+}
+
+fn observe_reverse_churn(step: i64) -> bool => dictionary_wake(reverse_churn(step))
+fn observe_reverse_set_churn(step: i64) -> bool => set_wake(reverse_set_churn(step))
+
+# TIME-7: the producer sees no modification and no delta after the pair.
+fn loop_observes_out(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return {5,} }
+        for member in [8] {
+            out = delta<set<i64>>(added: {member,})
+            out = delta<set<i64>>(removed: {member,})
+        }
+        let after: delta<set<i64>>? = delta_value(out)
+        if modified(out) || after != null {
+            out = delta<set<i64>>(added: {99,})
+        }
+    }
+}
+
+fn two_handler_observes_out(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        if step == 1 { return {5: 1} }
+        if step == 2 { out = delta<dict<i64, i64>>(updated: {8: 1}) }
+    }
+    when {
+        if step == 2 {
+            out = delta<dict<i64, i64>>(removed: {8,})
+            let after: delta<dict<i64, i64>>? = delta_value(out)
+            if modified(out) || after != null {
+                out = delta<dict<i64, i64>>(updated: {99: 1})
+            }
+        }
+    }
+}
+
+/**
+An evaluation whose writes leave a collection unchanged is no tick.
+Nothing is modified, no reader wakes and nothing is traced. The writes are in
+two handlers, in a loop and in reverse order, for a dictionary and a set. The
+test uses the proposed set delta profile.
+
+Rules:
+    TIME-7
+
+Status:
+    proposed
+*/
+test unchanged_evaluations_do_not_tick {
+    assert eval two_handler_churn(step: [1, 2]) == [{5: 1}, _]
+    assert eval two_handler_set_churn(step: [1, 2]) == [{5,}, _]
+    assert eval loop_churn(step: [1, 2]) == [{5: 1}, _]
+    assert eval loop_set_churn(step: [1, 2]) == [{5,}, _]
+    assert eval reverse_churn(step: [1, 2]) == [{5: 1}, _]
+    assert eval reverse_set_churn(step: [1, 2]) == [{5,}, _]
+    assert eval observe_two_handler_churn(step: [1, 2]) == [true, _]
+    assert eval observe_two_handler_set_churn(step: [1, 2]) == [true, _]
+    assert eval observe_loop_churn(step: [1, 2]) == [true, _]
+    assert eval observe_loop_set_churn(step: [1, 2]) == [true, _]
+    assert eval observe_reverse_churn(step: [1, 2]) == [true, _]
+    assert eval observe_reverse_set_churn(step: [1, 2]) == [true, _]
+    assert eval loop_observes_out(step: [1, 2]) == [{5,}, _]
+    assert eval two_handler_observes_out(step: [1, 2]) == [{5: 1}, _]
+}

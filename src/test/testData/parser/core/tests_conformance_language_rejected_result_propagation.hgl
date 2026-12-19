@@ -1,0 +1,71 @@
+module conformance.language.rejected part result_propagation
+
+/**
+A value function that returns an `i64` rejects a result whose error type
+is not `error` where it gives its value.
+Returning the `result<i64, str>` reads its payload, and a failure there
+has no `str` that may be raised.
+
+Rules:
+    ERR-5, ERR-15
+
+Status:
+    agreed
+*/
+const fn str_result_from_a_scalar_function(value: result<i64, str>) -> i64 {
+    # expect-error(type, "result.propagation_type")
+    return value
+}
+
+/**
+A `when` handler raises only an `error`, so a temporal function rejects
+the read of a `result<i64, str>` input that it returns as its `i64`.
+
+Rules:
+    ERR-5, ERR-15
+
+Status:
+    agreed
+*/
+fn str_result_from_a_handler(value: result<i64, str>) -> i64 {
+    when modified(value) {
+        # expect-error(type, "result.propagation_type")
+        return value
+    }
+}
+
+/**
+A value function that gives a result raises only its own error type, so a
+read of a `result<i64, str>` is rejected where the function gives a
+`result<i64, bool>`.
+The read is in the typed `let`, before anything is returned.
+
+Rules:
+    ERR-5, ERR-15
+
+Status:
+    agreed
+*/
+const fn str_result_read_under_a_bool_error(value: result<i64, str>) -> result<i64, bool> {
+    # expect-error(type, "result.propagation_type")
+    let local: i64 = value
+    return ok(local)
+}
+
+/**
+A test's statements raise only an `error`, so a test rejects the read of a
+`result<i64, str>` that a binding holds.
+The `let` that binds the `err` keeps the whole result; the typed `let`
+after it reads it.
+
+Rules:
+    ERR-5, ERR-15
+
+Status:
+    agreed
+*/
+test a_str_result_read_by_a_test {
+    let outcome: result<i64, str> = err("missing")
+    # expect-error(type, "result.propagation_type")
+    let value: i64 = outcome
+}

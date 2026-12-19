@@ -26,15 +26,15 @@ test mixed_replay {
         enabled: [true, _, false, true, _],
         members: [
             _,
-            delta<set<i64>>(added: [1, 2]),
-            delta<set<i64>>(added: [5]),
+            delta<set<i64>>(added: {1, 2}),
+            delta<set<i64>>(added: {5,}),
             _,
-            delta<set<i64>>(added: [3], removed: [1])
+            delta<set<i64>>(added: {3,}, removed: {1,})
         ]) == [
         _,
-        delta<set<i64>>(added: [1, 2]),
+        delta<set<i64>>(added: {1, 2}),
         _,
         _,
-        delta<set<i64>>(added: [3], removed: [1])
+        delta<set<i64>>(added: {3,}, removed: {1,})
     ]
 }

@@ -1,0 +1,19 @@
+module conformance.language.rejected part warning_suppression
+
+/**
+Suppression cannot hide a source error. A dormant node that suppresses its
+warning still rejects for the unknown name its handler reads.
+
+Rules:
+    ERR-10, UNIT-10
+
+Status:
+    agreed
+*/
+@suppress_warning("node.no_activation")
+fn suppressed_with_unknown_name(value: i64) -> i64 {
+    when modified([]) {
+        # expect-error(name, "name.unknown")
+        return value + undeclared_offset
+    }
+}
