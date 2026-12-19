@@ -15,7 +15,11 @@ import io.github.hhenson.hgl.psi.HglTypes
 /** A block or documentation comment that has no closing delimiter yet, as when one is being typed at the end of a file. */
 private val UNFINISHED_COMMENT = HglTokenType("UNFINISHED_COMMENT")
 
-private val INDEXED_COMMENTS = TokenSet.orSet(HglTokenSets.COMMENTS, TokenSet.create(UNFINISHED_COMMENT))
+/** Not the expected error annotations: a pragma holds no prose to find a `TODO` in (TST-12). */
+private val INDEXED_COMMENTS = TokenSet.orSet(
+    TokenSet.andNot(HglTokenSets.COMMENTS, TokenSet.create(HglTypes.EXPECT_ERROR)),
+    TokenSet.create(UNFINISHED_COMMENT),
+)
 
 /**
  * The lexer reads a block comment with no closing delimiter as the same token as a closed one, and
@@ -40,7 +44,7 @@ class HglIndexPatternBuilder : IndexPatternBuilder {
     override fun getCommentTokenSet(file: PsiFile): TokenSet? = if (file is HglFile) INDEXED_COMMENTS else null
 
     /** One character of opener for a line comment, two for a block or documentation comment. */
-    override fun getCommentStartDelta(tokenType: IElementType): Int = if (tokenType == HglTypes.LINE_COMMENT || tokenType == HglTypes.EXPECT_ERROR) 1 else 2
+    override fun getCommentStartDelta(tokenType: IElementType): Int = if (tokenType == HglTypes.LINE_COMMENT) 1 else 2
 
     /** Only a finished block or documentation comment has a closing delimiter to trim. */
     override fun getCommentEndDelta(tokenType: IElementType): Int =

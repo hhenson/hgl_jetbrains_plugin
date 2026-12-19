@@ -17,6 +17,8 @@ import io.github.hhenson.hgl.psi.HglTypes
 class HglSpellcheckingStrategy : SpellcheckingStrategy() {
     override fun getTokenizer(element: PsiElement): Tokenizer<*> = when {
         element.node?.elementType == HglTypes.STRING_LITERAL -> StringTokenizer
+        // A pragma (TST-12): its category and code are checked against the catalog, not spelled.
+        element.node?.elementType == HglTypes.EXPECT_ERROR -> EMPTY_TOKENIZER
         // An import names a declaration elsewhere; it is a reference, not a declaration.
         element is HglImportItem -> EMPTY_TOKENIZER
         // The default tokenizer checks the declared name of a named element, and comments.

@@ -75,6 +75,19 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
         assertEquals(3, found.size)
     }
 
+    /** TST-12: an expected error annotation is a pragma, so its code is no prose to find a `TODO` in. */
+    fun testTodoInExpectedErrorAnnotationIsNotFound() {
+        val found = todos(
+            """
+            module todos
+            # expect-error(constraint, "TODO")
+            const flag: bool = 1
+            # TODO: a comment
+            """.trimIndent(),
+        )
+        assertEquals(listOf("TODO"), found)
+    }
+
     fun testTodoInsideStringIsNotFound() {
         val found = todos(
             """
@@ -108,6 +121,19 @@ class HglTodoAndSpellingTest : HglEditorFixture() {
             """.trimIndent(),
         )
         assertEquals(listOf("commment", "declaaration", "documentaton", "mispeled"), found)
+    }
+
+    fun testExpectedErrorAnnotationIsNotSpellChecked() {
+        val source = """
+            module spelling
+            # expect-error(constraint, "mispeled.codde")
+            const flag: bool = 1
+            # a commment
+        """.trimIndent()
+        val spelling = Spelling(source)
+        assertEquals(listOf("commment"), spelling.typos().map { it.text })
+        val annotation = spelling.text.indexOf("# expect-error")
+        assertTrue(spelling.checked.none { it.startOffset >= annotation && it.startOffset < annotation + "# expect-error(constraint, \"mispeled.codde\")".length })
     }
 
     fun testReferencesImportsAndKeywordsAreNotChecked() {

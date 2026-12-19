@@ -36,11 +36,47 @@ object HglDiagnosticCatalogue {
 internal class ExpectErrorParts(val keyword: TextRange, val category: TextRange, val code: TextRange) {
     fun categoryIn(text: String): String = category.substring(text)
 
-    /** The code between its quotes. An escape is kept as written, as no catalogued code has one. */
-    fun codeIn(text: String): String = code.substring(text).removePrefix("\"").removeSuffix("\"")
+    /** The code the string literal denotes, or null where it holds an escape LEX-2 or LEX-24 rejects. */
+    fun codeIn(text: String): String? = decodeString(code.substring(text))
 
     companion object {
         private val SHAPE = Regex("""#[ \t]*(expect-error)\([ \t]*([A-Za-z_][A-Za-z0-9_\-]*)[ \t]*,[ \t]*("(?:[^"\\\r\n]|\\[^\r\n])*")[ \t]*\)[ \t]*""")
+
+        /**
+         * The value of a one-line string literal with its quotes: `\"`, `\\`, `\n`, `\r`, `\t` and
+         * `\u{...}` of one to six hexadecimal digits naming a scalar value (LEX-2, LEX-24), as the
+         * compiler reads the code of an annotation. Any other escape gives null.
+         */
+        internal fun decodeString(literal: String): String? {
+            val content = literal.removePrefix("\"").removeSuffix("\"")
+            val value = StringBuilder()
+            var index = 0
+            while (index < content.length) {
+                val character = content[index++]
+                if (character != '\\') {
+                    value.append(character)
+                    continue
+                }
+                when (val escape = content.getOrNull(index++)) {
+                    '"' -> value.append('"')
+                    '\\' -> value.append('\\')
+                    'n' -> value.append('\n')
+                    'r' -> value.append('\r')
+                    't' -> value.append('\t')
+                    'u' -> {
+                        val close = content.indexOf('}', index)
+                        val digits = if (content.getOrNull(index) == '{' && close > index) content.substring(index + 1, close) else return null
+                        val scalar = digits.takeIf { it.length in 1..6 && it.all { c -> c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' } }
+                            ?.toInt(16)
+                        if (scalar == null || scalar > 0x10FFFF || scalar in 0xD800..0xDFFF) return null
+                        value.appendCodePoint(scalar)
+                        index = close + 1
+                    }
+                    else -> return null
+                }
+            }
+            return value.toString()
+        }
 
         fun of(text: String): ExpectErrorParts? {
             val match = SHAPE.matchEntire(text) ?: return null
@@ -83,6 +119,10 @@ internal object HglExpectErrorAnnotator {
             return
         }
         val code = parts.codeIn(text)
+        if (code == null) {
+            warn(holder, at(parts.code), "The code is not a valid string literal: an escape is unknown or names no scalar value (LEX-2, LEX-24)")
+            return
+        }
         // With `constraint`, any accepted code of the module may be named (TST-12, ERR-16): the compiler checks it.
         if (code !in codes && category != HglDiagnosticCatalogue.CONSTRAINT) {
             warn(holder, at(parts.code), "`$code` is no code of the `$category` category of the diagnostic catalog (TST-12)")

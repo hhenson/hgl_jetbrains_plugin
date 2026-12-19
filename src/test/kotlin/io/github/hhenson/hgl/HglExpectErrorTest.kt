@@ -88,6 +88,47 @@ class HglExpectErrorTest : BasePlatformTestCase() {
         assertTrue(trailing.description.contains("stands alone on its line"))
     }
 
+    /** LEX-2, LEX-24: the code is a string literal, read as the compiler reads it. */
+    fun testCodeEscapesAreDecodedAndInvalidOnesWarnedAbout() {
+        val text = """
+            module examples.escapes
+            # expect-error(parse, "string\u{2E}unclosed")
+            const a: bool = 1
+            # expect-error(parse, "string.unclosed\u{2e}")
+            const b: bool = 1
+            # expect-error(constraint, "bad\q")
+            const c: bool = 1
+            # expect-error(parse, "string\u{D800}unclosed")
+            const d: bool = 1
+            # expect-error(parse, "string\u{110000}unclosed")
+            const e: bool = 1
+            # expect-error(parse, "string\u{}unclosed")
+            const f: bool = 1
+            # expect-error(parse, "string\u{1234567}unclosed")
+            const g: bool = 1
+            # expect-error(parse, "string\u2Eunclosed")
+            const h: bool = 1
+            # expect-error(constraint, "tab\tcode\n\r\\\"")
+            const i: bool = 1
+        """.trimIndent()
+        myFixture.configureByText("escapes.hgl", text)
+        val warnings = myFixture.doHighlighting(HighlightSeverity.WARNING)
+            .filter { it.severity == HighlightSeverity.WARNING }
+            .associate { text.substring(it.startOffset, it.endOffset) to it.description }
+        // `string\u{2E}unclosed` is `string.unclosed`: no warning. A trailing `.` makes another code.
+        assertEquals(
+            setOf(
+                "\"string.unclosed\\u{2e}\"", "\"bad\\q\"", "\"string\\u{D800}unclosed\"",
+                "\"string\\u{110000}unclosed\"", "\"string\\u{}unclosed\"", "\"string\\u{1234567}unclosed\"",
+                "\"string\\u2Eunclosed\"",
+            ),
+            warnings.keys,
+        )
+        assertTrue(warnings.getValue("\"string.unclosed\\u{2e}\"").contains("is no code of the `parse` category"))
+        assertTrue(warnings.getValue("\"bad\\q\"").contains("not a valid string literal"))
+        assertTrue(warnings.getValue("\"string\\u{D800}unclosed\"").contains("not a valid string literal"))
+    }
+
     fun testCatalogueCoversTheCategoriesInUse() {
         assertContainsElements(
             HglDiagnosticCatalogue.categories,
