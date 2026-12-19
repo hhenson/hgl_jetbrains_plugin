@@ -65,7 +65,7 @@ internal class HglDocModel(private val byName: Map<String, List<ExportedDoc>>) {
             try {
                 val root = JsonParser.parseString(text).asJsonObject
                 val version = root.get("schemaVersion")?.takeIf { it.isJsonPrimitive }?.asJsonPrimitive
-                if (version?.isNumber != true || version.asString !in listOf("1", "2")) return empty
+                if (version?.isNumber != true || version.asString !in listOf("1", "2", "3")) return empty
                 val records = root.objects("modules").flatMap { module -> module.objects("declarations").map { record(it) } }
                 return HglDocModel(records.flatMap { listOf(it) + it.members }.groupBy { it.canonicalName })
             } catch (_: JsonParseException) {

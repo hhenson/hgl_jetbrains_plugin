@@ -38,6 +38,7 @@ dependencies {
         // Use -PplatformLocalPath=<CLion installation> to avoid downloading it.
         val localPath = providers.gradleProperty("platformLocalPath")
         if (localPath.isPresent) local(localPath) else clion(providers.gradleProperty("platformVersion"))
+        bundledModule("intellij.platform.buildView")
         bundledModule("intellij.platform.debugger")
         bundledModule("intellij.platform.dap")
         bundledModule("intellij.spellchecker")
@@ -56,9 +57,32 @@ dependencies {
 // The IntelliJ Platform Gradle Plugin sets the Java and Kotlin JVM targets to
 // what the selected platform build requires; do not override them here.
 
+// The plugin and compiler versions the IDE names in a version mismatch.
+val compilerVersions = tasks.register("compilerVersions") {
+    val values = linkedMapOf(
+        "plugin" to providers.gradleProperty("pluginVersion").get(),
+        "minimum" to providers.gradleProperty("minimumCompiler").get(),
+        "tested" to providers.gradleProperty("testedCompiler").get(),
+        "testedHgraph" to providers.gradleProperty("testedHgraph").get(),
+        "core" to providers.gradleProperty("core").get(),
+        "testedCore" to providers.gradleProperty("testedCore").get(),
+        // The compiler build the tests pin; the one whose hgl_core is testedCore.
+        "testedCommit" to file("tools/test-compiler.pin").readText().trim(),
+    )
+    val output = layout.buildDirectory.dir("generated/compilerVersions")
+    inputs.properties(values)
+    outputs.dir(output)
+    doLast {
+        val file = output.get().file("hgl-compiler.properties").asFile
+        file.parentFile.mkdirs()
+        file.writeText(values.entries.joinToString("") { "${it.key}=${it.value}\n" })
+    }
+}
+
 sourceSets {
     main {
         java.srcDirs("src/main/gen")
+        resources.srcDir(compilerVersions)
     }
 }
 
@@ -156,8 +180,9 @@ tasks.withType<Test>().configureEach {
     if (runsCompilerTests) {
         outputs.upToDateWhen { false }
     } else {
+        // HglCompilerProcessTest also waits on real time, with endless fake compilers.
         exclude("**/HglCompilerRunTest.class", "**/HglCheckOnSaveTest.class",
-            "**/HglDebugApplicationTest.class", "**/HglDebugTestSuiteTest.class")
+            "**/HglDebugApplicationTest.class", "**/HglDebugTestSuiteTest.class", "**/HglCompilerProcessTest.class")
     }
     // Compiler tests also build native fixtures and run them under LLDB.
     timeout = Duration.ofMinutes(if (runsCompilerTests) 10 else 5)

@@ -16,6 +16,8 @@
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.lang</depends>
     <depends>com.intellij.platform.testRunner</depends>
+    <!-- Build streams the compiler's output to the Build tool window. -->
+    <depends>com.intellij.modules.buildView</depends>
 
     <depends optional="true" config-file="hgl-compdb.xml">com.intellij.clion-compdb</depends>
     <content>

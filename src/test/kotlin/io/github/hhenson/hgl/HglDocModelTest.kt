@@ -1,5 +1,7 @@
 package io.github.hhenson.hgl
 
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
@@ -263,21 +265,38 @@ class HglDocModelTest : HglEditorFixture() {
         assertEmpty(targets(consumer + "const fn show() => lib::Clo<caret>sed()"))
     }
 
-    fun testV2ExportWithoutErrorCodes() = checkV2Export(withErrorCodes = false)
+    fun testV2ExportWithoutErrorCodes() = checkExport(version = 2, withErrorCodes = false)
 
-    fun testV2ExportWithErrorCodes() = checkV2Export(withErrorCodes = true)
+    fun testV2ExportWithErrorCodes() = checkExport(version = 2, withErrorCodes = true)
 
-    private fun checkV2Export(withErrorCodes: Boolean) {
+    fun testV3ExportWithoutExpects() = checkExport(version = 3, withErrorCodes = true)
+
+    fun testV3ExportWithExpects() = checkExport(version = 3, withErrorCodes = true, withExpects = true)
+
+    private fun checkExport(version: Int, withErrorCodes: Boolean, withExpects: Boolean = false) {
         val export = JsonParser.parseString(model).asJsonObject
-        export.addProperty("schemaVersion", 2)
+        export.addProperty("schemaVersion", version)
+        val modules = export.getAsJsonArray("modules").map { it.asJsonObject }
         if (withErrorCodes) {
-            val module = export.getAsJsonArray("modules").single { it.asJsonObject["name"].asString == "examples.apidoc" }
-            module.asJsonObject.add("errorCodes", JsonParser.parseString("""
+            val module = modules.single { it["name"].asString == "examples.apidoc" }
+            module.add("errorCodes", JsonParser.parseString("""
                 [{"code":"order.refused","documentation":null,
                   "source":{"module":"examples.apidoc","part":null,"file":"codes.hgl","line":4,"column":5}}]
             """))
         }
+        if (withExpects) {
+            // The compiler writes `expects` on every declaration, empty where none are written.
+            fun mark(item: JsonObject) {
+                val lines = if (item["name"].asString == "shifted") listOf("expect delta >= 0 raises \"order.refused\"") else emptyList()
+                item.add("expects", JsonArray().apply { lines.forEach { add(it) } })
+                for (key in listOf("members", "candidates")) item.getAsJsonArray(key)?.forEach { mark(it.asJsonObject) }
+            }
+            modules.forEach { module -> module.getAsJsonArray("declarations").forEach { mark(it.asJsonObject) } }
+        }
         myFixture.addFileToProject("documentation.json", export.toString())
+        val docs = HglDocModel.read(export.toString())
+        assertEquals(HglDocModel.read(model).declarations("examples.apidoc::shifted").single(),
+            docs.declarations("examples.apidoc::shifted").single())
         val target = targets("module consumer\nuse examples.apidoc as api\nfn g() => api::shif<caret>ted(2)").single()
         val hint = target.computeDocumentationHint()!!
         assertTrue(hint, "A public operator's own documentation." in hint)
@@ -289,7 +308,7 @@ class HglDocModelTest : HglEditorFixture() {
         val pointer = targets(code).single().createPointer()
         val doc = PsiDocumentManager.getInstance(project).getDocument(json)!!
         val unknown = JsonParser.parseString(model).asJsonObject
-        unknown.addProperty("schemaVersion", 3)
+        unknown.addProperty("schemaVersion", 4)
         WriteCommandAction.runWriteCommandAction(project) { doc.setText(unknown.toString()) }
         PsiDocumentManager.getInstance(project).commitDocument(doc)
         assertNull(pointer.dereference())
