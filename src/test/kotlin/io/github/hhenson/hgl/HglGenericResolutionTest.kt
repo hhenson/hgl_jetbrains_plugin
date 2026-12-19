@@ -23,8 +23,8 @@ class HglGenericResolutionTest : HglEditorFixture() {
 
     private fun body(text: String): HglBlock {
         val file = myFixture.configureByText("caller.hgl", text)
-        val errors = PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java)
-        assertEmpty(errors.map { it.errorDescription })
+        // The comment-break cases use a documentation comment as a line break (layoutErrors).
+        assertEmpty(layoutErrors(file).map { it.errorDescription })
         return PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single { it.name == "probe" }.block!!
     }
 

@@ -3,6 +3,7 @@ package io.github.hhenson.hgl.parser;
 import com.intellij.lang.ASTNode;
 import com.intellij.lang.PsiBuilder;
 import com.intellij.lang.PsiBuilderFactory;
+import com.intellij.lang.PsiParser;
 import com.intellij.openapi.util.Key;
 import com.intellij.lang.parser.GeneratedParserUtilBase;
 import com.intellij.psi.TokenType;
@@ -708,14 +709,46 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return Boolean.TRUE.equals(b.getUserData(INTEGRATION_BODY));
     }
 
+    /** Grammar-Kit's builder, with the source checks of each token it reads (HglSourceChecks). */
+    public static PsiBuilder adapt_builder_(IElementType root, PsiBuilder builder, PsiParser parser, TokenSet[] extendsSets) {
+        return HglSourceChecks.adapt(root, builder, parser, extendsSets);
+    }
+
+    /** SDOC-1: an item where a declaration may start; a documentation comment before it waits for what it reads. */
+    public static boolean openDocumented(PsiBuilder b, int level) {
+        HglSourceChecks.openDocumented(b);
+        return true;
+    }
+
+    /** The item was read: a documentation comment before it documents it if it is a declaration. */
+    public static boolean closeDocumented(PsiBuilder b, int level) {
+        HglSourceChecks.closeDocumented(b, true);
+        return true;
+    }
+
+    /** No item was read; fail so the enclosing rule goes on. */
+    public static boolean abandonDocumented(PsiBuilder b, int level) {
+        HglSourceChecks.closeDocumented(b, false);
+        return false;
+    }
+
+    /** SDOC-1: the documentation comments that end the file document nothing. */
+    public static boolean documentationAtEnd(PsiBuilder b, int level) {
+        HglSourceChecks.documentationAtEnd(b);
+        return true;
+    }
+
     /** EXPR-1/10: configured unary operators bind above multiplicative operators. */
     public static boolean unaryExpression(PsiBuilder b, int level) {
         if (b.getTokenType() != HglTypes.MINUS && b.getTokenType() != HglTypes.BANG) return false;
+        boolean minus = b.getTokenType() == HglTypes.MINUS;
         b.advanceLexer();
         operatorOptions(b, level + 1);
         HglParser.nls(b, level + 1);
         if (b.getTokenType() == HglTypes.FN_KW) reportError(b, "a function is not an operand: parenthesize it");
-        if (!HglParser.expr(b, level + 1, 5)) reportError(b, "operand expected");
+        // LEX-7: 2^63 is an integer only as a minus's own operand (HglSourceChecks).
+        boolean operand = minus ? HglSourceChecks.negatedOperand(b, level + 1, 5) : HglParser.expr(b, level + 1, 5);
+        if (!operand) reportError(b, "operand expected");
         return true;
     }
 
