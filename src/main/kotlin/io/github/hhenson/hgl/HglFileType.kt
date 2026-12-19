@@ -7,6 +7,10 @@ import javax.swing.Icon
 object HglIcons {
     @JvmField
     val FILE: Icon = IconLoader.getIcon("/icons/hgl.svg", HglIcons::class.java)
+
+    /** A folder marked as an HGL source root; the dark theme uses hglSourceRoot_dark.svg. */
+    @JvmField
+    val SOURCE_ROOT: Icon = IconLoader.getIcon("/icons/hglSourceRoot.svg", HglIcons::class.java)
 }
 
 object HglFileType : LanguageFileType(HglLanguage) {

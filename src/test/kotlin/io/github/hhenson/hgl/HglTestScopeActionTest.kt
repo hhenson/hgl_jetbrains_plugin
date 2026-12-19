@@ -82,9 +82,13 @@ class HglTestScopeActionTest : HglEditorFixture() {
             arguments(integration, testFile.parent))
         assertEquals(prefix + listOf("--test-path", "lib") + roots, arguments(normal, dependency.parent))
         assertEquals(prefix + roots, arguments(normal, dependency.parent.parent))
-        val example = file("examples/demo.hgl")
-        assertEquals(prefix + listOf("--test-path", "examples/demo.hgl") + roots + "examples/demo.hgl",
-            arguments(normal, example))
+        // A file outside the roots brings the folder its module path is relative to, not just itself.
+        val example = base.resolve("examples/demo.hgl").apply { parentFile.mkdirs(); writeText("module demo") }
+            .let { VfsUtil.findFileByIoFile(it, true)!! }
+        assertEquals(prefix + listOf("--test-path", "examples/demo.hgl") + roots + "examples", arguments(normal, example))
+        // With no such folder the run is refused before the compiler starts.
+        val unrelated = file("examples/unrelated.hgl")
+        assertThrows(RuntimeConfigurationError::class.java) { arguments(normal, unrelated) }
 
         val configuration = otherKind.configuration as HglScopedTestConfiguration
         val debug = configuration.commandLine(java.nio.file.Path.of("session")).parametersList.list
