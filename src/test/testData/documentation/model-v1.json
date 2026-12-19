@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "modules": [
     {
       "name": "core",
@@ -44,6 +44,17 @@
             "module": "core",
             "part": "collection_text",
             "file": "<core>/core/collection_text.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
+          "name": "collections",
+          "source": {
+            "module": "core",
+            "part": "collections",
+            "file": "<core>/core/collections.hgl",
             "line": 1,
             "column": 8
           },
@@ -193,7 +204,7 @@
             "module": "core",
             "part": null,
             "file": "<core>/core/core.hgl",
-            "line": 419,
+            "line": 420,
             "column": 14
           },
           "documentation": {
@@ -232,6 +243,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": "duration",
@@ -290,6 +302,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -346,6 +359,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "datetime",
@@ -404,6 +418,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "datetime",
@@ -456,6 +471,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "duration",
@@ -514,6 +530,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "datetime",
@@ -700,6 +717,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -893,6 +911,7 @@
                 "reference": false
               },
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -912,7 +931,7 @@
                 "module": "core",
                 "part": "graph_formatting",
                 "file": "<core>/core/formatting.hgl",
-                "line": 69,
+                "line": 122,
                 "column": 9
               },
               "documentation": {
@@ -1127,6 +1146,7 @@
                 "reference": false
               },
               "requires": "requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }\n          && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }\n          && (any k in arg_keys(As) { k == k } || any k in arg_keys(Ks) { k == k })",
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -1146,7 +1166,7 @@
                 "module": "core",
                 "part": "graph_formatting",
                 "file": "<core>/core/formatting.hgl",
-                "line": 155,
+                "line": 201,
                 "column": 9
               },
               "documentation": {
@@ -1372,6 +1392,7 @@
                 "reference": false
               },
               "requires": "requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }\n          && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }",
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -1491,6 +1512,7 @@
           ],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -1627,6 +1649,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -1699,6 +1722,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -1751,6 +1775,7 @@
                 "reference": false
               },
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -1781,6 +1806,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -1807,6 +1833,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "date",
@@ -1838,6 +1865,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -1864,6 +1892,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "i64",
@@ -1911,6 +1940,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2002,6 +2032,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2032,6 +2063,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "T",
@@ -2064,6 +2096,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "str",
@@ -2099,6 +2132,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2129,6 +2163,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -2161,6 +2196,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -2308,6 +2344,7 @@
             "reference": false
           },
           "requires": "requires N == 3",
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2356,6 +2393,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2441,6 +2479,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2500,6 +2539,7 @@
                 "reference": false
               },
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -2560,6 +2600,7 @@
                 "reference": false
               },
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -2620,6 +2661,7 @@
                 "reference": false
               },
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": null,
@@ -2658,6 +2700,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2709,6 +2752,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2753,6 +2797,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "i64",
@@ -2781,6 +2826,7 @@
               "parameters": [],
               "result": null,
               "requires": null,
+              "expects": [],
               "properties": [],
               "parents": [],
               "type": "i64",
@@ -2894,6 +2940,7 @@
             "reference": false
           },
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": null,
@@ -2918,14 +2965,8 @@
           },
           "documentation": {
             "text": "Examples:\n    ~~~hgl\n    assert false\n    ~~~\nNotes:\n    The same-line heading remains prose in the model.",
-            "summary": "",
+            "summary": "Examples:\n    ~~~hgl\n    assert false\n    ~~~",
             "sections": [
-              {
-                "heading": "Examples:",
-                "recognized": false,
-                "text": "~~~hgl\nassert false\n~~~",
-                "entries": []
-              },
               {
                 "heading": "Notes:",
                 "recognized": true,
@@ -2939,6 +2980,7 @@
           "parameters": [],
           "result": null,
           "requires": null,
+          "expects": [],
           "properties": [],
           "parents": [],
           "type": "i64",
