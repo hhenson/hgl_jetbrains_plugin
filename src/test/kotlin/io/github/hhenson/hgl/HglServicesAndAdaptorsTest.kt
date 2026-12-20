@@ -4,14 +4,19 @@ import com.intellij.ide.structureView.StructureViewTreeElement
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiPolyVariantReference
+import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
 import io.github.hhenson.hgl.editor.HglFoldingBuilder
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.psi.HglAdaptorDecl
+import io.github.hhenson.hgl.psi.HglAssignmentTail
+import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglInterfaceDecl
+import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.structure.HglStructureViewModel
@@ -444,6 +449,105 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("let b = conflate(2)") + 8, 8))
         assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("assert burst(1)") + 7, 5))
         assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("assert conflate(2)") + 7, 8))
+    }
+
+    private fun assertNoErrors(file: PsiElement) {
+        val errors = PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java).map { it.errorDescription }
+        assertEmpty(errors)
+    }
+
+    /** `status` after `.status =` is a member name that no channel parameter declares: no target. */
+    private fun assertStatusHasNoTarget() {
+        val text = myFixture.file.text
+        val offset = text.indexOf(".status =") + 1
+        assertTrue("no `.status =` in the file", offset > 0)
+        val leaf = myFixture.file.findElementAt(offset)
+        assertEquals("status", leaf?.text)
+        assertInstanceOf(leaf?.parent?.parent, HglMemberName::class.java)
+        assertNull(myFixture.file.findReferenceAt(offset + 1)?.resolve())
+    }
+
+    /** SVC-10 item 5, SVC-49 item 1: one statement shape; what it is depends on what the name resolves to. */
+    fun testStatusAssignmentInAdaptorBodyParsesPlainAndThroughAnAlias() {
+        myFixture.addFileToProject(
+            "market.hgl",
+            """
+            module examples.market
+            export feed ticks() -> i64
+            export channel wire(send: i64) -> i64
+            """.trimIndent(),
+        )
+        val file = myFixture.configureByText(
+            "status.hgl",
+            """
+            module examples.status
+            use examples.market as market
+            channel wire(send: i64) -> i64
+            feed ticks() -> i64
+
+            adaptor plain serves wire {
+                wire.status = link(wire.send)
+            }
+            adaptor qualified serves market::wire {
+                market::wire.status = link
+            }
+            adaptor feed_out serves market::ticks {
+                market::ticks = x
+            }
+            adaptor local_value serves ticks {
+                let p = 1
+                p.status = 1
+            }
+            """.trimIndent(),
+        )
+        assertNoErrors(file)
+        // One tree shape: an expression statement with an assignment tail, whatever the name resolves to.
+        val statements = PsiTreeUtil.findChildrenOfType(file, HglExpressionStmt::class.java)
+            .filter { it.text.contains(" = ") && it.text.contains("status") || it.text == "market::ticks = x" }
+        assertEquals(
+            listOf("wire.status = link(wire.send)", "market::wire.status = link", "market::ticks = x", "p.status = 1"),
+            statements.map { it.text },
+        )
+        statements.forEach { assertNotNull(it.text, PsiTreeUtil.getChildOfType(it, HglAssignmentTail::class.java)) }
+    }
+
+    fun testStatusOfAnAliasQualifiedChannelResolvesToItsDeclaration() {
+        myFixture.addFileToProject(
+            "market.hgl",
+            """
+            module examples.market
+            export channel wire(send: i64) -> i64
+            """.trimIndent(),
+        )
+        myFixture.configureByText(
+            "status.hgl",
+            """
+            module examples.status
+            use examples.market as market
+            adaptor qualified serves market::wire {
+                market::wi<caret>re.status = link
+            }
+            """.trimIndent(),
+        )
+        assertNoErrors(myFixture.file)
+        assertEquals("wire", (resolveAtCaret().single() as HglInterfaceDecl).name)
+        assertStatusHasNoTarget()
+        assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
+    }
+
+    fun testStatusOfServedChannelResolvesToTheChannelAndStatusIsNotUnresolved() {
+        val source = """
+            module examples.status
+            channel wire(send: i64) -> i64
+            adaptor plain serves wire {
+                wi<caret>re.status = link(wire.send)
+            }
+        """.trimIndent()
+        myFixture.configureByText("status.hgl", source)
+        assertNoErrors(myFixture.file)
+        assertEquals("wire", (resolveAtCaret().single() as HglInterfaceDecl).name)
+        assertStatusHasNoTarget()
+        assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
     }
 
     fun testBreadcrumbsForAdaptor() {
