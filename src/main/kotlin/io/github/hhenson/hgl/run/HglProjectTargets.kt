@@ -104,12 +104,21 @@ internal class HglProjectTargets(private val project: Project, private val corou
             var installed = false
             changes.collect { revision ->
                 delay(150)
+                // A project closed in the meantime has no run configurations to keep.
+                if (project.isDisposed) return@collect
                 val (full, paths) = synchronized(edited) {
                     (rescan to edited.toList()).also { rescan = false; edited.clear() }
                 }
+                // A cycle that stops on a closed project leaves its changes pending and the catalog not current.
+                fun abandon() = synchronized(edited) { if (full) rescan = true; edited.addAll(paths) }
                 val next = if (full) {
-                    val build = try { readAction { project.buildSettings() } }
+                    // The disposal check and the read are one read action.
+                    val build = try { readAction { if (project.isDisposed) null else project.buildSettings() } }
                         catch (_: IllegalArgumentException) { return@collect }
+                    if (build == null) {
+                        abandon()
+                        return@collect
+                    }
                     appRoots = build.sourceRoots.map { base.resolve(it).normalize() }
                     caseRoots = build.caseRoots.map { base.resolve(it).normalize() }
                     val roots = build.programRootsForTests
@@ -127,7 +136,11 @@ internal class HglProjectTargets(private val project: Project, private val corou
                     if (changed) snapshot(appRoots, caseRoots) else null
                 }
                 if (next != null && (!installed || next != catalog)) {
-                    withContext(Dispatchers.EDT) { install(next) }
+                    val done = withContext(Dispatchers.EDT) { !project.isDisposed && run { install(next); true } }
+                    if (!done) {
+                        abandon()
+                        return@collect
+                    }
                     installed = true
                 }
                 catalogVersion = revision

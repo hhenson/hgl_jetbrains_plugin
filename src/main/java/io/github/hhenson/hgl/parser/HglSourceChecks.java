@@ -41,6 +41,7 @@ public final class HglSourceChecks {
     static final String COMMENT_BETWEEN = "documentation comment documents no declaration: only whitespace may stand between it and its declaration, and this comment follows it (SDOC-1)";
     static final String CONTINUATION_BETWEEN = "documentation comment documents no declaration: only whitespace may stand between it and its declaration, and this line continuation follows it (SDOC-1)";
     static final String REPEATED = "documentation comment repeated: a declaration has one, and the one before this documents nothing (SDOC-1)";
+    static final String UNCLOSED_COMMENT = "comment has no closing `*/`: it runs to the end of the file (LEX-2)";
     static final String UNCLOSED_TEXT_BLOCK = "text block has no closing `\"\"\"`: it runs to the end of the file (LEX-2, LEX-25)";
 
     /** The items {@code documented} and the block items are reading, innermost first. */
@@ -164,6 +165,21 @@ public final class HglSourceChecks {
     }
 
     /**
+     * Whether the last raw token, a comment the lexer reads as trivia, has no closing delimiter and so
+     * runs to the end of the file (LEX-2). A closed comment is at least four characters: `/*` and `/**`
+     * followed by the closer, so `/*` plus a lone slash is still open.
+     */
+    private static boolean unclosedLastComment(PsiBuilder b) {
+        IElementType type = b.rawLookup(-1);
+        if (type != HglTypes.BLOCK_COMMENT && type != HglTypes.DOC_COMMENT) return false;
+        CharSequence text = b.getOriginalText();
+        if (b.rawTokenTypeStart(0) < text.length()) return false;
+        CharSequence comment = text.subSequence(b.rawTokenTypeStart(-1), text.length());
+        int length = comment.length();
+        return length < 4 || comment.charAt(length - 2) != '*' || comment.charAt(length - 1) != '/';
+    }
+
+    /**
      * Whether the raw token at {@code at} is spaces, tabs or a line break, as the compiler's tree
      * builder takes them: a line continuation, which the lexer reads as whitespace, is not (LEX-26).
      */
@@ -180,6 +196,8 @@ public final class HglSourceChecks {
         // The comments after an unclosed text block are its text.
         if (Boolean.TRUE.equals(b.getUserData(UNCLOSED_AT_END))) return;
         for (Problem problem : commentsAfterDocumentation(b)) reportBefore(b, problem.back(), problem.message());
+        // After the others: its trivia boundary is the last token, which would trap theirs at the comment.
+        if (unclosedLastComment(b)) reportBefore(b, 1, UNCLOSED_COMMENT);
         if (documentationAt(b, -1)) reportAt(b, UNATTACHED);
     }
 

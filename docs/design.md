@@ -563,6 +563,12 @@ documentation attachment):
   configuration (LEX-7): `-9223372036854775808` is accepted, while
   `-(9223372036854775808)`, `-9223372036854775808.abs()` and
   `-{mode: 1} 9223372036854775808` are rejected.
+- A text block skips an escape whole, as a string does, so `\"""` is text and
+  does not close it (LEX-25); `\\"""` closes it. A block comment that runs to the end of
+  the file (`/*` or `/**` with no `*/`) is an error at its opening
+  (LEX-2, `comment.unclosed`), also when it is inside a declaration that it
+  leaves open: that declaration's missing closer is a second error, as in the
+  compiler. The lexer still reads it as comment trivia.
 - A `"""` that nothing closes is a text block to the end of the file (LEX-25):
   one string token in the tree, with its error on the opening line. The
   whitespace and comments at the end are its text, so none of them documents
