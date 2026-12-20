@@ -4,6 +4,7 @@ import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.project.impl.ProjectImpl
 import com.intellij.testFramework.LightProjectDescriptor
+import java.io.File
 
 class HglEditorFixtureTest : HglEditorFixture() {
     // A light project of its own, so no other class has made its project services.
@@ -28,5 +29,20 @@ class HglEditorFixtureTest : HglEditorFixture() {
         myFixture.configureByText("fixture.hgl", "module fixture\nfn relay(f: fn(count: i64) -> i64) -> i64 => f(<caret>)")
         myFixture.completeBasic()
         assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "count")
+    }
+
+    fun testNoLightPlatformTestExtendsThePlatformBaseDirectly() {
+        // Light test classes share one project by descriptor, so one that skips this fixture exposes the
+        // others to the closed-window failure and skips its tear-down (#273).
+        val platformBases = Regex(
+            """(:|\bextends)\s*(BasePlatformTestCase|LightPlatformTestCase|LightPlatform4TestCase|""" +
+                """CodeInsightFixtureTestCase|LightJavaCodeInsightFixtureTestCase|LightPlatformCodeInsightTestCase)\b""",
+        )
+        val offenders = File("src/test").walkTopDown()
+            .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+            .filter { it.name != "HglEditorFixture.kt" && it.name != "HglEditorFixtureTest.kt" }
+            .filter { platformBases.containsMatchIn(it.readText()) }
+            .map { it.name }.toList()
+        assertEmpty(offenders)
     }
 }
