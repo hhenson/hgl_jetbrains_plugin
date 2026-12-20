@@ -1,0 +1,8 @@
+export publish quotes(prices: rolling_window<f64, 10us>)
+export feed seen() -> i64
+
+fn count_of(windows: dict<requestor_id, rolling_window<f64, 10us>>) -> i64 { /* body left out */ }
+
+export adaptor ledger serves quotes, seen {
+    seen = count_of(quotes.prices)
+}

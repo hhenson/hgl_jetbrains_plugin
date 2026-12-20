@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from refresh_test_data import declaration, fenced_hgl_blocks, source_catalogue, spec_documents
+from refresh_test_data import declaration, fenced_hgl_blocks, is_fragment, source_catalogue, spec_documents
 
 
 class RefreshTestDataTest(unittest.TestCase):
@@ -31,10 +31,23 @@ class RefreshTestDataTest(unittest.TestCase):
             "export subscribe latest<T>(key: str) -> T",
             "request place{timeout: duration = 5s}(order: atomic<Order>) -> response<atomic<Order>, Ack>",
             "channel wire(send: i64) -> i64",
+            "export publish audit(event: Event)",
+            "publish recent(prices: rolling_window<f64, 3>)",
             "export adaptor fix serves ticks {}",
             "export native adaptor socket{host: str} serves wire",
         ):
             self.assertIsNotNone(declaration.match(line), line)
+
+    def test_publish_fences_are_fragments_in_language_chapters_and_core_services_only(self):
+        core_docs = Path("hgl_core/spec")
+        first = "export publish recent(prices: rolling_window<f64, 3>)"
+        self.assertTrue(is_fragment(core_docs / "services.md", first, core_docs))
+        self.assertTrue(is_fragment(Path("hgl_spec/spec/language/services-and-adaptors.md"), first, core_docs))
+        # Other core chapters list signatures without bodies; their fragments are not complete declarations.
+        impl = "impl fn map(f: i64) -> i64"
+        self.assertFalse(is_fragment(core_docs / "collection-operations.md", "export publish audit(event: Event)", core_docs))
+        self.assertFalse(is_fragment(core_docs / "diagnostics.md", "impl const fn bump(x: i64)", core_docs))
+        self.assertFalse(is_fragment(core_docs / "diagnostics.md", impl, core_docs))
 
     def test_spec_documents_skips_explanations(self):
         with tempfile.TemporaryDirectory() as tmp:
