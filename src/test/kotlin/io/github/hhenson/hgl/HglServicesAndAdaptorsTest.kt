@@ -16,6 +16,7 @@ import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglInterfaceDecl
+import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.structure.HglStructureViewModel
@@ -455,6 +456,17 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         assertEmpty(errors)
     }
 
+    /** `status` after `.status =` is a member name that no channel parameter declares: no target. */
+    private fun assertStatusHasNoTarget() {
+        val text = myFixture.file.text
+        val offset = text.indexOf(".status =") + 1
+        assertTrue("no `.status =` in the file", offset > 0)
+        val leaf = myFixture.file.findElementAt(offset)
+        assertEquals("status", leaf?.text)
+        assertInstanceOf(leaf?.parent?.parent, HglMemberName::class.java)
+        assertNull(myFixture.file.findReferenceAt(offset + 1)?.resolve())
+    }
+
     /** SVC-10 item 5, SVC-49 item 1: one statement shape; what it is depends on what the name resolves to. */
     fun testStatusAssignmentInAdaptorBodyParsesPlainAndThroughAnAlias() {
         myFixture.addFileToProject(
@@ -519,6 +531,7 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         )
         assertNoErrors(myFixture.file)
         assertEquals("wire", (resolveAtCaret().single() as HglInterfaceDecl).name)
+        assertStatusHasNoTarget()
         assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
     }
 
@@ -533,8 +546,7 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         myFixture.configureByText("status.hgl", source)
         assertNoErrors(myFixture.file)
         assertEquals("wire", (resolveAtCaret().single() as HglInterfaceDecl).name)
-        val statusOffset = myFixture.file.text.indexOf("status")
-        assertNull(myFixture.file.findReferenceAt(statusOffset + 1)?.resolve())
+        assertStatusHasNoTarget()
         assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
     }
 
