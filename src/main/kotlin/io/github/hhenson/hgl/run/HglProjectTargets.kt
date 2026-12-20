@@ -109,11 +109,16 @@ internal class HglProjectTargets(private val project: Project, private val corou
                 val (full, paths) = synchronized(edited) {
                     (rescan to edited.toList()).also { rescan = false; edited.clear() }
                 }
+                // A cycle that stops on a closed project leaves its changes pending and the catalog not current.
+                fun abandon() = synchronized(edited) { if (full) rescan = true; edited.addAll(paths) }
                 val next = if (full) {
                     // The disposal check and the read are one read action.
                     val build = try { readAction { if (project.isDisposed) null else project.buildSettings() } }
                         catch (_: IllegalArgumentException) { return@collect }
-                        ?: return@collect
+                    if (build == null) {
+                        abandon()
+                        return@collect
+                    }
                     appRoots = build.sourceRoots.map { base.resolve(it).normalize() }
                     caseRoots = build.caseRoots.map { base.resolve(it).normalize() }
                     val roots = build.programRootsForTests
@@ -131,7 +136,11 @@ internal class HglProjectTargets(private val project: Project, private val corou
                     if (changed) snapshot(appRoots, caseRoots) else null
                 }
                 if (next != null && (!installed || next != catalog)) {
-                    withContext(Dispatchers.EDT) { if (!project.isDisposed) install(next) }
+                    val done = withContext(Dispatchers.EDT) { !project.isDisposed && run { install(next); true } }
+                    if (!done) {
+                        abandon()
+                        return@collect
+                    }
                     installed = true
                 }
                 catalogVersion = revision

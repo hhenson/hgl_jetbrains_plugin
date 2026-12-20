@@ -95,9 +95,25 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
             val lines = errors(after).map { it.first }
             assertEquals(after + ": " + lines, listOf(3, 4), lines)
         }
-        // Inside a declaration it is reported too, besides the missing closer.
-        val inside = errors("module m\nfn f() {\n    /* never closed")
-        assertTrue(inside.toString(), inside.any { it.first == 3 && it.second.contains("LEX-2") })
+        // Inside a construct that it leaves open it is reported at its opening, once, besides the missing closer
+        // (LEX-2). The closer's error does not take the comment's place: it stands at or before the opening.
+        for (text in listOf(
+            "module m\nfn f() {\n    /* never closed\n    still open",
+            "module m\nfn f() {\n    /* never closed",
+            "module m\nfn f() {\n    let x = (1 +\n    /** never closed\n    still open",
+            "module m\nconst A: T = /* never closed\n    still open",
+            "module m\nconst A: T = f(1, /* never closed",
+            "module m\nuse a::{b, /* never closed\n",
+        )) {
+            val psi = createPsiFile("inside.hgl", text)
+            val found = PsiTreeUtil.collectElementsOfType(psi, PsiErrorElement::class.java)
+            val comment = found.filter { it.errorDescription.contains("LEX-2") }
+            val opening = text.indexOf("/*")
+            assertEquals(text, listOf(opening), comment.map { it.textOffset })
+            assertEquals(text, StringUtil.offsetToLineNumber(text, opening) + 1, StringUtil.offsetToLineNumber(text, comment.single().textOffset) + 1)
+            val closer = found.filter { !it.errorDescription.contains("LEX-2") }
+            assertTrue("$text: $found", closer.isNotEmpty() && closer.all { it.textOffset <= opening })
+        }
         // Closed comments, including the shortest, are not errors, and a comment before the end is closed.
         for (comment in listOf("/**/", "/* a */", "/***/", "/* a **/", "/* */ # x")) {
             val found = errors("module m\nconst A: T = 1\n\n$comment")
