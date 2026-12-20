@@ -42,7 +42,7 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 
 | Pin | Revision |
 | --- | --- |
-| hgl_spec | `7c5f280e607c2fbbecb2f9effcd3a4e34e4bfd44` |
+| hgl_spec | `f9641ae2be9ff461d631bc731fe0d2591f4ce88b` |
 | hgl_core | `2189c2297f728427444a8583b1fb7f4346d2b801` |
 | hgl-compiler (`tools/test-compiler.pin`) | `d99fdd736abb5d2212b39174e934a5506bc5f980`, release 2026.12.6 |
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.36 |
@@ -65,7 +65,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-2026.12.6.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.7.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 
