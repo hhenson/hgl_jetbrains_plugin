@@ -110,6 +110,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             Map.entry("ERRORS_KW", HglTypes.ERRORS_KW), Map.entry("EXPECT_KW", HglTypes.EXPECT_KW),
             Map.entry("FEED_KW", HglTypes.FEED_KW), Map.entry("SUBSCRIBE_KW", HglTypes.SUBSCRIBE_KW),
             Map.entry("REQUEST_KW", HglTypes.REQUEST_KW), Map.entry("CHANNEL_KW", HglTypes.CHANNEL_KW),
+            Map.entry("PUBLISH_KW", HglTypes.PUBLISH_KW),
             Map.entry("ADAPTOR_KW", HglTypes.ADAPTOR_KW), Map.entry("SERVES_KW", HglTypes.SERVES_KW),
             Map.entry("BIND_KW", HglTypes.BIND_KW), Map.entry("AT_KW", HglTypes.AT_KW),
             Map.entry("CONST_KW", HglTypes.CONST_KW), Map.entry("TYPE_KW", HglTypes.TYPE_KW),
@@ -162,10 +163,11 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return remapAndAdvance(b, keyword);
     }
 
-    /** Predicate for top-level recovery: `feed`, `subscribe`, `request`, `channel`, or `adaptor` followed by a name. */
+    /** Predicate for top-level recovery: `feed`, `subscribe`, `request`, `channel`, `publish`, or `adaptor` followed by a name. */
     public static boolean isServiceOrAdaptorDecl(PsiBuilder b, int level) {
         if (!isIdentifierWithText(b, HglTypes.FEED_KW) && !isIdentifierWithText(b, HglTypes.SUBSCRIBE_KW) &&
                 !isIdentifierWithText(b, HglTypes.REQUEST_KW) && !isIdentifierWithText(b, HglTypes.CHANNEL_KW) &&
+                !isIdentifierWithText(b, HglTypes.PUBLISH_KW) &&
                 !isIdentifierWithText(b, HglTypes.ADAPTOR_KW)) return false;
         RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
         cursor.next();
@@ -273,7 +275,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (token == HglTypes.IDENTIFIER) {
             String text = rawText(b, cursor.offset());
             if (text.equals(HglTypes.FEED_KW.toString()) || text.equals(HglTypes.SUBSCRIBE_KW.toString()) ||
-                    text.equals(HglTypes.CHANNEL_KW.toString())) {
+                    text.equals(HglTypes.CHANNEL_KW.toString()) || text.equals(HglTypes.PUBLISH_KW.toString())) {
                 return serviceOrAdaptorAhead(b, cursor, HglTypes.LPAREN, false);
             }
             if (text.equals(HglTypes.REQUEST_KW.toString())) {

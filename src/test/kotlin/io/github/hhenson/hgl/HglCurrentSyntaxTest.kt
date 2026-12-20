@@ -2117,6 +2117,70 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("fn f() => map(recent<f64, 5>\n{path: \"b\"}, symbols)")
     }
 
+    /** SVC-50, SVC-51: `publish` is the fifth interface kind, with one parameter, no result and no options. */
+    fun testPublishDeclarationsParseAndMalformedOnesAreRejected() {
+        val file = accepted("""
+            module demo.publish
+
+            struct Event {
+                who: str
+            }
+
+            export publish audit(event: Event)
+            publish marks<T>(by_symbol: dict<str, T>) requires T in {i64, f64}
+            export publish recent(prices: rolling_window<f64, 3>)
+
+            export feed seen() -> i64
+            export adaptor journal serves audit, seen {
+                seen = count_of(audit.event)
+            }
+
+            fn client(event: Event) {
+                audit(event)
+                audit{path: "b"}(event)
+                market::audit{path: "b"}(event)
+            }
+        """)
+        val interfaces = PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceDecl::class.java)
+        assertEquals(listOf("audit", "marks", "recent", "seen"), interfaces.map { it.name })
+        val parameters = interfaces.take(3).map { it.functionSignature!!.parameterList.single().name }
+        assertEquals(listOf("event", "by_symbol", "prices"), parameters)
+        assertEmpty(interfaces.take(3).mapNotNull { it.functionSignature!!.node.findChildByType(io.github.hhenson.hgl.psi.HglTypes.ARROW) })
+
+        rejected("publish bad(x: i64) -> i64")
+        rejected("publish bad()")
+        rejected("publish bad(a: i64, b: i64)")
+        rejected("publish bad{path: str}(x: i64)")
+        rejected("publish bad(x)")
+    }
+
+    /** LEX-10: `publish` is a keyword only where an interface begins; elsewhere an ordinary name. */
+    fun testPublishParsesAsAnOrdinaryNameOutsideItsPlace() {
+        val file = accepted("""
+            module demo.ordinary_publish
+
+            fn publish(value: i64) -> i64 => value
+
+            fn uses() -> i64 {
+                let publish = 1
+                let called = publish + 2
+                return called
+            }
+
+            test ordinary_in_test {
+                publish(4)
+            }
+        """)
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceDecl::class.java))
+        val app = accepted("""
+            application demo.ordinary_publish.live
+            publish(1)
+            run publish(2)
+        """)
+        assertEmpty(PsiTreeUtil.findChildrenOfType(app, io.github.hhenson.hgl.psi.HglInterfaceDecl::class.java))
+        assertEquals(listOf("publish(1)"), PsiTreeUtil.findChildrenOfType(app, io.github.hhenson.hgl.psi.HglStoreCall::class.java).map { it.text })
+    }
+
     /** LEX-10, SVC-2, SVC-11, SVC-16: contextual service/adaptor words remain ordinary names outside their places. */
     fun testServiceAndAdaptorWordsParseAsOrdinaryNamesOutsideTheirPlaces() {
         val moduleFile = accepted("""

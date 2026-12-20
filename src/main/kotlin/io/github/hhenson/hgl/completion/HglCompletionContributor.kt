@@ -456,7 +456,7 @@ class HglCompletionContributor : CompletionContributor() {
                 }
                 inStruct -> TYPE_KEYWORDS
                 (position.containingFile as? HglFile)?.applicationDecl != null ->
-                    listOf("use", "errors", "inject", "bind", "run", "eval", "feed", "subscribe", "request", "channel", "adaptor")
+                    listOf("use", "errors", "inject", "bind", "run", "eval", "feed", "subscribe", "request", "channel", "publish", "adaptor")
                 position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS
                 else -> emptyList()
             }
@@ -480,7 +480,7 @@ class HglCompletionContributor : CompletionContributor() {
         val DECLARATION_KEYWORDS = listOf(
             "application", "integration_test", "module", "part", "use", "as", "export", "abstract", "impl", "instantiate", "operator", "fn",
             "const", "struct", "enum", "errors", "requires", "expect", "test", "native", "type", "properties", "each", "in", "is", "without",
-            "feed", "subscribe", "request", "channel", "adaptor", "serves",
+            "feed", "subscribe", "request", "channel", "publish", "adaptor", "serves",
         )
         val STATEMENT_KEYWORDS = listOf(
             "let", "var", "state", "cache", "inject", "return", "if", "else", "start", "when", "stop",

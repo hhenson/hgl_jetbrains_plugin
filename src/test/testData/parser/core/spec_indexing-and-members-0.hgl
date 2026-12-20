@@ -1,0 +1,2 @@
+export operator getitem_<C, K, V>(container: C, key: K) -> V
+export operator getattr_<S, V>(value: S, const name: str) -> V

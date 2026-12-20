@@ -1,0 +1,15 @@
+fn replay<T>(const items: list<tuple<datetime, delta<T>>>) -> T {
+    for item in items {
+        yield item[0]: item[1]
+    }
+}
+
+fn record<T>(input: T, const key: str) {
+    state entries: list<tuple<datetime, delta<T>>> = []
+    inject clock, global_state
+    when valid(input) && modified(input) {
+        let change: result<delta<T>, error> = delta_value(input)
+        if is_ok(change) { append(entries, (clock.evaluation_time, change.value)) }
+    }
+    stop { put(global_state, key, entries) }
+}

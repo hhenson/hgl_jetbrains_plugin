@@ -114,6 +114,7 @@ object HglPresentation {
             element.node.findChildByType(HglTypes.SUBSCRIBE_KW) != null -> "subscribe"
             element.node.findChildByType(HglTypes.REQUEST_KW) != null -> "request"
             element.node.findChildByType(HglTypes.CHANNEL_KW) != null -> "channel"
+            element.node.findChildByType(HglTypes.PUBLISH_KW) != null -> "publish"
             else -> "interface"
         }
         is HglAdaptorDecl -> "adaptor"

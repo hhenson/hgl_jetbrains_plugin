@@ -1,0 +1,15 @@
+export enum channel_status {
+    not_connected,
+    connecting,
+    connected,
+    failed,
+}
+
+export struct response<Req, Resp> {
+    request: Req
+    outcome: result<Resp, error>
+}
+
+export native type requestor_id
+
+export native type request_id

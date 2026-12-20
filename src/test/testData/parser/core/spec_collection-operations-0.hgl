@@ -1,0 +1,27 @@
+export operator len<C>(values: C) -> i64
+native impl const fn len<T>(values: list<T>) -> i64    # a list<T, N> too
+native impl const fn len<T>(values: set<T>) -> i64
+native impl const fn len<K, V>(values: dict<K, V>) -> i64
+native impl const fn len(values: str) -> i64
+native impl const fn len(values: bytes) -> i64
+
+# Core's, with the store's candidate (CAP-6):
+#     export operator has<S, K>(store: S, key: K) -> bool
+native impl const fn has<K, V>(store: dict<K, V>, key: K) -> bool
+native impl const fn has<T>(store: set<T>, key: T) -> bool
+
+export operator in_<T, C>(entry: T, values: C) -> bool
+native impl const fn in_<T>(entry: T, values: list<T>) -> bool
+native impl const fn in_<T>(entry: T, values: set<T>) -> bool
+native impl const fn in_<K, V>(entry: K, values: dict<K, V>) -> bool
+native impl const fn in_<K, V>(entry: tuple<K, V>, values: dict<K, V>) -> bool
+
+export operator remove<C, K>(var values: C, key: K)
+native impl const fn remove<K, V>(var values: dict<K, V>, key: K)
+native impl const fn remove<T>(var values: set<T>, key: T)
+
+export operator make_set_<T>(members: ...T) -> set<T>
+impl const fn make_set_<T>(members: ...T) -> set<T>
+
+export operator make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V>
+impl const fn make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V>

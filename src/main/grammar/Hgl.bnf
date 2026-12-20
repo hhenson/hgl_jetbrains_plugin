@@ -131,6 +131,7 @@
     SUBSCRIBE_KW='subscribe'
     REQUEST_KW='request'
     CHANNEL_KW='channel'
+    PUBLISH_KW='publish'
     ADAPTOR_KW='adaptor'
     SERVES_KW='serves'
     BIND_KW='bind'
@@ -306,13 +307,16 @@ private native_member_body ::= inject_decl SEMICOLON? | native_hook
 native_hook ::= (START_KW | WHEN_KW | STOP_KW) SEMICOLON {pin=1}
 
 // Services and adaptors (SVC-2, SVC-10, SVC-11, SVC-30).
-interface_decl ::= EXPORT_KW? (feed_body | subscribe_body | request_body | channel_body)
+interface_decl ::= EXPORT_KW? (feed_body | subscribe_body | request_body | channel_body | publish_body)
 private feed_body ::= <<kwBeforeIdent "FEED_KW">> ident generic_parameters? feed_signature opt_requires {pin=1}
 private subscribe_body ::= <<kwBeforeIdent "SUBSCRIBE_KW">> ident generic_parameters? single_param_signature opt_requires {pin=1}
 private request_body ::= <<kwBeforeIdent "REQUEST_KW">> ident generic_parameters? configuration_parameters single_param_signature opt_requires {pin=1}
 private channel_body ::= <<kwBeforeIdent "CHANNEL_KW">> ident generic_parameters? channel_signature opt_requires {pin=1}
+// SVC-50: one parameter, no result type and no configuration parameters.
+private publish_body ::= <<kwBeforeIdent "PUBLISH_KW">> ident generic_parameters? publish_signature opt_requires {pin=1}
 feed_signature ::= <<adjacent>> LPAREN nls RPAREN arrow_op type {pin=2 elementType=function_signature}
 single_param_signature ::= <<adjacent>> LPAREN nls interface_parameter nls RPAREN arrow_op type {pin=2 elementType=function_signature}
+publish_signature ::= <<adjacent>> LPAREN nls interface_parameter nls RPAREN {pin=2 elementType=function_signature}
 channel_signature ::= <<adjacent>> LPAREN nls interface_parameter? nls RPAREN (arrow_op type)? {pin=2 elementType=function_signature}
 interface_parameter ::= ident COLON nls type {pin=2 elementType=parameter}
 

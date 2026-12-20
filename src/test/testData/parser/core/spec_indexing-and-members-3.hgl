@@ -1,0 +1,30 @@
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+struct Level { qty: f64 }
+
+fn nested(levels: dict<str, Level>, symbol: str, qty: f64) -> dict<str, Level> {
+    var next = levels
+    next[symbol].qty = qty
+    return next
+}
+
+fn rebid(quote: atomic<Quote>, price: f64) -> atomic<Quote> {
+    var next = quote
+    next.bid = price
+    return next
+}
+
+fn marked(book: dict<str, f64>, symbol: str, price: f64) -> dict<str, f64> {
+    var next = book
+    next[symbol] = price
+    return next
+}
+
+fn placed(row: list<f64>, at: i64, price: f64) -> list<f64> {
+    var next = row
+    setitem_{outside: .skip}(next, at, price)
+    return next
+}

@@ -1,0 +1,17 @@
+struct FlagBox {
+    flag: bool
+}
+
+enum Side { buy, sell }
+
+impl const fn getitem_(container: FlagBox, key: bool) -> bool => key
+impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
+
+test explicit_reads {
+    let box = FlagBox(flag: true)
+    let side = Side.buy
+    assert getitem_(box, true)
+    assert getattr_(side, "buy")
+    assert side.buy
+    assert box.flag
+}

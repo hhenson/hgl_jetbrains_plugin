@@ -1,0 +1,41 @@
+struct Money { pence: i64 }
+impl const fn add_(lhs: Money, rhs: Money) -> Money => Money(pence: lhs.pence + rhs.pence)
+
+test compound_forms {
+    var count = 7
+    count += 1
+    count //={zero: .fail} 3
+    assert count == 2
+
+    var seen: list<str> = ["a"]
+    seen += "b"                     # append
+    seen += ["c", "d"]              # extend
+    assert seen == ["a", "b", "c", "d"]
+
+    var marks: set<i64> = {1, 2}
+    marks += 2                      # held already
+    marks += {2, 3}
+    assert marks == {1, 2, 3}
+
+    var total = Money(pence: 5)
+    total += Money(pence: 7)        # the default, from `add_`
+    assert total == Money(pence: 12)
+
+    var ratio: result<f64, error> = ok(8.0)
+    ratio /={zero: .error} 2.0
+    assert ratio == ok(4.0)
+    ratio /={zero: .error} 0.0
+    assert is_err(ratio)
+}
+
+fn running(price: f64) -> f64 {
+    inject out
+    when {
+        if valid(out) { out += price }
+        else { out = price }
+    }
+}
+
+test output_accumulates {
+    assert eval running(price: [1.0, _, 2.5]) == [1.0, _, 3.5]
+}

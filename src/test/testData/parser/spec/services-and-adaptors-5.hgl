@@ -1,0 +1,21 @@
+export publish audit(event: Event)
+export feed seen() -> i64
+
+struct Event {
+    who: str
+    what: str
+}
+
+struct Batch {
+    events: list<Event>
+}
+
+channel journal_wire(send: atomic<Batch>)
+
+fn batch_of(events: dict<requestor_id, Event>) -> atomic<Batch> { /* body left out */ }
+fn count_of(events: dict<requestor_id, Event>) -> i64 { /* body left out */ }
+
+export adaptor journal serves audit, seen {
+    journal_wire(batch_of(audit.event))
+    seen = count_of(audit.event)
+}

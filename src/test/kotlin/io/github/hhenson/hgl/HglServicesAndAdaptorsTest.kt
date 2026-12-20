@@ -15,6 +15,7 @@ import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglFile
+import io.github.hhenson.hgl.psi.HglFunctionSignature
 import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglNativeAdaptorDecl
@@ -548,6 +549,150 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         assertEquals("wire", (resolveAtCaret().single() as HglInterfaceDecl).name)
         assertStatusHasNoTarget()
         assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
+    }
+
+    /** SVC-50, SVC-51: `publish` takes the structure view, completion and highlighting of the other four kinds. */
+    fun testPublishInStructureViewCompletionAndHighlighting() {
+        val source = """
+            module examples.publish
+            struct Event {
+                who: str
+            }
+            export publish audit(event: Event)
+            export feed seen() -> i64
+            fn publish(x: i64) -> i64 => x
+            fn ordinary() -> i64 {
+                let publish = 1
+                return publish
+            }
+        """.trimIndent()
+        val file = myFixture.configureByText("publish.hgl", source) as HglFile
+        assertNoErrors(file)
+        assertEquals(
+            """
+            -publish.hgl
+             Event
+             audit [(event)]
+             seen [() -> i64]
+             publish [(x) -> i64]
+             ordinary [() -> i64]
+
+            """.trimIndent(),
+            renderStructure(file),
+        )
+        val audit = PsiTreeUtil.findChildrenOfType(file, HglInterfaceDecl::class.java).first { it.name == "audit" }
+        assertEquals("publish", io.github.hhenson.hgl.structure.HglPresentation.kindOf(audit))
+        assertContainsElements(coloursAt(source, source.indexOf("publish audit"), 7), HglColors.CONTEXTUAL_KEYWORD)
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("fn publish") + 3, 7))
+        assertFalse(HglColors.CONTEXTUAL_KEYWORD in coloursAt(source, source.indexOf("let publish") + 4, 7))
+
+        myFixture.configureByText("declare.hgl", "module examples.declare\npubl<caret>")
+        myFixture.completeBasic()
+        assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "publish")
+        myFixture.configureByText("declare_app.hgl", "application examples.declare.live\npubl<caret>")
+        myFixture.completeBasic()
+        assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "publish")
+    }
+
+    /** SVC-51 item 4: a client's call is a statement, and resolves to the declaration as a `request`'s call does. */
+    fun testPublishStatementCallResolvesToTheDeclaration() {
+        myFixture.addFileToProject(
+            "market.hgl",
+            """
+            module examples.market
+            struct Event {
+                who: str
+            }
+            /** Audit trail. */
+            export publish audit(event: Event)
+            export request ask{timeout: duration = 5s}(req: i64) -> response<i64, i64>
+            """.trimIndent(),
+        )
+        val client = """
+            module examples.client
+            use examples.market as market
+            use examples.market::{Event}
+            fn client(event: Event) {
+                market::au<caret_plain>dit(event)
+                market::au<caret_options>dit{path: "b"}(event)
+                market::a<caret_request>sk{timeout: 1s}(1)
+            }
+        """.trimIndent()
+        fun configureAt(marker: String) =
+            myFixture.configureByText("client.hgl", client.replace(Regex("<caret_[a-z]+>")) { if (it.value == marker) "<caret>" else "" })
+
+        for (marker in listOf("<caret_plain>", "<caret_options>")) {
+            configureAt(marker)
+            assertNoErrors(myFixture.file)
+            val target = resolveAtCaret().single()
+            assertInstanceOf(target, HglInterfaceDecl::class.java)
+            assertEquals("audit", (target as HglInterfaceDecl).name)
+            val hover = hoverHtmlAtCaret()
+            assertTrue(hover, hover.contains("export publish audit(event: Event)"))
+            assertTrue(hover, hover.contains("Audit trail."))
+        }
+        configureAt("<caret_request>")
+        assertEquals("ask", (resolveAtCaret().single() as HglInterfaceDecl).name)
+
+        val local = """
+            module examples.local
+            struct Event {
+                who: str
+            }
+            publish audit(event: Event)
+            fn client(event: Event) {
+                au<caret>dit(event)
+                audit{path: "b"}(event)
+            }
+        """.trimIndent()
+        myFixture.configureByText("local.hgl", local)
+        assertNoErrors(myFixture.file)
+        assertEquals("audit", (resolveAtCaret().single() as HglInterfaceDecl).name)
+    }
+
+    /** SVC-52: `audit.event` reads the member the parameter's name gives; it is not unresolved and nothing else completes. */
+    fun testPublishMemberByTheParametersNameResolvesAndCompletes() {
+        val source = """
+            module examples.journal
+            struct Event {
+                who: str
+            }
+            publish audit(event: Event)
+            export feed seen() -> i64
+            fn count_of(events: dict<requestor_id, Event>) -> i64 { /* body left out */ }
+            adaptor journal serves audit, seen {
+                seen = count_of(audit.ev<caret>ent)
+            }
+        """.trimIndent()
+        myFixture.configureByText("journal.hgl", source)
+        assertNoErrors(myFixture.file)
+        val target = resolveAtCaret().single()
+        assertInstanceOf(target, HglParameter::class.java)
+        assertEquals("event", (target as HglParameter).name)
+        assertInstanceOf(target.parent.parent, HglFunctionSignature::class.java)
+        assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
+
+        myFixture.configureByText("journal.hgl", source.replace("audit.ev<caret>ent", "audit.<caret>"))
+        myFixture.completeBasic()
+        assertEquals(listOf("event"), myFixture.lookupElementStrings.orEmpty())
+
+        // Through an alias: the member of an alias-qualified publish.
+        myFixture.addFileToProject(
+            "market.hgl",
+            "module examples.market\nexport publish audit(event: i64)\n",
+        )
+        myFixture.configureByText(
+            "aliased.hgl",
+            """
+            module examples.aliased
+            use examples.market as market
+            export feed seen() -> i64
+            adaptor journal serves market::audit, seen {
+                seen = count(market::audit.ev<caret>ent)
+            }
+            """.trimIndent(),
+        )
+        assertEquals("event", (resolveAtCaret().single() as HglParameter).name)
     }
 
     fun testBreadcrumbsForAdaptor() {

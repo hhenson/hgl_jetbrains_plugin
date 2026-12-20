@@ -1,0 +1,8 @@
+native impl const fn get<K, T>(store: dict<K, T>, key: K) -> result<T, error>
+native const fn _dict_get<K, T>(store: dict<K, T>, key: K) -> result<T, error>
+
+impl const fn get<K, T>(store: dict<K, T>, key: K, fallback: T) -> T {
+    let found: result<T, error> = _dict_get(store, key)
+    if is_ok(found) { return found.value }
+    return fallback
+}

@@ -183,7 +183,8 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
     val receiver = (member.parent as? HglFieldExpr)?.expr as? HglReferenceExpr ?: return null
     val binding = receiver.qualifiedName.reference?.resolve() ?: return null
     if (binding is HglEnumDecl) return HglFieldMemberReference(member, binding.enumMemberList)
-    if (binding is HglInterfaceDecl && binding.node.findChildByType(HglTypes.CHANNEL_KW) != null) {
+    if (binding is HglInterfaceDecl && (binding.node.findChildByType(HglTypes.CHANNEL_KW) != null ||
+            binding.node.findChildByType(HglTypes.PUBLISH_KW) != null)) {
         val parameters = binding.functionSignature?.parameterList.orEmpty()
         return if (parameters.isNotEmpty()) HglFieldMemberReference(member, parameters) else null
     }
