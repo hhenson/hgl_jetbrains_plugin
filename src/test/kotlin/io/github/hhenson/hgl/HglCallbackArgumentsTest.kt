@@ -2,7 +2,11 @@ package io.github.hhenson.hgl
 
 import com.intellij.codeInsight.TargetElementUtil
 import com.intellij.codeInsight.lookup.Lookup
+import com.intellij.codeInsight.lookup.LookupManager
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.project.impl.ProjectImpl
 import com.intellij.psi.util.parentOfType
+import com.intellij.testFramework.LightProjectDescriptor
 import io.github.hhenson.hgl.documentation.HglDocumentation
 import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
 import io.github.hhenson.hgl.psi.HglFunctionTypeParameter
@@ -11,6 +15,20 @@ import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglParameter
 
 class HglCallbackArgumentsTest : HglEditorFixture() {
+    // The proof test below gets a light project of its own, so no earlier test made its LookupManager.
+    private val ownProject = LightProjectDescriptor()
+    override fun getProjectDescriptor(): LightProjectDescriptor? =
+        if (name == CLOSED_PROJECT_TEST) ownProject else super.getProjectDescriptor()
+
+    override fun setUp() {
+        super.setUp()
+        // The light project is closed between tests and shared by the class. A LookupManager first
+        // requested while it is closed fails to subscribe to the project's message bus, and the
+        // platform keeps that failure: every later completion on the project rethrows it (#268).
+        // Make it while the project is open, so the order of the tests does not matter.
+        LookupManager.getInstance(project)
+    }
+
     private fun configure(body: String) {
         myFixture.configureByText("callbacks.hgl", "module callbacks\n" + body.trimIndent())
     }
@@ -397,5 +415,27 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
         """.trimIndent()
         assertNull(navigationTarget(body.replace("CALL", "co<caret>unt: 2")))
         assertDoesntContain(complete(body.replace("CALL", "<caret>")), "count")
+    }
+
+    fun testCompletionWorksAfterALookupRequestWhileTheProjectWasClosed() {
+        // What each light test's tear-down does to the shared project (ProjectManagerImpl.closeProject)
+        // and the next set-up undoes (TestProjectManager.openProject).
+        val light = project as ProjectImpl
+        WriteAction.run<Nothing> {
+            light.disposeEarlyDisposable()
+            light.setTemporarilyDisposed(true)
+        }
+        try {
+            assertTrue(project.isDisposed)
+            // Whatever the request answers while the project is closed, it must not outlive the window.
+            runCatching { LookupManager.getInstance(project) }
+        } finally {
+            light.setTemporarilyDisposed(false)
+        }
+        assertContainsElements(complete("fn relay(f: fn(count: i64) -> i64) -> i64 => f(<caret>)"), "count")
+    }
+
+    private companion object {
+        const val CLOSED_PROJECT_TEST = "testCompletionWorksAfterALookupRequestWhileTheProjectWasClosed"
     }
 }
