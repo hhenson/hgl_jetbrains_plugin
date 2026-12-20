@@ -110,8 +110,10 @@ internal class HglProjectTargets(private val project: Project, private val corou
                     (rescan to edited.toList()).also { rescan = false; edited.clear() }
                 }
                 val next = if (full) {
-                    val build = try { readAction { project.buildSettings() } }
+                    // The disposal check and the read are one read action.
+                    val build = try { readAction { if (project.isDisposed) null else project.buildSettings() } }
                         catch (_: IllegalArgumentException) { return@collect }
+                        ?: return@collect
                     appRoots = build.sourceRoots.map { base.resolve(it).normalize() }
                     caseRoots = build.caseRoots.map { base.resolve(it).normalize() }
                     val roots = build.programRootsForTests

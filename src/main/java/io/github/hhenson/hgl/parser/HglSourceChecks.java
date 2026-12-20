@@ -195,8 +195,9 @@ public final class HglSourceChecks {
     static void documentationAtEnd(PsiBuilder b) {
         // The comments after an unclosed text block are its text.
         if (Boolean.TRUE.equals(b.getUserData(UNCLOSED_AT_END))) return;
-        if (unclosedLastComment(b)) reportBefore(b, 1, UNCLOSED_COMMENT);
         for (Problem problem : commentsAfterDocumentation(b)) reportBefore(b, problem.back(), problem.message());
+        // After the others: its trivia boundary is the last token, which would trap theirs at the comment.
+        if (unclosedLastComment(b)) reportBefore(b, 1, UNCLOSED_COMMENT);
         if (documentationAt(b, -1)) reportAt(b, UNATTACHED);
     }
 

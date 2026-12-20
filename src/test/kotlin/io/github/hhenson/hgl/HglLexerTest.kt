@@ -162,6 +162,7 @@ class HglLexerTest : LexerTestCase() {
         ))
         // A quote before an escape, and two quotes before one, are text too: `"\""` and `""\""`.
         assertTokenRanges("\"\"\"\n \"\\\"\"\" x\n\"\"\"", listOf(Triple(HglTypes.STRING_LITERAL, 0, 16)))
+        assertTokenRanges("\"\"\"\n \"\"\\\"\"\" x\n\"\"\"", listOf(Triple(HglTypes.STRING_LITERAL, 0, 17)))
         // Only an escaped quote follows: nothing closes the block, which the lexer reads as an empty
         // string and an unclosed one (HglQuoteHandler).
         assertTokenRanges("\"\"\"\n \\\"\"\"", listOf(

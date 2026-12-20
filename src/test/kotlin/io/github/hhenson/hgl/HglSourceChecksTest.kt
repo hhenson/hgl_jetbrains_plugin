@@ -89,6 +89,13 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
                 .filter { it.errorDescription.contains("LEX-2") }.map { it.textOffset }
             assertEquals(comment, listOf(text.indexOf(comment)), offsets)
         }
+        // Errors for the comments after a documentation comment keep their own places before it.
+        val after = "module m\n/** doc */\n# note\n/* never closed"
+        val lines = errors(after).map { it.first }
+        assertEquals(after + ": " + lines, listOf(3, 4), lines)
+        // Inside a declaration it is reported too, besides the missing closer.
+        val inside = errors("module m\nfn f() {\n    /* never closed")
+        assertTrue(inside.toString(), inside.any { it.first == 3 && it.second.contains("LEX-2") })
         // Closed comments, including the shortest, are not errors, and a comment before the end is closed.
         for (comment in listOf("/**/", "/* a */", "/***/", "/* a **/", "/* */ # x")) {
             val found = errors("module m\nconst A: T = 1\n\n$comment")
