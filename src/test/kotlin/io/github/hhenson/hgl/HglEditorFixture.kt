@@ -1,6 +1,7 @@
 package io.github.hhenson.hgl
 
 import com.intellij.codeInsight.CodeInsightSettings
+import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.RunConfigurationProducer
 import com.intellij.psi.PsiElement
@@ -13,6 +14,16 @@ abstract class HglEditorFixture : BasePlatformTestCase() {
         val context = ConfigurationContext(leaf)
         return RunConfigurationProducer.getProducers(project).filterIsInstance<HglRunProducer<*>>()
             .mapNotNull { it.createConfigurationFromContext(context) }.single().configuration as HglRunConfiguration
+    }
+
+    override fun setUp() {
+        super.setUp()
+        // The light project is closed between tests and shared by the class. A project service first
+        // requested while it is closed (a lookup request around a tear-down) fails to subscribe to the
+        // project's message bus, and the platform keeps that failure: every later completion on the
+        // project rethrows it (#268, #273). Make LookupManager while the project is open, so the order
+        // of the tests does not matter.
+        LookupManager.getInstance(project)
     }
 
     override fun tearDown() {
