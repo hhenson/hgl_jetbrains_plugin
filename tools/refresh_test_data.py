@@ -22,6 +22,12 @@ def fenced_hgl_blocks(text):
         )
 
 
+def is_fragment(document, first_line, core_docs):
+    """A declaration fragment is a fixture in a language chapter and in core's services chapter."""
+    in_chapter = document.parent.name == "language" or document == core_docs / "services.md"
+    return bool(in_chapter and declaration.match(first_line))
+
+
 def spec_documents(spec_root):
     return sorted((spec_root / "spec").rglob("*.md"))
 
@@ -71,7 +77,7 @@ def main():
         for number, block in enumerate(fenced_hgl_blocks(document.read_text())):
             first_line = next((line for line in block.splitlines() if line.strip() and not line.startswith("#")), "")
             complete = re.search(r"^(?:module|application) ", block, re.M)
-            fragment = document.parent.name in ("language", "spec") and declaration.match(first_line)
+            fragment = is_fragment(document, first_line, core_docs)
             if complete or fragment or document == mapping:
                 if document.parent == core_docs:
                     destination = DEST / "core" / f"spec_{document.stem}-{number}.hgl"

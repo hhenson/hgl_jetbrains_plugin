@@ -181,12 +181,6 @@ class HglExamplesParsingTest : ParsingTestCase("parser", "hgl", HglParserDefinit
         val PENDING_FIXTURE_LINES: Map<String, Set<String>> = mapOf(
             // hgl_core spec/mapping.md lists the `impl fn map` candidates whole, with the bodies of the
             // T?-parameter candidates elided in prose; the compiler's own corpus lists the block as pending.
-            // `publish` is the fifth kind of interface (hgl_spec#506, SVC-3a); its grammar is #278's.
-            // Remove this entry there.
-            "spec/services-and-adaptors-4.hgl" to setOf(
-                "export publish audit(event: Event)",
-                "export publish marks(by_symbol: dict<str, f64>)",
-            ),
             "core/spec_mapping-0.hgl" to setOf("&& !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg], N>} }"),
         )
 

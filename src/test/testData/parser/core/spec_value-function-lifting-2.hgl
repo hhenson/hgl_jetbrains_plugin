@@ -1,1 +1,0 @@
-const fn nullable_probe(trigger: i64, value: f64? = 2.0) -> f64? => value

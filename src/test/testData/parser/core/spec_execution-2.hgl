@@ -1,3 +1,0 @@
-fn wired_positive(const value: list<tuple<datetime, delta<i64>>>) -> i64 {
-    positive(replay<i64>(value))
-}

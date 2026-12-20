@@ -183,10 +183,14 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
     val receiver = (member.parent as? HglFieldExpr)?.expr as? HglReferenceExpr ?: return null
     val binding = receiver.qualifiedName.reference?.resolve() ?: return null
     if (binding is HglEnumDecl) return HglFieldMemberReference(member, binding.enumMemberList)
-    if (binding is HglInterfaceDecl && (binding.node.findChildByType(HglTypes.CHANNEL_KW) != null ||
-            binding.node.findChildByType(HglTypes.PUBLISH_KW) != null)) {
+    if (binding is HglInterfaceDecl && binding.node.findChildByType(HglTypes.CHANNEL_KW) != null) {
         val parameters = binding.functionSignature?.parameterList.orEmpty()
         return if (parameters.isNotEmpty()) HglFieldMemberReference(member, parameters) else null
+    }
+    // SVC-10 item 3, SVC-52: the member by a `publish` parameter's name belongs to the adaptor that serves it.
+    if (binding is HglInterfaceDecl && binding.node.findChildByType(HglTypes.PUBLISH_KW) != null) {
+        val parameters = binding.functionSignature?.parameterList.orEmpty()
+        return if (parameters.isNotEmpty() && member.isInBodyOfAdaptorServing(binding)) HglFieldMemberReference(member, parameters) else null
     }
     val owner = if (binding is HglInjectItem) {
         val type = binding.capabilityType ?: return null
@@ -207,6 +211,13 @@ private class HglFieldMemberReference(member: HglMemberName, private val members
 
     override fun handleElementRename(newElementName: String): PsiElement =
         element.replace(HglElementFactory.createMemberName(element.project, newElementName))
+}
+
+/** The adaptor whose body holds this element serves [declaration], through its `serves` entries and any alias they use. */
+private fun PsiElement.isInBodyOfAdaptorServing(declaration: HglInterfaceDecl): Boolean {
+    val adaptor = PsiTreeUtil.getParentOfType(this, HglAdaptorDecl::class.java) ?: return false
+    if (!PsiTreeUtil.isAncestor(adaptor.block, this, false)) return false
+    return adaptor.servesClause?.servedList.orEmpty().any { it.qualifiedName.reference?.resolve() == declaration }
 }
 
 /** GEN-10. `field_types(S)` is contextual directly after `in` of `each` or `any` in a `requires`. */

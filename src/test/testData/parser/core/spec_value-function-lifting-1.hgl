@@ -1,7 +1,0 @@
-const fn total(values: list<f64>) -> f64 {
-    var sum: f64 = 0.0
-    for value in values {
-        sum += value
-    }
-    return sum
-}
