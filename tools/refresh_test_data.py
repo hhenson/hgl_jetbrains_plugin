@@ -10,7 +10,7 @@ DEST = ROOT / "src/test/testData/parser"
 CATALOGUE_SOURCE = "spec/language/errors-and-diagnostics.md"
 CATALOGUE = ROOT / "src/main/resources/io/github/hhenson/hgl/diagnostic-catalogue.tsv"
 hgl_fence = re.compile(r"^([ \t]*)```hgl\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
-declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|struct|enum|type|feed|subscribe|request|channel|adaptor) ")
+declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|struct|enum|type|feed|subscribe|request|channel|publish|adaptor) ")
 
 
 def fenced_hgl_blocks(text):
@@ -20,6 +20,12 @@ def fenced_hgl_blocks(text):
             line[len(indent):] if line.startswith(indent) else line
             for line in block.splitlines(keepends=True)
         )
+
+
+def is_fragment(document, first_line, core_docs):
+    """A declaration fragment is a fixture in a language chapter and in core's services chapter."""
+    in_chapter = document.parent.name == "language" or document == core_docs / "services.md"
+    return bool(in_chapter and declaration.match(first_line))
 
 
 def spec_documents(spec_root):
@@ -71,7 +77,7 @@ def main():
         for number, block in enumerate(fenced_hgl_blocks(document.read_text())):
             first_line = next((line for line in block.splitlines() if line.strip() and not line.startswith("#")), "")
             complete = re.search(r"^(?:module|application) ", block, re.M)
-            fragment = document.parent.name == "language" and declaration.match(first_line)
+            fragment = is_fragment(document, first_line, core_docs)
             if complete or fragment or document == mapping:
                 if document.parent == core_docs:
                     destination = DEST / "core" / f"spec_{document.stem}-{number}.hgl"

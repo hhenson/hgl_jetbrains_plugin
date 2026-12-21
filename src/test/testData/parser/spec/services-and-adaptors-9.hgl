@@ -1,0 +1,7 @@
+module examples.services.wire part provider
+
+native adaptor socket{host: str, port: i64 = 9000} serves wire {
+    start;
+    when;
+    stop;
+}

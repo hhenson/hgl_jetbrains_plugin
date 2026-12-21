@@ -443,7 +443,7 @@ type packs leave it as a new guard. If the scope lookup finds no binding,
 the parser uses an isolated grammar pass and caches the module constants
 and selective imports it finds (UNIT-2, UNIT-6). The compiler resolves what
 an import names. Hover keeps `expect` lines with the signature (SDOC-4).
-Service interfaces (`feed`, `subscribe`, `request`, `channel`), adaptors
+Service interfaces (`feed`, `subscribe`, `request`, `channel`, `publish`), adaptors
 (`adaptor`, `native adaptor`) and `bind` statements use contextual words
 remapped only where their declarations or bindings begin (LEX-10, SVC-2/10/11/30).
 `interface_reference` (`quotes{path: "venue.b"}`, `latest<f64>{path: "venue.b"}`)
@@ -451,7 +451,10 @@ is parsed in call arguments when options end the argument without a call suffix 
 Interfaces and adaptors participate in scope, Go to Declaration, Go to Symbol,
 structure view, breadcrumbs, folding, documentation comments (SDOC-1) and hover;
 `bind` appears in the structure view and resolves its target, options and path,
-and `wire.send` resolves to the served channel's parameter (SVC-32).
+and `wire.send` resolves to the served channel's parameter (SVC-32). `publish` takes one
+parameter, no result and no options (SVC-50); a client's call `audit(event)` is a statement
+that resolves like a `request`'s, and `audit.event` resolves to the parameter, which is the
+only completion after `audit.` (SVC-52).
 `burst` and `conflate` take contextual-keyword highlighting only as the unqualified
 callee of a call directly inside an adaptor's body (SVC-16); elsewhere they remain
 ordinary names.
@@ -563,6 +566,12 @@ documentation attachment):
   configuration (LEX-7): `-9223372036854775808` is accepted, while
   `-(9223372036854775808)`, `-9223372036854775808.abs()` and
   `-{mode: 1} 9223372036854775808` are rejected.
+- A text block skips an escape whole, as a string does, so `\"""` is text and
+  does not close it (LEX-25); `\\"""` closes it. A block comment that runs to the end of
+  the file (`/*` or `/**` with no `*/`) is an error at its opening
+  (LEX-2, `comment.unclosed`), also when it is inside a declaration that it
+  leaves open: that declaration's missing closer is a second error, as in the
+  compiler. The lexer still reads it as comment trivia.
 - A `"""` that nothing closes is a text block to the end of the file (LEX-25):
   one string token in the tree, with its error on the opening line. The
   whitespace and comments at the end are its text, so none of them documents

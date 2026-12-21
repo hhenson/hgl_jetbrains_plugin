@@ -52,7 +52,9 @@ TENOR_DAY = {DIGITS}"D"
 TENOR_LITERAL = {TENOR_YEAR}{TENOR_MONTH}?{TENOR_WEEK}?{TENOR_DAY}? | {TENOR_MONTH}{TENOR_WEEK}?{TENOR_DAY}? | {TENOR_WEEK}{TENOR_DAY}? | {TENOR_DAY} | {DIGITS}"B"
 NUMBER_RUN = [0-9] ( {IDENTIFIER_CONTINUE} | "." [0-9] )*
 
-TEXT_BLOCK = \"\"\" ( [^\"] | \" [^\"] | \"\" [^\"] )* \"\"\"
+// LEX-25: an escape is skipped whole, as in STRING_LITERAL, so `\"""` is text and does not close the block.
+TEXT_BLOCK_UNIT = [^\"\\] | \\ [^]
+TEXT_BLOCK = \"\"\" ( {TEXT_BLOCK_UNIT} | \" {TEXT_BLOCK_UNIT} | \"\" {TEXT_BLOCK_UNIT} )* \"\"\"
 // LEX-15: CR, LF and CRLF all end an ordinary string, escaped or not. An
 // unclosed string keeps a trailing `\` before the break (LEX-2, LEX-26 does not apply inside a string).
 STRING_LITERAL = \" ( [^\"\\\r\n] | \\ [^\r\n] )* \\? \"?

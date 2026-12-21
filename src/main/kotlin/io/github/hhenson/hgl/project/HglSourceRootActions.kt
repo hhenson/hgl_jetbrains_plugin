@@ -79,7 +79,10 @@ class HglSourceRootDecorator : ProjectViewNodeDecorator {
 /** The Project view reads hgl.json through the decorator, so it redraws when the file changes, from any editor. */
 class HglBuildFileListener : BulkFileListener {
     override fun after(events: List<VFileEvent>) {
+        // Only a real file can be hgl.json; an in-memory or archive event never touches a project.
+        if (events.none { it.fileSystem.protocol == "file" }) return
         for (project in ProjectManager.getInstance().openProjects) {
+            if (project.isDisposed) continue
             val expected = HglSourceRoots.base(project)?.resolve(HglBuildFile.NAME)?.normalize() ?: continue
             if (!touches(events, expected)) continue
             ApplicationManager.getApplication().invokeLater {

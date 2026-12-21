@@ -1,23 +1,21 @@
-module examples.services.wire
+export publish audit(event: Event)
+export feed seen() -> i64
 
-export feed heard() -> i64
-
-channel wire(send: i64) -> i64
-
-export adaptor listener serves heard {
-    heard = wire(7)
+struct Event {
+    who: str
+    what: str
 }
 
-export native adaptor socket{host: str, port: i64 = 9000} serves wire
-
-adaptor echo serves wire {
-    wire = wire.send
+struct Batch {
+    events: list<Event>
 }
 
-export fn listened() -> i64 => heard()
+channel journal_wire(send: atomic<Batch>)
 
-test stubbed {
-    bind listener
-    bind echo
-    assert eval listened() == [_, 7]
+fn batch_of(events: dict<requestor_id, Event>) -> atomic<Batch> { /* body left out */ }
+fn count_of(events: dict<requestor_id, Event>) -> i64 { /* body left out */ }
+
+export adaptor journal serves audit, seen {
+    journal_wire(batch_of(audit.event))
+    seen = count_of(audit.event)
 }

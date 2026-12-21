@@ -3,7 +3,6 @@ package io.github.hhenson.hgl
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.colors.TextAttributesKey
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.highlighting.HglDiagnosticCatalogue
 import io.github.hhenson.hgl.highlighting.HglSyntaxHighlighter
@@ -12,7 +11,7 @@ import io.github.hhenson.hgl.psi.HglTypes
 import java.io.File
 
 /** TST-12: an `expect-error` annotation is a pragma, coloured by part, and a malformed one is warned about. */
-class HglExpectErrorTest : BasePlatformTestCase() {
+class HglExpectErrorTest : HglEditorFixture() {
     private val annotation = Regex("""# expect-error\((\S+), "(.*)"\)""")
 
     private fun load(): String {

@@ -2,7 +2,46 @@ export feed ticks() -> Tick
 export subscribe quotes(symbol: str) -> f64
 export request place{timeout: duration = 5s}(order: atomic<Order>) -> response<atomic<Order>, Ack>
 
-channel fix_channel(send: Msg) -> Msg
+channel fix_channel(send: Msg) -> atomic<Msg>
+
+struct Tick {
+    symbol: str
+    price: f64
+}
+
+struct Order {
+    symbol: str
+    quantity: i64
+    price: f64
+}
+
+struct Ack {
+    accepted: bool
+}
+
+struct Sent {
+    key: tuple<requestor_id, request_id>
+    order: Order
+}
+
+struct Reply {
+    key: tuple<requestor_id, request_id>
+    ack: Ack
+}
+
+struct Msg {
+    orders: list<Sent>
+    replies: list<Reply>
+    joined: set<str>
+    left: set<str>
+    ticks: list<Tick>
+    prices: dict<str, f64>
+}
+
+fn outbound(requests: dict<tuple<requestor_id, request_id>, atomic<Order>>, keys: set<str>) -> Msg { /* body left out */ }
+fn ticks_of(msgs: atomic<list<Msg>>) -> Tick { /* body left out */ }
+fn quotes_of(msgs: atomic<list<Msg>>, keys: set<str>) -> dict<str, f64> { /* body left out */ }
+fn acks_of(msgs: atomic<list<Msg>>) -> dict<tuple<requestor_id, request_id>, result<Ack, error>> { /* body left out */ }
 
 export adaptor fix serves ticks, quotes, place {
     let msgs = burst(fix_channel(outbound(place.requests, quotes.keys)))
@@ -12,3 +51,5 @@ export adaptor fix serves ticks, quotes, place {
 }
 
 export native adaptor fix_socket{host: str, port: i64} serves fix_channel
+
+export fn strategy() -> i64 { /* an entry that calls the services; body left out */ }

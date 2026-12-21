@@ -1,7 +1,8 @@
-module examples.services.wire part provider
+export publish recent(prices: rolling_window<f64, 3>)
+export feed seen() -> i64
 
-native adaptor socket{host: str, port: i64 = 9000} serves wire {
-    start;
-    when;
-    stop;
+fn count_of(windows: dict<requestor_id, rolling_window<f64, 3>>) -> i64 { /* body left out */ }
+
+export adaptor book serves recent, seen {
+    seen = count_of(recent.prices)
 }
