@@ -182,6 +182,28 @@
           "documentation": null
         },
         {
+          "name": "service_ids",
+          "source": {
+            "module": "core",
+            "part": "service_ids",
+            "file": "<core>/native/services.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
+          "name": "services",
+          "source": {
+            "module": "core",
+            "part": "services",
+            "file": "<core>/core/services.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
           "name": "tenors",
           "source": {
             "module": "core",
@@ -204,7 +226,7 @@
             "module": "core",
             "part": null,
             "file": "<core>/core/core.hgl",
-            "line": 420,
+            "line": 422,
             "column": 14
           },
           "documentation": {

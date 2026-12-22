@@ -6,12 +6,15 @@ import subprocess
 from shutil import copyfile
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("compiler", type=Path, help="compiler checkout with a debug build of hgl")
-compiler = parser.parse_args().compiler.resolve()
+parser.add_argument("compiler", type=Path, help="pinned compiler checkout containing the example sources")
+parser.add_argument("--cli", type=Path, help="path to the release bundle's hgl (default: checkout's target/debug/hgl)")
+args = parser.parse_args()
+compiler = args.compiler.resolve()
+cli = args.cli.resolve() if args.cli else compiler / "target/debug/hgl"
 fixtures = compiler / "crates/hgl_cli/tests/fixtures"
 output = Path(__file__).resolve().parents[1] / "src/test/testData/documentation"
 export = subprocess.check_output([
-    compiler / "target/debug/hgl", "doc", fixtures / "doc", fixtures / "test_local_declarations.hgl",
+    cli, "doc", fixtures / "doc", fixtures / "test_local_declarations.hgl",
     fixtures / "doc_examples.hgl", fixtures / "doc_extraction.hgl", output / "native_property.hgl",
     "--format", "json", "--private",
 ])

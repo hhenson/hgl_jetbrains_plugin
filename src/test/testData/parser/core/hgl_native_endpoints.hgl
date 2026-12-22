@@ -302,8 +302,7 @@ Type Args:
     T: The type the endpoint carries.
 
 Args:
-    input: The endpoint asked about: an input of the node by its name, a
-        child of one, or `out`.
+    input: An input of the node or a child of one.
 
 Returns:
     True where the endpoint ticked in this cycle, or is modified as a
@@ -375,7 +374,7 @@ Examples:
     ~~~
 
 Rules:
-    END-2, END-4, END-5, END-9, TIME-3, TIME-4, TIME-5, TIME-7, TIME-10
+    END-2, END-3, END-4, END-5, END-9, TIME-3, TIME-4, TIME-5, TIME-7, TIME-9, TIME-10
 */
 export native const fn modified<T>(input: endpoint<T>) -> bool
 
@@ -427,8 +426,7 @@ Type Args:
     T: The type the endpoint carries.
 
 Args:
-    input: The endpoint read: an input of the node by its name, a child
-        of one, or `out`.
+    input: An input of the node or a child of one.
 
 Returns:
     The delta of this cycle, in the form its place takes.
@@ -502,7 +500,7 @@ Examples:
     ~~~
 
 Rules:
-    END-2, END-3, END-9, END-10, TYPE-11, TYPE-16, ERR-14, ERR-15, TIME-1, TIME-4, TIME-5, FN-16, CTRL-2
+    END-2, END-3, END-9, END-10, TYPE-11, TYPE-16, ERR-14, ERR-15, TIME-1, TIME-4, TIME-5, TIME-9, FN-16, CTRL-2
 */
 export native const fn delta_value<T>(input: endpoint<T>) -> delta<T>
 
@@ -532,8 +530,7 @@ Type Args:
     Min: The window's minimum: a count of values or a duration.
 
 Args:
-    input: The window read: an input of the node by its name, a child of
-        one, or `out`.
+    input: A window that is an input of the node or a child of one.
 
 Returns:
     The value that left the window in this cycle, as a
@@ -593,7 +590,7 @@ Examples:
     ~~~
 
 Rules:
-    END-9, END-10, TYPE-11, ERR-14, TIME-5, TIME-9, FN-16
+    END-3, END-9, END-10, TYPE-11, ERR-14, TIME-5, TIME-9, FN-16
 */
 export native const fn removed_value<V, Max, Min>(input: endpoint<rolling_window<V, Max, Min>>) -> V
 
@@ -617,6 +614,8 @@ the time is null.
 Given a `ref` parameter, `last_modified` observes the reference, not the
 endpoint it designates: nothing of that endpoint is seen through it (the
 language's TIME-10).
+
+For `out`, it observes the state before this evaluation's writes.
 
 `start` gives no temporal input to `last_modified`: it runs before any input has a
 value (the language's TIME-5).
@@ -664,7 +663,7 @@ Examples:
     ~~~
 
 Rules:
-    END-2, END-5, END-6, TIME-5, TIME-10, CTRL-2
+    END-2, END-3, END-5, END-6, TIME-5, TIME-9, TIME-10, CTRL-2
 */
 export native const fn last_modified<T>(input: endpoint<T>) -> datetime?
 
@@ -675,10 +674,7 @@ A node clears its own output, `out`. The clearing wakes the active
 subscribers of the endpoint, and a node woken by it sees the input not
 valid under `when valid([])`; `modified` of the input is false in that
 cycle. Clearing an endpoint that is already not valid is silent.
-Within one evaluation the last action decides: a value written and then
-cleared leaves the endpoint not valid, and one cleared and then written
-leaves it valid and modified. `start` neither reads nor writes `out`
-(the language's TIME-5, TIME-7).
+`start` neither reads nor writes `out` (the language's TIME-5, TIME-7).
 
 Type Args:
     T: The type the endpoint carries.
@@ -703,30 +699,6 @@ Examples:
     }
     fn observe(command: i64) -> bool => watch(clear_on_zero(command))
     assert eval observe(command: [7, 0, 0, 7]) == [true, false, _, true]
-    ~~~
-
-    Cleared and then written, the output ticks 7; written and then
-    cleared, it is not valid.
-
-    ~~~hgl
-    fn write_in_order(clear_first: bool) -> i64 {
-        inject out
-        when {
-            if clear_first {
-                invalidate(out)
-                out = 7
-            } else {
-                out = 7
-                invalidate(out)
-            }
-        }
-    }
-    fn watch(input: i64) -> bool {
-        when valid([]) { return valid(input) }
-    }
-    fn observe_order(clear_first: bool) -> bool => watch(write_in_order(clear_first))
-    assert eval write_in_order(clear_first: [true, false, true]) == [7, _, 7]
-    assert eval observe_order(clear_first: [true, false, true]) == [true, false, true]
     ~~~
 
 Rules:

@@ -3,6 +3,9 @@
 Review HGL code in CLion and RustRover with one plugin. The plugin provides
 highlighting, folding, documentation, a structure view, completion and
 navigation for `.hgl` files. Run a named test or application from its gutter icon.
+The editor highlights and completes all five service interface kinds, including
+`publish`. Compiler 2026.12.8 cannot yet parse `publish` and reports
+`services.unsupported` for the other four kinds.
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
@@ -43,12 +46,16 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 | Pin | Revision |
 | --- | --- |
 | hgl_spec | `f9641ae2be9ff461d631bc731fe0d2591f4ce88b` |
-| hgl_core | `d905f7e54fa4c59ea870267961863b4557944b40` |
-| hgl-compiler (`tools/test-compiler.pin`) | `d99fdd736abb5d2212b39174e934a5506bc5f980`, release 2026.12.6 |
+| hgl_core | `9ca7aee956c5f01b2f82aac419956220b2faf2a6` |
+| hgl-compiler (`tools/test-compiler.pin`) | `b04b05e8f0ef2dce2fe5febd56e2fc5ba0e744a9`, release 2026.12.8 |
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.36 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
-The plugin was tested with 2026.12.6; releases from 2026.12.2 on are accepted. Build probes the compiler first and stops before launching one older than 2026.12.2, naming the version to install. Run and Test probe while the compiler runs and report a version problem only if the run fails. A failure under any release other than 2026.12.6 names the tested release.
+The plugin and the tested compiler 2026.12.8 use the same hgl_core revision.
+Build probes the compiler first and stops before launching one older than
+2026.12.2, naming the version to install. Run and Test probe while the compiler
+runs and report a version problem only if the run fails. A failure under any
+other release names the tested release.
 
 Run `tools/refresh_test_data.sh` after changing the pins. The parser corpus
 includes complete modules and applications from both specifications, language
@@ -65,7 +72,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-2026.12.7.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.8.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 
