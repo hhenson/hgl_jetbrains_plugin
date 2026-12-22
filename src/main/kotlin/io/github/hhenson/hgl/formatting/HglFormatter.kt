@@ -269,7 +269,8 @@ private class Layout(root: ASTNode) {
                 child.firstChildNode != null -> {
                     val before = previous
                     if (before != null && isDefinition(before) && isDefinition(child) &&
-                        !(before.elementType == HglTypes.USE_DECL && type == HglTypes.USE_DECL)
+                        !(before.elementType == HglTypes.USE_DECL && type == HglTypes.USE_DECL) &&
+                        !(before.elementType in APPLICATION_STATEMENTS && type in APPLICATION_STATEMENTS)
                     ) {
                         groupStartWithoutBlank(before, child)?.let { lineOf(it).insertBlank = true }
                     }
@@ -441,7 +442,19 @@ private class Layout(root: ASTNode) {
         if (top != null && top.kind != HglTypes.LBRACE) return base
         val before = previousSignificant(leafBefore(line.start))
         val continued = afterBackslash(line) || (before >= 0 && cannotEndLine(before))
-        return base + if (continued) HglFormatter.INDENT else 0
+        // As in [codeIndent], a line of a switch arm that began above takes one step, continued or not.
+        return base + if (continued || (before >= 0 && inSwitchArm(before, top))) HglFormatter.INDENT else 0
+    }
+
+    /** True when [index] lies in a `case` or `default` arm of the innermost block. */
+    private fun inSwitchArm(index: Int, top: Open?): Boolean {
+        val limit = top?.offset ?: -1
+        var node: ASTNode? = leaves[index].treeParent
+        while (node != null && node.startOffset > limit) {
+            if (node.elementType == HglTypes.SWITCH_CASE || node.elementType == HglTypes.SWITCH_DEFAULT) return true
+            node = node.treeParent
+        }
+        return false
     }
 
     /**
@@ -613,6 +626,10 @@ private class Layout(root: ASTNode) {
     companion object {
         private const val BYTE_ORDER_MARK = '\uFEFF'
         private val CLOSING = Regex("[ \\t]*\"\"\"")
+
+        /** An application's statements between and after its declarations: they are not definitions (SVC-11, UNIT-14). */
+        private val APPLICATION_STATEMENTS =
+            setOf(HglTypes.BIND_STATEMENT, HglTypes.INJECT_DECL, HglTypes.STORE_CALL, HglTypes.RUN_STATEMENT)
 
         /** Tokens after which a line cannot end its declaration or statement. */
         private val CONTINUING = setOf(

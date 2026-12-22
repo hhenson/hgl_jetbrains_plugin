@@ -87,7 +87,9 @@ class HglRunConfiguration(project: Project, private val runType: HglRunType) :
             extraRootField.text = configuration.extraRoot
         }
         override fun applyEditorTo(configuration: HglRunConfiguration) {
-            configuration.selector = selectorField.text.trim()
+            val selector = selectorField.text.trim()
+            if (selector != configuration.selector) configuration.forgetSourceFilter()
+            configuration.selector = selector
             configuration.extraRoot = extraRootField.text.trim()
         }
     }
@@ -95,6 +97,15 @@ class HglRunConfiguration(project: Project, private val runType: HglRunType) :
     private fun configuredRoots(settings: HglBuild) = if (runType is HglTestType) settings.programRootsForTests else settings.sourceRoots
 
     private fun rootPlan(settings: HglBuild) = HglRunRoots.plan(project, configuredRoots(settings), sourcePath, extraRoot)
+
+    /**
+     * The recorded file belongs to the declaration the selector was taken from, and it restricts the run to that
+     * file. Another selector leaves it behind. With no roots configured the file is the program, so it stays.
+     */
+    private fun forgetSourceFilter() {
+        val settings = try { project.buildSettings() } catch (_: IllegalArgumentException) { return }
+        if (configuredRoots(settings).isNotEmpty()) sourcePath = ""
+    }
 
     /** Keeps the folder the run needs when the roots miss its file, so a re-run passes the same one. */
     internal fun recordExtraRoot() {
@@ -129,9 +140,9 @@ class HglRunConfiguration(project: Project, private val runType: HglRunType) :
             .withParameters(runType.command)
             .withParameters(selector, "--target", "hgraph")
             .withWorkDirectory(project.basePath)
-        if (runType is HglTestType && settings.programRootsForTests.isNotEmpty()) {
-            val scopes = if (sourcePath.isNotBlank()) listOf(sourcePath) else settings.testRoots
-            for (path in scopes) command.addParameters("--test-path", path)
+        // Without a file the name alone selects the test, wherever the roots hold it.
+        if (runType is HglTestType && settings.programRootsForTests.isNotEmpty() && sourcePath.isNotBlank()) {
+            command.addParameters("--test-path", sourcePath)
         }
         if (debugBuild != null) command.addParameters("--debug-build", debugBuild.toString())
         else if (settings.buildDir.isNotBlank()) command.addParameters("--keep", settings.buildDir)

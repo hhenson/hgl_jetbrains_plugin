@@ -7,8 +7,11 @@ import com.intellij.execution.executors.DefaultDebugExecutor
 import com.intellij.execution.lineMarker.RunLineMarkerContributor
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.openapi.components.service
+import com.intellij.openapi.options.SettingsEditor
+import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.debug.HglDebugRunner
 import io.github.hhenson.hgl.debug.HglLineBreakpoint
 import io.github.hhenson.hgl.psi.HglFile
@@ -19,6 +22,7 @@ import io.github.hhenson.hgl.run.HglRunGutter
 import io.github.hhenson.hgl.run.HglTestProducer
 import io.github.hhenson.hgl.run.HglTestSettings
 import org.jdom.Element
+import javax.swing.JTextField
 
 class HglRunGutterTest : HglEditorFixture() {
     private fun atCaret(source: String): PsiElement {
@@ -27,6 +31,49 @@ class HglRunGutterTest : HglEditorFixture() {
     }
 
     private val marker get() = RunLineMarkerContributor.EXTENSION.allForLanguage(HglLanguage).filterIsInstance<HglRunGutter>().single()
+
+    /** Types [selector] into the configuration's editor and applies it. */
+    private fun edit(configuration: HglRunConfiguration, selector: String) {
+        @Suppress("UNCHECKED_CAST")
+        val editor = configuration.configurationEditor as SettingsEditor<HglRunConfiguration>
+        try {
+            val component = editor.component
+            editor.resetFrom(configuration)
+            UIUtil.findComponentsOfType(component, JTextField::class.java).single { it.text == configuration.selector }.text = selector
+            editor.applyTo(configuration)
+        } finally {
+            Disposer.dispose(editor)
+        }
+    }
+
+    fun testAnEditedSelectorLeavesTheRecordedFileBehind() {
+        val test = runConfigurationAt(atCaret("module m\ntest <caret>a {}"))
+        val application = runConfigurationAt(atCaret("application demo.<caret>one"))
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        try {
+            settings.loadState(HglTestSettings.Options("hgl", "lib"))
+            val recorded = test.sourcePath
+            edit(test, "m::a")
+            assertEquals("an unchanged name keeps its file", recorded, test.sourcePath)
+            assertTrue("--test-path" in test.commandLine().parametersList.list)
+            edit(test, "n::b")
+            assertEquals(listOf("test", "--test", "n::b", "--target", "hgraph", "--", "lib"), test.commandLine().parametersList.list)
+            // An application's old file would still decide which folder the run adds.
+            edit(application, "demo.two")
+            assertEquals("", application.sourcePath)
+        } finally {
+            settings.loadState(before)
+        }
+    }
+
+    fun testAnEditedSelectorWithNoRootsStillPassesTheProgram() {
+        val configuration = runConfigurationAt(atCaret("module m\ntest <caret>a {}"))
+        val recorded = configuration.sourcePath
+        edit(configuration, "m::b")
+        assertEquals(listOf("test", "--test", "m::b", "--target", "hgraph", "--", recorded),
+            configuration.commandLine().parametersList.list)
+    }
 
     fun testDebuggerCopyUsesHglWithoutBecomingAProjectModuleOrTest() {
         val copy = myFixture.addFileToProject("build/debug-sources/core.hgl.source", "module bundled\ntest example { assert true }")

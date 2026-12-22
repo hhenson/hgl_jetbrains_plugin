@@ -11,6 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import java.io.IOException
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
 
@@ -66,7 +67,11 @@ internal class HglBuildFile(private val project: Project) {
         val file = file() ?: return null
         val stamp = file.modificationStamp
         cached?.let { if (it.file == file && it.stamp == stamp) return it.build }
-        val build = decode(VfsUtil.loadText(file))
+        // Callers handle one failure for settings that cannot be used, whether unreadable or invalid.
+        val text = try { VfsUtil.loadText(file) } catch (error: IOException) {
+            throw IllegalArgumentException("Cannot read $NAME: ${error.message}", error)
+        }
+        val build = decode(text)
         cached = Snapshot(file, stamp, build)
         return build
     }

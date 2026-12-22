@@ -155,6 +155,11 @@ class HglHoverTest : TestCase() {
         "side != other" to "true bool",
         """name == "a\"b"""" to "true bool",
         """name + "!" + label""" to """"a\"b!é" str""",
+        // LEX-7: the least i64 is written as a minus on 2^63.
+        "-9223372036854775808" to "-9223372036854775808 i64",
+        "-9_223_372_036_854_775_808 < 0" to "true bool",
+        "least == -9223372036854775808" to "true bool",
+        "price > - 9223372036854775808" to "true bool",
         // The right side is not read when the left one decides.
         "flag || missing" to "true bool",
         "!flag && missing" to "false bool",
@@ -207,6 +212,10 @@ class HglHoverTest : TestCase() {
         "" to "incomplete",
         "-".repeat(100_000) + "price" to "an expression this long",
         "most + 1" to "numeric.out_of_range",
+        "9223372036854775808" to "does not fit in i64",
+        "-(9223372036854775808)" to "does not fit in i64",
+        "price - 9223372036854775808" to "does not fit in i64",
+        "- -9223372036854775808" to "numeric.out_of_range",
         "-least" to "numeric.out_of_range",
         "least // -1" to "numeric.out_of_range",
         "price // 0" to "numeric.division_by_zero",

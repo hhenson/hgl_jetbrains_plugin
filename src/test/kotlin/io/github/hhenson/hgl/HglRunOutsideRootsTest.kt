@@ -114,6 +114,17 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
             listOf("--", "src", "cases", "examples"), configuration.commandLine().parametersList.list)
     }
 
+    fun testATestNamedWithoutItsFileIsNotRestrictedToTheTestRoots() {
+        val file = source("src/m.hgl", "module m\ntest a { assert true }\ntest b { assert true }\n")
+        roots("src", tests = listOf("cases"))
+        val configuration = runConfigurationAt(leaf(file, "a {"))
+        // As the editor leaves it for another name: an inline test of a source root must still be selected.
+        configuration.selector = "m::b"
+        configuration.sourcePath = ""
+        assertEquals(listOf("test", "--test", "m::b", "--target", "hgraph") + keep + listOf("--", "src", "cases"),
+            configuration.commandLine().parametersList.list)
+    }
+
     fun testWithNoEnclosingRootTheRunIsRefusedWithAMessage() {
         val file = source("scratch/notes.hgl", "module unrelated.name\ntest lonely { assert true }\n")
         roots("src")
