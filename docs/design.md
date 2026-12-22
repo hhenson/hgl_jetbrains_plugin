@@ -236,9 +236,12 @@ The HGL Test configuration accepts the CLI’s documentation example identities,
 including module and part headers, members and numbered overloads. Each
 selector is passed to `--test` as one argument. With configured roots, the
 gutter also passes the declaration file to `--test-path`. That file belongs to
-the selector it was taken with: the editor clears it when the selector changes
-and roots are configured, and the name alone then selects the test, with no
-`--test-path`. With no roots the file is the program and stays. A named test
+the selector it was taken with: under another selector, with roots configured,
+the run ignores it and the name alone selects the test, with no `--test-path`.
+With no roots the file is the program and stays. The extra source root found for
+the file leaves with it: the editor clears the field when the selector changes,
+and keeps a root the user wrote. The editor reads no build settings, so an edit
+made while they are unreadable counts once they are repaired. A named test
 that ends with exit 0 and no case (TST-15), as after its test moved to another
 file, is reported as a runner error.
 
