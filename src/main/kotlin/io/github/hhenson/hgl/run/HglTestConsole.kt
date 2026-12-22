@@ -30,11 +30,8 @@ import com.intellij.psi.search.GlobalSearchScope
 import java.io.File
 import javax.swing.JComponent
 
-private data class SourceLocation(val path: String, val line: String, val column: String?)
+private data class SourceLocation(val path: String, val line: String, val column: String)
 
-private val positionedLocation = Regex("""^(.*):(\d+):(\d+): """)
-private val reportedLocation = Regex("""^reported \S+ at (.*):(\d+):(\d+), not expected""")
-private val expectedLocation = Regex("""^expected \S+ on line (\d+) of (.*): not reported$""")
 private val encodedLocation = Regex("""^(.*):(\d+):(\d+)$""")
 private val renderedHeading = Regex("""^(error|warning|note|help|bug)(\[[^\]]*])?:""")
 private val renderedPrimary = Regex("""^\s*┌─ (.*):(\d+):(\d+)\s*$""")
@@ -91,30 +88,31 @@ private class RenderedErrorLocation {
     }
 }
 
-private fun diagnosticLocation(detail: String): SourceLocation? {
-    reportedLocation.find(detail)?.let {
-        return SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3])
-    }
-    expectedLocation.find(detail)?.let {
-        return SourceLocation(it.groupValues[2], it.groupValues[1], null)
-    }
-    return positionedLocation.find(detail)?.let { SourceLocation(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }
+/** [path] as a command run in the project directory reads it. */
+private fun projectFile(project: Project, path: String): File? {
+    val written = File(path)
+    return if (written.isAbsolute) written else File(project.basePath ?: return null, path)
 }
 
-private fun failureUrl(project: Project, location: SourceLocation): String? {
-    val reported = File(location.path)
-    val path = if (reported.isAbsolute) reported else File(project.basePath ?: return null, reported.path)
-    return "hgl://${path.path}:${location.line}:${location.column ?: "1"}"
-}
+private fun failureUrl(file: File, line: Any, column: Any) = "hgl://${file.path}:$line:$column"
 
+/**
+ * The source action of a failed case: the first place in its details that names a file, read as the console
+ * reads them, since a path or message may hold a `:1:2` of its own. A line with a column wins over an unmet
+ * expectation, which names only a line.
+ */
 private fun failureLocation(project: Project, details: List<String>): String? {
-    var expected: SourceLocation? = null
+    var expected: String? = null
     for (detail in details) {
-        val location = diagnosticLocation(detail) ?: continue
-        if (location.column != null) return failureUrl(project, location)
-        if (expected == null) expected = location
+        // The console's patterns expect the indent the details were printed with.
+        val (written, file) = writtenLocations("    $detail").firstNotNullOfOrNull { written ->
+            projectFile(project, written.path)?.takeIf { it.isFile }?.let { written to it }
+        } ?: continue
+        val url = failureUrl(file, written.line, written.column ?: 1)
+        if (written.column != null) return url
+        if (expected == null) expected = url
     }
-    return expected?.let { failureUrl(project, it) }
+    return expected
 }
 
 internal class HglTestConsole(configuration: RunConfiguration, executor: Executor) :
@@ -168,6 +166,8 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
     } catch (_: IllegalArgumentException) {
         false
     }
+    /** The test this run names; a suite, which may hold none, has no name. */
+    private val namedTest = (properties.configuration as? HglRunConfiguration)?.takeIf { it.type is HglTestType }?.selector
     private var sawCase = false
     private var reportedFailure = false
     private var reportedSkip = false
@@ -227,8 +227,12 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
         if (line.isNotEmpty()) consumeLine()
         finishCase()
         renderedLocation.finish()
-        if (exitCode == 1 && !reportedFailure || exitCode == 2 && !reportedFailure && !reportedSkip) {
-            val name = "hgl test"
+        // The compiler succeeds when it selects no case (TST-15), but a named test that did not run is a problem.
+        val unmatched = namedTest.takeIf { exitCode == 0 && !sawCase }
+        if (unmatched != null) {
+            reportRunnerError("No case was selected, so $unmatched did not run. Check the name, and that the HGL " +
+                "source or test roots hold its module. If the test moved to another file, run it from its gutter icon.", null)
+        } else if (exitCode == 1 && !reportedFailure || exitCode == 2 && !reportedFailure && !reportedSkip) {
             val diagnostic = stderr.toString().trim().ifBlank { "Compiler exited with code $exitCode. See the console output." }
             val missingOption = listOf("--test-path", "--integration-only").firstOrNull { "unexpected argument '$it'" in diagnostic }
             val message = when {
@@ -237,11 +241,18 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
                     "$diagnostic\n\nNo project source roots are configured. To include a library, open Test Results options → Configure HGL Test Roots…"
                 else -> diagnostic
             }
-            val location = renderedLocation.location?.let { failureUrl(hglProject, it) }
-            processor.onTestStarted(TestStartedEvent(name, location))
-            processor.onTestFailure(TestFailedEvent(name, message, null, true, null, null))
-            processor.onTestFinished(TestFinishedEvent(name, null as Long?))
+            val location = renderedLocation.location?.let { found ->
+                projectFile(hglProject, found.path)?.let { failureUrl(it, found.line, found.column) }
+            }
+            reportRunnerError(message, location)
         }
+    }
+
+    private fun reportRunnerError(message: String, location: String?) {
+        val name = "hgl test"
+        processor.onTestStarted(TestStartedEvent(name, location))
+        processor.onTestFailure(TestFailedEvent(name, message, null, true, null, null))
+        processor.onTestFinished(TestFinishedEvent(name, null as Long?))
     }
 
     companion object {

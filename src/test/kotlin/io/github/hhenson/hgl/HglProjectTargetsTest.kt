@@ -3,6 +3,7 @@ package io.github.hhenson.hgl
 import com.intellij.execution.RunManager
 import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.RuntimeConfigurationError
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.roots.ModuleRootModificationUtil
@@ -110,6 +111,8 @@ class HglProjectTargetsTest : HglEditorFixture() {
         val added = part("indexed/new/rates.hgl", "three")
         part("excluded/new/rates.hgl", "four")
         assertFalse(targets.isCurrent)
+        // A Run builds its command on the UI thread; the source tree may not be walked there (filesUnder checks).
+        assertTrue(ApplicationManager.getApplication().isDispatchThread)
         assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
 
         known(added)
@@ -134,5 +137,31 @@ class HglProjectTargetsTest : HglEditorFixture() {
         val roots = listOf(base.resolve("parts"))
         assertEquals(listOf(whole.toString(), part.toString()).sorted(), targets.moduleSources("rates", roots))
         assertEquals(listOf(only.toString()), targets.moduleSources("solo", roots))
+        // The debug runner asks from a background thread.
+        assertEquals(listOf(only.toString()),
+            ApplicationManager.getApplication().executeOnPooledThread<List<String>> { targets.moduleSources("solo", roots) }.get())
+    }
+
+    fun testDiscoveryRescansAfterSettingsThatCouldNotBeRead() {
+        val base = Path.of(project.basePath!!)
+        fun known(path: Path) = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path))
+        val source = Files.createDirectory(base.resolve("src")).resolve("prices.hgl")
+        Files.writeString(source, "module prices\ntest one { assert true }")
+        val config = base.resolve(HglBuildFile.NAME)
+        val text = HglBuildFile.encode(HglBuild())
+        Files.writeString(config, text)
+        val sourceFile = known(source)
+        known(config)
+        // The IDE has not noticed that the file is gone and never read it, so reading it fails.
+        Files.delete(config)
+        val targets = project.service<HglProjectTargets>()
+        targets.start()
+        PlatformTestUtil.waitWithEventsDispatching("The unreadable settings were not reported", { targets.failedReads > 0 }, 10)
+        Files.writeString(config, text)
+        // Only an edited body: discovery reads everything again only because the failed scan is still pending.
+        WriteCommandAction.runWriteCommandAction(project) { VfsUtil.saveText(sourceFile, "module rates\ntest one { assert true }") }
+        PlatformTestUtil.waitWithEventsDispatching("Discovery stopped after the failed read", {
+            RunManager.getInstance(project).allSettings.any { it.name == "rates — Tests" }
+        }, 10)
     }
 }

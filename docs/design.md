@@ -235,7 +235,15 @@ in an IDE Run configuration.
 The HGL Test configuration accepts the CLI’s documentation example identities,
 including module and part headers, members and numbered overloads. Each
 selector is passed to `--test` as one argument. With configured roots, the
-gutter also passes the declaration file to `--test-path`.
+gutter also passes the declaration file to `--test-path`. That file belongs to
+the selector it was taken with: under another selector, with roots configured,
+the run ignores it and the name alone selects the test, with no `--test-path`.
+With no roots the file is the program and stays. The extra source root found for
+the file leaves with it: the editor clears the field when the selector changes,
+and keeps a root the user wrote. The editor reads no build settings, so an edit
+made while they are unreadable counts once they are repaired. A named test
+that ends with exit 0 and no case (TST-15), as after its test moved to another
+file, is reported as a runner error.
 
 The Project and editor-tab menus offer separate ordinary and integration test
 actions. Each saves the selected file or recursive folder and its test kind
@@ -295,7 +303,8 @@ error without a location, or one followed by another diagnostic, leaves the
 runner error without a source action. A failed case's
 positioned assertion or unexpected-rejection diagnostic supplies the IDE source
 action; an unmet expectation supplies its line when no positioned diagnostic
-exists. Navigation preserves the written path through linked source roots and
+exists. The details are read as the console links read them, taking the first
+place that names an existing file, inside the project or not. Navigation preserves the written path through linked source roots and
 translates the compiler's Unicode-scalar column to a UTF-16 document offset.
 Applications keep their ordinary Run console.
 
@@ -727,7 +736,8 @@ A line takes one step (four spaces) per enclosing brace, parenthesis, bracket or
 generic list opened on an earlier line, counted once per opening line. In a block
 or at top level, a line inside a node that began on an earlier line continues it
 (LEX-5) and takes one more step: `requires`, `expect`, `=>`, `->` and continued
-operators. `else` and a body's brace on their own line keep the header's indent.
+operators. A `case` or `default` arm is such a node, so Enter after one of its
+statements takes the same step. `else` and a body's brace on their own line keep the header's indent.
 A continuation aligned under a token of the line above, such as a table of
 expected values or a trailing comment, moves with that line instead, unless a
 tab after either line's indent makes the columns move unevenly.
@@ -741,7 +751,8 @@ any line of such a token, its line break included, formats the token and its fir
 line whole; a selection's end is exclusive. Runs of blank lines collapse to one,
 and a selection touching a run formats it whole. Top-level definitions are
 separated by one blank line, placed before any comments above the next one;
-consecutive imports and the file header are left as written. An added line
+consecutive imports, an application's consecutive statements (`bind`, `inject`,
+store calls and run statements) and the file header are left as written. An added line
 break copies the source's first line break (LEX-15). Two breaks never join into
 one CRLF: after a lone CR a run keeps a blank line whose break starts with CR,
 or else its first line's spaces, and an added LF goes before a lone CR. Tests
@@ -767,7 +778,9 @@ The IDE discovers applications in the source roots and test modules in the
 test roots (source roots by default). With no configured roots it uses indexed
 HGL sources under the project directory. Saving a source file updates its header. A path or source-root
 change rebuilds the catalog. A module suite run before the catalog catches up reads current headers
-from disk within the same roots or project scope, so excluded parts stay out. Generated Run/Debug configurations live in the
+from disk within the same roots or project scope, so excluded parts stay out. A Run builds its
+command on the UI thread, so that walk runs on a background thread under a cancellable progress dialog.
+An `hgl.json` that cannot be read counts as invalid settings; discovery keeps the rescan for the next change. Generated Run/Debug configurations live in the
 IDE workspace. Removing a declaration retires its generated entry.
 
 A module selection passes one `--test-path` per module part. A project

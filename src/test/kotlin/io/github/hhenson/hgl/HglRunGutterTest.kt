@@ -28,6 +28,45 @@ class HglRunGutterTest : HglEditorFixture() {
 
     private val marker get() = RunLineMarkerContributor.EXTENSION.allForLanguage(HglLanguage).filterIsInstance<HglRunGutter>().single()
 
+    fun testAnEditedSelectorLeavesTheRecordedFileBehind() {
+        val test = runConfigurationAt(atCaret("module m\ntest <caret>a {}"))
+        val application = runConfigurationAt(atCaret("application demo.<caret>one"))
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        try {
+            settings.loadState(HglTestSettings.Options("hgl", "lib"))
+            val recorded = test.sourcePath
+            edit(test, "m::a")
+            val unchanged = test.commandLine().parametersList.list
+            assertEquals("an unchanged name keeps its file", recorded, unchanged[unchanged.indexOf("--test-path") + 1])
+            edit(test, "n::b")
+            assertEquals(listOf("test", "--test", "n::b", "--target", "hgraph", "--", "lib"), test.commandLine().parametersList.list)
+            // Back under its own name the file applies again.
+            edit(test, "m::a")
+            assertEquals(unchanged, test.commandLine().parametersList.list)
+            // A configuration saved without the file's selector took it for the selector it has.
+            val saved = Element("configuration")
+            test.writeExternal(saved)
+            saved.getChildren("option").removeIf { it.getAttributeValue("name") == "sourceSelector" }
+            val older = (test.factory!!.createTemplateConfiguration(project) as HglRunConfiguration).apply { readExternal(saved) }
+            edit(older, "n::b")
+            assertFalse("--test-path" in older.commandLine().parametersList.list)
+            edit(application, "demo.two")
+            assertEquals(listOf("run", "--application", "demo.two", "--target", "hgraph", "--", "lib"),
+                application.commandLine().parametersList.list)
+        } finally {
+            settings.loadState(before)
+        }
+    }
+
+    fun testAnEditedSelectorWithNoRootsStillPassesTheProgram() {
+        val configuration = runConfigurationAt(atCaret("module m\ntest <caret>a {}"))
+        val recorded = configuration.sourcePath
+        edit(configuration, "m::b")
+        assertEquals(listOf("test", "--test", "m::b", "--target", "hgraph", "--", recorded),
+            configuration.commandLine().parametersList.list)
+    }
+
     fun testDebuggerCopyUsesHglWithoutBecomingAProjectModuleOrTest() {
         val copy = myFixture.addFileToProject("build/debug-sources/core.hgl.source", "module bundled\ntest example { assert true }")
         assertInstanceOf(copy, HglFile::class.java)
