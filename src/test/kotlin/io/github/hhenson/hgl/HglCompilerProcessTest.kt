@@ -222,20 +222,25 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         assertFalse(failure.summary, "unexpected argument" in failure.summary)
     }
 
-    fun testTestedCompilerBuildNamesAKnownCoreSkewOnce() {
-        if (SystemInfo.isWindows || HglCompatibility.core == HglCompatibility.testedCore) return
+    fun testTestedCompilerBuildReportsCoreSkewOnlyWhenPinsDiffer() {
+        if (SystemInfo.isWindows) return
         compiler(tested, "echo 'error: type mismatch' >&2\nexit 1")
         val output = Recorder()
         val failure = buildFailure(output)
         val message = failure.message.orEmpty()
         assertFalse(message, "Version mismatch" in message)
+        assertEquals("hgl build exited with code 1.", failure.summary)
+        if (HglCompatibility.core == HglCompatibility.testedCore) {
+            assertFalse(output.text, "Core skew" in output.text)
+            assertFalse(message, "Core skew" in message)
+            return
+        }
         val core = "bundles hgl_core ${HglCompatibility.testedCore.take(7)}"
         // Once in the view, once in the notification, and not again in the summary.
         assertEquals(output.text, 1, Regex("Core skew").findAll(output.text).count())
         assertEquals(output.text, 1, Regex(Regex.escape(core)).findAll(output.text).count())
         assertTrue(output.text, "which hgl ${HglCompatibility.tested} (hgraph ${HglCompatibility.testedHgraph}) does not report" in output.text)
         assertEquals(message, 1, Regex("Core skew").findAll(message).count())
-        assertEquals("hgl build exited with code 1.", failure.summary)
     }
 
     fun testOnlyAVersionThatWasReadIsKept() {
@@ -281,8 +286,8 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         system.await { "hgl 2099.1.1 (hgraph 9.9.9), newer than tested" in it }
     }
 
-    fun testFailedRunWithTheTestedCompilerNamesAKnownCoreSkew() {
-        if (SystemInfo.isWindows || HglCompatibility.core == HglCompatibility.testedCore) return
+    fun testFailedRunWithTheTestedCompilerReportsCoreSkewOnlyWhenPinsDiffer() {
+        if (SystemInfo.isWindows) return
         val driver = compiler(tested, "echo 'error: type mismatch' >&2\nexit 1")
         val command = GeneralCommandLine(driver.path, "run").withWorkDirectory(base)
         assertNotNull(HglCompilerVersion.of(command).release)
@@ -290,7 +295,8 @@ class HglCompilerProcessTest : HglFakeCompilerFixture() {
         val (_, system) = console(handler)
         HglProcessWatch.attach(handler, handler.process, command, project)
         handler.startNotify()
-        system.await { "Core skew" in it }
+        handler.waitFor()
+        assertEquals(system.text, HglCompatibility.core != HglCompatibility.testedCore, "Core skew" in system.text)
         assertFalse(system.text, "Version mismatch" in system.text)
     }
 

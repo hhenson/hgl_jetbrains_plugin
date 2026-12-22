@@ -1,0 +1,72 @@
+module core part service_ids
+
+/**
+The identity the run gives one client of a `request` or a `publish`.
+
+No two clients in a run share an id, even after one leaves. A `publish`
+client that leaves and rejoins while still built keeps its id. The
+adaptor reads published values under this key. For a request, the key
+is the pair of this id and the `request_id`, in that order.
+
+Compare two client ids with `==` or `!=`, use one as a dictionary key
+or set element, or write it with `convert<str>`. The implementation
+chooses the text. Two client ids give equal text exactly when they
+are equal. There is no other conversion, constructor, literal, order
+or arithmetic.
+
+Examples:
+    A set of clients and a set of requests have distinct types.
+
+    ~~~hgl
+    const fn empty_set<T>() -> set<T> => {,}
+    assert type(empty_set<requestor_id>()) != type(empty_set<request_id>())
+    ~~~
+
+    Only the run supplies a client id, so this example needs an adaptor.
+
+    ~~~hgl no-run
+    const fn client_label(client: requestor_id) -> str => convert<str>(client)
+    ~~~
+
+Rules:
+    CSVC-6, CSVC-14, CSVC-23, CSVC-43, CSVC-44, CSVC-45, OPS-2,
+    OPS-4, SVC-9, TYPE-1, TYPE-18, NATIVE-6
+*/
+export native type requestor_id
+
+/**
+The identity the run gives one request when its client sends it.
+
+No two requests of one client share an id, even if their values are
+equal or the first has already been answered. Across clients use the
+whole key, `tuple<requestor_id, request_id>`.
+
+Compare two request ids with `==` or `!=`, use one as a dictionary key
+or set element, or write it with `convert<str>`. The implementation
+chooses the text. Two request ids give equal text exactly when they
+are equal. There is no other conversion, constructor, literal, order
+or arithmetic.
+
+Examples:
+    The adaptor reads outstanding requests under both ids together.
+
+    ~~~hgl
+    const fn pending<K>() -> dict<K, i64> => {:}
+    assert convert<str>(type(pending<tuple<requestor_id, request_id>>())) ==
+        "dict<tuple<requestor_id, request_id>, i64>"
+    ~~~
+
+    For one client's requests, compare their ids directly. Only the run
+    supplies them, so this example needs an adaptor.
+
+    ~~~hgl no-run
+    const fn same_request(a: request_id, b: request_id) -> bool => a == b
+    ~~~
+
+Rules:
+    CSVC-6, CSVC-14, CSVC-23, OPS-2, OPS-4, SVC-9, TYPE-1, TYPE-18, NATIVE-6
+*/
+export native type request_id
+
+native impl const fn convert(value: requestor_id) -> str
+native impl const fn convert(value: request_id) -> str

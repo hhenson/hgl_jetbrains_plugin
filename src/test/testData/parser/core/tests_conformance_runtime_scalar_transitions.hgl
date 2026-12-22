@@ -145,43 +145,6 @@ test an_active_invalidation_wakes_the_node_without_a_data_tick {
     )  ==        ["data tick", "data invalid", _, "data tick", "other tick"]
 }
 
-enum WriteOrder { clear_then_publish, publish_then_clear }
-
-fn write_in_order(order: WriteOrder) -> i64 {
-    inject out
-    when {
-        if order == .clear_then_publish {
-            invalidate(out)
-            out = 7
-        } else {
-            out = 7
-            invalidate(out)
-        }
-    }
-}
-
-fn validity_after_writes(order: WriteOrder) -> bool => watch(write_in_order(order))
-
-/**
-The final write in one evaluation decides whether a scalar output is valid.
-Start with a publication. Reverse the order to end invalid, then recover.
-The validity observer also reports the transition that emits no payload.
-
-Rules:
-    END-4
-
-Status:
-    agreed
-*/
-test the_last_write_decides_validity {
-    assert eval write_in_order(
-        order: [.clear_then_publish, .publish_then_clear, .clear_then_publish]) ==
-        [7, _, 7]
-    assert eval validity_after_writes(
-        order: [.clear_then_publish, .publish_then_clear, .clear_then_publish]) ==
-        [true, false, true]
-}
-
 fn write_twice(value: i64) -> i64 {
     inject out
     when {

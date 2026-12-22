@@ -10,6 +10,8 @@ module core
 # hgl/native/endpoints.hgl, the list operations in hgl/native/lists.hgl
 # and a tenor's in hgl/native/tenors.hgl. The calendar, the rolling rule
 # and the candidates that move a date are in hgl/core/calendar.hgl.
+# The types in spec/services.md are in hgl/core/services.hgl and
+# hgl/native/services.hgl.
 
 /**
 The outcome of a full comparison, `a <=> b`: less, equivalent, greater or unordered.
@@ -2742,6 +2744,7 @@ other candidates. A call with no matching candidate rejects.
 | `date` | `datetime` |
 | `datetime` | `date` |
 | `tenor` | `str` |
+| `requestor_id`, `request_id` | `str` |
 | `Type` | `str` |
 | A list, a set, a dictionary, a tuple, a struct | `str` |
 | A list, set or dictionary delta | `str` |
@@ -2805,6 +2808,7 @@ Returns:
     | `date` to `datetime` | The start of that date, in UTC |
     | `datetime` to `date` | The date of the instant, in UTC |
     | `tenor` to `str` | Its text, in its largest units, a unit whose count is zero not written, and `-` before the units of a count below zero: `1Y6M`, `2W`, `0D`, `1M-1D` |
+    | `requestor_id` or `request_id` to `str` | The implementation's text. Two ids of one type give equal text exactly when they are equal |
     | `Type` to `str` | Its canonical diagnostic spelling: `list<i64, 2>`, `dict<str, f64>`, `i64?`, a struct by its name (TYPE-18, FMT-5) |
     | A list, a set, a dictionary, a tuple or a struct to `str` | The value as a program writes it, a `str` among its parts in quotes: `[1, 2]`, `{1, 2}`, `{"a": 1}`, `(1, "a")`, `Point(x: 1.0, y: 2.0)` |
     | A list, set or dictionary delta to `str` | Its TYPE-16 constructor, omitting empty or null properties (FMT-5) |
@@ -2895,6 +2899,13 @@ Examples:
     assert eval round_by(price: [1.5, _, _], mode: [_, .ceiling, .floor]) == [1, 2, 1]
     ~~~
 
+    Only the run supplies ids, so these calls need an adaptor.
+
+    ~~~hgl no-run
+    const fn describe(client: requestor_id, sent: request_id) -> tuple<str, str> =>
+        (convert<str>(client), convert<str>(sent))
+    ~~~
+
     Proposed (OPS-7): an integer-to-enum conversion uses the checked
     result or the `.fail` form. A number with no member follows the
     selected policy.
@@ -2911,7 +2922,7 @@ Examples:
     ~~~
 
 Rules:
-    OPS-4, OPS-6, OPS-7, OPS-8, NUM-10, TEN-9, FMT-5, EXPR-5, EXPR-12, ERR-11,
+    OPS-4, OPS-6, OPS-7, OPS-8, NUM-10, TEN-9, CSVC-23, FMT-5, EXPR-5, EXPR-12, ERR-11,
     ERR-15, TYPE-3, TYPE-7, FN-6, FN-11, FN-12, GEN-4, GEN-5
 */
 export operator convert<T, V, O>(value: V) -> O

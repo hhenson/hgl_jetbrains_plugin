@@ -12,16 +12,11 @@ const fn manifest(batch: list<delta<delta<set<i64>>>>) -> delta<tuple<i64, str>>
     return (null, "docked")
 }
 
-const fn arrival() -> str? {
-    let change = delta<set<i64>>(added: {12,})
-    let pair = manifest([change])
-    return pair[1]
-}
-
 /**
-A set delta is its own delta and can be stored in a list and used to build an ordinary tuple delta.
-The tuple holds an optional delta at each position. Slip keeps its field's
-declared delta<T> until T is chosen. The case leaves Slip uninstantiated.
+A set delta is its own delta and can be stored in a list and used to build a tuple delta.
+The tuple literals give the updates with no positions removed.
+Slip keeps its field's declared delta<T> until T is chosen. The case
+leaves Slip uninstantiated.
 
 Rules:
     TYPE-16
@@ -30,9 +25,10 @@ Status:
     agreed
 */
 test set_deltas_can_be_stored_and_used_to_build_a_tuple_delta {
-    assert arrival() == "docked"
-    let expected: tuple<i64?, str?> = (7, null)
-    assert manifest([delta<set<i64>>(removed: {12,})]) == expected
+    let added: delta<tuple<i64, str>> = (null, "docked")
+    let removed: delta<tuple<i64, str>> = (7, null)
+    assert manifest([delta<set<i64>>(added: {12,})]) == added
+    assert manifest([delta<set<i64>>(removed: {12,})]) == removed
 }
 
 const fn tide_arrival(change: delta<rolling_window<i64?, 4>>) -> i64? => change.value

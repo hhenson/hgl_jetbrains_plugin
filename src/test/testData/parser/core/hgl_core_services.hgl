@@ -1,0 +1,126 @@
+module core part services
+
+/**
+The state of a channel's link, read by the adaptor that calls it.
+
+A native adaptor starts at `not_connected`. A channel served in HGL
+starts at `connected` unless its adaptor sets another status. Each
+delivered setting ticks, even if the state is unchanged. A change of
+status alone neither answers nor fails an outstanding request.
+
+Examples:
+    ~~~hgl
+    const fn online(status: channel_status) -> bool => status == .connected
+    assert online(channel_status.connected)
+    assert !online(channel_status.connecting)
+    ~~~
+
+Rules:
+    CSVC-4, CSVC-13, CSVC-22, SVC-17, SVC-34, TYPE-7
+*/
+export enum channel_status {
+    /**
+    The link has yet to connect or has closed cleanly.
+
+    Examples:
+        ~~~hgl
+        assert convert<str>(channel_status.not_connected) == "not_connected"
+        ~~~
+
+    Rules:
+        CSVC-4, CSVC-22, SVC-17
+    */
+    not_connected,
+    /**
+    The link is making its first connection attempt or trying again.
+
+    Examples:
+        ~~~hgl
+        assert convert<str>(channel_status.connecting) == "connecting"
+        ~~~
+
+    Rules:
+        CSVC-4, SVC-17
+    */
+    connecting,
+    /**
+    The link is up.
+
+    Examples:
+        ~~~hgl
+        assert convert<str>(channel_status.connected) == "connected"
+        ~~~
+
+    Rules:
+        CSVC-4, SVC-17
+    */
+    connected,
+    /**
+    The link is down and an `error` delivered with the setting says why.
+
+    The link may return to `connecting` unless the failure ends the adaptor.
+
+    Examples:
+        ~~~hgl
+        assert convert<str>(channel_status.failed) == "failed"
+        ~~~
+
+    Rules:
+        CSVC-4, CSVC-13, CSVC-40, SVC-17
+    */
+    failed,
+}
+
+/**
+The request a client sent and the outcome delivered to it.
+
+The run pairs the adaptor's outcome or a time-out error with the
+request it kept and delivers at most one response to the call per cycle.
+Both fields tick on each delivery, even for a repeated request value.
+A time-out gives an `err`. A client removed before delivery receives
+no response, and neither does one still waiting at the end of the run.
+
+Type Args:
+    Req: The request's type, atomic at the call.
+    Resp: The type of a successful reply.
+
+Examples:
+    ~~~hgl
+    let reply = response<i64, i64>(request: 5, outcome: ok(10))
+    assert reply.request == 5
+    let answer = reply.outcome
+    assert is_ok(answer) && answer.value == 10
+    ~~~
+
+Rules:
+    CSVC-6, CSVC-7, SVC-7, SVC-42, TYPE-3, TIME-7, ERR-2
+*/
+export struct response<Req, Resp> {
+    /**
+    The original request, including when the outcome is an error.
+
+    Examples:
+        ~~~hgl
+        let reply = response<str, i64>(request: "bid", outcome: err(error(message: "closed")))
+        assert reply.request == "bid"
+        ~~~
+
+    Rules:
+        CSVC-7, SVC-7, SVC-42
+    */
+    request: Req
+    /**
+    The reply on success or the error on failure, including a time-out.
+
+    Examples:
+        ~~~hgl
+        let reply = response<str, i64>(request: "bid", outcome: err(error(message: "closed")))
+        let answer = reply.outcome
+        assert is_err(answer) && answer.error.message == "closed"
+        ~~~
+
+    Rules:
+        CSVC-7, SVC-7, ERR-2, ERR-3
+    */
+    outcome: result<Resp, error>
+}
