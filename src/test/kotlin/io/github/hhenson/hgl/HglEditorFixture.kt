@@ -4,16 +4,36 @@ import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.RunConfigurationProducer
+import com.intellij.openapi.options.SettingsEditor
+import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.run.HglRunConfiguration
 import io.github.hhenson.hgl.run.HglRunProducer
+import javax.swing.JTextField
 
 abstract class HglEditorFixture : BasePlatformTestCase() {
     protected fun runConfigurationAt(leaf: PsiElement): HglRunConfiguration {
         val context = ConfigurationContext(leaf)
         return RunConfigurationProducer.getProducers(project).filterIsInstance<HglRunProducer<*>>()
             .mapNotNull { it.createConfigurationFromContext(context) }.single().configuration as HglRunConfiguration
+    }
+
+    /** Types into the configuration's editor, [selector] first and then [extraRoot], and applies it. */
+    protected fun edit(configuration: HglRunConfiguration, selector: String, extraRoot: String? = null) {
+        @Suppress("UNCHECKED_CAST")
+        val editor = configuration.configurationEditor as SettingsEditor<HglRunConfiguration>
+        try {
+            val component = editor.component
+            editor.resetFrom(configuration)
+            val (name, root) = UIUtil.findComponentsOfType(component, JTextField::class.java)
+            name.text = selector
+            if (extraRoot != null) root.text = extraRoot
+            editor.applyTo(configuration)
+        } finally {
+            Disposer.dispose(editor)
+        }
     }
 
     override fun setUp() {

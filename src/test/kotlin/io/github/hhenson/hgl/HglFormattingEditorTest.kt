@@ -60,6 +60,29 @@ class HglFormattingEditorTest : HglEditorFixture() {
         myFixture.checkResult("module m\n\nfn f() -> i64 {\n    return g(1,\n        <caret>2)\n}\n")
     }
 
+    fun testEnterInASwitchArm() {
+        fun enter(body: String, indent: Int) {
+            val head = "module m\n\nfn f(x: i64) -> i64 {\n    switch x {\n"
+            val tail = "\n    }\n    return x\n}\n"
+            myFixture.configureByText("a.hgl", "$head$body<caret>$tail")
+            myFixture.type('\n')
+            myFixture.checkResult("$head$body\n${" ".repeat(indent)}<caret>$tail")
+        }
+        enter("        case 1:", 12)
+        enter("        case 1:\n            let y = 1", 12)
+        enter("        case 1: x = 2", 12)
+        enter("        case 1:\n            x = 2\n        default:\n            x = 3", 12)
+        enter("        case 1:\n            if x > 0 {\n                x = 2\n            }", 12)
+        enter("        case 1:\n            if x > 0 {\n                x = 2", 16)
+    }
+
+    fun testEnterAfterASwitchReturnsToTheBlockIndent() {
+        val text = "module m\n\nfn f(x: i64) -> i64 {\n    switch x {\n        case 1:\n            x = 2\n    }"
+        myFixture.configureByText("a.hgl", "$text<caret>\n}\n")
+        myFixture.type('\n')
+        myFixture.checkResult("$text\n    <caret>\n}\n")
+    }
+
     fun testEnterAfterAStatementKeepsTheBlockIndent() {
         myFixture.configureByText("a.hgl", "module m\n\nfn f() -> i64 {\n    let x = 1<caret>\n}\n")
         myFixture.type('\n')

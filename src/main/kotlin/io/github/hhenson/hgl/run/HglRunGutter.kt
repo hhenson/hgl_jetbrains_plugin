@@ -48,9 +48,8 @@ abstract class HglRunProducer<D : PsiElement>(private val declarationClass: Clas
         val selector = selector(declaration) ?: return false
         val sourceFile = declaration.containingFile.virtualFile ?: return false
         configuration.selector = selector
-        configuration.sourcePath = sourceFile.path
         configuration.name = selector
-        configuration.recordExtraRoot()
+        configuration.recordSource(sourceFile.path)
         sourceElement.set(declaration)
         return true
     }
@@ -58,7 +57,7 @@ abstract class HglRunProducer<D : PsiElement>(private val declarationClass: Clas
     override fun isConfigurationFromContext(configuration: HglRunConfiguration, context: ConfigurationContext): Boolean {
         val declaration = declaration(context) ?: return false
         return selector(declaration) == configuration.selector &&
-            declaration.containingFile.virtualFile?.path == configuration.sourcePath
+            configuration.runsFrom(declaration.containingFile.virtualFile?.path)
     }
 }
 

@@ -9,7 +9,6 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.LocalFileSystem
-import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
 import java.nio.file.Path
@@ -37,14 +36,14 @@ private const val DETAIL_INDENT = 4
 private val errorHeading = Regex("""^error\[[a-z][a-z0-9_-]*/[A-Za-z0-9_.-]+](?=:)""")
 private val warningHeading = Regex("""^warning\[[a-z][A-Za-z0-9_.-]*](?=:)""")
 
-/** A written path with its one-based line and column, and the span `path:line:column` covers in the console line. */
-internal data class HglWrittenLocation(val path: String, val line: Int, val column: Int, val start: Int, val end: Int)
+/** A written path with its one-based line and column, if written, and the span they cover in the console line. */
+internal data class HglWrittenLocation(val path: String, val line: Int, val column: Int?, val start: Int, val end: Int)
 
 /** The places in [line] a compiler location may be, best first. A number too large for a line or column is no position. */
 internal fun writtenLocations(line: String): Sequence<HglWrittenLocation> {
     fun location(path: String, start: Int, row: String, column: String?, end: Int): HglWrittenLocation? {
         if (path.isEmpty()) return null
-        return HglWrittenLocation(path, row.toIntOrNull() ?: return null, column?.let { it.toIntOrNull() ?: return null } ?: 1, start, end)
+        return HglWrittenLocation(path, row.toIntOrNull() ?: return null, column?.let { it.toIntOrNull() ?: return null }, start, end)
     }
     fun after(from: Int, suffix: Regex) = suffix.findAll(line, from).mapNotNull {
         location(line.substring(from, it.range.first), from, it.groupValues[1], it.groupValues[2], it.groups[2]!!.range.last + 1)
@@ -118,7 +117,7 @@ internal class HglConsoleFilter(private val paths: HglConsolePaths) : Filter {
         }
         for (written in writtenLocations(line)) {
             val file = paths.resolve(written.path) ?: continue
-            items.add(Filter.ResultItem(offset + written.start, offset + written.end, HglSourceLink(file, written.line, written.column)))
+            items.add(Filter.ResultItem(offset + written.start, offset + written.end, HglSourceLink(file, written.line, written.column ?: 1)))
             break
         }
         return if (items.isEmpty()) null else Filter.Result(items)
@@ -147,8 +146,6 @@ internal class HglConsoleFilterProvider : ConsoleFilterProvider {
             try {
                 if (project.isDisposed) emptyList() else project.buildSettings().programRootsForTests
             } catch (_: IllegalArgumentException) {
-                emptyList()
-            } catch (_: IOException) {
                 emptyList()
             }
         }

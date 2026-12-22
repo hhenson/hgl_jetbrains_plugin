@@ -5,12 +5,14 @@ import com.intellij.execution.RunnerAndConfigurationSettings
 import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.RuntimeConfigurationError
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.application.runReadActionBlocking
 import com.intellij.openapi.application.smartReadAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.startup.ProjectActivity
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -22,6 +24,7 @@ import com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
 import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.platform.ide.progress.runWithModalProgressBlocking
 import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.GlobalSearchScope
 import io.github.hhenson.hgl.HglFileType
@@ -30,6 +33,7 @@ import io.github.hhenson.hgl.reference.HglModuleIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -64,6 +68,11 @@ internal class HglProjectTargets(private val project: Project, private val corou
 
     @get:TestOnly
     val isCurrent get() = catalogVersion == changes.value
+
+    /** Discovery cycles that could not read the build settings. */
+    @get:TestOnly
+    @Volatile var failedReads = 0
+        private set
 
     fun start() {
         if (started) return
@@ -114,7 +123,12 @@ internal class HglProjectTargets(private val project: Project, private val corou
                 val next = if (full) {
                     // The disposal check and the read are one read action.
                     val build = try { readAction { if (project.isDisposed) null else project.buildSettings() } }
-                        catch (_: IllegalArgumentException) { return@collect }
+                        catch (_: IllegalArgumentException) {
+                            // Unreadable or invalid settings: keep the rescan for the next change.
+                            abandon()
+                            failedReads++
+                            return@collect
+                        }
                     if (build == null) {
                         abandon()
                         return@collect
@@ -156,9 +170,11 @@ internal class HglProjectTargets(private val project: Project, private val corou
         return withContext(Dispatchers.IO) { filesUnder(roots.map { base.resolve(it).normalize() }) }
     }
 
-    private fun filesUnder(roots: Collection<Path>): Set<Path> = buildSet {
+    private fun filesUnder(roots: Collection<Path>, checkCanceled: () -> Unit = {}): Set<Path> = buildSet {
+        check(!ApplicationManager.getApplication().isDispatchThread) { "The source tree is not walked on the UI thread." }
         val visitor = object : SimpleFileVisitor<Path>() {
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                checkCanceled()
                 if (attrs.isRegularFile && file.fileName.toString().endsWith(".hgl")) add(file)
                 return FileVisitResult.CONTINUE
             }
@@ -193,14 +209,29 @@ internal class HglProjectTargets(private val project: Project, private val corou
 
     fun moduleSources(name: String, roots: Collection<Path>): List<String> {
         // Run can be clicked immediately after Save or before project startup completes.
-        val paths = if (catalogVersion == changes.value) catalog.modules[name].orEmpty() else {
-            // With no configured roots, select from the same project scope as the catalog.
-            val files = roots.ifEmpty { listOf(Path.of(requireNotNull(project.basePath))) }
-            val parts = filesUnder(files).filter { file -> header(file)?.let { !it.application && it.name == name } == true }
-            (if (roots.isEmpty()) inProjectScope(parts) else parts).sorted().map(Path::toString)
-        }
+        val paths = if (catalogVersion == changes.value) catalog.modules[name].orEmpty() else readModuleParts(name, roots)
         if (paths.isEmpty()) throw RuntimeConfigurationError("Module $name is absent from the HGL source roots.")
         return paths
+    }
+
+    /**
+     * A Run builds its command on the UI thread, so the walk and the reads go to a background thread while a
+     * cancellable progress dialog keeps the IDE painting. The debug runner is in the background already.
+     */
+    private fun readModuleParts(name: String, roots: Collection<Path>): List<String> =
+        if (!ApplicationManager.getApplication().isDispatchThread) moduleParts(name, roots, ProgressManager::checkCanceled)
+        else runWithModalProgressBlocking(project, "Finding the files of HGL module $name") {
+            withContext(Dispatchers.IO) { moduleParts(name, roots) { ensureActive() } }
+        }
+
+    private fun moduleParts(name: String, roots: Collection<Path>, checkCanceled: () -> Unit): List<String> {
+        // With no configured roots, select from the same project scope as the catalog.
+        val files = roots.ifEmpty { listOf(Path.of(requireNotNull(project.basePath))) }
+        val parts = filesUnder(files, checkCanceled).filter { file ->
+            checkCanceled()
+            header(file)?.let { !it.application && it.name == name } == true
+        }
+        return (if (roots.isEmpty()) inProjectScope(parts) else parts).sorted().map(Path::toString)
     }
 
     /** A file the IDE has not seen yet takes the answer of its nearest known folder. */

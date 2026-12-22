@@ -31,7 +31,7 @@ internal object HglSourceRoots {
 
     /** The configured source roots, or none when hgl.json cannot be read. */
     fun configured(project: Project): List<String> =
-        try { project.buildSettings().sourceRoots } catch (_: IllegalArgumentException) { emptyList() } catch (_: IOException) { emptyList() }
+        try { project.buildSettings().sourceRoots } catch (_: IllegalArgumentException) { emptyList() }
 
     fun isMarked(project: Project, directory: Path): Boolean {
         val base = base(project) ?: return false

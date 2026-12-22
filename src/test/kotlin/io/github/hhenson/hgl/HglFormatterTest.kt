@@ -337,6 +337,14 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
         """,
     )
 
+    /** An application's statements are not definitions (SVC-11, UNIT-14): the specification's lines stay. */
+    fun testApplicationStatementsStayTogether() {
+        for (name in listOf("services-and-adaptors-1", "program-execution-4")) {
+            val text = File(testDataPath, "parser/spec/$name.hgl").readText()
+            assertEquals(name, text, format(text))
+        }
+    }
+
     fun testTrailingSpacesAndAlignedComments() = check(
         "module m\n\nfn f() -> i64 {   \n    let x = 1        # one\n                     # two\n  return x\n}\n",
         "module m\n\nfn f() -> i64 {\n    let x = 1        # one\n                     # two\n    return x\n}\n",

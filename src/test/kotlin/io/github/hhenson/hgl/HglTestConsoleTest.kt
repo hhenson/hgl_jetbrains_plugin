@@ -1,5 +1,7 @@
 package io.github.hhenson.hgl
 
+import com.intellij.execution.configurations.ConfigurationTypeUtil
+import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.process.NopProcessHandler
 import com.intellij.execution.process.ProcessOutputTypes
@@ -9,11 +11,13 @@ import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.search.GlobalSearchScope
 import java.io.File
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
+import io.github.hhenson.hgl.run.HglScopedTestType
 import io.github.hhenson.hgl.run.HglTestConsole
 import io.github.hhenson.hgl.run.HglTestSettings
 import javax.swing.JPanel
@@ -24,9 +28,12 @@ class HglTestConsoleTest : HglEditorFixture() {
     }
 
     private fun results(
-        chunks: List<String>, code: Int, stderr: String = "", stderrChunk: Int = Int.MAX_VALUE, check: (List<SMTestProxy>) -> Unit) {
-        myFixture.configureByText("suite.hgl", "module suite\ntest <caret>selected { assert true }")
-        val config = runConfigurationAt(myFixture.file.findElementAt(myFixture.caretOffset)!!)
+        chunks: List<String>, code: Int, stderr: String = "", stderrChunk: Int = Int.MAX_VALUE,
+        configuration: RunConfiguration? = null, check: (List<SMTestProxy>) -> Unit) {
+        val config = configuration ?: run {
+            myFixture.configureByText("suite.hgl", "module suite\ntest <caret>selected { assert true }")
+            runConfigurationAt(myFixture.file.findElementAt(myFixture.caretOffset)!!)
+        }
         val console = SMTestRunnerConnectionUtil.createConsole(HglTestConsole(config, DefaultRunExecutor.getRunExecutorInstance()))
         val process = Process()
         try {
@@ -177,6 +184,49 @@ class HglTestConsoleTest : HglEditorFixture() {
                 assertTrue(error.errorMessage.orEmpty().contains(diagnostic))
             }
         }
+    }
+
+    fun testANamedTestThatSelectsNoCaseIsAProblem() {
+        results(listOf("no case was selected: this run shows nothing\n"), 0) { cases ->
+            val error = cases.single()
+            assertEquals("hgl test", error.name)
+            assertTrue(error.isDefect)
+            assertTrue(error.errorMessage.orEmpty(), "suite::selected did not run" in error.errorMessage.orEmpty())
+        }
+        results(listOf("passed   executable  suite::selected\n"), 0) { assertTrue(it.single().isPassed) }
+        // A suite names no test: it may hold none.
+        val type = ConfigurationTypeUtil.findConfigurationType(HglScopedTestType::class.java)
+        results(listOf("no case was selected: this run shows nothing\n"), 0,
+            configuration = type.createTemplateConfiguration(project)) { assertEmpty(it) }
+    }
+
+    /** The failed case of [detail] opens [path], a file of the project, at [line] and [column]. */
+    private fun assertOpens(path: String, line: Int, column: Int, vararg details: String) {
+        val file = File(project.basePath!!, path).apply { parentFile.mkdirs(); writeText("# a source line\n".repeat(20)) }
+        val output = details.joinToString("") { "    $it\n" }
+        results(listOf("FAILED   executable  demo::failing\n$output"), 1) { cases ->
+            val location = cases.single().getLocation(project, GlobalSearchScope.allScope(project))
+            assertNotNull(details.joinToString(), location)
+            val descriptor = location!!.navigatable as OpenFileDescriptor
+            assertEquals(LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file), descriptor.file)
+            val document = FileDocumentManager.getInstance().getDocument(descriptor.file)!!
+            val row = document.getLineNumber(descriptor.offset)
+            assertEquals(line to column, row + 1 to descriptor.offset - document.getLineStartOffset(row) + 1)
+        }
+    }
+
+    fun testAFailedCaseOpensItsSourceWhenAPathOrMessageHoldsAPosition() {
+        assertOpens("src/demo.routed.hgl", 12, 5,
+            "src/demo.routed.hgl:12:5: no case of the `switch` has the value \"09:30:00: open\"")
+        assertOpens("linked:12:34: sources/checks.hgl", 3, 4, "linked:12:34: sources/checks.hgl:3:4: assertion failed")
+        assertOpens("src/checks.hgl", 6, 3,
+            "reported parse/string.unclosed at src/checks.hgl:6:3, not expected: found \"a.hgl:1:2, not expected\"")
+    }
+
+    fun testAPositionWithAColumnWinsOverAnUnmetExpectation() {
+        val expected = "expected type/type.mismatch on line 7 of src/checks.hgl: not reported"
+        assertOpens("src/checks.hgl", 7, 1, expected)
+        assertOpens("src/checks.hgl", 9, 2, expected, "src/checks.hgl:9:2: assertion failed")
     }
 
     fun testNotRunExitDoesNotAddAFailedCase() {

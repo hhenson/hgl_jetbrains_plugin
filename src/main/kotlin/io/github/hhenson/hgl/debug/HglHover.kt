@@ -101,8 +101,15 @@ internal class HglHover private constructor(private val root: Node) {
             return node
         }
 
-        private fun unary(): Node =
-            if (peek() == "-" || peek() == "!") Node.Unary(tokens[next++], unary()) else primary()
+        private fun unary(): Node = when {
+            // LEX-7: 2^63 is an i64 only as the direct operand of a unary minus.
+            peek() == "-" && isLeastMagnitude(tokens.getOrNull(next + 1)) -> {
+                next += 2
+                Node.Literal(Value.I64(Long.MIN_VALUE))
+            }
+            peek() == "-" || peek() == "!" -> Node.Unary(tokens[next++], unary())
+            else -> primary()
+        }
 
         private fun primary(): Node {
             val token = peek() ?: throw Refused("Hover cannot compute an incomplete expression")
@@ -175,6 +182,7 @@ internal class HglHover private constructor(private val root: Node) {
         private val FLOAT = Regex("""\d(_?\d)*(\.\d(_?\d)*([eE][+-]?\d(_?\d)*)?|[eE][+-]?\d(_?\d)*)""")
         private val RADIX = Regex("""0x[0-9a-fA-F](_?[0-9a-fA-F])*|0b[01](_?[01])*""", RegexOption.IGNORE_CASE)
         private val EXACT = -(1L shl 53)..(1L shl 53)
+        private val LEAST_MAGNITUDE = Long.MIN_VALUE.toBigInteger().negate()
         private const val LONGEST = 500
 
         /** Throws [Refused] for anything a hover does not do. */
@@ -325,6 +333,9 @@ internal class HglHover private constructor(private val root: Node) {
                 else -> if (it.isISOControl()) "\\u{${it.code.toString(16)}}" else it.toString()
             }
         }
+
+        private fun isLeastMagnitude(token: String?) =
+            token != null && DECIMAL.matches(token) && token.replace("_", "").toBigInteger() == LEAST_MAGNITUDE
 
         private fun number(token: String): Value {
             val digits = token.replace("_", "")

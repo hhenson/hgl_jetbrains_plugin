@@ -114,6 +114,67 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
             listOf("--", "src", "cases", "examples"), configuration.commandLine().parametersList.list)
     }
 
+    fun testATestNamedWithoutItsFileIsNotRestrictedToTheTestRoots() {
+        val file = source("src/m.hgl", "module m\ntest a { assert true }\ntest b { assert true }\n")
+        roots("src", tests = listOf("cases"))
+        val configuration = runConfigurationAt(leaf(file, "a {"))
+        // As the editor leaves it for another name: an inline test of a source root must still be selected.
+        configuration.selector = "m::b"
+        configuration.sourcePath = ""
+        assertEquals(listOf("test", "--test", "m::b", "--target", "hgraph") + keep + listOf("--", "src", "cases"),
+            configuration.commandLine().parametersList.list)
+    }
+
+    fun testAnEditedSelectorDropsTheRootFoundForTheOldFileAndKeepsAWrittenOne() {
+        val file = source("examples/demo/feed/checks.hgl", "module demo.feed part checks\ntest quotes_ok { assert true }\n")
+        roots("src")
+        val configuration = runConfigurationAt(leaf(file, "quotes_ok"))
+        val byGutter = configuration.commandLine().parametersList.list
+        assertEquals("examples", configuration.extraRoot)
+
+        edit(configuration, "other::b")
+        val byName = listOf("test", "--test", "other::b", "--target", "hgraph") + keep + listOf("--", "src")
+        assertEquals("", configuration.extraRoot)
+        assertEquals(byName, configuration.commandLine().parametersList.list)
+        // The declaration's gutter run is no longer this configuration's.
+        assertFalse(configuration.runsFrom(file.path))
+        // Back under its own name, the file and its folder are found again.
+        edit(configuration, "demo.feed::quotes_ok")
+        assertEquals(byGutter, configuration.commandLine().parametersList.list)
+        assertTrue(configuration.runsFrom(file.path))
+
+        // The same folder, written for the new name, is the user's and stays through later edits.
+        val again = runConfigurationAt(leaf(file, "quotes_ok"))
+        edit(again, "other::b", "examples")
+        edit(again, "other::c")
+        assertEquals("examples", again.extraRoot)
+        assertEquals(listOf("--", "src", "examples"), again.commandLine().parametersList.list.takeLast(3))
+        // So is one written without changing the name.
+        val written = runConfigurationAt(leaf(file, "quotes_ok"))
+        edit(written, written.selector, "examples/demo")
+        edit(written, "other::b")
+        assertEquals("examples/demo", written.extraRoot)
+    }
+
+    fun testASelectorEditedWhileTheSettingsAreInvalidStillLeavesTheOldFile() {
+        val file = source("examples/demo/feed/checks.hgl", "module demo.feed part checks\ntest quotes_ok { assert true }\n")
+        roots("src")
+        val configuration = runConfigurationAt(leaf(file, "quotes_ok"))
+        val settings = base.resolve("hgl.json")
+        val valid = settings.readText()
+        try {
+            settings.writeText("{")
+            VfsUtil.markDirtyAndRefresh(false, false, false, settings)
+            assertThrows(RuntimeConfigurationError::class.java) { configuration.checkConfiguration() }
+            edit(configuration, "other::b")
+        } finally {
+            settings.writeText(valid)
+            VfsUtil.markDirtyAndRefresh(false, false, false, settings)
+        }
+        assertEquals(listOf("test", "--test", "other::b", "--target", "hgraph") + keep + listOf("--", "src"),
+            configuration.commandLine().parametersList.list)
+    }
+
     fun testWithNoEnclosingRootTheRunIsRefusedWithAMessage() {
         val file = source("scratch/notes.hgl", "module unrelated.name\ntest lonely { assert true }\n")
         roots("src")
