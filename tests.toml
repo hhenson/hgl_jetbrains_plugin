@@ -1,0 +1,37 @@
+# The release tests of hgl_jetbrains_plugin on v3 (hgl-ai's file.tester.tests.v1), run on
+# a build's artifacts by a host without the checkout. recipe.toml packs all that they read
+# but the two IDEs and the plugin verifier, which Gradle downloads: an IDE is larger than
+# a step's artifacts may be. The tester runs packed programs alone, so the scripts of both
+# steps are in recipe.toml. v2 does not read this file. Written from revision 800014 of
+# the recipe on v2's hub.
+repo = "hgl_jetbrains_plugin"
+unit = "repository"
+env = { CXX = "g++-15" }
+
+# Makes the documentation model again with the pinned compiler and compares.
+[[step]]
+name = "documentation-fixture"
+run = "tar -xf artifacts/compiler/compiler.tar.gz && ./documentation-fixture"
+platforms = ["linux"]
+memcap_gb = 2
+time = "10m"
+parser = "lines"
+needs = ["tool:python3", "tool:git"]
+
+# The editor suite in CLion and in RustRover, and the verifier, all on the ZIP of the step
+# gradle-build. The IDE bundle supplies the LLDB DAP adapter. The compiler-backed classes
+# compile C++, as v2's step does through its need of `compiler`.
+[[step]]
+name = "gradle"
+run = """
+tar -xf artifacts/compiler/compiler.tar.gz &&
+tar -xf artifacts/gradle-build/gradle.tar.gz &&
+tar -xf artifacts/gradle-build/jdk.tar.gz &&
+./gradle-test
+"""
+platforms = ["linux"]
+memcap_gb = 28
+time = "90m"
+parser = "lines"
+patterns = { error = ['^> Task .+ FAILED$', '^.+ > .+ FAILED$', '^e: .+$', '^[[:space:]]*error: .+$'], warning = ['^w: .+$', '^[[:space:]]*warning: .+$'] }
+needs = ["tool:g++-15"]

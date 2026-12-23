@@ -1,0 +1,278 @@
+# How hgl_jetbrains_plugin is built on v3 (hgl-ai's file.builder.recipe.v1). The
+# repository is one unit, `repository`; its release tests are in tests.toml. v2 does
+# not read this file. Written from revision 800014 of the recipe on v2's hub: a later
+# change there belongs here or in tests.toml too.
+#
+# A step may write its build directory and its scratch, not the checkout, and it reads
+# little of the account's home. So a step that writes in the source works in a clone in
+# the build directory, Gradle's home is there too, and the JDK is the builder's
+# `java` SDK (HGL_SDK_JAVA), which the builder lets a step read.
+repo = "hgl_jetbrains_plugin"
+unit = "repository"
+env = { CXX = "g++-15" }
+
+# The compiler at tools/test-compiler.pin, its two submodules, the hgl_spec that its hgl_core
+# has as a submodule, and hgraph at its HGRAPH_TAG.
+# A new pin changes them all. A step has no Git settings of the host, so the builder fetches
+# them from the fleet's forge.
+[[git]]
+name = "compiler"
+repo = "hgl-compiler"
+rev = "b04b05e8f0ef2dce2fe5febd56e2fc5ba0e744a9"
+
+[[git]]
+name = "core"
+repo = "hgl_core"
+rev = "9ca7aee956c5f01b2f82aac419956220b2faf2a6"
+
+[[git]]
+name = "spec"
+repo = "hgl_spec"
+rev = "7c4a6f6de8846da6ddb0a84d76bbae7663e04bf6"
+
+[[git]]
+name = "core-spec"
+repo = "hgl_spec"
+rev = "0f94bf45bf999d446001b35a0554e112c4b0d3f9"
+
+[[git]]
+name = "hgraph"
+repo = "hgraph"
+rev = "d920dd2b313c6c44e782cc6f1a13cc845b8560c0"
+
+# The pinned compiler, its native SDK and the SDK's dependencies, for both test steps.
+# The SDK finds the dependencies beside it, so the three can move to another host.
+[[step]]
+name = "compiler"
+run = '''
+set -eu
+dest="$HGL_AI_BUILD_DIR/test-compiler"
+sdk="$HGL_AI_BUILD_DIR/sdk"
+deps="$HGL_AI_BUILD_DIR/deps"
+pack="$HGL_AI_BUILD_DIR/compiler-pack"
+pin=$(cat -- tools/test-compiler.pin)
+echo "hgl_jetbrains_plugin test compiler pin $pin"
+[ "$(git --git-dir="$HGL_AI_GIT_COMPILER" rev-parse HEAD)" = "$pin" ] || {
+  echo "compiler: [[git]] of recipe.toml has another compiler than tools/test-compiler.pin" >&2; exit 1
+}
+# The script and the submodules name GitHub. Git takes the builder's copies in its place.
+# Two commits of hgl_spec have one address, so they get one repository. The copies are shallow.
+spec="$HGL_AI_BUILD_DIR/hgl_spec.git"
+rm -rf -- "$spec"
+git init --quiet --bare "$spec"
+git -C "$spec" fetch --quiet --update-shallow "$HGL_AI_GIT_SPEC" HEAD:refs/heads/compiler
+git -C "$spec" fetch --quiet --update-shallow "$HGL_AI_GIT_CORE_SPEC" HEAD:refs/heads/core
+forge=https://github.com/hhenson
+export GIT_CONFIG_COUNT=4
+export GIT_CONFIG_KEY_0="url.$HGL_AI_GIT_COMPILER.insteadOf" GIT_CONFIG_VALUE_0="$forge/hgl-compiler.git"
+export GIT_CONFIG_KEY_1="url.$HGL_AI_GIT_CORE.insteadOf" GIT_CONFIG_VALUE_1="$forge/hgl_core.git"
+export GIT_CONFIG_KEY_2="url.$spec.insteadOf" GIT_CONFIG_VALUE_2="$forge/hgl_spec.git"
+export GIT_CONFIG_KEY_3=protocol.file.allow GIT_CONFIG_VALUE_3=always
+# The compiler's script takes a checkout of hgraph that has the tag, and checks its commit.
+HGL_HGRAPH_SOURCE="$HGL_AI_BUILD_DIR/hgraph-source"
+export HGL_HGRAPH_SOURCE
+rm -rf -- "$HGL_HGRAPH_SOURCE"
+git clone --quiet "$HGL_AI_GIT_HGRAPH" "$HGL_HGRAPH_SOURCE"
+git -C "$HGL_HGRAPH_SOURCE" tag "$(git --git-dir="$HGL_AI_GIT_COMPILER" show HEAD:HGRAPH_TAG)"
+# The script prints one line, HGL_TEST_CLI=<path>; its progress goes to stderr.
+# Keep hgl where refresh_doc_fixture.py expects it: <checkout>/target/debug/hgl.
+line=$(CARGO_TARGET_DIR="$dest/target" HGL_HGRAPH_SDK="$sdk" HGL_HGRAPH_DEPS="$deps" \
+  HGL_HGRAPH_INSTALL_RPATH='$ORIGIN/../../deps/lib' tools/build_test_compiler.sh "$dest")
+[ "$line" = "HGL_TEST_CLI=$dest/target/debug/hgl" ] || {
+  echo "compiler: tools/build_test_compiler.sh printed another HGL_TEST_CLI path: $line" >&2; exit 1
+}
+[ -x "$deps/bin/cmake" ] || { echo "compiler: no cmake in $deps" >&2; exit 1; }
+# What the step documentation-fixture of tests.toml runs, with its files of the source.
+rm -rf -- "$pack"
+mkdir -p -- "$pack/documentation/tools" "$pack/documentation/src/test/testData"
+cp -- tools/refresh_doc_fixture.py "$pack/documentation/tools/"
+cp -R -- src/test/testData/documentation "$pack/documentation/src/test/testData/"
+cat > "$pack/documentation-fixture" <<'EOF'
+#!/bin/sh
+set -eu
+HOME="$PWD/home"
+export HOME
+mkdir -p -- "$HOME"
+cp -R -- documentation/src/test/testData/documentation expected
+python3 documentation/tools/refresh_doc_fixture.py test-compiler
+git diff --no-index --exit-code -- expected documentation/src/test/testData/documentation
+EOF
+chmod 755 -- "$pack/documentation-fixture"
+tar -czf "$HGL_AI_BUILD_DIR/compiler.tar.gz" \
+  -C "$pack" documentation documentation-fixture \
+  -C "$HGL_AI_BUILD_DIR" sdk deps \
+  test-compiler/target/debug/hgl test-compiler/crates/hgl_cli/tests/fixtures
+'''
+platforms = ["linux"]
+memcap_gb = 32
+time = "60m"
+parser = "lines"
+patterns = { error = ['^error(\[[A-Za-z0-9]+\])?: .+$', '^CMake Error.*$', '^cargo: error: .+$'], warning = ['^warning: .+$', '^CMake Warning.*$'] }
+needs = ["tool:cargo", "tool:git", "tool:g++-15", "tool:micromamba", "git:compiler", "git:core", "git:spec", "git:core-spec", "git:hgraph"]
+artifacts = ["$HGL_AI_BUILD_DIR/compiler.tar.gz"]
+
+# Reads the source alone: makes the parser's fixtures again and compares.
+[[step]]
+name = "parser-fixtures"
+run = '''
+set -eu
+tree="$HGL_AI_BUILD_DIR/fixtures-tree"
+rm -rf -- "$tree"
+git clone --quiet --shared "$HGL_AI_SRC" "$tree"
+for module in spec/hgl_spec spec/hgl_core; do
+  git clone --quiet --shared "$HGL_AI_SRC/$module" "$tree/$module"
+done
+cd "$tree"
+tools/refresh_test_data.sh
+changed=$(git status --porcelain -- src/test/testData/parser)
+[ -z "$changed" ] || { printf '%s\n' "$changed" >&2; exit 1; }
+'''
+platforms = ["linux"]
+memcap_gb = 2
+time = "10m"
+parser = "lines"
+needs = ["tool:python3", "tool:git"]
+
+# The build half of v2's step `gradle`, whose test half is `gradle` in tests.toml.
+# Gradle gets the same four tasks. Here the three that judge the plugin are disabled, and
+# the others are listed in built-tasks.txt. There the listed ones are disabled, so the
+# tests take the ZIP and the classes made here and compile nothing.
+[[step]]
+name = "gradle-build"
+run = '''
+set -eu
+tree="$HGL_AI_BUILD_DIR/gradle-tree"
+pack="$HGL_AI_BUILD_DIR/gradle-pack"
+rm -rf -- "$tree" "$pack"
+mkdir -p -- "$pack" "$HGL_AI_BUILD_DIR/home"
+git clone --quiet --shared "$HGL_AI_SRC" "$tree"
+for module in spec/hgl_spec spec/hgl_core; do
+  git clone --quiet --shared "$HGL_AI_SRC/$module" "$tree/$module"
+done
+JAVA_HOME="$HGL_SDK_JAVA"
+export JAVA_HOME
+version="$("$JAVA_HOME/bin/java" -version 2>&1 | head -n 1)"
+echo "$version"
+case "$version" in
+  *'"25"'*|*'"25.'*) ;;
+  *) echo "hgl_jetbrains_plugin builds with JDK 25; JAVA_HOME=$JAVA_HOME is not JDK 25" >&2; exit 1 ;;
+esac
+GRADLE_USER_HOME="$HGL_AI_BUILD_DIR/gradle-home"
+# Java takes neither directory from the environment.
+JAVA_TOOL_OPTIONS="-Duser.home=$HGL_AI_BUILD_DIR/home -Djava.io.tmpdir=$TMPDIR"
+export GRADLE_USER_HOME JAVA_TOOL_OPTIONS
+cat > "$pack/build.gradle" <<'EOF'
+// This task starts the IDE. On its own Java it locks its directories with a named Unix socket,
+// which a build step does not have. On another Java it uses a TCP port. The Java that runs
+// Gradle comes first among those of its version.
+gradle.rootProject { project ->
+    project.afterEvaluate {
+        project.tasks.named("buildSearchableOptions") {
+            javaLauncher = project.extensions.getByType(JavaToolchainService).launcherFor {
+                languageVersion = JavaLanguageVersion.current()
+            }
+        }
+    }
+}
+gradle.taskGraph.whenReady { graph ->
+    def judges = [":test", ":testRustRover", ":verifyPlugin"]
+    def (judging, building) = graph.allTasks.split { it.path in judges }
+    if (judging.size() != judges.size()) throw new GradleException("Expected the tasks ${judges}")
+    judging.each { it.enabled = false }
+    new File(System.getenv("HGL_AI_BUILD_DIR"), "gradle-pack/built-tasks.txt").text =
+        building.collect { it.path + "\n" }.join()
+}
+EOF
+# --no-daemon leaves no Gradle process outside the step's cap.
+(cd "$tree" && ./gradlew --no-daemon -I "$pack/build.gradle" test testRustRover buildPlugin verifyPlugin)
+[ -s "$pack/built-tasks.txt" ] || { echo "gradle-build: no list of the tasks that ran" >&2; exit 1; }
+cat > "$pack/test.gradle" <<'EOF'
+gradle.taskGraph.whenReady { graph ->
+    def built = new File(System.getenv("HGL_BUILT_TASKS")).readLines()
+    def left = graph.allTasks.findAll { !(it.path in built) }
+    def judges = [":test", ":testRustRover", ":verifyPlugin"]
+    if (left*.path.sort() != judges.sort()) throw new GradleException("Not built: ${left*.path - judges}")
+    (graph.allTasks - left).each { it.enabled = false }
+}
+EOF
+cat > "$pack/gradle-test" <<'EOF'
+#!/bin/sh
+set -eu
+root=$(pwd -P)
+HOME="$root/home"
+JAVA_HOME="$root/jdk"
+GRADLE_USER_HOME="$root/gradle-home"
+JAVA_TOOL_OPTIONS="-Duser.home=$HOME -Djava.io.tmpdir=$TMPDIR"
+HGL_TEST_CLI="$root/test-compiler/target/debug/hgl"
+HGL_HGRAPH_SDK="$root/sdk"
+HGL_HGRAPH_DEPS="$root/deps"
+HGL_BUILT_TASKS="$root/built-tasks.txt"
+PATH="$HGL_HGRAPH_DEPS/bin:$PATH"
+export HOME JAVA_HOME GRADLE_USER_HOME JAVA_TOOL_OPTIONS PATH
+export HGL_TEST_CLI HGL_HGRAPH_SDK HGL_HGRAPH_DEPS HGL_BUILT_TASKS
+mkdir -p -- "$HOME"
+"$JAVA_HOME/bin/java" -version
+cd gradle-tree
+# --no-daemon leaves no Gradle process outside the step's cap. With HGL_TEST_CLI
+# set, both test tasks run the compiler-backed classes instead of excluding them.
+exec ./gradlew --no-daemon -I "$root/test.gradle" test testRustRover buildPlugin verifyPlugin
+EOF
+chmod 755 -- "$pack/gradle-test"
+# .gradle holds Gradle's record of this host. .intellijPlatform goes along: the sandboxes
+# of the tests are there.
+tar -czf "$HGL_AI_BUILD_DIR/gradle.tar.gz" \
+  --exclude=.git --exclude=.gradle --exclude=.kotlin \
+  -C "$pack" built-tasks.txt test.gradle gradle-test -C "$HGL_AI_BUILD_DIR" gradle-tree
+# The tester gives a step no SDK, so the JDK goes along.
+cp -a -- "$JAVA_HOME/." "$pack/jdk"
+tar -czf "$HGL_AI_BUILD_DIR/jdk.tar.gz" -C "$pack" jdk
+# The builder keeps 256 MiB of a step's artifacts and leaves out, silently, a file beyond that.
+size=$(cat -- "$HGL_AI_BUILD_DIR/gradle.tar.gz" "$HGL_AI_BUILD_DIR/jdk.tar.gz" | wc -c)
+echo "gradle-build: the artifacts have $size bytes"
+[ "$size" -le $((256 * 1024 * 1024)) ] || { echo "gradle-build: the artifacts exceed 256 MiB" >&2; exit 1; }
+'''
+platforms = ["linux"]
+memcap_gb = 28
+time = "90m"
+parser = "lines"
+patterns = { error = ['^> Task .+ FAILED$', '^.+ > .+ FAILED$', '^e: .+$', '^[[:space:]]*error: .+$'], warning = ['^w: .+$', '^[[:space:]]*warning: .+$'] }
+needs = ["tool:git", "sdk:java"]
+artifacts = ["$HGL_AI_BUILD_DIR/gradle.tar.gz", "$HGL_AI_BUILD_DIR/jdk.tar.gz"]
+
+# Reads the source alone: asks Gradle about the build's own settings, and checks the
+# released versions. It works in the clone of gradle-build, after it: its test gives
+# Gradle two minutes, which a new Gradle home would spend on downloads.
+[[step]]
+name = "verifier-integration"
+run = '''
+set -eu
+JAVA_HOME="$HGL_SDK_JAVA"
+export JAVA_HOME
+version="$("$JAVA_HOME/bin/java" -version 2>&1 | head -n 1)"
+echo "$version"
+case "$version" in
+  *'"25"'*|*'"25.'*) ;;
+  *) echo "hgl_jetbrains_plugin builds with JDK 25; JAVA_HOME=$JAVA_HOME is not JDK 25" >&2; exit 1 ;;
+esac
+GRADLE_USER_HOME="$HGL_AI_BUILD_DIR/gradle-home"
+JAVA_TOOL_OPTIONS="-Duser.home=$HGL_AI_BUILD_DIR/home -Djava.io.tmpdir=$TMPDIR"
+export GRADLE_USER_HOME JAVA_TOOL_OPTIONS
+# The integration fixture invokes the checkout's Gradle wrapper.
+cd "$HGL_AI_BUILD_DIR/gradle-tree"
+python3 -m unittest discover -s tools/integration -p 'test_*.py'
+'''
+platforms = ["linux"]
+paths = [
+  "build.gradle.kts",
+  "settings.gradle.kts",
+  "gradle.properties",
+  "gradlew",
+  "gradle/wrapper/**",
+  "tools/integration/**",
+  "recipes/hgl_jetbrains_plugin.toml",
+  ".github/workflows/ci.yml",
+]
+memcap_gb = 8
+time = "5m"
+parser = "lines"
+needs = ["tool:python3", "sdk:java", "step:gradle-build"]
