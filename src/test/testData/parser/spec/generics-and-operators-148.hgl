@@ -1,6 +1,20 @@
-const fn climb<const N: i64>(x: i64) -> i64 {
-    if x <= 0 { return N }
-    return climb<N + 1>(x - 1)
+module examples.composition_through
+
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-const fn climbed() -> i64 => climb<0>(3)
+fn rebid_through(price: f64, quote: Quote?) -> Quote? {
+    var next = quote
+    next.bid = price
+    return next
+}
+
+fn bid_through(price: f64, quote: Quote?) -> f64 => rebid_through(price, quote).bid
+
+test writes_through {
+    assert eval rebid_through(price: [5.0], quote: [Quote(bid: 1.0, ask: 3.0)]) == [Quote(bid: 5.0, ask: 3.0)]
+    assert eval bid_through(price: [5.0], quote: [null]) == [5.0]
+    assert eval rebid_through(price: [], quote: [null]) == [null]
+}

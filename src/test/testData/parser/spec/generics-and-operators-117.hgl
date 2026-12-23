@@ -1,7 +1,7 @@
-enum Side { buy, sell }
+module examples.requirement_negation
 
-impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
+operator first<T>(value: T) -> str
+operator second<T>(value: T) -> str
 
-const fn bought(side: Side) -> bool => side.buy         # the candidate above
-
-impl const fn getattr_(value: Quote, const name: str) -> f64 => 0.0   # rejects where declared
+impl const fn first<T>(value: T) -> str requires !second(T) => "first"
+impl const fn second<T>(value: T) -> str requires !first(T) => "second"

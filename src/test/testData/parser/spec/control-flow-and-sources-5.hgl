@@ -1,65 +1,66 @@
-module examples.loop_holds
+module examples.branch_window
 
 struct Quote {
-    label: str
     bid: i64
+    prices: rolling_window<i64, 3, 1>
 }
 
-const fn grown() -> list<i64> {
-    var items: list<i64> = [1, 2]
-    for item in items {
-        append(items, item)
-    }
-    return items
+fn keep(price: i64) -> rolling_window<i64, 3, 1> {
+    when { return price }
 }
 
-const fn summed() -> i64 {
-    var items: list<i64> = [1, 2, 3]
-    var total = 0
-    for item in items {
-        items[2] = 100
-        total += item
-    }
-    return total
+fn quote(side: bool, a: Quote, b: Quote) -> Quote {
+    if side { a } else { b }
 }
 
-const fn first_bid() -> i64 {
-    var quote = Quote(label: "first", bid: 7)
-    var bid = 0
-    for name, value in quote {
-        quote.bid = 99
-        if name == "bid" { bid = value }
-    }
-    return bid
+fn quiet_quote(side: bool, a: Quote, b: Quote) -> Quote {
+    if{tick_on_change: false} side { a } else { b }
 }
 
-const fn made_once() -> i64 {
-    var calls = 0
-    for item in ({
-        calls += 1
-        [1, 2, 3]
-    }) { }
-    return calls
-}
-
-fn seen_passes(value: i64) -> i64 {
-    state seen: list<i64> = [1, 2]
-    when modified(value) {
-        var passes = 0
-        for item in seen {
-            append(seen, item)
-            passes += 1
-        }
-        return passes
+fn read_quote(step: i64, quote: Quote) -> tuple<i64, list<i64>> {
+    when modified(step) && valid(quote.bid) && all_valid(quote.prices) {
+        return (quote.bid, quote.prices)
     }
 }
 
-fn added(value: i64) -> i64 {
-    var items: list<i64> = [1, 2]
-    var total = value
-    for item in items {
-        append(items, item)
-        total = total + item
+fn change(quote: Quote) -> tuple<i64?, i64?> {
+    when modified(quote) {
+        return (delta_value(quote).bid, delta_value(quote).prices)
     }
-    return total
+}
+
+fn quiet_changes(side: bool, bid_a: i64, price_a: i64, bid_b: i64, price_b: i64) -> tuple<i64?, i64?> {
+    let a = Quote(bid: bid_a, prices: keep(price_a))
+    let b = Quote(bid: bid_b, prices: keep(price_b))
+    return change(quiet_quote(side, a, b))
+}
+
+fn arrival(prices: rolling_window<i64, 3, 1>) -> i64? {
+    when modified(prices) { return delta_value(prices) }
+}
+
+fn sampled(side: bool, x: i64, y: i64) -> i64? {
+    let a = keep(x)
+    let b = keep(y)
+    return arrival(if side { a } else { b })
+}
+
+fn quiet(side: bool, x: i64, y: i64) -> i64? {
+    let a = keep(x)
+    let b = keep(y)
+    return arrival(if{tick_on_change: false} side { a } else { b })
+}
+
+fn read_inside(side: bool, x: i64, y: i64) -> i64? {
+    let a = keep(x)
+    let b = keep(y)
+    if{tick_on_change: false} side { arrival(a) } else { arrival(b) }
+}
+
+fn made_inside(side: bool, x: i64, y: i64) -> i64? {
+    return arrival(if{tick_on_change: false} side { keep(x) } else { keep(y) })
+}
+
+fn picked_inside(side: bool, windows: dict<str, rolling_window<i64, 3, 1>>) -> i64? {
+    return arrival(if{tick_on_change: false} side { windows["a"] } else { windows["b"] })
 }

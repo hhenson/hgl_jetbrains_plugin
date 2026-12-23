@@ -1,15 +1,66 @@
-module examples.references
+module examples.own_tick
 
-fn pick(flag: bool, ref low: f64, ref high: f64) -> ref f64 {
-    when modified(flag) {
-        if flag { return high }
-        return low
+fn book(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        out = delta<dict<i64, i64>>(updated: [8: step])
+        # expect-error(phase, "out.tick_read")
+        if modified(out) { out = delta<dict<i64, i64>>(removed: [8]) }
     }
 }
 
-fn follow(value: f64) -> f64 {
-    when { return value }
+fn changed(step: i64) -> dict<i64, i64> {
+    inject out
+    when {
+        out = delta<dict<i64, i64>>(updated: [8: step])
+        # expect-error(phase, "out.tick_read")
+        return delta_value(out)
+    }
 }
 
-fn picked(flag: bool, bid: f64, ask: f64) -> f64 =>
-    follow(pick(flag, bid, ask))
+struct Quote {
+    bid: i64
+    prices: rolling_window<i64, 2>
+}
+
+fn reads(quote: Quote, ref low: Quote) -> Quote {
+    inject out
+    start {
+        # expect-error(phase, "input.lifecycle")
+        let from_input: i64 = removed_value(low.prices)
+        # expect-error(phase, "out.lifecycle")
+        let from_output: i64 = removed_value(out.prices)
+    }
+    when {
+        # expect-error(phase, "out.tick_read")
+        let d: result<i64, error> = delta_value(out.prices)
+        # expect-error(phase, "ref.read")
+        let old: i64 = removed_value(low.prices)
+        # expect-error(phase, "payload.unguarded")
+        let incoming: result<i64, error> = delta_value(quote.prices)
+        # expect-error(phase, "payload.unguarded")
+        let price: i64 = quote.bid
+    }
+}
+
+fn raised(step: i64) -> i64 {
+    inject out
+    when {
+        out = step
+        if valid(out) { out = out + 1 }
+    }
+}
+
+fn stamp(step: i64) -> bool {
+    inject out
+    when {
+        let before = last_modified(out)
+        out = true
+        return last_modified(out) == before
+    }
+}
+
+test own_tick {
+    assert eval raised(step: [1, 2]) == [2, 3]
+    assert eval stamp(step: [1, 2]) == [true, true]
+}

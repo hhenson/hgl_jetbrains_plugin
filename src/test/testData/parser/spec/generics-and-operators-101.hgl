@@ -1,23 +1,30 @@
-module examples.requirement_forms
+module examples.generic_kind_inference
 
-operator total<T>(l: T, r: T) -> T properties<i64> { associative }
+struct Box<T> { value: T }
 
-impl const fn total(l: i64, r: i64) -> i64 => l + r
+struct Wrap<T> { inner: Box<T> }
 
-operator less<T>(l: T, r: T) -> T
+struct Sized<N> { values: list<f64, N> }
 
-impl const fn less(l: i64, r: i64) -> i64 => l - r
+# expect-error(type, "generic.kind_conflict")
+struct Mixed<X> { values: list<X, X> }
 
-const fn fold3<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T requires associative(f) => f(f(a, b), c)
+# expect-error(type, "generic.kind_unresolved")
+struct Unused<X> { value: i64 }
 
-const fn sum3<T>(a: T, b: T, c: T) -> T requires total(T, T) -> T => total(total(a, b), c)
+const fn typed<const N: f64>() -> f64 => N
 
-test forms {
-    assert fold3(total, 1, 2, 3) == 6
-    assert sum3(1, 2, 3) == 6
+const fn free<X>() -> i64 => 1
+
+const fn unsupplied() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return free()
 }
 
-test no_law {
-    # expect-error(constraint, "requires.unmet")
-    assert fold3(less, 1, 2, 3) == 0
+test kind_inference {
+    assert Wrap(inner: Box(value: 7)).inner.value == 7
+    let three: list<f64, 3> = [1.0, 2.0, 3.0]
+    assert Sized(values: three).values[2] == 3.0
+    assert typed<1>() == 1.0
+    assert free<i64>() == 1
 }

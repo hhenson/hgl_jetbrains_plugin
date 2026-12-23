@@ -1,2 +1,2 @@
-const fn const(value: i64) -> i64 => value
-const fn example() -> i64 => const(7)
+const fn indexed(const items: list<str>, index: i64) -> str => take(items[index])
+const fn from_value(x: i64) -> i64 => pick(double(x))

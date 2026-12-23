@@ -1,16 +1,25 @@
-module examples.pack_types_written
+module examples.generic_unrolled
 
-const fn f<...Ts>(items: ...Ts) -> i64 => 1
-
-const fn g<...Ts, ...Fields>(items: ...Ts, named: ...{Fields}) -> i64 => 2
-
-const fn second() -> i64 {
-    # expect-error(type, "pack.cardinality")
-    return f<i64>(1, true)
+fn tagged<R, ...Ps, ...As, const key: str = "key">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key},
+) -> R {
+    let given = {for arg in arg_keys(Ps):
+        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
+    return f(...given)
 }
 
-test pack_types {
-    assert f(1, true) == 1
-    assert f<i64>(1) == 1
-    assert g<i64, bool>(1, true, label: "a") == 2
+fn labelled(key: str, price: f64) -> str => key
+
+fn numbered(key: i64, price: f64) -> f64 => price
+
+fn two(price: f64) -> str => tagged(labelled, price)
+
+fn three(price: f64) -> f64 {
+    # expect-error(type, "type.mismatch")
+    return tagged(numbered, price)
+}
+
+test passes {
+    assert eval two(price: [1.5]) == ["fixed"]
 }

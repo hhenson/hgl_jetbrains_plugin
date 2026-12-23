@@ -1,25 +1,72 @@
-module examples.store_order
+module examples.guard_paths
 
-fn change(value: i64) -> i64 {
-    inject global_state
-    when {
-        put(global_state, "seen", value)
-        return 0
+fn priced(quote: f64, retail: bool) -> f64 {
+    when valid(retail) {
+        if retail {
+            if !valid(quote) { return 0.0 }
+        } else {
+            if !valid(quote) { return -1.0 }
+        }
+        return quote
     }
 }
 
-fn observe(value: i64) -> i64 {
-    inject global_state
-    when {
-        if has(global_state, "seen") { return get<i64>(global_state, "seen") }
-        return 0
+fn second(parts: list<f64, 2>, strict: bool) -> f64 {
+    when valid(strict) {
+        if strict {
+            if !all_valid(parts) { return 0.0 }
+        } else {
+            if !valid(parts[1]) { return -1.0 }
+        }
+        return parts[1]
     }
 }
 
-fn ranked(value: i64) -> i64 => observe(change(value))
+fn held(parts: list<f64, 2>) -> f64 {
+    when {
+        let entry = parts[1]
+        if valid(parts[1]) { return entry }
+        let first = parts[0]
+        if valid(first) { return parts[0] }
+        return 0.0
+    }
+}
 
-fn level(value: i64) -> i64 {
-    let changed = change(value)
-    let observed = observe(value)
-    return changed + observed
+fn one_path(quote: f64, retail: bool) -> f64 {
+    when valid(retail) {
+        if retail {
+            if !valid(quote) { return 0.0 }
+        }
+        # expect-error(phase, "payload.unguarded")
+        return quote
+    }
+}
+
+fn other_child(parts: list<f64, 2>, strict: bool) -> f64 {
+    when valid(strict) {
+        if strict {
+            if !valid(parts[0]) { return 0.0 }
+        } else {
+            if !valid(parts[1]) { return -1.0 }
+        }
+        # expect-error(phase, "payload.unguarded")
+        return parts[1]
+    }
+}
+
+fn in_a_loop(quote: f64, tries: list<i64>) -> f64 {
+    when valid(tries) {
+        for attempt in tries {
+            if !valid(quote) { return 0.0 }
+        }
+        # expect-error(phase, "payload.unguarded")
+        return quote
+    }
+}
+
+test guards_where_paths_meet {
+    assert eval priced(quote: [_, _, 5.0], retail: [true, false, _]) == [0.0, -1.0, 5.0]
+    assert eval second(parts: [delta<list<f64, 2>>(updated: [0: 1.0]), delta<list<f64, 2>>(updated: [1: 2.0])], strict: [true, _]) == [0.0, 2.0]
+    assert eval second(parts: [delta<list<f64, 2>>(updated: [0: 1.0]), delta<list<f64, 2>>(updated: [1: 2.0])], strict: [false, _]) == [-1.0, 2.0]
+    assert eval held(parts: [delta<list<f64, 2>>(updated: [0: 1.0]), delta<list<f64, 2>>(updated: [1: 2.0])]) == [1.0, 2.0]
 }

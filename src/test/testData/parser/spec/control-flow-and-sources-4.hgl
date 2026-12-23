@@ -1,46 +1,43 @@
-const fn larger(a: i64, b: i64) -> i64 {
-    if a > b { a } else { b }
+module examples.choice
+
+fn heard(tick: signal) -> bool {
+    when modified(tick) { return true }
 }
 
-const fn positive(a: i64) -> i64? {
-    if a > 0 { a }
-}
+fn choose(side: bool, a: signal, b: signal) -> bool =>
+    heard(if side { a } else { b })
 
-const fn kept(a: i64) -> i64? {
-    var found: i64?
-    if a > 0 {
-        found = a
-    }
-    return found
-}
+fn quiet_choose(side: bool, a: signal, b: signal) -> bool =>
+    heard(if{tick_on_change: false} side { a } else { b })
 
-const fn total(items: list<i64>) -> i64 {
-    var running = 0
-    for item in items {
-        running += item
-    }
-    return running
-}
+fn observed(side: bool, a: i64, b: i64) -> bool => choose(side, a, b)
 
-const fn halvings(n: i64) -> i64 {
-    var left = n
-    var count = 0
-    while left > 1 {
-        left = left // 2
-        count += 1
-    }
-    return count
-}
+fn quiet_observed(side: bool, a: i64, b: i64) -> bool =>
+    quiet_choose(side, a, b)
 
-enum Side { buy, sell }
+fn while_open(open: bool, a: signal) -> bool => heard(if open { a })
 
-const fn quoted(side: Side) -> str {
-    switch side {
-        case .buy: return "bid"
-        case .sell: return "ask"
-    }
-}
+fn quiet_while_open(open: bool, a: signal) -> bool =>
+    heard(if{tick_on_change: false} open { a })
 
-const fn side_of(rising: bool) -> Side {
-    if rising { .buy } else { .sell }
-}
+fn observed_open(open: bool, a: i64) -> bool => while_open(open, a)
+
+fn quiet_observed_open(open: bool, a: i64) -> bool => quiet_while_open(open, a)
+
+fn either(x: bool, y: bool, a: signal, b: signal) -> bool =>
+    heard(if x { a } else if y { b })
+
+fn observed_either(x: bool, y: bool, a: i64, b: i64) -> bool =>
+    either(x, y, a, b)
+
+fn outer_quiet(x: bool, y: bool, a: signal, b: signal) -> bool =>
+    heard(if{tick_on_change: false} x { a } else if y { b })
+
+fn observed_outer_quiet(x: bool, y: bool, a: i64, b: i64) -> bool =>
+    outer_quiet(x, y, a, b)
+
+fn inner_quiet(x: bool, y: bool, a: signal, b: signal) -> bool =>
+    heard(if x { a } else if{tick_on_change: false} y { b })
+
+fn observed_inner_quiet(x: bool, y: bool, a: i64, b: i64) -> bool =>
+    inner_quiet(x, y, a, b)

@@ -1,0 +1,9 @@
+module examples.desk
+
+use examples.orders::{lots}
+
+fn sized(quantity: i64) -> i64 => lots(quantity) * 2
+
+test refused_through_orders {
+    assert raises("order.lot") { eval sized(quantity: [250]) }
+}

@@ -1,48 +1,64 @@
-module examples.selectors
+module examples.write_after_invalidate
 
-fn default_sum(a: f64, b: f64) -> f64 {
-    when { return a + b }
-}
-
-fn explicit_sum(a: f64, b: f64) -> f64 {
-    when modified(a, b) && valid(a, b) { return a + b }
-}
-
-fn on_a(a: f64, b: f64) -> f64 {
-    when modified(a) { return a + b }
-}
-
-fn while_a_valid(a: f64, b: f64) -> f64 {
-    when valid(a) { return a }
-}
-
-fn latest_a(a: f64, b: f64) -> f64 {
-    when modified(a) && valid([]) { return a }
-}
-
-fn sum_or_zero(a: f64, b: f64) -> f64 {
-    when valid([]) {
-        if valid(a) && valid(b) { return a + b }
-        return 0.0
+fn cleared(step: i64) -> i64 {
+    inject out
+    when {
+        invalidate(out)
+        # expect-error(phase, "out.write_after_invalidate")
+        out = step
     }
 }
 
-fn sampled(a: f64, const every: duration = 1s) -> f64 {
-    inject scheduler
-    start { schedule(scheduler, every) }
-    when modified([]) && valid([]) {
-        schedule(scheduler, every)
-        if valid(a) { return a }
+fn cleared_ref(step: i64, ref low: i64) -> ref i64 {
+    inject out
+    when modified(step) {
+        invalidate(out)
+        # expect-error(phase, "out.write_after_invalidate")
+        return low
     }
 }
 
-fn later(a: f64, const after: duration = 1s) -> f64 {
-    inject scheduler
-    when modified(a) { schedule(scheduler, after) }
-    when modified([]) { return a }
+fn gated(step: i64, clear: bool) -> i64 {
+    inject out
+    when {
+        if clear { invalidate(out) }
+        out = step
+    }
 }
 
-@suppress_warning("node.no_activation")
-fn null_sink(a: f64) {
-    when modified([]) { }
+fn replaced(step: i64) -> dict<str, i64> {
+    inject out
+    when {
+        if step == 1 { return ["a": 9, "b": 9] }
+        return ["a": 1]
+    }
+}
+
+fn churned(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return [1] }
+        out = delta<set<i64>>(added: [2, 3])
+        out = delta<set<i64>>(removed: [1, 2])
+    }
+}
+
+fn regained(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return [] }
+        out = delta<set<i64>>(added: [2])
+        out = delta<set<i64>>(removed: [2])
+        out = delta<set<i64>>(added: [2])
+    }
+}
+
+test write_after_invalidate {
+    assert eval gated(step: [1, 2], clear: [false, false]) == [1, 2]
+    assert raises("value.write_after_invalidate") {
+        let got = eval gated(step: [1], clear: [true])
+    }
+    assert eval replaced(step: [1, 2]) == [["a": 9, "b": 9], delta<dict<str, i64>>(updated: ["a": 1], removed: ["b"])]
+    assert eval churned(step: [1, 2, 3]) == [[1], delta<set<i64>>(added: [3], removed: [1]), _]
+    assert eval regained(step: [1, 2]) == [[], delta<set<i64>>(added: [2])]
 }

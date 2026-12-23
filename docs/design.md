@@ -556,6 +556,9 @@ When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
+A brace directly after `if` that holds a named entry is the `if`'s option (CTRL-13).
+Its one name, `tick_on_change`, is contextual there and completion offers it. Another
+name or a second entry is one error, and the condition and body after it are read.
 
 ### Source checks
 
@@ -592,7 +595,7 @@ documentation attachment):
   line continuation (LEX-26), which the lexer reads as whitespace, is not one
   of them.
   `HglSourceChecks.DOCUMENTABLE` lists those declarations as the compiler's
-  tree builder takes them. An `application` line is not among them. Quick
+  tree builder takes them, and the `application` line. Quick
   Documentation attaches by the same list. A comment that documents nothing
   takes its error at the first source after it: a statement, a closing brace,
   another comment or line continuation (a repeated documentation comment's

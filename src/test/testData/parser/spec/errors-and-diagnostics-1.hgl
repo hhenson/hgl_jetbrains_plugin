@@ -7,3 +7,22 @@ fn at(parts: list<i64, 2>, slot: i64) -> i64 {
 fn checked_at(parts: list<i64, 2>, slot: i64) -> result<i64, error> {
     when { return parts[slot] }
 }
+
+fn keyed(book: dict<str, f64>) -> f64? {
+    when all_valid(book) { return book["a"] }
+}
+
+fn checked_keyed(book: dict<str, f64>) -> result<f64, error> {
+    when all_valid(book) { return book["a"] }
+}
+
+fn entry(d: dict<str, i64?>) -> i64? {
+    when all_valid(d) {
+        if valid(d["b"]) { return d["b"] }
+    }
+}
+
+test child_reads {
+    assert eval keyed(book: [["b": 1.0], ["a": 2.0]]) == [null, 2.0]
+    assert eval entry(d: [["a": 1], ["b": null], ["b": 2]]) == [_, null, 2]
+}

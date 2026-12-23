@@ -1,0 +1,9 @@
+application examples.charges.wholesale
+
+use examples.charges::{charge, billed}
+
+impl const fn charge(amount: i64) -> i64 => 1
+
+fn bill() -> i64 => billed(10)
+
+eval bill()

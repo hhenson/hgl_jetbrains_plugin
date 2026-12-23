@@ -1,30 +1,26 @@
-module examples.generic_kind_inference
+module examples.pack_cardinality
 
-struct Box<T> { value: T }
+const fn pair<...Ts{2}>(items: ...Ts) -> i64 => 2
 
-struct Wrap<T> { inner: Box<T> }
+const fn some(items: ...i64{1:*}) -> i64 => items[0]
 
-struct Sized<N> { values: list<f64, N> }
+const fn few(items: ...i64{1:2}) -> i64 => items[0]
 
-# expect-error(type, "generic.kind_conflict")
-struct Mixed<X> { values: list<X, X> }
+const fn any_number(items: ...i64) -> i64 => 0
 
-# expect-error(type, "generic.kind_unresolved")
-struct Unused<X> { value: i64 }
-
-const fn typed<const N: f64>() -> f64 => N
-
-const fn free<X>() -> i64 => 1
-
-const fn unsupplied() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return free()
+test admitted {
+    assert pair(1, "a") == 2
+    assert some(7, 8, 9) == 7
+    assert few(7, 8) == 7
+    assert any_number() == 0
 }
 
-test kind_inference {
-    assert Wrap(inner: Box(value: 7)).inner.value == 7
-    let three: list<f64, 3> = [1.0, 2.0, 3.0]
-    assert Sized(values: three).values[2] == 3.0
-    assert typed<1>() == 1.0
-    assert free<i64>() == 1
+test too_few {
+    # expect-error(type, "pack.cardinality")
+    assert pair(1) == 2
+}
+
+test too_many {
+    # expect-error(type, "pack.cardinality")
+    assert few(1, 2, 3) == 1
 }

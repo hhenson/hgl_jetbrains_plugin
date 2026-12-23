@@ -1,12 +1,21 @@
-struct R {
-    x: i64
+module examples.categories
+
+struct Point {
+    x: f64
+    y: f64
 }
 
-operator a<A, B>(x: A, y: B) -> str
-operator b<A, B>(x: A, y: B) -> str
+struct Label {
+    text: str
+}
 
-impl const fn a<A>(x: A, y: R) -> str
-    requires each T in field_types(R) { b(T, T) -> str } => "a2"
+operator shown<T>(value: T) -> str
+impl const fn shown<T>(value: T) -> str requires T in struct => "a struct"
+impl const fn shown(value: Point) -> str => "a point"
+impl const fn shown<...Ts>(value: tuple<...Ts>) -> str => "a tuple"
 
-impl const fn b<B>(x: i64, y: B) -> str => "b1"
-impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"
+test selection {
+    assert shown(Label(text: "a")) == "a struct"
+    assert shown(Point(x: 1.0, y: 2.0)) == "a point"
+    assert shown((1, "a")) == "a tuple"
+}

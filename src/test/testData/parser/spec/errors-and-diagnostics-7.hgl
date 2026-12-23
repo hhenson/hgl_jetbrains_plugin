@@ -1,5 +1,30 @@
-const fn unchecked(value: f64?) -> f64 => value
+module examples.saved_price
 
-const fn halved(value: f64) -> f64 => value / 2.0
+fn quote(side: i64, bid: i64, ask: i64) -> ref i64 {
+    when modified(side) && valid([]) {
+        if side == 1 { return bid }
+        if side == 2 { return ask }
+    }
+}
 
-fn relayed(value: f64?) -> f64 => halved(value)
+fn remember(take: bool, ref price: i64) -> ref i64 {
+    when modified(take) { return price }
+}
+
+fn report(saved: i64, current: i64) -> tuple<i64, i64> {
+    when { return (saved, current) }
+}
+
+fn prices(side: i64, bid: i64, ask: i64, take: bool) -> tuple<i64, i64> {
+    let seen = capture(quote, side, bid, ask)
+    let saved = remember(take, seen.value)
+    return report(saved, seen.value)
+}
+
+fn routed(side: i64, bid: i64, ask: i64) -> i64 => quote(side, bid, ask)
+
+fn routed_prices(side: i64, bid: i64, ask: i64, take: bool) -> tuple<i64, i64> {
+    let seen = capture(routed, side, bid, ask)
+    let saved = remember(take, seen.value)
+    return report(saved, seen.value)
+}

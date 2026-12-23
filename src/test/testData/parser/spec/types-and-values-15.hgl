@@ -1,10 +1,11 @@
-enum Side { buy, sell }
+module examples.window_sample
 
-fn members(bid: i64, ask: i64) -> set<i64> => {bid, ask}
-fn keyed(bid: f64, ask: f64) -> dict<str, f64> => ["bid": bid, "ask": ask]
-fn named(name: str, bid: f64) -> dict<str, f64> => [name: bid]
-fn side_of(n: i64) -> Side => Side(n)
+fn selected(open: bool, w: rolling_window<i64, 3>) -> rolling_window<i64, 3> {
+    if open { w }
+}
 
-const fn feed_name() -> str => "bid"
+fn change(w: rolling_window<i64, 3>) -> i64? {
+    when modified(w) { return delta_value(w) }
+}
 
-fn fed(bid: f64) -> dict<str, f64> => [feed_name(): bid]
+fn outside(open: bool, w: rolling_window<i64, 3>) -> i64? => change(selected(open, w))

@@ -1,0 +1,65 @@
+module examples.loop_holds
+
+struct Quote {
+    label: str
+    bid: i64
+}
+
+const fn grown() -> list<i64> {
+    var items: list<i64> = [1, 2]
+    for item in items {
+        append(items, item)
+    }
+    return items
+}
+
+const fn summed() -> i64 {
+    var items: list<i64> = [1, 2, 3]
+    var total = 0
+    for item in items {
+        items[2] = 100
+        total += item
+    }
+    return total
+}
+
+const fn first_bid() -> i64 {
+    var quote = Quote(label: "first", bid: 7)
+    var bid = 0
+    for name, value in quote {
+        quote.bid = 99
+        if name == "bid" { bid = value }
+    }
+    return bid
+}
+
+const fn made_once() -> i64 {
+    var calls = 0
+    for item in ({
+        calls += 1
+        [1, 2, 3]
+    }) { }
+    return calls
+}
+
+fn seen_passes(value: i64) -> i64 {
+    state seen: list<i64> = [1, 2]
+    when modified(value) {
+        var passes = 0
+        for item in seen {
+            append(seen, item)
+            passes += 1
+        }
+        return passes
+    }
+}
+
+fn added(value: i64) -> i64 {
+    var items: list<i64> = [1, 2]
+    var total = value
+    for item in items {
+        append(items, item)
+        total = total + item
+    }
+    return total
+}

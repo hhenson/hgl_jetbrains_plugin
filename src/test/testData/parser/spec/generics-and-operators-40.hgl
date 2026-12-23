@@ -1,20 +1,4 @@
-module examples.operator_contract
+operator k<R, N>(r: R, n: N) -> i64
 
-operator area<T>(shape: T, scale: f64 = 1.0) -> f64
-
-impl const fn area(shape: f64, scale: f64 = 1.0) -> f64 => shape * shape * scale
-impl const fn area(shape: tuple<f64, f64>, scale: f64 = 1.0, exact: bool = false) -> f64 => shape[0] * shape[1] * scale
-
-# expect-error(operator, "impl.result")
-impl const fn area(shape: i64, scale: f64 = 1.0) -> i64 => shape
-
-test contract {
-    assert area(2.0) == 4.0
-    assert area((2.0, 3.0), 2.0) == 12.0
-    assert area((2.0, 3.0), exact: true) == 6.0
-}
-
-test option_of_one {
-    # expect-error(operator, "operator.no_candidate")
-    assert area(2.0, exact: true) == 4.0
-}
+impl const fn k<const mode: i64 = 0>(r: i64, n: i64) -> i64 requires mode == 1 => n
+impl const fn k<const mode: i64 = 0>(r: result<i64, error>, n: f64) -> i64 => 0

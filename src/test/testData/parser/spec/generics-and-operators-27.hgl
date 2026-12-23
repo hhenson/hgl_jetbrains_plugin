@@ -1,13 +1,30 @@
-module examples.selection_result_reads
+module examples.selection_nullable_fits
 
-operator sum3<A, B, C>(a: A, b: B, c: C) -> str
+operator told<T>(value: T) -> str
 
-impl const fn sum3(a: i64, b: i64, c: result<i64, error>) -> str => "reads two"
-impl const fn sum3(a: result<i64, error>, b: result<i64, error>, c: i64) -> str => "reads one"
+impl const fn told(value: result<i64?, error>) -> str {
+    return if is_ok(value) { "a success" } else { "a failure" }
+}
 
-const fn checked(value: i64) -> result<i64, error> => ok(value)
+operator strict<T>(value: T) -> str
 
-test fewer_reads {
-    let r: result<i64, error> = checked(1)
-    assert sum3(r, r, r) == "reads one"
+impl const fn strict(value: result<i64, error>) -> str => "a success"
+
+operator either<T>(value: T) -> str
+
+impl const fn either(value: i64?) -> str => "as it is"
+impl const fn either(value: result<i64?, error>) -> str => "a success"
+
+fn wrapped(price: i64?) -> str => told(price)
+
+fn refused(price: i64?) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return strict(price)
+}
+
+fn exact(price: i64?) -> str => either(price)
+
+test fits {
+    assert eval wrapped(price: [5, null]) == ["a success", "a success"]
+    assert eval exact(price: [5, null]) == ["as it is", "as it is"]
 }

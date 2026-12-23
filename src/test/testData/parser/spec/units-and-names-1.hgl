@@ -1,19 +1,26 @@
-module examples.inherited_default_order
+module examples.default_fit
 
-abstract struct Fast { speed: i64 = 2 }
-abstract struct Slow { speed: i64 = 1 }
-struct Cruise : Fast, Slow {}
-struct Esiurc : Slow, Fast {}
+struct Levels<const N: i64> {
+    values: list<i64, N> = [N, N]
+}
 
-abstract struct Root { d: i64 = 0 }
-abstract struct Left : Root { d = 1 }
-abstract struct Right : Root {}
-struct LeftRight : Left, Right {}
-struct RightLeft : Right, Left {}
+const fn first<const N: i64>(values: list<i64, N> = [N, N]) -> i64 => values[0]
 
-test inherited_default_order {
-    assert Cruise().speed == 1
-    assert Esiurc().speed == 2
-    assert LeftRight().d == 0
-    assert RightLeft().d == 1
+const fn top(levels: Levels<3>) -> i64 => levels.values[0]
+
+# expect-error(type, "type.mismatch")
+const fn unfit<const N: i64>(values: list<i64, N> = "a") -> i64 => 0
+
+test default_fits {
+    assert first<2>() == 2
+    assert first<3>([7, 8, 9]) == 7
+    assert Levels<2>().values == [2, 2]
+    assert top(Levels<3>(values: [4, 5, 6])) == 4
+}
+
+test default_too_short {
+    # expect-error(type, "type.mismatch")
+    assert first<3>() == 3
+    # expect-error(type, "type.mismatch")
+    assert Levels<3>().values[0] == 3
 }

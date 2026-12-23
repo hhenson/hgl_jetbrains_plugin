@@ -22,7 +22,11 @@ fn under(value: i64) -> bool => value < limit()
 
 fn looked_up(key: i64) -> i64 => scaled(key)
 
-fn asked(value: i64) -> i64 => doubled(value).outcome
+fn answered(outcome: result<i64, error>) -> i64 {
+    when { return outcome }
+}
+
+fn asked(value: i64) -> i64 => answered(doubled(value).outcome)
 
 fn sent(value: i64) -> i64 => doubled(value).request
 

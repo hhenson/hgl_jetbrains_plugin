@@ -1,10 +1,21 @@
-module examples.types
+module examples.delta_malformed
 
-struct Quote {
-    bid: f64
-    ask: f64
+const fn both() -> delta<set<str>> {
+    # expect-error(type, "delta.overlap")
+    return delta<set<str>>(added: ["a"], removed: ["a"])
 }
 
-fn quote(bid: f64, ask: f64) -> Quote {
-    when { return Quote(bid: bid, ask: ask) }
+const fn position() -> delta<list<i64>> {
+    # expect-error(type, "delta.overlap")
+    return delta<list<i64>>(updated: [0: 5], removed: [0])
+}
+
+fn members(names: set<str>) -> set<str> => names
+
+fn held(values: list<i64>) -> list<i64> => values
+
+test delta_malformed {
+    assert eval members(names: [["a"], delta<set<str>>(removed: ["z"])]) == [["a"], _]
+    assert eval members(names: [delta<set<str>>(), delta<set<str>>()]) == [[], _]
+    assert eval held(values: [[1, 2], delta<list<i64>>(removed: [1]), delta<list<i64>>(removed: [1])]) == [[1, 2], delta<list<i64>>(removed: [1]), _]
 }

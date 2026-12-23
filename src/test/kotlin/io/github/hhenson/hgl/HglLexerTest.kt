@@ -233,6 +233,48 @@ class HglLexerTest : LexerTestCase() {
         }
     }
 
+    /** LEX-11/12: a zone directly after a date and time, with or without an offset, is part of the literal. */
+    fun testZonedDatetimeTakesItsZoneWithoutAnOffset() {
+        for (text in listOf(
+            "@2026-09-03T09:30[Europe/London]", "@2026-09-03T09:30:15[Europe/London]",
+            "@2026-09-03T09:30:15.123456[Europe/London]", "@2026-09-03T09:30[0]", "@2026-09-03T09:30[]",
+            "@2026-09-03T09:30+01:00[Europe/London]", "@09:30[Europe/London]",
+        )) {
+            assertTokenRanges(text, listOf(Triple(HglTypes.TEMPORAL_LITERAL, 0, text.length)))
+            // As a dictionary's key, the colon after the zone is the pair's, with and without a space after it.
+            for (gap in listOf("", " ")) {
+                val end = text.length + 1
+                val space = if (gap.isEmpty()) emptyList()
+                    else listOf(Triple(com.intellij.psi.TokenType.WHITE_SPACE, end + 1, end + 2))
+                val value = end + 1 + gap.length
+                assertTokenRanges("[$text:${gap}1]", listOf(
+                    Triple(HglTypes.LBRACKET, 0, 1),
+                    Triple(HglTypes.TEMPORAL_LITERAL, 1, end),
+                    Triple(HglTypes.COLON, end, end + 1),
+                ) + space + listOf(
+                    Triple(HglTypes.INT_LITERAL, value, value + 1),
+                    Triple(HglTypes.RBRACKET, value + 1, value + 2),
+                ))
+            }
+        }
+        // A date takes no zone, and a space ends the literal: both brackets are an index's.
+        assertTokenRanges("@2026-09-03[Europe/London]", listOf(
+            Triple(HglTypes.TEMPORAL_LITERAL, 0, 11),
+            Triple(HglTypes.LBRACKET, 11, 12),
+            Triple(HglTypes.IDENTIFIER, 12, 18),
+            Triple(HglTypes.SLASH, 18, 19),
+            Triple(HglTypes.IDENTIFIER, 19, 25),
+            Triple(HglTypes.RBRACKET, 25, 26),
+        ))
+        assertTokenRanges("@2026-09-03T09:30 [0]", listOf(
+            Triple(HglTypes.TEMPORAL_LITERAL, 0, 17),
+            Triple(com.intellij.psi.TokenType.WHITE_SPACE, 17, 18),
+            Triple(HglTypes.LBRACKET, 18, 19),
+            Triple(HglTypes.INT_LITERAL, 19, 20),
+            Triple(HglTypes.RBRACKET, 20, 21),
+        ))
+    }
+
     private fun assertTokenRanges(text: String, expected: List<Triple<IElementType, Int, Int>>) {
         val lexer = createLexer()
         lexer.start(text)

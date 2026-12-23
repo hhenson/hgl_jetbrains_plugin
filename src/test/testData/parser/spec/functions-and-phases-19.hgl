@@ -1,4 +1,47 @@
-fn sampled(value: f64, tick: signal?) -> f64 => value
+module examples.loop_forms
 
-fn omitted_tick(price: f64) -> f64 => sampled(price)
-fn written_null_tick(price: f64) -> f64 => sampled(price, null)
+const fn squares(n: i64) -> list<i64> => [for i in 0..<n: i * i]
+
+const fn below(n: i64) -> i64 {
+    var sum = 0
+    for i in 0..<n { sum += i }
+    return sum
+}
+
+const fn bounds_order() -> i64 {
+    var order = 0
+    var total = 0
+    for i in ({
+        order = order * 10 + 1
+        1
+    })..<({
+        order = order * 10 + 2
+        4
+    }) {
+        total += i
+    }
+    return order * 10 + total
+}
+
+const fn fixed_items() -> list<i64, 2> => [10, 20]
+
+const fn doubled_dict(prices: dict<str, f64>) -> list<f64> =>
+    [for key, price in prices: price * 2.0]
+
+fn doubled(prices: list<f64, 3>) -> list<f64, 3> => [for i in 0..<3: prices[i] * 2.0]
+
+fn shifted(offset: i64) -> list<i64, 2> => [for item in fixed_items(): item + offset]
+
+fn shifted_unsized(const xs: list<i64>, offset: i64) -> list<i64> =>
+    [for x in xs: x + offset]
+
+fn first_fixed<N>(items: list<i64, N>) -> i64 => items[0]
+
+fn ladder(offset: i64, const n: i64) -> list<i64> => [for i in 0..<n: offset + i]
+
+fn raised(offset: i64) -> i64 {
+    let n = 3
+    var sum = offset
+    for i in 0..<n { sum = sum + i }
+    return sum
+}

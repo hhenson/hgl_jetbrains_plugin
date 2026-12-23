@@ -1,23 +1,14 @@
-module examples.generic_value_default
+module examples.generic_constant_value
 
-operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
+const fn pick<const K: i64>(v: i64) -> str {
+    switch v {
+        case 1: return "one"
+        case K: return "other"
+    }
+    return "none"
+}
 
-impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
-
-const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
-
-const fn pinned<const n: i64 = 4>() -> i64 requires n == 3 => n
-
-test value_default {
-    let three = window<f64>(1.0)
-    assert three[2] == 1.0
-    let five: list<f64, 5> = window<f64>(1.0)
-    assert five[4] == 1.0
-    let also_three = sized<f64>(1.0)
-    assert also_three[2] == 1.0
-    let also_five: list<f64, 5> = sized<f64>(1.0)
-    assert also_five[4] == 1.0
-    assert sized(1.0, size: 2)[1] == 1.0
-    assert window<f64, 5>(1.0)[4] == 1.0
-    assert pinned() == 3
+test distinct_label {
+    assert pick<2>(2) == "other"
+    assert pick<2>(1) == "one"
 }

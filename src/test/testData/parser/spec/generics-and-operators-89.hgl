@@ -1,20 +1,39 @@
-module examples.generic_kinds
+module examples.pack_any_binds
 
-struct Box<T> { value: T }
+const fn first_key<K, ...Ts>(items: ...Ts) -> K
+    requires any T in types(Ts) { T == list<K> } => items[0][0]
 
-struct Scaled<const k: f64> { value: f64 }
+const fn stamp<K, ...Xs>(entries: ...Xs) -> i64
+    requires any X in types(Xs) { X in {dict<K, str>, dict<i64, K>} } && K == str => 17
 
-const fn width<T, N>(items: list<T, N>) -> i64 => N
+const fn paired<K, ...Ts>(items: ...Ts) -> list<K>
+    requires any T in types(Ts) { T == list<K> } && any U in types(Ts) { U == dict<K, str> } => []
 
-const fn inner<const N: i64>() -> i64 => N
+test binds {
+    let names: list<str> = ["a"]
+    let sizes: list<i64> = [7]
+    assert first_key(names, sizes) == "a"
+}
 
-const fn outer<const N: i64>() -> i64 => inner<N + 1>()
+test rest_holds {
+    let names: list<str> = ["a"]
+    let sizes: list<i64> = [7]
+    let manifest: dict<i64, str> = {2: "north"}
+    let routes: dict<str, str> = {"north": "east"}
+    assert stamp(false, manifest, routes) == 17
+    let agreed = paired(names, sizes, routes, manifest)
+    let texts: list<str> = agreed
+    let only = paired(names, sizes, manifest)
+    let wholes: list<i64> = only
+    assert texts == []
+    assert wholes == []
+}
 
-test generic_kinds {
-    let three: list<i64, 3> = [1, 2, 3]
-    assert width(three) == 3
-    assert Box(value: 7).value == 7
-    let one: Scaled<1> = Scaled<1.0>(value: 2.0)
-    assert one.value == 2.0
-    assert outer<1>() == 2
+test two_disagree {
+    let names: list<str> = ["a"]
+    let sizes: list<i64> = [7]
+    let manifest: dict<i64, str> = {2: "north"}
+    let routes: dict<str, str> = {"north": "east"}
+    # expect-error(type, "generic.unresolved")
+    let keys = paired(names, sizes, manifest, routes)
 }

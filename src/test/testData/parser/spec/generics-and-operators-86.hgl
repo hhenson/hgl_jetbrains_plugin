@@ -1,40 +1,16 @@
-module examples.generic_requested_output
+module examples.property_clause_rejections
 
-const fn head<T>(values: list<T>) -> T => values[0]
+# expect-error(type, "type.mismatch")
+operator named<T>(lhs: T, rhs: T) -> T properties<i64> { identity = "zero" }
 
-const fn required<T>(value: T?) -> T => value
+# expect-error(type, "type.mismatch")
+operator halved<T>(lhs: T, rhs: T) -> T properties<i64, f64> { identity = 0.5 }
 
-const fn fixed<T>() -> T requires T == i64 => 7
+# expect-error(operator, "property.duplicate")
+operator again<T>(lhs: T, rhs: T) -> T properties<i64, f64> { associative } properties<f64> { commutative }
 
-const fn undecided() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    let x: i64? = required(null)
-    return 1
-}
+# expect-error(operator, "property.duplicate")
+operator twice<T>(lhs: T, rhs: T) -> T properties<i64, i64> { associative }
 
-const fn written_first() -> f64 {
-    # expect-error(type, "type.mismatch")
-    let real: f64 = head<i64>([1, 2])
-    return real
-}
-
-const fn open_place() -> i64 {
-    # expect-error(type, "type.mismatch")
-    let real: f64? = head([1, 2])
-    return 1
-}
-
-test requested_output {
-    let real: f64 = head([1, 2])
-    assert real == 1.0
-    let whole = head([1, 2])
-    assert whole == 1
-    let written = head<i64?>([1, 2])
-    assert written == 1
-    let held: i64? = head([1, 2])
-    assert held == 1
-    let bound: i64? = fixed()
-    assert bound == 7
-    let kept: i64? = head<i64>([1, 2])
-    assert kept == 1
-}
+# expect-error(operator, "property.duplicate")
+operator doubled<T>(lhs: T, rhs: T) -> T properties<i64> { associative, associative }

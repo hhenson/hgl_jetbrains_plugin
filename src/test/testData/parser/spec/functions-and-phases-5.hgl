@@ -1,45 +1,40 @@
-module examples.function_parameters
+module examples.pack_for_function
 
-const fn apply(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
 
-const fn add_one(x: i64) -> i64 => x + 1
-
-fn smoothed(price: f64) -> f64 {
-    state last: f64 = 0.0
-    when {
-        last = (last + price) / 2.0
-        return last
-    }
+const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
 }
 
-fn twice(f: fn(f64) -> f64, value: f64) -> f64 => f(f(value))
+const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
 
-fn calmer(price: f64) -> f64 => twice(smoothed, price)
-
-const fn computed(n: i64) -> i64 {
-    let g = n
-    # expect-error(type, "function.argument")
-    return apply(g, 2)
+const fn surplus() -> bool {
+    # expect-error(type, "argument.unexpected")
+    return fits(scaled, 1.0, 2.0, 3.0)
 }
 
-const fn held() -> i64 {
-    # expect-error(type, "function.value")
-    let g = add_one
-    return 1
+const fn unknown() -> bool {
+    # expect-error(name, "argument.unknown")
+    return fits(scaled, rate: 1.0)
 }
 
-const fn held_operator() -> i64 {
-    # expect-error(type, "function.value")
-    let h = convert
-    return 1
+const fn missing() -> bool {
+    # expect-error(type, "argument.missing")
+    return fits(scaled)
 }
 
-# expect-error(type, "pack.function_type")
-const fn positional<...Ts>(f: const fn(...Ts) -> i64) -> i64 => 1
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return fits(scaled, "a")
+}
 
-test function_parameters {
-    assert add_one(2) == 3
-    assert apply(add_one, 2) == 3
-    assert apply(fn(x) => x + 2, 3) == 5
-    assert eval calmer(price: [4.0, 8.0]) == [1.0, 3.0]
+test pack_for_function {
+    assert given(scaled, 1.0, 3.0) == "price factor "
+    assert given(scaled, 1.0, factor: 3.0) == "price factor "
+    assert given(scaled, 1.0) == "price "
+    assert given(scaled, "a") == "price "
+    assert fits(scaled, 1.0)
 }

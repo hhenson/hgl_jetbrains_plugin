@@ -1,0 +1,5 @@
+module examples.charges
+
+export operator charge(amount: i64) -> i64
+
+export const fn billed(amount: i64) -> i64 => amount + charge(amount)

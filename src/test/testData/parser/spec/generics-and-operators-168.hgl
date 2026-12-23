@@ -1,15 +1,35 @@
-operator pick<T>(value: i64, extra: T) -> str
+module examples.field_types
 
-impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
+abstract struct Tagged {
+    tag: bytes
+}
 
-impl fn pick(value: i64, extra: str = "x") -> str => "str"
+struct Row {
+    x: i64
+}
 
-fn picked(value: i64) -> str => pick(value)
+struct Raw {
+    x: bytes
+}
 
-operator gather<T>(items: ...T) -> str
+struct Empty {}
 
-impl const fn gather(items: ...i64) -> str => "ints"
+struct Entry : Tagged {
+    count: i64
+}
 
-impl fn gather(items: ...str) -> str => "strs"
+operator leaf<T>(value: T) -> str
+impl const fn leaf(value: i64) -> str => "an integer"
 
-fn gathered() -> str => gather()
+operator shown<T>(value: T) -> str
+impl const fn shown<S>(value: S) -> str
+    requires S in struct && each T in field_types(S) { leaf(T) -> str }
+    => "a struct"
+
+const fn has_text<T>(value: T) -> bool requires shown(T) -> str => true
+
+test fields {
+    assert shown(Row(x: 7)) == "a struct"
+    assert shown(Empty()) == "a struct"
+    assert has_text(Row(x: 7))
+}

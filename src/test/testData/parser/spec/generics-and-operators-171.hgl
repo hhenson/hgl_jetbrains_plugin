@@ -1,13 +1,12 @@
-operator tick<V>(value: V) -> V
-
-impl fn tick(value: i64) -> i64 {
-    when { return value }
+struct R {
+    x: i64
 }
 
-impl const fn tick(value: f64) -> f64 => value
+operator a<A, B>(x: A, y: B) -> str
+operator b<A, B>(x: A, y: B) -> str
 
-operator pass<T>(a: T) -> T
+impl const fn a<A>(x: A, y: R) -> str
+    requires each T in field_types(R) { b(T, T) -> str } => "a2"
 
-impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
-
-fn reals(x: f64) -> f64 => pass(x)
+impl const fn b<B>(x: i64, y: B) -> str => "b1"
+impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"

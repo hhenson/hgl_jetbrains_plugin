@@ -1,28 +1,13 @@
-module examples.selection_exact_match
+operator same<L, R>(lhs: L, rhs: R) -> i64
+impl const fn same<T>(lhs: T, rhs: T) -> i64 => 1
+impl const fn same<L, R>(lhs: L, rhs: R) -> i64 requires L != R => 2
 
-operator plain<T>(value: T) -> str
-
-impl const fn plain(value: i64) -> str => "as it is"
-impl const fn plain(value: i64?) -> str => "widened"
-
-operator wide<T>(value: T) -> str
-
-impl const fn wide(value: i64?) -> str => "widened"
-
-operator pick<T>(value: T) -> str
-
-impl const fn pick<T>(value: T) -> str => "as it is"
-impl const fn pick(value: i64?) -> str => "widened"
-
-operator held<T>(value: T) -> str
-
-impl const fn held<T>(value: list<T>) -> str => "list"
-impl const fn held<T>(value: delta<atomic<T?>>) -> str => "delta"
-
-test exact {
-    let v: i64 = 1
-    assert plain(v) == "as it is"
-    assert wide(v) == "widened"
-    assert pick(v) == "as it is"
-    assert held([1, 2]) == "list"
+const fn literals(unsized: list<i64>, short: list<i64, 1>) -> i64 {
+    return same(short, [9]) + same([9], short) + same(unsized, short)   # 2 + 2 + 2
 }
+
+operator shaped<T>(items: T) -> str
+impl const fn shaped(items: list<i64>) -> str => "unsized"
+impl const fn shaped(items: list<i64, 2>) -> str => "sized"
+
+const fn declared() -> str => shaped([1, 2])   # "sized", by R6 (condition 10)

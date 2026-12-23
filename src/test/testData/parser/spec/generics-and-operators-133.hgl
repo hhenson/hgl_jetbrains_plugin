@@ -1,25 +1,12 @@
-module examples.composition_nested_places
+struct Row { qty: i64 }
 
-struct Level { qty: f64 }
+impl const fn getitem_(container: list<Row>, key: i64) -> Row => Row(qty: 0)   # rejects where declared
+impl const fn getitem_(container: list<Row>, key: str) -> Row => Row(qty: 0)   # rejects where declared
+impl const fn getitem_<T>(container: list<T>, key: i64) -> T => container[0]   # rejects where declared
 
-struct Book {
-    top: Level
-    name: str
-}
+impl const fn getitem_<C>(container: C, key: i64) -> i64 => 0                  # accepted
 
-fn requoted(book: Book, qty: f64) -> Book {
-    var next = book
-    next.top.qty = qty
-    return next
-}
-
-fn bumped(book: Book, by: f64) -> Book {
-    var next = book
-    next.top.qty += by
-    return next
-}
-
-test nested {
-    assert eval requoted(book: [Book(top: Level(qty: 1.0), name: "a")], qty: [5.0]) == [Book(top: Level(qty: 5.0), name: "a")]
-    assert eval bumped(book: [Book(top: Level(qty: 1.0), name: "a")], by: [2.0]) == [Book(top: Level(qty: 3.0), name: "a")]
-}
+const fn first(rows: list<Row>) -> Row => rows[0]                # core's candidate
+const fn named(rows: list<Row>) -> Row => getitem_(rows, 0)      # core's candidate
+const fn count(counts: dict<i64, i64>) -> i64 => counts[0]       # core's candidate, the key 0
+const fn point(track: Track) -> f64 => track[0]                  # the candidate for `Track`

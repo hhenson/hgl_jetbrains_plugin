@@ -1,27 +1,28 @@
-module examples.generic_body
+module examples.candidate_parameter_type
 
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+operator pick<T, R>(value: T) -> R
 
-# expect-error(type, "type.mismatch")
-const fn keep<T>(a: T) -> i64 => a
+impl const fn pick(value: any) -> i64 => 1
+impl const fn pick(value: str) -> str => value
 
-operator shown<T, R>(value: T) -> R
+operator fixed(value: i64) -> i64
 
-impl const fn shown<T>(value: T) -> str => "value"
-impl const fn shown(value: i64) -> i64 => value
+impl const fn fixed(value: any) -> i64 => 2
 
-const fn label<T>(value: T) -> str {
-    let text = shown(value)
-    return text
-}
+operator choose<T>(value: T, zero: T? = null) -> T
 
-test instances {
-    assert less(1, 2)
-    assert less(1.5, 2.0)
-    assert label(true) == "value"
-}
+impl const fn choose<T>(value: T, zero: T? = null) -> T => value
+impl const fn choose(value: i64, zero: i64) -> i64 => zero
 
-test one_instance_rejects {
-    # expect-error(type, "type.mismatch")
-    assert label(7) == "value"
+operator bounded<T>(value: T) -> T requires T in {i64, f64}
+
+impl const fn bounded(value: i64) -> i64 => value
+
+# expect-error(operator, "impl.requires")
+impl const fn bounded(value: str) -> str => value
+
+test types {
+    assert pick("a") == "a"
+    assert choose(1, 5) == 5
+    assert bounded(3) == 3
 }

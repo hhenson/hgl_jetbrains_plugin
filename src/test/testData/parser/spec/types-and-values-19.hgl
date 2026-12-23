@@ -1,0 +1,31 @@
+module examples.atomic_parents
+
+abstract struct Shape {
+    id: i64
+}
+
+struct Round : Shape {
+    radius: f64
+}
+
+fn id_of(shape: atomic<Shape>) -> i64 {
+    when { return shape.id }
+}
+
+fn given(round: atomic<Round>) -> i64 => id_of(round)
+
+fn returned(round: atomic<Round>) -> atomic<Shape> => round
+
+fn narrowed(shape: atomic<Shape>) -> atomic<Round> {
+    # expect-error(type, "type.mismatch")
+    return shape
+}
+
+fn listed(rounds: atomic<list<Round>>) -> atomic<list<Shape>> {
+    # expect-error(type, "type.mismatch")
+    return rounds
+}
+
+test atomic_parents {
+    assert eval given(round: [Round(id: 1, radius: 2.0), Round(id: 3, radius: 0.5)]) == [1, 3]
+}

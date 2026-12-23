@@ -1,33 +1,31 @@
-module examples.pack_values
+module examples.function_generic
 
-const fn scaled(price: f64, factor: f64) -> f64 => price * factor
+const fn apply(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
 
-const fn passed_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] }
-{
-    let given = {for arg in arg_keys(Ps): args[arg]}
-    return f(...given)
+const fn apply_to<V>(f: const fn(V) -> V, x: V) -> V => f(x)
+
+const fn widened(f: const fn(i64) -> f64, x: i64) -> f64 => f(x)
+
+const fn anything<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 => 1
+
+const fn inspect<...Ps>(f: const fn(...{Ps}) -> f64) -> i64 => 1
+
+const fn scale<T>(x: T) -> T requires T in {i64, f64} { return x + x }
+
+const fn undecided() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return anything(scale)
 }
 
-const fn price_of<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> f64 =>
-    args["price"]
-
-const fn rate_of<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> f64 =>
-    args["rate"]
-
-const fn no_rate() -> f64 {
-    # expect-error(type, "pack.name")
-    return rate_of(scaled, 2.0, 4.0)
+const fn unselected() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return inspect(convert)
 }
 
-const fn stored<...Fields>(named: ...{Fields}) -> i64 {
-    # expect-error(type, "type.mismatch")
-    var held = named
-    return 1
-}
-
-test pack_values {
-    assert passed_on(scaled, 2.0, 4.0) == 8.0
-    assert passed_on(scaled, factor: 4.0, price: 2.5) == 10.0
-    assert price_of(scaled, 2.0, 4.0) == 2.0
+test function_generic {
+    assert apply(scale<i64>, 2) == 4
+    assert apply(scale, 3) == 6
+    assert apply_to(scale, 3.5) == 7.0
+    assert widened(convert<f64>, 8) == 8.0
+    assert anything(scale<i64>) == 1
 }

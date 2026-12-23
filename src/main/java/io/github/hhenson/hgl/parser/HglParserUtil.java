@@ -107,6 +107,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             Map.entry("APPLICATION_KW", HglTypes.APPLICATION_KW), Map.entry("WITHOUT_KW", HglTypes.WITHOUT_KW),
             Map.entry("INTEGRATION_TEST_KW", HglTypes.INTEGRATION_TEST_KW), Map.entry("TIMEOUT_KW", HglTypes.TIMEOUT_KW),
             Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW), Map.entry("STRIP_NULL_KW", HglTypes.STRIP_NULL_KW),
+            Map.entry("TICK_ON_CHANGE_KW", HglTypes.TICK_ON_CHANGE_KW),
             Map.entry("ERRORS_KW", HglTypes.ERRORS_KW), Map.entry("EXPECT_KW", HglTypes.EXPECT_KW),
             Map.entry("FEED_KW", HglTypes.FEED_KW), Map.entry("SUBSCRIBE_KW", HglTypes.SUBSCRIBE_KW),
             Map.entry("REQUEST_KW", HglTypes.REQUEST_KW), Map.entry("CHANNEL_KW", HglTypes.CHANNEL_KW),
@@ -637,6 +638,24 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 return false;
             }
         }
+    }
+
+    /** CTRL-9: the brace directly after `if` holds a named entry, so it is the option and not the body. */
+    public static boolean ifOptionAhead(PsiBuilder b, int level) {
+        if (b.getTokenType() != HglTypes.LBRACE) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.SKIP);
+        do cursor.next(); while (cursor.type() == HglTypes.NEWLINE);
+        if (!HglTokenSets.NAME_TOKENS.contains(cursor.type())) return false;
+        cursor.next();
+        return cursor.type() == HglTypes.COLON;
+    }
+
+    /** CTRL-13: the entry of an `if` option has one name; another is one error, and its value is read. */
+    public static boolean unknownIfOption(PsiBuilder b, int level) {
+        PsiBuilder.Marker error = b.mark();
+        b.advanceLexer();
+        reportErrorOver(b, error, "the option of an `if` is `tick_on_change` (CTRL-13)");
+        return true;
     }
 
     /** LEX-5: a body one blank line after its header is no body; the group it opens is the error. */

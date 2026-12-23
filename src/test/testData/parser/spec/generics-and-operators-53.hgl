@@ -1,22 +1,40 @@
-module examples.generic_operator_use
+module examples.candidate_result
 
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+operator fixed<T>(value: T) -> T
 
-operator kind_of<V>(value: V) -> i64
+impl const fn fixed(value: i64) -> i64 => value
 
-impl const fn kind_of(value: i64) -> i64 => 1
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: f64) -> i64 => 1
 
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: str) -> str? => value
 
-# expect-error(operator, "operator.no_candidate")
-const fn bare_less<T>(a: T, b: T) -> bool => a < b
+operator parsed(text: str) -> result<i64, error>
 
-# expect-error(operator, "operator.no_candidate")
-const fn bare_wrap<U>(value: U) -> i64 => kind_of(value)
+impl const fn parsed(text: str) -> i64 => 7
 
-test known_candidate {
-    assert less(1, 2)
-    assert wrap(7) == 1
-    assert wrap(true) == 2
+operator made<T, R>(value: T) -> R
+
+impl const fn made(value: i64) -> result<i64, error> => ok(value)
+
+fn record(value: i64) {
+}
+
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+
+impl fn visit(f: fn(i64), a: i64) {
+    f(a)
+}
+
+fn recorded(count: i64) {
+    visit(record, count)
+}
+
+test results {
+    assert fixed(3) == 3
+    let p: i64 = parsed("a")
+    assert p == 7
+    let m: result<i64, error> = made(1)
+    assert is_ok(m)
 }

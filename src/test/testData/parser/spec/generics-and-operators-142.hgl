@@ -1,18 +1,71 @@
-operator fetch<T, R>(value: T) -> R
+module examples.assignment_through
 
-impl const fn fetch<T>(value: T) -> i64 => 5
-
-impl const fn fetch(value: i64) -> str => "other"
-
-const fn inferred<T>(value: T) -> i64 {
-    let answer = fetch(value)
-    return answer
+struct P {
+    x: i64
 }
 
-operator items_of<T, C>(value: T) -> C
+struct Holder {
+    inner: P?
+    rows: list<P>?
+}
 
-impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
+const fn bump(var count: i64) {
+    count = count + 1
+}
 
-impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
+const fn set_x(p: P?) -> P? {
+    var o: P? = p
+    o.x = 4
+    return o
+}
 
-const fn first_of<T>(value: T) -> i64 => items_of(value)[0]
+const fn set_first(xs: list<i64>?) -> list<i64>? {
+    var n: list<i64>? = xs
+    n[0] = 9
+    return n
+}
+
+const fn deep(h: Holder?) -> Holder? {
+    var o: Holder? = h
+    o.inner.x = 4
+    o.rows[0].x += 7
+    return o
+}
+
+const fn bumped(p: P?) -> P? {
+    var o: P? = p
+    bump(o.x)
+    return o
+}
+
+const fn late(by: i64, p: P?) -> P? {
+    var o: P? = p
+    o.x = 8 // by
+    return o
+}
+
+const fn filled(p: P?) -> P? {
+    var o: P? = p
+    o.x = {
+        o = P(x: 1)
+        4
+    }
+    return o
+}
+
+test through {
+    assert set_x(P(x: 1)).x == 4
+    assert raises("value.null") { let lost = set_x(null) }
+    assert set_first([1, 2])[0] == 9
+    assert raises("value.null") { let lost = set_first(null) }
+    let whole = deep(Holder(inner: P(x: 1), rows: [P(x: 1)]))
+    assert whole.inner.x == 4
+    assert whole.rows[0].x == 8
+    assert raises("value.null") { let lost = deep(Holder(inner: P(x: 1), rows: null)) }
+    assert bumped(P(x: 1)).x == 2
+    assert raises("value.null") { let lost = bumped(null) }
+    assert late(2, P(x: 1)).x == 4
+    assert raises("numeric.division_by_zero") { let lost = late(0, null) }
+    assert raises("value.null") { let lost = late(2, null) }
+    assert filled(null).x == 4
+}

@@ -192,7 +192,8 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
 
     fun testDateTimeFields() {
         assertAccepted("@2024-02-29", "@2000-02-29", "@0001-01-01", "@2026-04-30", "@23:59:59.999999", "@00:00",
-            "@2026-09-03T09:30+23:59", "@2026-09-03T09:30-23", "@2026-09-03T09:30Z", "@09:30[Europe/London]")
+            "@2026-09-03T09:30+23:59", "@2026-09-03T09:30-23", "@2026-09-03T09:30Z", "@09:30[Europe/London]",
+            "@2026-09-03T09:30[Europe/London]", "@2026-09-03T09:30:15.123456[Europe/London]", "@2026-09-03T09:30[0]")
         assertRejected("LEX-11", "@2026-02-29", "@1900-02-29", "@0000-01-01", "@2026-13-01", "@2026-00-10", "@2026-09-00",
             "@2026-04-31", "@24:00", "@09:60", "@2026-06-30T23:59:60Z")
         assertRejected("LEX-19", "@2026-09-03T09:30+24:00", "@2026-09-03T09:30-24", "@2026-09-03T09:30+01:60",
@@ -202,7 +203,8 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
     fun testZoneNames() {
         assertAccepted("@[Europe/London]", "@[Etc/GMT+1]", "@[a.b/c-d/e_f]", "@[" + "a".repeat(255) + "]")
         assertRejected("LEX-12", "@[]", "@[/Europe]", "@[Europe/]", "@[Europe//London]", "@[.]", "@[Europe/../London]",
-            "@[Europe/./London]", "@[" + "a".repeat(256) + "]", "@09:30[Europe//London]")
+            "@[Europe/./London]", "@[" + "a".repeat(256) + "]", "@09:30[Europe//London]",
+            "@2026-09-03T09:30[]", "@2026-09-03T09:30[Europe//London]")
     }
 
     /** The checks read the value only; a malformed literal is the lexer's error and is not reported twice. */

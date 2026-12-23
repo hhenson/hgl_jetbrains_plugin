@@ -1,0 +1,6 @@
+/** Runs `started`. */
+application examples.documented_run
+
+fn started() -> i64 => 1
+
+run started()

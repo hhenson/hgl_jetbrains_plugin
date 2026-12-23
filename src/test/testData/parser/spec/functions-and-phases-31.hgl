@@ -1,25 +1,11 @@
-struct Quote {
-    bid: f64
-    ask: f64
+fn latest(poke: i64, prices: list<f64>) -> ref f64 {
+    when modified(poke) { return prices[-1] }
 }
 
-struct Sided {
-    bid: f64?
-    ask: f64?
+fn at(idx: i64, prices: list<f64>) -> ref f64 {
+    when modified(idx) { return prices[idx] }
 }
 
-const fn spread_of(key: str, quote: Quote) -> f64 => quote.ask - quote.bid
-const fn spread_pair(entry: tuple<str, Quote>) -> f64 =>
-    entry[1].ask - entry[1].bid
-const fn spread_a(quotes: dict<str, Quote>) -> f64 =>
-    quotes["a"].ask - quotes["a"].bid
-const fn bid_or(entry: tuple<str, Sided>) -> f64 {
-    let bid = entry[1].bid
-    if bid == null { return -1.0 }
-    return bid
+fn picked(poke: i64, idx: i64, prices: list<f64>) -> ref f64 {
+    when modified(poke) && valid(idx) { return prices[idx] }
 }
-
-fn direct(key: str, quote: Quote) -> f64 => spread_of(key, quote)
-fn paired(entry: tuple<str, Quote>) -> f64 => spread_pair(entry)
-fn keyed(quotes: dict<str, Quote>) -> f64 => spread_a(quotes)
-fn early(entry: tuple<str, Sided>) -> f64 => bid_or(entry)

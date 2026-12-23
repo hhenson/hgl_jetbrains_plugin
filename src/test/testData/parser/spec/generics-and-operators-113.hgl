@@ -1,23 +1,23 @@
-module examples.law_default
+module examples.requirement_forms
 
-operator plus<T>(a: T, b: T) -> T properties<i64> { associative }
+operator total<T>(l: T, r: T) -> T properties<i64> { associative }
 
-impl const fn plus(a: i64, b: i64) -> i64 => a + b
+impl const fn total(l: i64, r: i64) -> i64 => l + r
 
-const fn add(a: i64, b: i64) -> i64 => a + b
+operator less<T>(l: T, r: T) -> T
 
-operator fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+impl const fn less(l: i64, r: i64) -> i64 => l - r
 
-impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
-    requires associative => "tree"
+const fn fold3<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T requires associative(f) => f(f(a, b), c)
 
-impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
-    requires !associative => "chain"
+const fn sum3<T>(a: T, b: T, c: T) -> T requires total(T, T) -> T => total(total(a, b), c)
 
-test law_default {
-    let xs: list<i64> = [1, 2, 3]
-    assert fold(plus, xs) == "tree"
-    assert fold(add, xs) == "chain"
-    assert fold(fn(a, b) => a - b, xs) == "chain"
-    assert fold{associative: true}(add, xs) == "tree"
+test forms {
+    assert fold3(total, 1, 2, 3) == 6
+    assert sum3(1, 2, 3) == 6
+}
+
+test no_law {
+    # expect-error(constraint, "requires.unmet")
+    assert fold3(less, 1, 2, 3) == 0
 }
