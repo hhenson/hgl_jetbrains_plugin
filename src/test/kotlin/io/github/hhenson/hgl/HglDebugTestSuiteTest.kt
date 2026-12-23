@@ -236,6 +236,9 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
         // The compiler pin can precede the first SDK release containing endpoint descriptors.
         val sdk = System.getenv("HGL_HGRAPH_SDK") ?: return
         if (!Files.isRegularFile(Path.of(sdk, "share/hgraph/debugger/hgraph_lldb_endpoints.py"))) return
+        // The session tab, and so the Graph tab, comes from the debugger's frontend. A project startup
+        // activity starts it in the IDE; a test JVM that sees three processors never runs it (#294).
+        project.getService(Class.forName("com.intellij.platform.debugger.impl.frontend.FrontendXDebuggerManager"))
         VfsRootAccess.allowRootAccess(testRootDisposable, "/usr/include")
         val dir = Files.createDirectory(Path.of(project.basePath!!, "src"))
         val path = dir.resolve("states.hgl")

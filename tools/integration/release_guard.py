@@ -2,7 +2,8 @@
 
 Release tags are published on GitHub, and a checkout such as the forge gate
 may not carry them. tools/integration/released-versions.txt records the
-released versions in the tree; a tag, where this checkout has one, also
+released versions in the tree, each from just before its publication
+(tools/next_release.py); a tag, where this checkout has one, also
 supplies its commit so the release commit itself still passes.
 
 The plugin is published to the JetBrains Marketplace, whose public API lists
@@ -32,16 +33,21 @@ def plugin_version():
     return plugin_property("pluginVersion")
 
 
-def recorded_versions(record=RECORD):
-    """{version: None} of the released versions recorded in the tree."""
+def parse_record(text, name=RECORD):
+    """{version: None} of the versions a record's text lists."""
     versions = {}
-    for number, line in enumerate(Path(record).read_text().splitlines(), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         entry = line.partition("#")[0].strip()
         if entry:
             if not VERSION.fullmatch(entry):
-                raise ValueError(f"{record}:{number}: {entry!r} is not YEAR.MONTH.COUNT")
+                raise ValueError(f"{name}:{number}: {entry!r} is not YEAR.MONTH.COUNT")
             versions[entry] = None
     return versions
+
+
+def recorded_versions(record=RECORD):
+    """{version: None} of the released versions recorded in the tree."""
+    return parse_record(Path(record).read_text(), record)
 
 
 def tag_versions():
