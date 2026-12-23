@@ -1,0 +1,12 @@
+module examples.expired_ref
+
+fn hold(poke: i64, ref value: f64) -> ref f64 {
+    when modified(poke) { return value }
+}
+
+fn seen(ref value: f64) -> bool {
+    when modified(value) { return true }
+}
+
+fn watched(d: dict<str, f64>, key: str, poke: i64) -> bool =>
+    seen(hold(poke, d[key]))

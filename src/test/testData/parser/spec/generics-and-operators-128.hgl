@@ -1,17 +1,5 @@
-module examples.assignment_compound
+struct Track { points: list<f64> }
 
-const fn bumped(xs: list<f64>) -> list<f64> {
-    var next = xs
-    next[0] += 1.5
-    return next
-}
+impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
 
-fn stepped(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
-    var next = prices
-    next[0] += by
-    return next
-}
-
-test compound {
-    assert bumped([1.0, 2.0]) == [2.5, 2.0]
-}
+const fn first(track: Track) -> f64 => track[0]         # the candidate above

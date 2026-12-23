@@ -1,0 +1,28 @@
+struct Order {
+    id: i64
+    qty: i64
+}
+
+struct Box<T> {
+    value: T
+}
+
+const fn qty_a(book: dict<str, Order>) -> i64 => book["a"].qty
+const fn second(pair: tuple<i64, Order>) -> i64 => pair[1].qty
+const fn boxed(box: Box<Order>) -> i64 => box.value.qty
+const fn newest(recent: dict<str, list<f64>>) -> f64 => recent["a"][1]
+
+fn first(book: dict<str, atomic<Order>>) -> i64 => qty_a(book)
+fn in_pair(pair: tuple<i64, atomic<Order>>) -> i64 => second(pair)
+fn in_box(box: Box<atomic<Order>>) -> i64 => boxed(box)
+fn latest(recent: dict<str, rolling_window<f64, 2>>) -> f64 => newest(recent)
+
+fn applied(f: fn(dict<str, atomic<Order>>) -> i64, book: dict<str, atomic<Order>>) -> i64 => f(book)
+fn through(book: dict<str, atomic<Order>>) -> i64 => applied(qty_a, book)
+
+fn kept(book: dict<str, atomic<Order>>) -> dict<str, atomic<Order>> {
+    when {
+        var held: dict<str, Order> = book
+        return held
+    }
+}

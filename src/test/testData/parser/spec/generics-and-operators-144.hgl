@@ -1,6 +1,21 @@
-const fn same<T>(a: T, b: T) -> T => a
-const fn larger<T>(a: T, b: T) -> T
-    requires T in {i64, f64} => if a < b { b } else { a }
+module examples.composition_places
 
-const fn kept(a: i64, b: i64) -> i64? => same(a, b)
-const fn best(a: i64, b: i64) -> i64? => larger(a, b)
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+fn mid(quote: Quote) -> f64 => (quote.bid + quote.ask) / 2.0
+
+fn rebid(quote: Quote, price: f64) -> Quote {
+    var next = quote
+    next.bid = price
+    return next
+}
+
+fn new_mid(quote: Quote, price: f64) -> f64 => mid(rebid(quote, price))
+
+test reads_and_writes {
+    assert eval mid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [2.0]
+    assert eval new_mid(quote: [Quote(bid: 1.0, ask: 3.0)], price: [5.0]) == [4.0]
+}

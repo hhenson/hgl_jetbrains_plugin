@@ -1,41 +1,42 @@
-module examples.pack_without
+module examples.borrowed_packs
 
-const fn labelled(key: str, price: f64, weight: f64 = 1.0) -> str => key
+native const fn count_ready<...As, ...Ks>(
+    const label: str, args: ...endpoint<As>, kwargs: ...{endpoint<Ks>},
+) -> i64
 
-const fn rest<R, ...Ps, ...As, const skip: str = "key">(
-    f: const fn(...{Ps}) -> R, args: ...{As for f without skip},
-) -> str {
-    var out = ""
-    for arg in arg_keys(As) { out += arg + " " }
-    return out
+native const fn inspect<...Vs, ...Ks>(values: ...Vs, inputs: ...{endpoint<Ks>}) -> i64
+
+native const fn ready(args: ...endpoint<f64>) -> i64
+
+fn count_inputs<...As, ...Ks>(args: ...As, kwargs: ...{Ks}) -> i64 {
+    when valid([]) {
+        return count_ready("quote", ...args, ...kwargs)
+    }
 }
 
-const fn fewer<R, ...Ps, ...As, const skip: set<str>>(
-    f: const fn(...{Ps}) -> R, args: ...{As for f without skip},
-) -> str {
-    var out = ""
-    for arg in arg_keys(As) { out += arg + " " }
-    return out
+fn quote(price: f64, open_size: i64) -> i64 =>
+    count_inputs(price, size: open_size, side: "bid")
+
+fn early(trigger: i64, x: i64) -> i64 {
+    when modified(trigger) && valid([]) { return inspect(7, reading: x) }
 }
 
-const fn pair<R, ...Ps, ...As, const one: str, const two: str>(
-    f: const fn(...{Ps}) -> R, args: ...{As for f without one, two},
-) -> str {
-    var out = ""
-    for arg in arg_keys(As) { out += arg + " " }
-    return out
+fn none(x: f64) -> i64 {
+    when modified(x) { return count_ready("empty") + ready() }
 }
 
-const fn named_key() -> str {
-    # expect-error(name, "argument.unknown")
-    return rest(labelled, key: "a", price: 2.5)
+fn literal(x: i64) -> i64 {
+    # expect-error(phase, "endpoint.argument")
+    when modified(x) { return inspect(7, reading: 3) }
 }
 
-test pack_without {
-    assert rest(labelled, 2.5) == "price "
-    assert rest(labelled, "a", 2.5) == "price weight "
-    assert rest{skip: "price"}(labelled, "a") == "key "
-    assert rest{skip: "other"}(labelled, "a", 2.5) == "key price "
-    assert fewer{skip: ["key", "weight"]}(labelled, 2.5) == "price "
-    assert pair{one: "key", two: "price"}(labelled, 3.0) == "weight "
+fn mixed(x: f64, y: i64) -> i64 {
+    # expect-error(type, "type.mismatch")
+    when modified(x) { return ready(x, y) }
 }
+
+# expect-error(type, "endpoint.position")
+const fn held(x: endpoint<i64>) -> i64 => 0
+
+# expect-error(type, "endpoint.position")
+native const fn lent(x: i64) -> endpoint<i64>

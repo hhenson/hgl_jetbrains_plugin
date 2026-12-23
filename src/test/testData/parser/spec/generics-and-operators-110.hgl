@@ -1,34 +1,32 @@
-module examples.function_pack_members
+module examples.constraint_bindings
 
-const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+const fn bound<T>() -> T requires T == i64 && T in {i64, f64} => 7
 
-const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
+const fn loose<T>() -> i64 requires T == i64 || T == f64 && T == f64 => 7
 
-const fn every<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(Ps) { As[arg] == Ps[arg] } => true
+const fn doubled<T>() -> i64 requires !!(T == i64) => 7
 
-const fn slots<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 {
-    var n = 0
-    for arg in arg_keys(Ps) {
-        let seen: dict<str, Ps[arg]> = {:}
-        if seen == ({:}) { n += 1 }
-    }
-    return n
+const fn sized<const n: i64 = 3>() -> i64 requires n == 3 || n == 4 => n
+
+const fn unbound() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return loose()
 }
 
-const fn text() -> bool {
+const fn negated() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return doubled()
+}
+
+const fn written() -> f64 {
     # expect-error(constraint, "requires.unmet")
-    return fits(scaled, "a")
+    return bound<f64>()
 }
 
-const fn short() -> bool {
-    # expect-error(type, "pack.name")
-    return every(scaled, 1.0)
-}
-
-test function_pack_members {
-    assert fits(scaled, 1.0)
-    assert every(scaled, 1.0, 3.0)
-    assert slots(scaled) == 2
+test constraint_bindings {
+    let seven = bound()
+    assert seven == 7
+    assert loose<i64>() == 7
+    assert doubled<i64>() == 7
+    assert sized() == 3
 }

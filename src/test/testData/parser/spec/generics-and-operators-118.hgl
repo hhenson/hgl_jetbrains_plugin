@@ -1,29 +1,19 @@
-module examples.read_candidates
+module examples.requirement_counted
 
-struct Quote {
-    bid: f64
-    ask: f64
+struct R {
+    x: i64
 }
 
-const TABLE: list<i64> = [1, 2, 3]
+operator a<A, B>(x: A, y: B) -> str
+operator b<A, B>(x: A, y: B) -> str
 
-const SECOND: i64 = TABLE[1]
+impl const fn a<B>(x: R, y: B) -> str => "a1"
+impl const fn a<A>(x: A, y: R) -> str requires b(i64, i64) -> str => "a2"
 
-const fn label(pair: tuple<i64, str>) -> str => pair[1]
+impl const fn b<B>(x: i64, y: B) -> str => "b1"
+impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"
 
-fn scaled(price: f64, const weights: list<f64>) -> f64 => price * weights[0]
-
-fn bid(quote: Quote) -> f64 => quote.bid
-
-fn whole_bid(quote: atomic<Quote>) -> f64 => quote.bid
-
-fn price_of(prices: dict<str, f64>, symbol: str) -> f64 => prices[symbol]
-
-test read_candidates {
-    assert SECOND == 2
-    assert label((1, "a")) == "a"
-    assert eval scaled{weights: [2.0, 3.0]}(price: [1.5]) == [3.0]
-    assert eval bid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
-    assert eval whole_bid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
-    assert eval price_of(prices: [{"a": 2.0}], symbol: ["a"]) == [2.0]
+test one_candidate {
+    assert a(R(x: 1), 2) == "a1"
+    assert b(1, "x") == "b1"
 }

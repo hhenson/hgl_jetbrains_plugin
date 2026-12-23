@@ -1,7 +1,31 @@
-module examples.requirement_negation
+module examples.generic_argument_syntax
 
-operator first<T>(value: T) -> str
-operator second<T>(value: T) -> str
+struct Box<T> { value: T }
 
-impl const fn first<T>(value: T) -> str requires !second(T) => "first"
-impl const fn second<T>(value: T) -> str requires !first(T) => "second"
+const limit: i64 = 2
+
+const fn count<T>(n: i64) -> list<T> => []
+
+const fn scaled<T>{by: i64 = 2}(value: i64) -> i64 => value * by
+
+const fn unopened() -> bool {
+    # expect-error(type, "generic.invalid_application")
+    let less = count<3
+    return true
+}
+
+const fn ordered() -> bool {
+    # expect-error(type, "generic.invalid_application")
+    let less = Box < 3
+    return true
+}
+
+test generic_argument_syntax {
+    let small = limit < 3
+    assert small
+    assert Box<i64>(value: 7).value == 7
+    let values = count<i64>(3)
+    assert values == []
+    assert scaled<i64>{by: 3}(4) == 12
+    assert scaled<i64> {by: 3}(4) == 12
+}

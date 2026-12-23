@@ -1,1 +1,15 @@
-const fn shifted(n: i64) -> i64 => apply(fn(x) => x + n, 7)
+const fn set_flag_with(var flag: bool, value: bool) {
+    flag = value
+}
+
+test place_after_arguments {
+    var seen = 0
+    var short = [false]
+    assert raises("value.index_out_of_range") {
+        set_flag_with(short[5], {
+            seen = 1
+            true
+        })
+    }
+    assert seen == 1
+}

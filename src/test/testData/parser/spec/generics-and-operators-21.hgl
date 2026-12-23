@@ -1,28 +1,17 @@
-module examples.selection_setting
+module examples.candidate_selection
 
-operator doubled<T>(value: T) -> T
+operator pick<T>(value: T) -> str
 
-impl const fn doubled(value: i64) -> i64 => value * 2
-impl fn doubled(value: f64) -> f64 => value * 2.0
+impl const fn pick(value: i64) -> str => "i64"
+impl const fn pick(value: i64?) -> str => "i64?"
+impl const fn pick(value: str) -> str => "str"
 
-const fn twice(n: i64) -> i64 => doubled(n)
-
-fn wired_count(count: i64) -> i64 => doubled(count)
-
-fn wired_price(price: f64) -> f64 => doubled(price)
-
-test value_and_composition {
-    assert twice(21) == 42
-    assert eval wired_count(count: [1, 2]) == [2, 4]
-    assert eval wired_price(price: [1.5]) == [3.0]
+test selected {
+    assert pick(1) == "i64"
+    assert pick("a") == "str"
 }
 
-const fn half_twice(x: f64) -> f64 {
+test none_admits {
     # expect-error(operator, "operator.no_candidate")
-    return doubled(x)
-}
-
-test temporal_in_value_code {
-    # expect-error(function-kind, "call.role")
-    assert doubled(1.5) == 3.0
+    assert pick(true) == "bool"
 }

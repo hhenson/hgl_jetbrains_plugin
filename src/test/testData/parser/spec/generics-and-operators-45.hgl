@@ -1,33 +1,32 @@
-module examples.candidate_options
+module examples.selection_function_arguments
 
-enum Zero { ieee, nan, error }
+fn record(value: i64) {
+}
 
-operator ratio<L, R, O>(lhs: L, rhs: R) -> O
+const fn note(value: i64) {
+}
 
-impl const fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
-    requires zero in {.ieee, .nan} => lhs / rhs
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
 
-impl const fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> result<f64, error>
-    requires zero == .error => ok(lhs / rhs)
+impl fn visit<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+impl fn visit(f: fn(i64), a: i64) {
+    f(a)
+}
 
-operator sorted<T>(values: list<T>) -> str
+operator each<T, R>(f: fn(T), items: list<R>) -> str
 
-impl const fn sorted<const stable: bool = false>(values: list<i64>) -> str requires stable => "stable"
-impl const fn sorted<const stable: bool = false>(values: list<i64>) -> str requires !stable => "fast"
+impl const fn each<R>(f: const fn(R), items: list<R>) -> str => "as given"
+impl const fn each<R>(f: const fn(R?), items: list<R>) -> str => "widened"
 
-operator weighed<L, R, O>(lhs: L, rhs: R) -> O
+fn counted(count: i64) -> i64 => visit(fn(x) => x + 1, count)
 
-# expect-error(operator, "impl.option_kind")
-impl const fn weighed(lhs: f64, rhs: f64, exact: bool = false) -> f64 => lhs * rhs
+fn recorded(count: i64) {
+    visit(fn(x) => record(x), count)
+}
 
-impl const fn weighed<const exact: bool = false>(lhs: i64, rhs: i64) -> i64 => lhs * rhs
-
-test options {
-    assert ratio(1.0, 2.0) == 0.5
-    assert ratio(1.0, 2.0, zero: .nan) == 0.5
-    let r: result<f64, error> = ratio(1.0, 2.0, zero: .error)
-    assert is_ok(r)
-    let xs: list<i64> = [2, 1]
-    assert sorted(xs) == "fast"
-    assert sorted(xs, stable: true) == "stable"
+test function_arguments {
+    assert eval counted(count: [1, 2]) == [2, 3]
+    let items: list<i64> = [1, 2]
+    assert each(fn(x) => note(x), items) == "as given"
+    assert each(fn(x: i64?) => note(x), items) == "widened"
 }

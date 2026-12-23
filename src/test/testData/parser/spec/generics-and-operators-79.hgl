@@ -1,26 +1,39 @@
-module examples.pack_cardinality
+module examples.generic_whole_read
 
-const fn pair<...Ts{2}>(items: ...Ts) -> i64 => 2
-
-const fn some(items: ...i64{1:*}) -> i64 => items[0]
-
-const fn few(items: ...i64{1:2}) -> i64 => items[0]
-
-const fn any_number(items: ...i64) -> i64 => 0
-
-test admitted {
-    assert pair(1, "a") == 2
-    assert some(7, 8, 9) == 7
-    assert few(7, 8) == 7
-    assert any_number() == 0
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-test too_few {
-    # expect-error(type, "pack.cardinality")
-    assert pair(1) == 2
+const fn double<V>(x: V) -> V => x
+
+fn twice<T>(a: T) -> T {
+    when valid(a) { return double(a) }
 }
 
-test too_many {
-    # expect-error(type, "pack.cardinality")
-    assert few(1, 2, 3) == 1
+fn complete(a: Quote) -> Quote {
+    when all_valid(a) { return double(a) }
+}
+
+fn pass<T>(a: T) -> T {
+    when valid(a) { return a }
+}
+
+fn counted(count: i64) -> i64 => twice(count)
+
+fn named(name: str) -> str => twice(name)
+
+fn whole(q: Quote) -> Quote => complete(q)
+
+fn passed(q: Quote) -> Quote => pass(q)
+
+fn partial(q: Quote) -> Quote {
+    # expect-error(phase, "payload.unguarded")
+    let half = twice(q)
+    return half
+}
+
+test whole_read_of_instance {
+    assert eval counted(count: [1, 2]) == [1, 2]
+    assert eval named(name: ["a"]) == ["a"]
 }

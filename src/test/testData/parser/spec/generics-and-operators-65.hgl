@@ -1,14 +1,9 @@
-module examples.generic_delta
+const fn parent<T>(x: Child<T>) -> Base<i64> requires T in {i64} => x
 
-fn watch<T>(x: T) -> bool {
-    when modified(x) {
-        let d: result<delta<T>, error> = delta_value(x)
-        return true
-    }
-}
+const fn go<T>(s: Stamp<T>) -> i64 requires T in {i64} => apply_stamp(s, stamp_of)
 
-fn counted(count: i64) -> bool => watch(count)
+const fn same_parent<T>(x: Child<T>) -> Base<i64> requires T == i64 => x
 
-test delta_of_instance {
-    assert eval counted(count: [1, 2]) == [true, true]
-}
+const fn whole<T>(x: T) -> i64 requires T == i64 => x
+
+const fn left_parent<T>(x: Child<T>) -> Base<i64> requires T in {i64, str} && !(T == str) => x

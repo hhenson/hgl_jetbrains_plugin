@@ -1,8 +1,17 @@
-module examples.tuple_specificity
+module examples.assignment_compound
 
-operator p<T>(value: T) -> str
-impl const fn p<...Ts>(value: tuple<...Ts>) -> str => "pack"
-impl const fn p<A, B>(value: tuple<A, B>) -> str => "pair"
+const fn bumped(xs: list<f64>) -> list<f64> {
+    var next = xs
+    next[0] += 1.5
+    return next
+}
 
-test pair { assert p((1, "a")) == "pair" }
-test pack { assert p((1, "a", true)) == "pack" }
+fn stepped(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
+    var next = prices
+    next[0] += by
+    return next
+}
+
+test compound {
+    assert bumped([1.0, 2.0]) == [2.5, 2.0]
+}

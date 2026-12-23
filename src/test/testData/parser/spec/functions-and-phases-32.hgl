@@ -1,1 +1,15 @@
-const fn count_items(values: list<f64>) -> i64 => len(values)
+fn same(x: i64) -> ref i64 {
+    when { return x }
+}
+
+fn copied(x: i64) -> i64 {
+    when { return x }
+}
+
+fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x)
+
+fn designated(f: fn(i64) -> ref i64, x: i64) -> i64 => f(x)
+
+fn by_ref(x: i64) -> i64 => applied(same, x)
+
+fn by_value(x: i64) -> i64 => designated(copied, x)

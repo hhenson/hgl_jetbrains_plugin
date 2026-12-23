@@ -1,40 +1,29 @@
-module examples.generic_defaults
+module examples.generic_nullable_place
 
-const fn keep<const size: i64 = 3>(values: list<f64>) -> i64 => size
+const fn same<T>(a: T, b: T) -> T => a
 
-const fn padded<const size: i64 = 2, const pad: i64 = size>(value: i64) -> i64 => size + pad
+const fn larger<T>(a: T, b: T) -> T
+    requires T in {i64, f64} => if a < b { b } else { a }
 
-const fn linked<const n: i64 = 3, const m: i64>(value: i64) -> i64 requires m == n + 1 => m
+const fn required<T>(value: T?) -> T => value
 
-const fn pinned<const n: i64 = 4>() -> i64 requires n == 3 => n
+const fn fixed<T>() -> T requires T == i64 => 7
 
-const fn both<const n: i64 = 2, const m: i64 = 3>() -> i64 requires n == m => n
+const fn kept(a: i64, b: i64) -> i64? => same(a, b)
 
-const fn disagreed() -> i64 {
-    # expect-error(constraint, "requires.unmet")
-    return both()
+const fn best(a: i64, b: i64) -> i64? => larger(a, b)
+
+const fn undecided() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let x: i64? = required(null)
+    return 1
 }
 
-const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
-
-operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
-
-impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
-
-test defaults {
-    let xs: list<f64> = [1.0]
-    assert keep(xs) == 3
-    assert keep(xs, size: 5) == 5
-    assert padded(0) == 4
-    assert padded(0, size: 5) == 10
-    assert padded(0, pad: 1) == 3
-    assert linked(0) == 4
-    assert pinned() == 3
-    assert both<4>() == 4
-    let three = sized(1.0)
-    assert three[2] == 1.0
-    let five: list<f64, 5> = sized(1.0)
-    assert five[4] == 1.0
-    let wide: list<f64, 5> = window<f64>(1.0)
-    assert wide[4] == 1.0
+test nullable_place {
+    assert kept(1, 2) == 1
+    assert best(1, 2) == 2
+    let whole = same<i64?>(1, 2)
+    assert whole == 1
+    let bound: i64? = fixed()
+    assert bound == 7
 }

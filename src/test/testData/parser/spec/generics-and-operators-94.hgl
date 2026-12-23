@@ -1,31 +1,27 @@
-module examples.generic_argument_syntax
+module examples.field_types_repeat
 
-struct Box<T> { value: T }
-
-const limit: i64 = 2
-
-const fn count<T>(n: i64) -> list<T> => []
-
-const fn scaled<T>{by: i64 = 2}(value: i64) -> i64 => value * by
-
-const fn unopened() -> bool {
-    # expect-error(type, "generic.invalid_application")
-    let less = count<3
-    return true
+struct Node {
+    value: i64
+    next: Node?
 }
 
-const fn ordered() -> bool {
-    # expect-error(type, "generic.invalid_application")
-    let less = Box < 3
-    return true
+struct Odd {
+    flag: bool
+    next: Odd?
 }
 
-test generic_argument_syntax {
-    let small = limit < 3
-    assert small
-    assert Box<i64>(value: 7).value == 7
-    let values = count<i64>(3)
-    assert values == []
-    assert scaled<i64>{by: 3}(4) == 12
-    assert scaled<i64> {by: 3}(4) == 12
+operator leaf<T>(value: T) -> str
+
+impl const fn leaf(value: i64) -> str => "i64"
+impl const fn leaf<T>(value: T?) -> str requires leaf(T) -> str => "nullable"
+impl const fn leaf<S>(value: S) -> str
+    requires S in struct && each T in field_types(S) { leaf(T) -> str } => "struct"
+
+test holds_itself {
+    assert leaf(Node(value: 1, next: null)) == "struct"
+}
+
+test other_field_fails {
+    # expect-error(operator, "operator.no_candidate")
+    assert leaf(Odd(flag: true, next: null)) == "struct"
 }

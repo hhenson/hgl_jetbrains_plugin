@@ -1,15 +1,9 @@
-module examples.selection_nullable_whole
+operator held<T>(items: T) -> str
 
-operator same<A, B>(a: A, b: B) -> str
+impl const fn held(items: any) -> str => "any"
+impl const fn held(items: set<i64>) -> str => "set"
 
-impl const fn same<T>(a: T, b: T) -> str => "whole"
-impl const fn same(a: i64, b: i64) -> str => "read"
+operator kept<T>(items: T) -> str
 
-const fn maybe(value: i64) -> i64? => value
-
-test whole {
-    let x: i64? = maybe(1)
-    let y: i64? = null
-    assert same(x, y) == "whole"
-    assert same(1, 2) == "read"
-}
+impl const fn kept<T>(items: T) -> str => "T"
+impl const fn kept(items: set<i64>) -> str => "set"

@@ -1,6 +1,51 @@
-const fn halved(x: f64) -> f64 => x / 2.0
+module examples.function_results
 
-const fn picked<R, ...Ps, ...As>(g: const fn(...{Ps}) -> R, args: ...{As for g}) -> R {
-    let given = {for arg in arg_keys(Ps): args[arg]}
-    return g(...given)
+const fn add_one(x: i64) -> i64 => x + 1
+
+const fn record(x: i64) { }
+
+const fn each_of(f: const fn(i64), x: i64) -> i64 {
+    f(x)
+    return x
+}
+
+const fn visited<R>(f: const fn(i64) -> R, x: i64) -> i64 {
+    f(x)
+    return x
+}
+
+const fn mapped<R>(f: const fn(i64) -> R, x: i64) -> R => f(x)
+
+const fn listed<R>(f: const fn(i64) -> R, x: i64) -> list<R, 1> => [f(x)]
+
+const fn positive(x: i64) -> i64? => mapped(fn(v) {
+    if v > 0 { return v }
+    return null
+}, x)
+
+const fn gives_result() -> i64 {
+    # expect-error(type, "type.mismatch")
+    return each_of(add_one, 2)
+}
+
+const fn gives_none() -> list<i64, 1> {
+    # expect-error(type, "type.mismatch")
+    return listed(record, 2)
+}
+
+const fn no_type() -> i64? {
+    # expect-error(type, "null.context_type")
+    return mapped(fn(x) => null, 2)
+}
+
+test function_results {
+    assert each_of(record, 2) == 2
+    assert visited(record, 2) == 2
+    assert visited(add_one, 2) == 2
+    assert visited(fn(x) => record(x), 2) == 2
+    assert mapped(fn(x) => x + 1, 2) == 3
+    assert mapped(fn(x) => "a", 2) == "a"
+    assert listed(add_one, 2) == [3]
+    assert positive(2) == 2
+    assert positive(-2) == null
 }

@@ -1,25 +1,23 @@
-module examples.field_types_loop
+module examples.generic_value_default
 
-struct Row {
-    id: i64
-    name: str
-}
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
 
-operator leaf<T>(value: T) -> str
+impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
 
-impl const fn leaf(value: i64) -> str => "i64"
-impl const fn leaf(value: str) -> str => "str"
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
 
-const fn summary<S>(value: S) -> str
-    requires each T in field_types(S) { leaf(T) -> str }
-{
-    var out = ""
-    for name, field in value {
-        out += name + ":" + leaf(field) + ";"
-    }
-    return out
-}
+const fn pinned<const n: i64 = 4>() -> i64 requires n == 3 => n
 
-test loop {
-    assert summary(Row(id: 1, name: "a")) == "id:i64;name:str;"
+test value_default {
+    let three = window<f64>(1.0)
+    assert three[2] == 1.0
+    let five: list<f64, 5> = window<f64>(1.0)
+    assert five[4] == 1.0
+    let also_three = sized<f64>(1.0)
+    assert also_three[2] == 1.0
+    let also_five: list<f64, 5> = sized<f64>(1.0)
+    assert also_five[4] == 1.0
+    assert sized(1.0, size: 2)[1] == 1.0
+    assert window<f64, 5>(1.0)[4] == 1.0
+    assert pinned() == 3
 }

@@ -1,9 +1,47 @@
-module examples.desk
+module examples.result_connections
 
-use examples.orders::{lots}
+errors { "price.negative" }
 
-fn sized(quantity: i64) -> i64 => lots(quantity) * 2
+fn quote(x: i64) -> result<i64, error> {
+    when {
+        if x < 0 {
+            return err(error(message: "negative price", code: "price.negative"))
+        }
+        return ok(x)
+    }
+}
 
-test refused_through_orders {
-    assert raises("order.lot") { eval sized(quantity: [250]) }
+fn find(x: i64) -> result<i64?, error> {
+    when {
+        if x < 0 {
+            return err(error(message: "negative price", code: "price.negative"))
+        }
+        if x == 0 { return ok(null) }
+        return ok(x)
+    }
+}
+
+fn use_price(price: i64) -> i64 {
+    when { return price }
+}
+
+fn successes(r: result<i64, error>) -> i64 {
+    when { if is_ok(r) { return r.value } }
+}
+
+fn checked_price(x: i64) -> i64 => use_price(successes(quote(x)))
+
+fn price(x: i64) -> i64? => find(x)
+
+fn implicit(x: i64) -> result<i64, error> => x
+
+fn explicit(x: i64) -> result<i64, error> => ok(x)
+
+fn implicit_nullable(p: i64?) -> result<i64?, error> => p
+
+fn explicit_nullable(p: i64?) -> result<i64?, error> => ok(p)
+
+test result_connections {
+    assert eval checked_price([5, -1, -1, 7]) == [5, _, _, 7]
+    assert eval price([5, 0, -1]) == [5, null, null]
 }

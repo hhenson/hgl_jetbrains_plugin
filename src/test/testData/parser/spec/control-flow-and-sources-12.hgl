@@ -1,0 +1,34 @@
+module examples.closing_prices
+fn price_at(x: i64) -> i64 {
+    when { return 12 // x }
+}
+fn close_at(const t: datetime) -> i64 {
+    yield t + 3us: 7
+    yield t + 5us: 8
+}
+fn session(x: i64, const t: datetime) -> i64 {
+    let p = price_at(x)
+    return if p > 0 { close_at(t) } else { -1 }
+}
+fn status(value: i64, problem: error) -> i64 {
+    when modified(problem) && valid(problem) {
+        if modified(value) { return -9 }
+        if problem.code == "numeric.division_by_zero" { return 0 }
+        return -8
+    }
+    when modified(value) && valid(value) { return value }
+}
+fn day(x: i64, const t: datetime) -> i64 {
+    let c = capture(session, x, t)
+    return status(c.value, c.error)
+}
+fn stamped(const t: datetime) -> i64 {
+    inject clock
+    {
+        yield t + 3us: 7
+        let at = clock.evaluation_time
+        if at == t + 3us { yield t + 5us: 3 }
+        else if at == t + 4us { yield t + 5us: 4 }
+        else { yield t + 5us: 5 }
+    }
+}

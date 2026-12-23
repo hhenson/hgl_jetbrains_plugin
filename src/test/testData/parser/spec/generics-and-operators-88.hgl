@@ -1,18 +1,13 @@
-module examples.specificity_components
+module examples.pack_quantifiers
 
-operator paired<A, B>(a: A, b: B) -> str
+const fn all_whole<...Ts>(items: ...Ts) -> bool requires each T in types(Ts) { T == i64 } => true
 
-impl const fn paired<A, B>(a: A, b: B) -> str => "any"
+const fn some_whole<...Ts>(items: ...Ts) -> bool requires any T in types(Ts) { T == i64 } => true
 
-impl const fn paired<B>(a: i64, b: B) -> str => "first i64"
+const fn held(value: any) -> bool => true
 
-impl const fn paired<T, const N: i64>(a: i64, b: list<T, N>) -> str => "sized"
-
-impl const fn paired(a: i64, b: list<i64, 2>) -> str => "exact"
-
-test specificity_components {
-    assert paired("a", "b") == "any"
-    assert paired(1, "b") == "first i64"
-    assert paired(1, ["a", "b"]) == "sized"
-    assert paired(1, [1, 2]) == "exact"
+test quantifiers {
+    assert all_whole(1, 2)
+    assert all_whole()
+    assert some_whole("a", 2)
 }

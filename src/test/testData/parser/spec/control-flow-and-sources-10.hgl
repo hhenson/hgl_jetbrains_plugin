@@ -1,0 +1,73 @@
+module examples.field_loops
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+const fn field_names(quote: Quote) -> list<str> {
+    return [for name in quote: name]
+}
+
+const fn legs(quote: Quote) -> list<f64, 2> {
+    return [for name, value in quote: value]
+}
+
+fn both(quote: Quote) -> list<f64, 2> {
+    return [for name in quote: getattr_(quote, name)]
+}
+
+fn sum_valid(quote: Quote) -> f64 {
+    when valid(quote) {
+        var sum = 0.0
+        for name in quote {
+            if valid(getattr_(quote, name)) { sum += getattr_(quote, name) }
+        }
+        return sum
+    }
+}
+
+fn sum_whole(quote: Quote) -> f64 {
+    when all_valid(quote) {
+        var sum = 0.0
+        for name, value in quote { sum += value }
+        return sum
+    }
+}
+
+fn sum_atomic(quote: atomic<Quote>) -> f64 {
+    when valid(quote) {
+        var sum = 0.0
+        for name, value in quote { sum += value }
+        return sum
+    }
+}
+
+fn unguarded_field(quote: Quote) -> f64 {
+    when valid(quote.bid) {
+        var sum = 0.0
+        for name in quote {
+            # expect-error(phase, "payload.unguarded")
+            sum += getattr_(quote, name)
+        }
+        return sum
+    }
+}
+
+fn unguarded_whole(quote: Quote) -> f64 {
+    when valid(quote) {
+        var sum = 0.0
+        # expect-error(phase, "payload.unguarded")
+        for name, value in quote { sum += value }
+        return sum
+    }
+}
+
+test field_loops {
+    assert field_names(Quote(bid: 1.0, ask: 2.0)) == ["bid", "ask"]
+    assert legs(Quote(bid: 1.0, ask: 2.0)) == [1.0, 2.0]
+    assert eval both(quote: [Quote(bid: 1.0, ask: 2.0)]) == [[1.0, 2.0]]
+    assert eval sum_valid(quote: [delta<Quote>(bid: 1.0), delta<Quote>(ask: 2.0)]) == [1.0, 3.0]
+    assert eval sum_whole(quote: [delta<Quote>(bid: 1.0), delta<Quote>(ask: 2.0)]) == [_, 3.0]
+    assert eval sum_atomic(quote: [Quote(bid: 1.0, ask: 2.0)]) == [3.0]
+}

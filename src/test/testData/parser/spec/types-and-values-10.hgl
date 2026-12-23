@@ -1,19 +1,55 @@
-module examples.windows
+module examples.delta_struct_removed
 
-fn collect(price: f64) -> rolling_window<f64, 3s, 2s> {
-    when { return price }
+struct Pair {
+    a: i64
+    b: i64
 }
 
-fn readiness(prices: rolling_window<f64, 3s, 2s>) -> list<bool, 2> {
-    when valid([]) { return [valid(prices), all_valid(prices)] }
+const fn lost(change: delta<Pair>) -> set<str> => change.removed
+
+const fn remove_b(change: i64?) -> delta<Pair> =>
+    delta<Pair>(b: change, removed: ["b"])
+
+const fn both() -> delta<Pair> {
+    # expect-error(type, "delta.overlap")
+    return delta<Pair>(b: 2, removed: ["b"])
 }
 
-fn observed(price: f64) -> list<bool, 2> => readiness(collect(price))
-
-fn arrival(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
-    when modified(prices) { return delta_value(prices) }
+const fn stranger() -> delta<Pair> {
+    # expect-error(name, "member.unknown")
+    return delta<Pair>(removed: ["c"])
 }
 
-fn departure(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
-    when modified(prices) { return removed_value(prices) }
+fn src(tick: i64) -> Pair {
+    inject out
+    when {
+        if tick == 1 {
+            out = Pair(a: 9, b: 9)
+        } else {
+            out.a = 1
+            invalidate(out.b)
+        }
+    }
+}
+
+fn b_valid(pair: Pair) -> bool {
+    when modified(pair) { return valid(pair.b) }
+}
+
+fn b_trace(tick: i64) -> bool => b_valid(src(tick))
+
+fn dropped(name: str) -> Pair {
+    when modified(name) { return delta<Pair>(removed: [name]) }
+}
+
+test delta_struct_removed {
+    let gone: set<str> = ["b"]
+    assert lost(remove_b(null)) == gone
+    assert lost(delta<Pair>(a: 1, removed: ["b"])) == gone
+    assert delta<Pair>(a: 1, removed: ["b"]).b == null
+    assert eval src(tick: [1, 2]) == [Pair(a: 9, b: 9), delta<Pair>(a: 1, removed: ["b"])]
+    assert eval b_trace(tick: [1, 2]) == [true, false]
+    assert raises("value.no_field") {
+        let got = eval dropped(name: ["c"])
+    }
 }

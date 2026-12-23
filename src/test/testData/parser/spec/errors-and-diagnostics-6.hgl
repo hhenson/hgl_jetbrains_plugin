@@ -1,11 +1,14 @@
-fn checked_data(value: f64) -> result<f64, error> {
-    when { return value /{zero: .error} 0.0 }
+module examples.result_whole_payload
+
+struct Quote {
+    bid: i64
+    ask: i64
 }
 
-fn propagated(value: f64) -> f64 {
-    when { return value /{zero: .error} 0.0 }
-}
+fn wrapped(q: Quote) -> result<Quote, error> => q
 
-fn failed(count: i64, step: i64) -> i64 {
-    when { return count // step }
-}
+fn tagged(q: Quote) -> result<Quote, error> => ok(q)
+
+fn passed(q: Quote) -> Quote? => q
+
+fn members(r: result<set<i64>, error>) -> set<i64>? => r

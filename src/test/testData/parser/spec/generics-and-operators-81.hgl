@@ -1,15 +1,25 @@
-module examples.field_types_form
+module examples.instantiate_requests
 
-struct Row {
-    id: i64
-    name: str
-}
+operator recast<T, V>(value: V) -> T
 
-const fn whole<S>(value: S) -> bool requires each T in field_types(S) { T in {i64, str} } => true
+impl const fn recast<V>(value: V) -> str => "n"
 
-# expect-error(name, "name.unknown")
-const fn missing<S>(value: S) -> bool requires each T in field_types(Missing) { T == i64 } => true
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
 
-test form {
-    assert whole(Row(id: 1, name: "a"))
+impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+const fn id<T>(x: T) -> T requires T in {i64, f64} => x
+
+instantiate recast<str, i64>, window<f64, _>
+
+instantiate id<i64>, id<_>, recast<str>
+
+# expect-error(constraint, "requires.unmet")
+instantiate id<str>
+
+# expect-error(operator, "operator.no_candidate")
+instantiate recast<i64, str>
+
+test requests {
+    assert recast<str>(2) == "n"
 }

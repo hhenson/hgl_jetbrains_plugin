@@ -45,7 +45,7 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 
 | Pin | Revision |
 | --- | --- |
-| hgl_spec | `f9641ae2be9ff461d631bc731fe0d2591f4ce88b` |
+| hgl_spec | `bf0565cd314d9e7ad1ce85d11f81daf2626db5a9` |
 | hgl_core | `9ca7aee956c5f01b2f82aac419956220b2faf2a6` |
 | hgl-compiler (`tools/test-compiler.pin`) | `b04b05e8f0ef2dce2fe5febd56e2fc5ba0e744a9`, release 2026.12.8 |
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.36 |

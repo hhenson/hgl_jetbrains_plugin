@@ -1,0 +1,28 @@
+module examples.index_and_member_reads
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+const fn third(values: list<f64>) -> f64 => values[2]
+
+const fn spread(quote: Quote) -> f64 => quote.ask - quote.bid
+
+fn bid(quote: Quote) -> f64 => quote.bid
+
+const fn missing(quote: Quote) -> f64 {
+    # expect-error(name, "member.unknown")
+    return quote.mid
+}
+
+const fn past(pair: tuple<i64, str>) -> str {
+    # expect-error(type, "tuple.index")
+    return pair[2]
+}
+
+test index_and_member_reads {
+    assert third([1.0, 2.0, 3.0]) == 3.0
+    assert spread(Quote(bid: 1.0, ask: 3.0)) == 2.0
+    assert eval bid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+}

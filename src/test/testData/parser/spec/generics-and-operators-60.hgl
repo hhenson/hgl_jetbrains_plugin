@@ -1,25 +1,27 @@
-module examples.generic_no_result
+module examples.generic_body
 
-fn record(value: i64) {
+const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+
+# expect-error(type, "type.mismatch")
+const fn keep<T>(a: T) -> i64 => a
+
+operator shown<T, R>(value: T) -> R
+
+impl const fn shown<T>(value: T) -> str => "value"
+impl const fn shown(value: i64) -> i64 => value
+
+const fn label<T>(value: T) -> str {
+    let text = shown(value)
+    return text
 }
 
-fn plus_one(value: i64) -> i64 => value + 1
-
-fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
-
-fn returned<R>(f: fn(i64) -> R, a: i64) -> R { return f(a) }
-
-fn counted(count: i64) -> i64 => through(plus_one, count)
-
-fn recorded(count: i64) {
-    through(record, count)
+test instances {
+    assert less(1, 2)
+    assert less(1.5, 2.0)
+    assert label(true) == "value"
 }
 
-fn rejected(count: i64) {
+test one_instance_rejects {
     # expect-error(type, "type.mismatch")
-    returned(record, count)
-}
-
-test gives_result {
-    assert eval counted(count: [1, 2]) == [2, 3]
+    assert label(7) == "value"
 }

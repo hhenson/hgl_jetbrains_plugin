@@ -1,17 +1,20 @@
-module examples.operator_owns
+module examples.rooms
 
-operator scaled<T>(value: T, by: f64 = 2.0) -> f64
+use examples.shapes::{area}
+# expect-error(module, "import.private")
+use examples.shapes::{scaled_by}
 
-impl const fn scaled(amount: f64, factor: f64) -> f64 => amount * factor
-
-impl const fn scaled(amount: i64, factor: f64 = 3.0) -> f64 => factor
-
-test names {
-    assert scaled(value: 1.0, by: 4.0) == 4.0
-    assert scaled(by: 4.0, value: 1.0) == 4.0
+struct Room {
+    width: f64
+    depth: f64
 }
 
-test defaults {
-    assert scaled(1.0) == 2.0
-    assert scaled(1) == 3.0
+impl const fn area(room: Room) -> f64 => room.width * room.depth
+
+# expect-error(operator, "impl.unknown_operator")
+impl const fn scaled_by(value: Room, factor: f64) -> Room => value
+
+test rooms {
+    assert area(Room(width: 2.0, depth: 3.0)) == 6.0
+    assert area(shape: 2.0) == 4.0
 }

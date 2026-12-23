@@ -1,29 +1,36 @@
-module examples.pack_for_keys
+module examples.packs
 
-const fn total(scale: f64, values: ...f64) -> f64 => scale
+const fn sum(scale: i64, values: ...i64) -> i64 {
+    var total = 0
+    for value in values { total += value }
+    return total * scale
+}
 
-const fn tagged<...Fields>(first: i64, named: ...{Fields}) -> i64 => first
+const fn count<...Ts>(items: ...Ts) -> i64 {
+    var n = 0
+    for arg in arg_keys(Ts) { n += 1 }
+    return n
+}
 
-const fn keys_of<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+const fn names<...Fields>(named: ...{Fields}) -> str {
     var out = ""
-    for arg in arg_keys(As) {
-        if arg == 0 { out += "0 " } else if arg == 1 { out += "1 " } else { out += arg + " " }
-    }
+    for arg in arg_keys(Fields) { out += arg + " " }
     return out
 }
 
-const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
+const fn both<...Ts, ...Fields>(label: str, items: ...Ts, named: ...{Fields}) -> str =>
+    label + " " + names(...named)
 
-const fn text() -> bool {
-    # expect-error(constraint, "requires.unmet")
-    return fits(total, 2.0, "a")
-}
+# expect-error(type, "pack.duplicate")
+const fn two_packs(first: ...i64, second: ...str) -> i64 => 0
 
-test pack_for_keys {
-    assert keys_of(total, 2.0, 3.0, 4.0) == "scale 0 1 "
-    assert keys_of(total, 2.0) == "scale "
-    assert keys_of(tagged, 1, label: "a", size: 2) == "first label size "
-    assert fits(total, 2.0, 3.0, 4.0)
-    assert fits(tagged, 1, label: "a")
+# expect-error(type, "pack.order")
+const fn late(values: ...i64, scale: i64) -> i64 => 0
+
+test packs {
+    assert sum(2, 3, 4) == 14
+    assert sum(2) == 0
+    assert count(1, "a", 2.5) == 3
+    assert names(bid: 1.0, size: 3) == "bid size "
+    assert both("q", 1, 2.5, size: 3, side: "bid") == "q size side "
 }

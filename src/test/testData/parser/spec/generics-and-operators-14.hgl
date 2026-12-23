@@ -1,20 +1,82 @@
-module examples.requires_strip_null
+module examples.requires_bindings
 
-const fn numeric<T>(value: T) -> str requires strip_null(T) in {i64, f64} => "number"
+const fn fixed<T>() -> T requires T == i64 => 7
 
-const fn text() -> str {
+const fn nested<A, B>() -> list<A> requires A == list<B> && B == i64 => []
+
+const fn other<T>() -> i64 requires !(T == i64) => 7
+
+const fn split<T>() -> i64 requires T == i64 || T == f64 => 7
+
+const fn clash<T>() -> i64 requires T == i64 && T == f64 => 7
+
+const fn same<A, B>() -> i64 requires A == B => 7
+
+const fn zero<const k: f64>() -> bool requires k == 0.0 => true
+
+const fn whole_key<K, ...Ts>(items: ...Ts) -> list<K>
+    requires any T in types(Ts) { T == list<K> } && K == i64 => []
+
+const fn key_whole<K, ...Ts>(items: ...Ts) -> list<K>
+    requires K == i64 && any T in types(Ts) { T == list<K> } => []
+
+const fn real_key<K, ...Ts>(items: ...Ts) -> i64
+    requires any T in types(Ts) { T == list<K> } && K == f64 => 1
+
+const fn elements<S, U>(x: S) -> list<U> requires S == list<U> => []
+
+const fn inner<V>(x: list<V>) -> i64 {
+    let found = elements(x)
+    return 7
+}
+
+const fn negated() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return other()
+}
+
+const fn either() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return split()
+}
+
+const fn both() -> i64 {
     # expect-error(constraint, "requires.unmet")
-    return numeric("a")
+    return clash()
 }
 
-const fn local(value: i64) -> i64 {
-    # expect-error(type, "type.not_a_type")
-    let plain: strip_null(i64?) = value
-    return plain
+const fn unbound() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return same()
 }
 
-test strip_null {
-    let held: i64? = 4
-    assert numeric(held) == "number"
-    assert numeric(1.5) == "number"
+test bindings {
+    let seven = fixed()
+    assert seven == 7
+    let lists = nested()
+    let checked: list<list<i64>> = lists
+    assert checked == []
+    assert other<f64>() == 7
+    assert split<f64>() == 7
+    assert zero<0.0>()
+    assert zero<-0.0>()
+    let xs: list<i64> = [1]
+    assert inner(xs) == 7
+}
+
+test either_order {
+    let names: list<str> = ["a"]
+    let sizes: list<i64> = [7]
+    let first = whole_key(names, sizes)
+    let second = key_whole(names, sizes)
+    let wholes: list<i64> = first
+    let same: list<i64> = second
+    assert wholes == same
+}
+
+test no_binding_fits {
+    let names: list<str> = ["a"]
+    let sizes: list<i64> = [7]
+    # expect-error(constraint, "requires.unmet")
+    assert real_key(names, sizes) == 1
 }

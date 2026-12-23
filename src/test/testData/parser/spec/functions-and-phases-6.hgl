@@ -1,34 +1,29 @@
-module examples.function_kinds
+module examples.pack_for_keys
 
-const fn apply(f: const fn(f64) -> f64, x: f64) -> f64 => f(x)
+const fn total(scale: f64, values: ...f64) -> f64 => scale
 
-const fn double(x: f64) -> f64 => x + x
+const fn tagged<...Fields>(first: i64, named: ...{Fields}) -> i64 => first
 
-fn smoothed(price: f64) -> f64 {
-    state last: f64 = 0.0
-    when {
-        last = (last + price) / 2.0
-        return last
+const fn keys_of<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(As) {
+        if arg == 0 { out += "0 " } else if arg == 1 { out += "1 " } else { out += arg + " " }
     }
+    return out
 }
 
-fn twice(f: fn(f64) -> f64, value: f64) -> f64 => f(f(value))
+const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
 
-fn doubled(price: f64) -> f64 => twice(double, price)
-
-fn steadier(price: f64) -> f64 => twice(fn(p) => smoothed(p) * 0.5, price)
-
-const fn temporal() -> f64 {
-    # expect-error(type, "type.mismatch")
-    return apply(smoothed, 2.0)
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return fits(total, 2.0, "a")
 }
 
-const fn calls_temporal() -> f64 {
-    # expect-error(function-kind, "call.role")
-    return apply(fn(x) => smoothed(x), 1.5)
-}
-
-test function_kinds {
-    assert eval doubled(price: [1.0, 2.0]) == [4.0, 8.0]
-    assert eval steadier(price: [4.0, 8.0]) == [0.25, 0.75]
+test pack_for_keys {
+    assert keys_of(total, 2.0, 3.0, 4.0) == "scale 0 1 "
+    assert keys_of(total, 2.0) == "scale "
+    assert keys_of(tagged, 1, label: "a", size: 2) == "first label size "
+    assert fits(total, 2.0, 3.0, 4.0)
+    assert fits(tagged, 1, label: "a")
 }

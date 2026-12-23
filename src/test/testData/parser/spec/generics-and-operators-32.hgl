@@ -1,24 +1,13 @@
-module examples.selection_option_condition
+module examples.selection_result_reads
 
-operator opt<T>(v: T) -> str
+operator sum3<A, B, C>(a: A, b: B, c: C) -> str
 
-impl const fn opt<const fast: bool = false>(v: i64) -> str requires fast == true => "i64"
-impl const fn opt(v: f64) -> str => "f64"
+impl const fn sum3(a: i64, b: i64, c: result<i64, error>) -> str => "reads two"
+impl const fn sum3(a: result<i64, error>, b: result<i64, error>, c: i64) -> str => "reads one"
 
-operator cap<T>(v: T) -> str
+const fn checked(value: i64) -> result<i64, error> => ok(value)
 
-impl const fn cap<const strict: bool = false>(v: i64) -> str requires strict == true => "i64"
-impl const fn cap(v: i64?) -> str => "i64?"
-
-test option_given {
-    assert opt{fast: true}(1) == "i64"
-}
-
-test nullable_is_no_f64 {
-    assert cap(1) == "i64?"
-}
-
-test option_left_out {
-    # expect-error(operator, "operator.no_candidate")
-    assert opt(1) == "f64"
+test fewer_reads {
+    let r: result<i64, error> = checked(1)
+    assert sum3(r, r, r) == "reads one"
 }

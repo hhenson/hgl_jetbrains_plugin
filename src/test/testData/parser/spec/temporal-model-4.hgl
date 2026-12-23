@@ -1,17 +1,12 @@
-module examples.empty_deltas
+module examples.first_tick
 
-fn publish_members(step: i64) -> set<i64> {
-    inject out
-    when {
-        if step == 0 { return delta<set<i64>>() }
-        if step == 1 { return [] }
-        if step == 2 { return delta<set<i64>>(added: [1]) }
-        invalidate(out)
+fn counted(value: i64) -> i64 {
+    state seen: i64 = 0
+    inject scheduler
+    start { schedule(scheduler, 0s) }
+    when scheduled() && valid([]) { return seen }
+    when modified() {
+        seen += 1
+        return seen
     }
 }
-
-fn woken(members: set<i64>) -> bool {
-    when valid([]) { return valid(members) }
-}
-
-fn watched(step: i64) -> bool => woken(publish_members(step))

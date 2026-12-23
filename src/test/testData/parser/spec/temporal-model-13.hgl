@@ -1,0 +1,13 @@
+module examples.empty_selection
+
+fn told(ref price: f64) -> bool {
+    when modified(price) { return valid(price) }
+}
+
+fn read(price: f64) -> f64 {
+    when { return price }
+}
+
+fn followed(book: dict<str, f64>, key: str) -> bool => told(book[key])
+
+fn priced(book: dict<str, f64>, key: str) -> f64 => read(book[key])

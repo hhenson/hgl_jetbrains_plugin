@@ -1,23 +1,47 @@
-module examples.orders
+module examples.proof_paths
 
-errors {
-    /** The quantity is not a whole number of lots. */
-    "order.lot",
-    /** The order is refused for a reason given elsewhere. */
-    "order.refused",
-}
+enum Side { buy, sell }
 
-export const fn whole_lots(quantity: i64) -> result<i64, error> {
-    if quantity % 100 != 0 {
-        return err(error(message: "quantity must be whole lots", code: "order.lot"))
+const fn price(quote: result<i64, str>, retail: bool) -> i64 {
+    if retail {
+        if is_err(quote) { return 0 }
+    } else {
+        if is_err(quote) { return -1 }
     }
-    return ok(quantity // 100)
+    return quote.value
 }
 
-const fn refused(cause: error) -> error => error(message: "order refused", code: cause.code)
+const fn sided(quote: result<i64, str>, side: Side) -> i64 {
+    switch side {
+        case .buy: if is_err(quote) { return 0 }
+        case .sell: if is_err(quote) { return -1 }
+    }
+    return quote.value
+}
 
-export fn lots(quantity: i64) -> i64 => whole_lots(quantity)
+const fn waited(quote: result<i64, str>) -> i64 {
+    while is_err(quote) { return 0 }
+    return quote.value
+}
 
-test a_refused_order_stops_the_run {
-    assert raises("order.lot") { eval lots(quantity: [250]) }
+const fn present(retail: bool, size: i64?) -> i64 {
+    if retail {
+        if size == null { return 0 }
+    } else {
+        if size == null { return -1 }
+    }
+    return size
+}
+
+test proof_paths {
+    let good: result<i64, str> = ok(5)
+    let bad: result<i64, str> = err("none")
+    assert price(good, true) == 5
+    assert price(bad, true) == 0
+    assert price(bad, false) == -1
+    assert sided(good, .sell) == 5
+    assert sided(bad, .sell) == -1
+    assert waited(bad) == 0
+    assert present(true, 5) == 5
+    assert present(false, null) == -1
 }

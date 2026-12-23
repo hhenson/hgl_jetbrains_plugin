@@ -1,45 +1,69 @@
-module examples.delta_constructors
+module examples.window_field_delta
 
-struct Quote {
-    bid: f64
-    ask: f64
+struct Box {
+    readings: rolling_window<i64, 3us, 0s>
 }
 
-const fn unknown() -> delta<list<i64>> {
-    # expect-error(name, "delta.argument_name")
-    return delta<list<i64>>(modified: [0: 4])
+fn box(x: i64) -> Box {
+    when { return delta<Box>(readings: x) }
 }
 
-const fn twice() -> delta<set<str>> {
-    # expect-error(name, "delta.duplicate_argument")
-    return delta<set<str>>(added: ["a"], added: ["b"])
+fn observe(b: Box) -> tuple<i64?, bool, bool> {
+    when modified(b) {
+        return (delta_value(b).readings, valid(b.readings), all_valid(b.readings))
+    }
 }
 
-const fn scalar() -> delta<i64> {
-    # expect-error(name, "delta.argument_name")
-    return delta<i64>(added: 3)
+fn changes(x: i64) -> tuple<i64?, bool, bool> => observe(box(x))
+
+fn boxes(x: i64) -> list<Box> {
+    when { return delta<list<Box>>(updated: [0: delta<Box>(readings: x)]) }
 }
 
-const fn whole() -> delta<atomic<tuple<i64, str>>> {
-    # expect-error(name, "delta.argument_name")
-    return delta<atomic<tuple<i64, str>>>(value: (1, "a"))
+fn no_update(bs: list<Box>) -> tuple<bool, bool> {
+    when modified(bs) { return (delta_value(bs).updated == [], valid(bs[0])) }
 }
 
-const fn window() -> delta<rolling_window<i64, 2>> {
-    # expect-error(name, "delta.argument_name")
-    return delta<rolling_window<i64, 2>>()
+fn list_changes(x: i64) -> tuple<bool, bool> => no_update(boxes(x))
+
+fn sampled_box(open: bool, x: i64) -> tuple<i64?, bool, bool> {
+    let b = box(x)
+    if open { observe(b) }
 }
 
-const fn written() -> delta<rolling_window<i64, 2>> => 3
+fn empty_update(bs: list<Box>) -> bool {
+    when modified(bs) { return delta_value(bs).updated == [0: delta<Box>()] }
+}
 
-const fn arrived() -> delta<rolling_window<f64?, 2>> => delta<f64?>(value: 3.0)
+fn sampled_list(open: bool, x: i64) -> bool {
+    let bs = boxes(x)
+    if open { empty_update(bs) }
+}
 
-test delta_constructors {
-    let none: set<i64> = []
-    assert delta<set<i64>>(added: [1, 2]).removed == none
-    assert delta<list<i64>>(removed: [1]).size_modified == null
-    assert delta<Quote>(bid: 1.0).ask == null
-    assert delta<i64?>().value == null
-    assert written() == 3
-    assert arrived().value == 3.0
+fn start_sample(x: i64, go: bool) -> bool {
+    let bs = boxes(x)
+    if go { empty_update(bs) } else { false }
+}
+
+test window_field_delta {
+    assert eval changes(x: [1, 2]) == [
+        (1, true, true), (2, true, true), _, _,
+        (null, true, true), (null, true, false),
+    ]
+    assert eval list_changes(x: [1, 2]) == [
+        (false, true), (false, true), _, _, (true, true), (true, true),
+    ]
+}
+
+test window_first_sample {
+    assert eval sampled_box(open: [true], x: [1]) == [
+        (null, true, true), _, _, _, (null, true, false),
+    ]
+    assert eval sampled_list(open: [true], x: [1]) == [true, _, _, _, false]
+}
+
+test first_sample {
+    assert eval start_sample(x: [1, 2], go: [false, _, true, false]) == [
+        false, _, true, false,
+    ]
 }

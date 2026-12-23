@@ -1,23 +1,29 @@
-module examples.selection_crossed
+module examples.selection_fits
 
-operator both<A, B>(a: A, b: B) -> str
-
-impl const fn both<T>(a: T, b: any) -> str => "first"
-impl const fn both(a: any, b: i64) -> str => "second"
-
-operator settled<A, B>(a: A, b: B) -> str
-
-impl const fn settled<T>(a: T, b: any) -> str => "first"
-impl const fn settled(a: any, b: i64) -> str => "second"
-impl const fn settled(a: i64, b: i64) -> str => "third"
-
-test third_outranks_both {
-    let n: i64 = 1
-    assert settled(n, n) == "third"
+abstract struct Shape {
+    name: str
 }
 
-test crossed {
-    let n: i64 = 1
-    # expect-error(operator, "operator.ambiguous")
-    assert both(n, n) == "second"
+struct Round : Shape {
+    radius: f64
+}
+
+operator label<T>(value: T) -> str
+
+impl const fn label(value: i64?) -> str => "nullable"
+impl const fn label(value: Shape) -> str => "shape"
+impl const fn label(value: f64) -> str => "f64"
+impl const fn label<T, const N: i64>(value: list<T, N>) -> str => "sized list"
+
+test fits {
+    let n: i64 = 3
+    assert label(n) == "nullable"
+    assert label(Round(name: "r", radius: 1.0)) == "shape"
+    assert label(1.5) == "f64"
+    assert label([1, 2]) == "sized list"
+}
+
+test no_fit {
+    # expect-error(operator, "operator.no_candidate")
+    assert label("a") == "str"
 }

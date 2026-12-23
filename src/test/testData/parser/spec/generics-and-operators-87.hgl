@@ -1,39 +1,21 @@
-module examples.specificity_compared
+module examples.pack_views
 
-operator held<T>(value: T) -> str
+const fn count_all<...Ts>(items: ...Ts) -> i64 requires each T in types(Ts) { T in {i64, f64} } => 1
 
-impl fn held<T>(ref value: T) -> str {
-    when modified(value) { return "variable" }
+const fn has_text<...Ts>(items: ...Ts) -> i64 requires any T in types(Ts) { T == str } => 2
+
+test views {
+    assert count_all(1, 2.0) == 1
+    assert count_all() == 1
+    assert has_text(1, "a") == 2
 }
 
-impl fn held(value: f64) -> str {
-    when { return "f64" }
+test each_fails {
+    # expect-error(constraint, "requires.unmet")
+    assert count_all(1, "a") == 1
 }
 
-fn seen(price: f64) -> str => held(price)
-
-fn counted(count: i64) -> str => held(count)
-
-const fn same<T>(left: T, right: T) -> T => left
-
-operator matched<A, B>(a: A, b: B) -> str
-
-impl const fn matched<T>(a: T, b: T) -> str => "same"
-
-const fn later() -> i64 {
-    # expect-error(type, "type.mismatch")
-    let text = same(right: "a", left: 1)
-    return 1
-}
-
-const fn unmatched() -> str {
-    # expect-error(operator, "operator.no_candidate")
-    return matched(1, "a")
-}
-
-test specificity_compared {
-    assert eval seen(price: [1.0]) == ["f64"]
-    assert eval counted(count: [1]) == ["variable"]
-    assert same(right: 1, left: 2.0) == 2.0
-    assert matched(1, 2) == "same"
+test any_over_none {
+    # expect-error(constraint, "requires.unmet")
+    assert has_text() == 2
 }

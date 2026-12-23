@@ -1,18 +1,63 @@
-module examples.selection_specificity
+module examples.selection_integer_literals
 
-operator sized<T>(value: T) -> str
+operator doubled<T>(value: T) -> str
 
-impl const fn sized<T>(value: T) -> str => "variable"
-impl const fn sized<T>(value: list<T>) -> str => "list"
-impl const fn sized<T, const N: i64>(value: list<T, N>) -> str => "sized list"
-impl const fn sized(value: list<i64, 2>) -> str => "two i64"
-impl const fn sized<...Ts>(value: tuple<Ts>) -> str => "tuple"
-impl const fn sized<A, B>(value: tuple<A, B>) -> str => "pair"
+impl const fn doubled(value: i64) -> str => "i64"
+impl const fn doubled(value: f64) -> str => "f64"
 
-test specific {
-    assert sized("a") == "variable"
-    assert sized([1, 2]) == "two i64"
-    assert sized(["a", "b", "c"]) == "sized list"
-    assert sized((1, "a")) == "pair"
-    assert sized((1, "a", true)) == "tuple"
+operator halved<T>(value: T) -> str
+
+impl const fn halved(value: f64) -> str => "f64"
+
+operator kept<T>(value: T) -> str
+
+impl const fn kept(value: i64?) -> str => "i64?"
+impl const fn kept(value: f64) -> str => "f64"
+
+operator added<A, B>(a: A, b: B) -> str
+
+impl const fn added(a: i64, b: f64) -> str => "i64, f64"
+impl const fn added(a: f64, b: i64) -> str => "f64, i64"
+impl const fn added(a: f64, b: f64) -> str => "f64, f64"
+
+operator spread<A, B, C>(a: A, b: B, c: C) -> str
+
+impl const fn spread(a: i64, b: f64, c: i64) -> str => "i64, f64, i64"
+impl const fn spread(a: f64, b: i64, c: i64) -> str => "f64, i64, i64"
+impl const fn spread(a: f64, b: f64, c: i64) -> str => "f64, f64, i64"
+
+struct Box<T> { value: T }
+
+struct Sized<T> {
+    scale: f64
+    value: T
+}
+
+const fn boxed<T>(value: T) -> Box<T> => Box(value: value)
+
+operator label<T>(value: T) -> str
+
+impl const fn label(value: Box<i64>) -> str => "whole"
+impl const fn label(value: Box<f64>) -> str => "real"
+impl const fn label(value: Sized<i64>) -> str => "whole"
+impl const fn label(value: Sized<f64>) -> str => "real"
+impl const fn label(value: tuple<f64, i64>) -> str => "mixed"
+impl const fn label(value: tuple<f64, f64>) -> str => "both real"
+
+operator real_box<T>(value: T) -> str
+
+impl const fn real_box(value: Box<f64>) -> str => "real"
+
+test literals {
+    assert doubled(1) == "i64"
+    assert halved(1) == "f64"
+    assert kept(1) == "i64?"
+    assert added(1, 2) == "f64, f64"
+    assert spread(1, 2, 3) == "f64, f64, i64"
+    assert label(Box(value: 1)) == "whole"
+    assert real_box(Box(value: 1)) == "real"
+    assert label(boxed(1)) == "whole"
+    assert label(Sized(scale: 1, value: 1)) == "whole"
+    assert label((1, 1)) == "both real"
+    assert label((1.0, 1)) == "mixed"
 }

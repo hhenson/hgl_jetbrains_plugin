@@ -1,17 +1,3 @@
-operator keyed<K, R, ...Ps, ...As>(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f},
-) -> dict<K, R>
-    requires any arg in arg_keys(As) { As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
-          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
-                                                   dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
-
-operator fold<V, const associative: bool = associative(f)>(
-    f: fn(V, V) -> V,
-    items: list<V>,
-) -> V
-
-impl const fn fold<V, const associative: bool = associative(f)>(
-    f: const fn(V, V) -> V,
-    items: list<V>,
-) -> V requires associative { return items[0] }
+const fn keep<const size: i64 = 3>(values: list<f64>) -> list<f64> => values
+struct Window<const size: i64 = 3> { values: list<f64, size> }
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>

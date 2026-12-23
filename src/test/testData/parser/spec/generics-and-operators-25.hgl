@@ -1,6 +1,16 @@
-const fn needs<D>(x: D) -> str requires convert(D) -> str => convert<str>(x)
+module examples.selection_nullable_output
 
-const fn as_change(s: str) -> delta<str?> => s
+operator half(value: i64) -> i64?
 
-const fn atomic_text(change: delta<atomic<list<i64>?>>) -> tuple<str, str> =>
-    (convert<str>(change), needs(change))
+impl const fn half(value: i64) -> i64? => if value % 2 == 0 { value // 2 } else { null }
+
+fn outcome(count: i64) -> result<i64?, error> => half(count)
+
+fn required(count: i64) -> result<i64, error> {
+    # expect-error(operator, "operator.no_candidate")
+    return half(count)
+}
+
+test output {
+    assert eval outcome(count: [4, 3]) == [ok(2), ok(null)]
+}

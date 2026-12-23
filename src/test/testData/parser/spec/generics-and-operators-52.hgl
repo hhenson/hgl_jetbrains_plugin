@@ -1,21 +1,26 @@
-module examples.generic_declared
+module examples.candidate_modifiers
 
-const fn total<N>(items: list<i64, N>) -> i64 {
-    var sum = 0
-    for i in 0..<N { sum += items[i] }
-    return sum
+operator at(value: i64, const n: i64) -> i64
+
+impl const fn at(value: i64, const n: i64) -> i64 => value + n
+
+operator bump<T>(value: T) -> i64
+
+impl const fn bump(var value: i64) -> i64 {
+    value += 1
+    return 1
 }
 
-# expect-error(type, "type.mismatch")
-const fn keep<T>(a: T) -> i64 => a
+operator applied<V>(f: fn(V) -> V, x: V) -> V
 
-const fn either<T>(a: T, flag: bool) -> i64 {
-    if flag { return 1 }
-    # expect-error(type, "type.mismatch")
-    return a
-}
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
 
-test declared {
-    let xs: list<i64, 3> = [1, 2, 3]
-    assert total(xs) == 6
+const fn inc(x: i64) -> i64 => x + 1
+
+test modifiers {
+    assert at(1, 2) == 3
+    var n = 5
+    bump(n)
+    assert n == 6
+    assert applied(inc, 1) == 2
 }

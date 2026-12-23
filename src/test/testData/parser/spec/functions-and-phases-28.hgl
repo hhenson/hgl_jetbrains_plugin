@@ -1,8 +1,64 @@
-module examples.functions
+module examples.equal_calls
 
-const fn scale(value: f64, factor: f64 = 2.0) -> f64 => value * factor
-fn doubled(value: f64) -> f64 => scale(value)
+fn tagged(x: i64, const tag: i64, const group: i64 = 2) -> i64 {
+    when { return x }
+}
 
-test lifted_helper {
-    assert eval doubled(value: [1.0, _, 3.0]) == [2.0, _, 6.0]
+fn labelled(x: i64, const tag: list<f64>) -> i64 {
+    when { return x }
+}
+
+fn pick(second: bool, a: i64, b: i64) -> ref i64 {
+    when modified(second) {
+        if second { return b }
+        return a
+    }
+}
+
+fn read(x: i64) -> i64 {
+    when modified(x) { return x }
+}
+
+fn reuse(second: bool, x: i64) -> i64 {
+    let a = tagged(x, 0)
+    return read(pick(second, a, a))
+}
+
+fn same(second: bool, x: i64) -> i64 =>
+    read(pick(second, tagged(x, 0), tagged(x, 0, 2)))
+
+fn other(second: bool, x: i64) -> i64 =>
+    read(pick(second, tagged(x, 0), tagged(x, 1)))
+
+fn other_group(second: bool, x: i64) -> i64 =>
+    read(pick(second, tagged(x, 0), tagged(x, 0, 3)))
+
+fn lists(second: bool, x: i64) -> i64 =>
+    read(pick(second, labelled(x, [0.0]), labelled(x, [0.0])))
+
+fn digits<...Ks>{trigger: signal}(x: i64, items: ...{Ks}) -> i64 {
+    when modified(trigger) {
+        var n = x
+        for k in arg_keys(Ks) {
+            if k == "bid" { n = n * 10 + 1 } else { n = n * 10 + 2 }
+        }
+        return n
+    }
+}
+
+fn reordered(second: bool, x: i64) -> i64 {
+    let a = digits{trigger: x}(x, bid: x, ask: x)
+    let b = digits{trigger: x}(x, ask: x, bid: x)
+    return read(pick(second, a, b))
+}
+
+fn captured(second: bool, x: i64) -> i64 {
+    let a = capture(tagged, x, 0)
+    let b = capture(tagged, x, 0)
+    return read(pick(second, a.value, b.value))
+}
+
+fn kept(second: bool, x: i64) -> i64 {
+    let a = capture(tagged, x, 0)
+    return read(pick(second, a.value, a.value))
 }

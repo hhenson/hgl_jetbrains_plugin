@@ -1,3 +1,6 @@
-module examples.shared_part part curves
+module examples.rejection
 
-export const FLAT: f64 = 0.0
+# expect-error(type, "rolling_window.size_kind")
+fn invalid(value: rolling_window<f64, 5m, 3>) { when {} }
+
+test survives { assert true }

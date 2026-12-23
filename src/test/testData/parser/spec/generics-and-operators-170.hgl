@@ -1,7 +1,33 @@
-fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+module examples.abstract_field_loop
 
-operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+abstract struct Root {
+    id: i64
+}
 
-impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
+abstract struct Base : Root {
+    x: i64
+}
 
-impl fn visit(f: fn(i64), a: i64) => f(a)
+struct Child : Base {
+    y: str
+}
+
+operator leaf<T>(value: T) -> str
+impl const fn leaf(value: i64) -> str => "i64"
+
+const fn field_summary<S>(value: S) -> str
+    requires each T in field_types(S) { leaf(T) -> str }
+{
+    var out = ""
+    for name, field in value {
+        out += name + ":" + leaf(field) + ";"
+    }
+    return out
+}
+
+const fn base_summary(value: Base) -> str => field_summary(value)
+
+test abstract_fields {
+    let child = Child(id: 1, x: 2, y: "skip")
+    assert base_summary(child) == "id:i64;x:i64;"
+}

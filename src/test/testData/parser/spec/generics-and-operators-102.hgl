@@ -1,24 +1,18 @@
-module examples.requirement_value_candidates
+module examples.generic_value_type
 
-operator tick<V>(value: V) -> V
+const fn configuration<N>() -> bool requires type(N) in {i64, f64} => true
 
-impl fn tick(value: i64) -> i64 {
-    when { return value }
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return configuration<"a">()
 }
 
-impl const fn tick(value: f64) -> f64 => value
-
-operator pass<T>(a: T) -> T
-
-impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
-
-fn reals(x: f64) -> f64 => pass(x)
-
-fn wholes(n: i64) -> i64 {
-    # expect-error(operator, "operator.no_candidate")
-    return pass(n)
+const fn unvalued() -> bool {
+    # expect-error(type, "generic.unresolved")
+    return configuration()
 }
 
-test value_candidate {
-    assert eval reals(x: [1.5]) == [1.5]
+test value_type {
+    assert configuration<1>()
+    assert configuration<1.5>()
 }

@@ -1,11 +1,33 @@
-module examples.routes
+module examples.fixed_reads
 
-fn route<T>(idx: i64, items: list<T, 3>) -> ref T {
-    when modified(idx) { return items[idx] }
+struct Settings {
+    pattern: str
+    width: i64
 }
 
-fn follow(value: f64) -> f64 {
-    when { return value }
-}
+const SETTINGS: Settings = Settings(pattern: "x", width: 3)
+const WIDTH: i64 = 2
+const fn take(const p: str) -> str => p
+const fn pick(const n: i64) -> i64 => n
+const fn width_of(const s: Settings) -> i64 => s.width
+const fn double(x: i64) -> i64 => x * 2
 
-fn routed(idx: i64, items: list<f64, 3>) -> f64 => follow(route(idx, items))
+const fn from_parameter(const settings: Settings) -> str => take(settings.pattern)
+const fn from_pair(const pair: tuple<str, i64>) -> str => take(pair[0])
+const fn from_constant() -> str => take(SETTINGS.pattern)
+const fn from_nested(const pair: tuple<Settings, i64>) -> str => take(pair[0].pattern)
+const fn from_call() -> i64 => pick(double(WIDTH))
+const fn from_if() -> i64 => pick(if WIDTH > 0 { 1 } else { 2 })
+const fn from_constructor() -> i64 => width_of(Settings(pattern: "y", width: 5))
+const fn from_own(const n: i64) -> i64 => pick(double(n))
+const fn from_share(const n: i64) -> i64 => pick(10 // n)
+
+test fixed {
+    assert from_constant() == "x"
+    assert from_call() == 4
+    assert from_if() == 1
+    assert from_constructor() == 5
+    assert from_own(3) == 6
+    assert from_share(5) == 2
+    assert raises("numeric.division_by_zero") { from_share(0) }
+}

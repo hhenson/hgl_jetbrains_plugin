@@ -1,0 +1,16 @@
+module examples.eval_placement
+
+fn pass(value: i64) -> i64 => value
+
+const fn outside() -> i64 {
+    let seen = eval pass(value: [7])
+    return 7
+}
+
+test outer {
+    const fn helper() -> i64 {
+        let seen = eval pass(value: [7])
+        return 7
+    }
+    assert helper() == 7
+}
