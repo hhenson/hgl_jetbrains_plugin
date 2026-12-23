@@ -885,16 +885,19 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
                 return total
             }
         """
-        // EXPR-18: a connection in composition is rebound by `+`, whose Core candidate declares `invalid`.
+        // EXPR-18: a connection in composition is rebound by `+`, whose Core candidates declare `invalid`.
         for (site in listOf("total +={<caret>} price", "total +={ <caret> } price")) {
             assertContainsElements(completions(composition.replace("SITE", site)), "invalid")
         }
         val targets = compoundTargets(composition.replace("SITE", "total +={inv<caret>alid: .identity} price"))
-        val invalid = targets.single() as HglGenericParameter
-        assertEquals("invalid", invalid.name)
-        val candidate = invalid.parentOfType<HglFunctionDecl>()!!
-        assertEquals("add_", candidate.name)
-        assertTrue(candidate.text.startsWith("impl fn add_<T, const invalid: InvalidInputPolicy>"))
+        assertEquals(listOf("invalid"), targets.map { (it as HglGenericParameter).name }.distinct())
+        // Core's candidates for two connections, a literal operand and atomic operands. The editor has no types
+        // to tell them apart.
+        assertEquals(listOf(
+            "impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> L",
+            "impl fn add_<T, const invalid: InvalidInputPolicy>(lhs: T, rhs: T) -> T",
+            "impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: atomic<L>, rhs: atomic<R>) -> atomic<L>",
+        ), targets.map { it.parentOfType<HglFunctionDecl>()!!.text.lineSequence().first() })
         assertTrue(optionDocs().contains("invalid"))
 
         // An ordinary value binds `iadd_`, which this Core does not declare: no options and no target.
