@@ -1,40 +1,9 @@
-module examples.pack_for_function
+operator same<T>(x: T) -> T
+impl fn same<T>(x: T) -> T => x
 
-const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+fn wired(x: i64) -> i64 => same(x)
 
-const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
-    var out = ""
-    for arg in arg_keys(As) { out += arg + " " }
-    return out
-}
-
-const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
-
-const fn surplus() -> bool {
-    # expect-error(type, "argument.unexpected")
-    return fits(scaled, 1.0, 2.0, 3.0)
-}
-
-const fn unknown() -> bool {
-    # expect-error(name, "argument.unknown")
-    return fits(scaled, rate: 1.0)
-}
-
-const fn missing() -> bool {
-    # expect-error(type, "argument.missing")
-    return fits(scaled)
-}
-
-const fn text() -> bool {
-    # expect-error(constraint, "requires.unmet")
-    return fits(scaled, "a")
-}
-
-test pack_for_function {
-    assert given(scaled, 1.0, 3.0) == "price factor "
-    assert given(scaled, 1.0, factor: 3.0) == "price factor "
-    assert given(scaled, 1.0) == "price "
-    assert given(scaled, "a") == "price "
-    assert fits(scaled, 1.0)
+test closed {
+    impl fn same(x: i64) -> i64 => wired(x)
+    assert true
 }

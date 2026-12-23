@@ -1,4 +1,23 @@
-operator k<R, N>(r: R, n: N) -> i64
+module examples.connection_selection
 
-impl const fn k<const mode: i64 = 0>(r: i64, n: i64) -> i64 requires mode == 1 => n
-impl const fn k<const mode: i64 = 0>(r: result<i64, error>, n: f64) -> i64 => 0
+operator cost<A, B>(r: A, p: B) -> i64
+impl const fn cost(r: result<i64, error>, p: i64) -> i64 => 1
+impl const fn cost(r: i64?, p: i64?) -> i64 => 2
+
+fn wired(x: i64, p: i64?) -> i64 {
+    let r: result<i64, error> = ok(x)
+    return cost(r, p)
+}
+
+fn read(x: i64, p: i64?) -> i64 {
+    when {
+        let r: result<i64, error> = ok(x)
+        return cost(r, p)
+    }
+}
+
+test choices {
+    assert eval wired([5, 7], [5, null]) == [2, 2]
+    assert eval read([5], [5]) == [1]
+    assert raises("value.null") { eval read([5], [null]) }
+}

@@ -1,23 +1,18 @@
-module examples.candidate_signature
+module examples.selection_specificity
 
-operator scaled<L, R, O>(lhs: L, rhs: R) -> O
+operator sized<T>(value: T) -> str
 
-impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 => lhs * rhs
-impl const fn scaled(lhs: str, rhs: i64) -> str => lhs
+impl const fn sized<T>(value: T) -> str => "variable"
+impl const fn sized<T>(value: list<T>) -> str => "list"
+impl const fn sized<T, const N: i64>(value: list<T, N>) -> str => "sized list"
+impl const fn sized(value: list<i64, 2>) -> str => "two i64"
+impl const fn sized<...Ts>(value: tuple<Ts>) -> str => "tuple"
+impl const fn sized<A, B>(value: tuple<A, B>) -> str => "pair"
 
-operator padded<T>(value: T) -> str
-
-impl const fn padded(value: i64, width: i64) -> str => "wide"
-impl const fn padded(value: i64) -> str => "plain"
-
-test signatures {
-    assert scaled(2.0, 3.0) == 6.0
-    assert scaled(2.0, 3.0, exact: true) == 6.0
-    assert padded(1) == "plain"
-    assert padded(1, width: 4) == "wide"
-}
-
-test option_not_declared {
-    # expect-error(operator, "operator.no_candidate")
-    assert scaled("a", 3, exact: true) == "a"
+test specific {
+    assert sized("a") == "variable"
+    assert sized([1, 2]) == "two i64"
+    assert sized(["a", "b", "c"]) == "sized list"
+    assert sized((1, "a")) == "pair"
+    assert sized((1, "a", true)) == "tuple"
 }

@@ -32,7 +32,7 @@ public final class HglSourceChecks {
 
     /** The declarations a documentation comment documents (SDOC-1), as the compiler's tree builder takes them. */
     public static final TokenSet DOCUMENTABLE = TokenSet.create(
-            HglTypes.MODULE_DECL, HglTypes.FUNCTION_DECL, HglTypes.NATIVE_FUNCTION_DECL, HglTypes.OPERATOR_DECL,
+            HglTypes.MODULE_DECL, HglTypes.APPLICATION_DECL, HglTypes.FUNCTION_DECL, HglTypes.NATIVE_FUNCTION_DECL, HglTypes.OPERATOR_DECL,
             HglTypes.STRUCT_DECL, HglTypes.STRUCT_MEMBER, HglTypes.ENUM_DECL, HglTypes.ENUM_MEMBER,
             HglTypes.ERROR_CODE, HglTypes.NATIVE_TYPE_DECL, HglTypes.NATIVE_PROPERTY, HglTypes.CONSTANT_DECL,
             HglTypes.TEST_DECL, HglTypes.INTERFACE_DECL, HglTypes.ADAPTOR_DECL, HglTypes.NATIVE_ADAPTOR_DECL);

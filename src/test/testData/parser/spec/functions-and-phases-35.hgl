@@ -1,0 +1,4 @@
+const fn first_of(xs: list<i64>) -> i64 {
+    for x in xs { return x }
+    return 0
+}

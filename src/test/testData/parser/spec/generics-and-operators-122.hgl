@@ -1,37 +1,34 @@
-module examples.reads_through
+module examples.function_pack_members
 
-struct Quote {
-    bid: f64
-    ask: f64
+const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+
+const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
+
+const fn every<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires each arg in arg_keys(Ps) { As[arg] == Ps[arg] } => true
+
+const fn slots<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 {
+    var n = 0
+    for arg in arg_keys(Ps) {
+        let seen: dict<str, Ps[arg]> = {:}
+        if seen == ({:}) { n += 1 }
+    }
+    return n
 }
 
-impl const fn getitem_<C>(container: C, key: i64) -> i64 => 0
-impl const fn getattr_<C>(value: C, const name: str) -> f64 => 0.0
-
-const fn head(maybe: list<i64>?) -> i64 => maybe[0]
-
-const fn named(maybe: list<i64>?) -> i64 => getitem_(maybe, 0)
-
-const fn bid(maybe: Quote?) -> f64 => maybe.bid
-
-const fn parsed(text: str) -> result<list<i64>, error> {
-    if text == "" { return err(error(message: "empty")) }
-    return ok([4, 5])
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return fits(scaled, "a")
 }
 
-const fn first(text: str) -> i64 => parsed(text)[0]
+const fn short() -> bool {
+    # expect-error(type, "pack.name")
+    return every(scaled, 1.0)
+}
 
-fn live_bid(maybe: Quote?) -> f64 => maybe.bid
-
-test reads_through {
-    let rows: list<i64>? = [7, 8]
-    let none: list<i64>? = null
-    let quote: Quote? = Quote(bid: 1.0, ask: 3.0)
-    assert head(rows) == 7
-    assert named(rows) == 7
-    assert bid(quote) == 1.0
-    assert first("4 5") == 4
-    assert raises("value.null") { let lost = head(none) }
-    assert raises("value.null") { let lost = named(none) }
-    assert eval live_bid(maybe: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+test function_pack_members {
+    assert fits(scaled, 1.0)
+    assert every(scaled, 1.0, 3.0)
+    assert slots(scaled) == 2
 }

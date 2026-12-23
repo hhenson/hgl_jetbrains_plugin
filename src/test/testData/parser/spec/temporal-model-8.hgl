@@ -1,12 +1,14 @@
-module examples.expired_ref
+module examples.sampled
 
-fn hold(poke: i64, ref value: f64) -> ref f64 {
-    when modified(poke) { return value }
+fn sampled(price: f64, const every: duration = 1s) -> f64 {
+    state last: f64 = 0.0
+    inject scheduler
+    start { schedule(scheduler, every) }
+    when modified(price) && valid(price) {
+        last = price
+    }
+    when scheduled() {
+        schedule(scheduler, every)
+        return last
+    }
 }
-
-fn seen(ref value: f64) -> bool {
-    when modified(value) { return true }
-}
-
-fn watched(d: dict<str, f64>, key: str, poke: i64) -> bool =>
-    seen(hold(poke, d[key]))

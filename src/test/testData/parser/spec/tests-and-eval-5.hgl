@@ -1,16 +1,54 @@
-module examples.eval_placement
+module examples.recorded_deltas
 
-fn pass(value: i64) -> i64 => value
-
-const fn outside() -> i64 {
-    let seen = eval pass(value: [7])
-    return 7
+fn collect(x: i64) -> rolling_window<i64, 2us, 0s> {
+    when { return x }
 }
 
-test outer {
-    const fn helper() -> i64 {
-        let seen = eval pass(value: [7])
-        return 7
-    }
-    assert helper() == 7
+fn grouped(ticks: dict<i64, i64>) -> dict<i64, rolling_window<i64, 2us, 0s>> =>
+    map(collect, ticks)
+
+fn unchanged(x: i64) -> dict<i64, i64> {
+    when { return delta<dict<i64, i64>>() }
+}
+
+const fn arrivals(items: list<tuple<datetime, i64>>) -> i64 {
+    var count = 0
+    for item in items { count += 1 }
+    return count
+}
+
+const fn entries(
+    items: list<tuple<datetime, delta<dict<i64, rolling_window<i64, 2us, 0s>>>>>,
+) -> i64 {
+    var count = 0
+    for item in items { count += 1 }
+    return count
+}
+
+test a_window_with_no_delta {
+    assert eval collect(x: [7]) == [7]
+    assert eval collect(x: [0s: 7]) == [0s: 7]
+    assert arrivals(eval collect(x: [7])) == 1
+}
+
+test a_dictionary_with_an_empty_delta {
+    assert eval grouped(ticks: [{1: 7}]) == [
+        delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 7}),
+        _,
+        _,
+        delta<dict<i64, rolling_window<i64, 2us, 0s>>>(),
+    ]
+    assert eval grouped(ticks: [0s: {1: 7}]) == [
+        0s: delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 7}),
+        3us: delta<dict<i64, rolling_window<i64, 2us, 0s>>>(),
+    ]
+    assert eval grouped(ticks: [{1: 7}]) != [
+        delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 7}),
+    ]
+    assert entries(eval grouped(ticks: [{1: 7}])) == 2
+}
+
+test an_empty_delta_written_twice {
+    assert eval unchanged(x: [1, 2]) == [delta<dict<i64, i64>>()]
+    assert eval unchanged(x: [1, 2]) != []
 }

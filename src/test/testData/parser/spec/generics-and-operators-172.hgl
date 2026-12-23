@@ -1,8 +1,5 @@
-struct OnlyInt { v: i64 }
+operator maybe<X>(x: X) -> i64?
 
-operator label<T>(value: T) -> str
-impl const fn label(value: OnlyInt) -> str => "only"
+impl const fn maybe(x: i64) -> i64? => x
 
-const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
-
-const fn plain(x: OnlyInt) -> str => text(x)
+const fn required(value: i64) -> i64 => maybe(value)

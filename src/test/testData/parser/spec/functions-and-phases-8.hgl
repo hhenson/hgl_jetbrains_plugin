@@ -1,39 +1,60 @@
-module examples.function_results
+module examples.function_parameters
+
+const fn apply(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
 
 const fn add_one(x: i64) -> i64 => x + 1
 
-const fn record(x: i64) { }
-
-const fn each_of(f: const fn(i64), x: i64) -> i64 {
-    f(x)
-    return x
+fn smoothed(price: f64) -> f64 {
+    state last: f64 = 0.0
+    when {
+        last = (last + price) / 2.0
+        return last
+    }
 }
 
-const fn visited<R>(f: const fn(i64) -> R, x: i64) -> i64 {
-    f(x)
-    return x
+fn twice(f: fn(f64) -> f64, value: f64) -> f64 => f(f(value))
+
+fn calmer(price: f64) -> f64 => twice(smoothed, price)
+
+fn child(x: i64) -> i64 => x
+fn configured(const n: i64) -> i64 => n
+
+fn graph_body() -> i64 => (fn(x: i64) -> i64 => child(x))(7)
+
+# expect-error(phase, "connection.as_constant")
+fn graph_arg() -> i64 => configured((fn(x: i64) -> i64 => x)(7))
+
+const fn computed(n: i64) -> i64 {
+    let g = n
+    # expect-error(type, "function.argument")
+    return apply(g, 2)
 }
 
-const fn mapped<R>(f: const fn(i64) -> R, x: i64) -> R => f(x)
-
-const fn listed<R>(f: const fn(i64) -> R, x: i64) -> list<R, 1> => [f(x)]
-
-const fn gives_result() -> i64 {
-    # expect-error(type, "type.mismatch")
-    return each_of(add_one, 2)
+const fn held() -> i64 {
+    # expect-error(type, "function.value")
+    let g = add_one
+    return 1
 }
 
-const fn gives_none() -> list<i64, 1> {
-    # expect-error(type, "type.mismatch")
-    return listed(record, 2)
+const fn held_anonymous() -> i64 {
+    # expect-error(type, "function.value")
+    let g = fn(z: i64) -> i64 => z
+    return 1
 }
 
-test function_results {
-    assert each_of(record, 2) == 2
-    assert visited(record, 2) == 2
-    assert visited(add_one, 2) == 2
-    assert visited(fn(x) => record(x), 2) == 2
-    assert mapped(fn(x) => x + 1, 2) == 3
-    assert mapped(fn(x) => "a", 2) == "a"
-    assert listed(add_one, 2) == [3]
+const fn held_operator() -> i64 {
+    # expect-error(type, "function.value")
+    let h = convert
+    return 1
+}
+
+# expect-error(type, "pack.function_type")
+const fn positional<...Ts>(f: const fn(...Ts) -> i64) -> i64 => 1
+
+test function_parameters {
+    assert add_one(2) == 3
+    assert apply(add_one, 2) == 3
+    assert apply(fn(x) => x + 2, 3) == 5
+    assert (fn(x) => x + 1)(7) == 8
+    assert eval calmer(price: [4.0, 8.0]) == [1.0, 3.0]
 }

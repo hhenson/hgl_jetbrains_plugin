@@ -1,9 +1,58 @@
-module examples.branch_delta
+module examples.branch_sample
+
+fn quote(side: bool, bid: i64, ask: i64) -> i64 {
+    if side { bid } else { ask }
+}
+
+fn quiet_quote(side: bool, bid: i64, ask: i64) -> i64 {
+    if{tick_on_change: false} side { bid } else { ask }
+}
+
+fn one_bid(side: bool, bid: i64) -> i64 {
+    if side { bid } else { bid }
+}
+
+fn quiet_or_none(side: bool, bid: i64) -> i64 {
+    if{tick_on_change: false} side { bid } else { -1 }
+}
 
 fn changes(values: list<i64>) -> list<i64> {
     when modified(values) { return delta_value(values) }
 }
 
-fn changes_while(open: bool, values: list<i64>) -> list<i64> {
-    if open { changes(values) }
+fn book(side: bool, bids: list<i64>, asks: list<i64>) -> list<i64> {
+    return changes(if side { bids } else { asks })
+}
+
+fn quiet_book(side: bool, bids: list<i64>, asks: list<i64>) -> list<i64> {
+    return changes(if{tick_on_change: false} side { bids } else { asks })
+}
+
+fn picked_inside(side: bool, prices: dict<str, i64>) -> i64 {
+    if{tick_on_change: false} side { prices["bid"] } else { prices["ask"] }
+}
+
+fn picked_outside(side: bool, prices: dict<str, i64>) -> i64 {
+    let bid = prices["bid"]
+    let ask = prices["ask"]
+    return if{tick_on_change: false} side { bid } else { ask }
+}
+
+fn outer_quiet(a: bool, b: bool, x: i64, y: i64, z: i64) -> i64 {
+    if{tick_on_change: false} a { x } else if b { y } else { z }
+}
+
+fn both_quiet(a: bool, b: bool, x: i64, y: i64, z: i64) -> i64 {
+    if{tick_on_change: false} a { x } else if{tick_on_change: false} b { y } else { z }
+}
+
+fn screen(step: i64, price: i64) -> i64 {
+    when modified(step) && valid([]) {
+        if valid(price) { return price }
+        return -1
+    }
+}
+
+fn visit(price: i64) -> bool {
+    when valid([]) { return modified(price) }
 }

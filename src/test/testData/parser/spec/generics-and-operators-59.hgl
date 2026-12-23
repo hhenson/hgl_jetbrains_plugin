@@ -1,35 +1,24 @@
-module examples.generic_instance_result
+module examples.candidate_function_kind
 
-operator fetch<T, R>(value: T) -> R
+operator applied<V>(f: fn(V) -> V, x: V) -> V
 
-impl const fn fetch<T>(value: T) -> i64 => 5
-impl const fn fetch(value: i64) -> str => "other"
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+impl fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x) + 100
 
-const fn inferred<T>(value: T) -> i64 {
-    let answer = fetch(value)
-    return answer
+const fn inc(x: i64) -> i64 => x + 1
+
+fn step(x: i64) -> i64 => x + 2
+
+fn stepped(count: i64) -> i64 => applied(step, count)
+
+const fn in_value(n: i64) -> i64 => applied(inc, n)
+
+test kinds {
+    assert eval stepped(count: [1]) == [103]
+    assert in_value(1) == 2
 }
 
-const fn asked<T>(value: T) -> i64 {
-    let answer: i64 = fetch(value)
-    return answer
-}
-
-operator items_of<T, C>(value: T) -> C
-
-impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
-impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
-
-const fn first_of<T>(value: T) -> i64 => items_of(value)[0]
-
-test own_result {
-    assert inferred("s") == 5
-    assert asked(3) == 5
-    assert first_of(5) == 5
-    assert first_of("s") == 1
-}
-
-test result_does_not_fit {
-    # expect-error(type, "type.mismatch")
-    assert inferred(3) == 5
+test temporal_function_in_value_code {
+    # expect-error(function-kind, "call.role")
+    assert applied(step, 1) == 3
 }

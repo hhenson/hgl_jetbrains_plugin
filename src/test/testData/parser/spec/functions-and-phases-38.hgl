@@ -1,0 +1,14 @@
+module examples.invoice
+
+fn charge(x: i64) -> i64 {
+    start { debug_print("open") }
+    when {
+        debug_print("charge {}", x)
+        return 10 // x
+    }
+    stop { debug_print("close") }
+}
+fn invoice(x: i64) -> i64 {
+    let amount = charge(x)
+    return x
+}

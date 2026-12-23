@@ -1,28 +1,15 @@
-module examples.candidate_parameter_type
+module examples.selection_nullable_whole
 
-operator pick<T, R>(value: T) -> R
+operator same<A, B>(a: A, b: B) -> str
 
-impl const fn pick(value: any) -> i64 => 1
-impl const fn pick(value: str) -> str => value
+impl const fn same<T>(a: T, b: T) -> str => "whole"
+impl const fn same(a: i64, b: i64) -> str => "read"
 
-operator fixed(value: i64) -> i64
+const fn maybe(value: i64) -> i64? => value
 
-impl const fn fixed(value: any) -> i64 => 2
-
-operator choose<T>(value: T, zero: T? = null) -> T
-
-impl const fn choose<T>(value: T, zero: T? = null) -> T => value
-impl const fn choose(value: i64, zero: i64) -> i64 => zero
-
-operator bounded<T>(value: T) -> T requires T in {i64, f64}
-
-impl const fn bounded(value: i64) -> i64 => value
-
-# expect-error(operator, "impl.requires")
-impl const fn bounded(value: str) -> str => value
-
-test types {
-    assert pick("a") == "a"
-    assert choose(1, 5) == 5
-    assert bounded(3) == 3
+test whole {
+    let x: i64? = maybe(1)
+    let y: i64? = null
+    assert same(x, y) == "whole"
+    assert same(1, 2) == "read"
 }

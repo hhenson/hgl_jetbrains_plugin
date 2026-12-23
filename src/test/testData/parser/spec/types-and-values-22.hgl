@@ -1,0 +1,13 @@
+module examples.inherited_defaults
+
+abstract struct A { x: i64 = 1 }
+abstract struct B { x: i64 }
+struct M : A, B {}
+struct N : B, A {}
+struct M2 : A { x: i64 }
+
+test inherited_defaults {
+    assert M().x == 1
+    assert N().x == 1
+    assert M2().x == 1
+}

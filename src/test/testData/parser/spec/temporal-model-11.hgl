@@ -1,21 +1,15 @@
-module examples.seeded
+module examples.references
 
-fn counted(const every: duration = 1s) -> i64 {
-    inject global_state
-    cache count: i64 = 0
-    while count < get<i64>(global_state, "limit") {
-        count += 1
-        yield every: count
+fn pick(flag: bool, ref low: f64, ref high: f64) -> ref f64 {
+    when modified(flag) {
+        if flag { return high }
+        return low
     }
 }
 
-fn seeded(const limit: i64) -> i64 {
-    inject global_state
-    put(global_state, "limit", limit)
-    return counted()
+fn follow(value: f64) -> f64 {
+    when { return value }
 }
 
-test the_store_is_set_where_the_graph_is_built {
-    assert eval seeded(limit: 2) == [1s: 1, 2s: 2]
-    assert eval seeded(limit: 3) == [1s: 1, 2s: 2, 3s: 3]
-}
+fn picked(flag: bool, bid: f64, ask: f64) -> f64 =>
+    follow(pick(flag, bid, ask))

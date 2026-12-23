@@ -1,47 +1,58 @@
-module examples.requires_bindings
+module examples.requires_membership
 
-const fn fixed<T>() -> T requires T == i64 => 7
+enum Mode { fast, slow, exact }
 
-const fn nested<A, B>() -> list<A> requires A == list<B> && B == i64 => []
+operator paced(value: i64) -> i64
 
-const fn other<T>() -> i64 requires !(T == i64) => 7
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
 
-const fn split<T>() -> i64 requires T == i64 || T == f64 => 7
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .slow => value + 2
 
-const fn clash<T>() -> i64 requires T == i64 && T == f64 => 7
+const fn larger<T>(a: T, b: T) -> T requires T in {i64, f64} => if a < b { b } else { a }
 
-const fn same<A, B>() -> i64 requires A == B => 7
+const fn stepped<const M: Mode>(value: i64) -> i64 requires M in {.fast, .slow} => paced(value, mode: M)
 
-const fn zero<const k: f64>() -> bool requires k == 0.0 => true
-
-const fn negated() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return other()
+const fn halved<T>(a: T) -> T requires T in {f64, str} {
+    # expect-error(operator, "operator.no_candidate")
+    return a / 2.0
 }
 
-const fn either() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return split()
+const fn loose<const M: Mode>(value: i64) -> i64 requires M in {.fast, .exact} {
+    # expect-error(operator, "operator.no_candidate")
+    return paced(value, mode: M)
 }
 
-const fn both() -> i64 {
-    # expect-error(constraint, "requires.unmet")
-    return clash()
+struct Tag { text: str }
+
+const fn lower<T>(a: T, b: T) -> bool requires T in {i64, Tag} && !(T == Tag) => a < b
+
+const fn trimmed<const M: Mode>(value: i64) -> i64
+    requires M in {.fast, .slow, .exact} && !(M == .exact) => paced(value, mode: M)
+
+const fn none_left<T>(a: T, b: T) -> bool requires T in {Tag} && !(T == Tag) {
+    # expect-error(operator, "operator.no_candidate")
+    return a < b
 }
 
-const fn unbound() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return same()
-}
+operator kind<T>(a: T) -> i64
 
-test bindings {
-    let seven = fixed()
-    assert seven == 7
-    let lists = nested()
-    let checked: list<list<i64>> = lists
-    assert checked == []
-    assert other<f64>() == 7
-    assert split<f64>() == 7
-    assert zero<0.0>()
-    assert zero<-0.0>()
+impl const fn kind<T>(a: T) -> i64 => 1
+
+const fn counted<T>(a: T) -> i64 requires T in {i64} => 1
+
+const fn none_kind<T>(a: T) -> i64 requires T in {Tag} && !(T == Tag) => kind(a)
+
+# expect-error(constraint, "requires.unmet")
+const fn none_counted<T>(a: T) -> i64 requires T in {Tag} && !(T == Tag) => counted(a)
+
+# expect-error(type, "type.mismatch")
+const fn none_same<T>(a: T) -> i64 requires T in {i64} && !(T == i64) => a
+
+test membership {
+    assert larger(1, 2) == 2
+    assert larger(2.5, 1.5) == 2.5
+    assert stepped<.fast>(1) == 2
+    assert stepped(1, M: .slow) == 3
+    assert lower(1, 2)
+    assert trimmed<.fast>(1) == 2
 }

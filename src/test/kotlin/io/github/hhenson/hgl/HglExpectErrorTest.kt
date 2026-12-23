@@ -148,6 +148,17 @@ class HglExpectErrorTest : HglEditorFixture() {
         assertEquals(pinned.toSet(), loaded.toSet())
     }
 
+    /** hgl_spec#591's codes are known; `date_time.offset_chosen` is a warning, which no annotation expects (ERR-10). */
+    fun testCodesOfTheCompositionAndTraceRulesAreKnownAndWarningsAreNot() {
+        val text = "module m\n# expect-error(phase, \"node.in_composition\")\nconst a: i64 = 1\n" +
+            "# expect-error(type, \"trace.variable\")\nconst b: i64 = 1\n" +
+            "# expect-error(parse, \"date_time.offset_chosen\")\nconst c: i64 = 1\n"
+        myFixture.configureByText("codes.hgl", text)
+        val warned = myFixture.doHighlighting(HighlightSeverity.WARNING)
+            .filter { it.severity == HighlightSeverity.WARNING }.map { text.substring(it.startOffset, it.endOffset) }
+        assertEquals(listOf("\"date_time.offset_chosen\""), warned)
+    }
+
     /** Every annotation of the pinned examples is a catalogue row, and lexes as the annotation token. */
     fun testEveryAnnotationOfThePinnedExamplesIsACatalogueRowAndOneToken() {
         val files = listOf("spec", "core").flatMap { File("src/test/testData/parser/$it").walkTopDown().filter { f -> f.extension == "hgl" }.toList() }

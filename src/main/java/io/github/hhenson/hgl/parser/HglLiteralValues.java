@@ -308,8 +308,8 @@ public final class HglLiteralValues {
                 char next = fields.peek(0);
                 if (problem == null && (next == 'Z' || next == '+' || next == '-')) {
                     problem = fields.offset();
-                    if (problem == null && fields.peek(0) == '[') problem = fields.zone();
                 }
+                if (problem == null && fields.peek(0) == '[') problem = fields.zone();
             }
         } else {
             problem = fields.time();

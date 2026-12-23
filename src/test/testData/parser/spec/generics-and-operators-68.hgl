@@ -1,22 +1,35 @@
-module examples.generic_instance_report
+module examples.generic_instance_result
 
-operator shown<T, R>(value: T) -> R
+operator fetch<T, R>(value: T) -> R
 
-impl const fn shown<T>(value: T) -> str => "value"
-impl const fn shown(value: i64) -> i64 => value
+impl const fn fetch<T>(value: T) -> i64 => 5
+impl const fn fetch(value: i64) -> str => "other"
 
-const fn label<T>(value: T) -> str {
-    let text = shown(value)
-    return text
+const fn inferred<T>(value: T) -> i64 {
+    let answer = fetch(value)
+    return answer
 }
 
-const fn relabel<T>(value: T) -> str => label(value)
-
-test through_two {
-    assert relabel(true) == "value"
+const fn asked<T>(value: T) -> i64 {
+    let answer: i64 = fetch(value)
+    return answer
 }
 
-test rejects_outside {
+operator items_of<T, C>(value: T) -> C
+
+impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
+impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
+
+const fn first_of<T>(value: T) -> i64 => items_of(value)[0]
+
+test own_result {
+    assert inferred("s") == 5
+    assert asked(3) == 5
+    assert first_of(5) == 5
+    assert first_of("s") == 1
+}
+
+test result_does_not_fit {
     # expect-error(type, "type.mismatch")
-    assert relabel(7) == "value"
+    assert inferred(3) == 5
 }

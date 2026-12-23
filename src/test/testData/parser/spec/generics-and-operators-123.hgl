@@ -1,3 +1,35 @@
-impl const fn getitem_(container: result<list<Row>, error>, key: i64) -> Row => Row(qty: 0)   # rejects where declared
-impl const fn getitem_(container: list<Row>?, key: i64?) -> Row => Row(qty: 0)                # rejects where declared
-impl const fn getattr_(value: result<Quote, error>, const name: str) -> f64 => 0.0            # rejects where declared
+module examples.function_pack_has_key
+
+const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+
+const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) {
+        if arg in arg_keys(As) && arg != "price" { out += "g" } else { out += "-" }
+    }
+    return out
+}
+
+const fn takes<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
+    if key in arg_keys(Ps) { return true } else { return false }
+}
+
+const fn has_position<...Ps, const key: i64>(items: ...Ps) -> bool {
+    return key in arg_keys(Ps)
+}
+
+const fn binds_key<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
+    let present = key in arg_keys(Ps)
+    return present
+}
+
+test function_pack_has_key {
+    assert given(scaled, 1.0) == "--"
+    assert given(scaled, 1.0, 3.0) == "-g"
+    assert takes{key: "factor"}(scaled)
+    assert !takes(scaled)
+    assert has_position{key: 1}(3, 4)
+    assert !has_position{key: 1}(3)
+    assert binds_key{key: "factor"}(scaled)
+    assert !binds_key(scaled)
+}

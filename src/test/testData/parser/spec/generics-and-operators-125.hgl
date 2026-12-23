@@ -1,21 +1,23 @@
-module examples.assignment_calls
+module examples.law_default
 
-struct Point {
-    x: f64
-    y: f64
-}
+operator plus<T>(a: T, b: T) -> T properties<i64> { associative }
 
-const fn moved(point: Point, rows: list<Point>) -> list<Point> {
-    var p = point
-    p.x = 1.0
-    var next = rows
-    next[0] = p
-    next[1].y = 2.0
-    return next
-}
+impl const fn plus(a: i64, b: i64) -> i64 => a + b
 
-test calls {
-    let rows = moved(Point(x: 0.0, y: 0.0), [Point(x: 5.0, y: 5.0), Point(x: 6.0, y: 6.0)])
-    assert rows[0].x == 1.0
-    assert rows[1].y == 2.0
+const fn add(a: i64, b: i64) -> i64 => a + b
+
+operator fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative => "tree"
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires !associative => "chain"
+
+test law_default {
+    let xs: list<i64> = [1, 2, 3]
+    assert fold(plus, xs) == "tree"
+    assert fold(add, xs) == "chain"
+    assert fold(fn(a, b) => a - b, xs) == "chain"
+    assert fold{associative: true}(add, xs) == "tree"
 }

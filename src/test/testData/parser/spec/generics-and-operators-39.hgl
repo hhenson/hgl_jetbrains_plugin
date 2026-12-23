@@ -1,30 +1,24 @@
-module examples.selection_direct_or_lifted
+module examples.selection_option_condition
 
-operator joined<T>(a: T, b: T) -> str
+operator opt<T>(v: T) -> str
 
-impl const fn joined(a: i64, b: i64) -> str => "value"
-impl fn joined(a: i64, b: i64) -> str => "graph"
+impl const fn opt<const fast: bool = false>(v: i64) -> str requires fast == true => "i64"
+impl const fn opt(v: f64) -> str => "f64"
 
-operator marked<T>(a: T) -> str
+operator cap<T>(v: T) -> str
 
-impl const fn marked{upper: bool = false}(a: i64) -> str => "value"
-impl fn marked(a: i64) -> str => "graph"
+impl const fn cap<const strict: bool = false>(v: i64) -> str requires strict == true => "i64"
+impl const fn cap(v: i64?) -> str => "i64?"
 
-fn wired(count: i64) -> str => joined(count, 1)
-
-fn scalar() -> str => joined(1, 2)
-
-fn plain_mark(count: i64) -> str => marked(count)
-
-fn upper_mark(count: i64) -> str => marked{upper: true}(count)
-
-test direct {
-    assert joined(1, 2) == "value"
-    assert eval wired(count: [1]) == ["graph"]
-    assert eval scalar() == ["value"]
+test option_given {
+    assert opt{fast: true}(1) == "i64"
 }
 
-test option {
-    assert eval plain_mark(count: [1]) == ["graph"]
-    assert eval upper_mark(count: [1]) == ["value"]
+test nullable_is_no_f64 {
+    assert cap(1) == "i64?"
+}
+
+test option_left_out {
+    # expect-error(operator, "operator.no_candidate")
+    assert opt(1) == "f64"
 }

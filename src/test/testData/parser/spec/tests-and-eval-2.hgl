@@ -1,22 +1,49 @@
-module examples.trace_not_value
+module examples.signal_trace
 
-fn seen(value: i64?) -> bool {
-    when modified(value) {
-        return value != null
+fn on_tick(tick: signal) -> bool {
+    when modified(tick) {
+        return true
     }
 }
 
-fn scaled(value: f64, factor: f64 = 2.0) -> f64 {
-    when modified(value) {
-        return value * factor
+fn gated(tick: signal, x: i64) -> i64 {
+    when modified(tick) {
+        return x
     }
 }
 
-fn wrap_null() -> bool => seen(value: null)
-
-test a_trace_in_place_of_a_value {
-    assert eval seen() == []
-    assert eval seen(value: [null]) == [false]
-    assert eval seen(value: [3]) == [true]
-    assert eval scaled(value: [1.0, 2.0]) == [2.0, 4.0]
+fn any_tick(ticks: ...signal) -> bool {
+    when {
+        return true
+    }
 }
+
+fn on_opt(tick: signal = null) -> bool {
+    when modified(tick) {
+        return true
+    }
+}
+
+fn from_beat(beat: bool) -> bool => on_tick(beat)
+
+fn use_w(bid: f64, w: rolling_window<f64, 5>?) -> bool {
+    when valid([]) {
+        return valid(w)
+    }
+}
+
+test a_signal_input {
+    assert eval on_tick(tick: [true, _, true]) == [true, _, true]
+    assert eval on_tick(tick: [0s: true, 2s: true]) == [0s: true, 2s: true]
+    assert eval on_tick(tick: []) == []
+    assert eval on_tick(tick: [_, _]) == []
+    assert eval gated(tick: [_, true, true], x: [1, 2, _]) == [_, 2, 2]
+    assert eval any_tick([true], [true, true]) == [true, true]
+    assert eval on_opt(tick: [true]) == [true]
+    assert eval on_opt() == []
+    assert eval on_opt(tick: null) == []
+    assert eval from_beat(beat: [true, _, false]) == [true, _, true]
+}
+
+test window_null_in_eval { assert eval use_w(bid: [1.0], w: null) == [false] }
+test window_out_in_eval { assert eval use_w(bid: [1.0]) == [false] }

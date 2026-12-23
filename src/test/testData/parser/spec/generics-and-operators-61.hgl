@@ -1,8 +1,33 @@
-module examples.generic_constant_index
+module examples.generic_declared
 
-const fn head<T, N>(xs: list<T, N>) -> T => xs[0]
+const fn total<N>(items: list<i64, N>) -> i64 {
+    var sum = 0
+    for i in 0..<N { sum += items[i] }
+    return sum
+}
 
-test index {
-    let xs: list<i64, 2> = [7, 8]
-    assert head(xs) == 7
+# expect-error(type, "type.mismatch")
+const fn keep<T>(a: T) -> i64 => a
+
+const fn either<T>(a: T, flag: bool) -> i64 {
+    if flag { return 1 }
+    # expect-error(type, "type.mismatch")
+    return a
+}
+
+# expect-error(type, "type.mismatch")
+const fn given<X>() -> i64 => X
+
+fn between<const N: i64>(x: i64, const n: i64) -> i64 {
+    var sum = x
+    for i in n..<N { sum = sum + i }
+    return sum
+}
+
+fn from_one(x: i64) -> i64 => between<3>(x, 1)
+
+test declared {
+    let xs: list<i64, 3> = [1, 2, 3]
+    assert total(xs) == 6
+    assert eval from_one(x: [1]) == [4]
 }

@@ -1,35 +1,22 @@
-module examples.field_types
-
-abstract struct Tagged {
-    tag: bytes
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-struct Row {
-    x: i64
+fn rebid(quote: atomic<Quote>, price: f64) -> atomic<Quote> {
+    var next = quote
+    next.bid = price                                            # a node: the payload, its `bid` from `price`
+    return next
 }
 
-struct Raw {
-    x: bytes
+fn marked(book: dict<str, f64>, symbol: str, price: f64) -> dict<str, f64> {
+    var next = book
+    next[symbol] = price                                        # setitem_: `next` is rebound
+    return next
 }
 
-struct Empty {}
-
-struct Entry : Tagged {
-    count: i64
-}
-
-operator leaf<T>(value: T) -> str
-impl const fn leaf(value: i64) -> str => "an integer"
-
-operator shown<T>(value: T) -> str
-impl const fn shown<S>(value: S) -> str
-    requires S in struct && each T in field_types(S) { leaf(T) -> str }
-    => "a struct"
-
-const fn has_text<T>(value: T) -> bool requires shown(T) -> str => true
-
-test fields {
-    assert shown(Row(x: 7)) == "a struct"
-    assert shown(Empty()) == "a struct"
-    assert has_text(Row(x: 7))
+fn placed(row: list<f64>, at: i64, price: f64) -> list<f64> {
+    var next = row
+    setitem_{outside: .skip}(next, at, price)                   # `next[at] = price`, under the option
+    return next
 }

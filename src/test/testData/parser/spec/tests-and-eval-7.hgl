@@ -1,0 +1,9 @@
+module examples.prices
+
+test lots {
+    const fn price(x: i64) -> i64 {
+        assert x > 0
+        x
+    }
+    if true { assert price(1) == 1 }
+}

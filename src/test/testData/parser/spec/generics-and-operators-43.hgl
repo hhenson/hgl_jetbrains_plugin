@@ -1,26 +1,59 @@
-module examples.candidate_modifiers
+module examples.selection_exact_match
 
-operator at(value: i64, const n: i64) -> i64
+operator plain<T>(value: T) -> str
 
-impl const fn at(value: i64, const n: i64) -> i64 => value + n
+impl const fn plain(value: i64) -> str => "as it is"
+impl const fn plain(value: i64?) -> str => "widened"
 
-operator bump<T>(value: T) -> i64
+operator wide<T>(value: T) -> str
 
-impl const fn bump(var value: i64) -> i64 {
-    value += 1
-    return 1
+impl const fn wide(value: i64?) -> str => "widened"
+
+operator pick<T>(value: T) -> str
+
+impl const fn pick<T>(value: T) -> str => "as it is"
+impl const fn pick(value: i64?) -> str => "widened"
+
+operator held<T>(value: T) -> str
+
+impl const fn held<T>(value: list<T>) -> str => "list"
+impl const fn held<T>(value: delta<atomic<T?>>) -> str => "delta"
+
+enum Color { red, green }
+
+operator shade<T>(value: T) -> str
+
+impl const fn shade(value: Color) -> str => "as it is"
+impl const fn shade(value: Color?) -> str => "widened"
+
+struct Box<T> { value: T }
+
+operator label<T>(value: T) -> str
+
+impl const fn label(value: Box<i64>) -> str => "whole"
+impl const fn label(value: Box<i64?>) -> str => "nullable"
+impl const fn label(value: tuple<i64, any>) -> str => "second"
+impl const fn label(value: tuple<any, any>) -> str => "both"
+
+operator crossed<T>(value: T) -> str
+
+impl const fn crossed(value: tuple<i64, any>) -> str => "second"
+impl const fn crossed(value: tuple<any, i64>) -> str => "first"
+
+test exact {
+    let v: i64 = 1
+    assert plain(v) == "as it is"
+    assert wide(v) == "widened"
+    assert pick(v) == "as it is"
+    assert held([1, 2]) == "list"
+    assert plain(1) == "as it is"
+    assert plain(if v > 0 { v } else { 0 }) == "as it is"
+    assert shade(.red) == "as it is"
+    assert label(Box(value: v)) == "whole"
+    assert label((1, 2)) == "second"
 }
 
-operator applied<V>(f: fn(V) -> V, x: V) -> V
-
-impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
-
-const fn inc(x: i64) -> i64 => x + 1
-
-test modifiers {
-    assert at(1, 2) == 3
-    var n = 5
-    bump(n)
-    assert n == 6
-    assert applied(inc, 1) == 2
+test crossed_entries {
+    # expect-error(operator, "operator.ambiguous")
+    assert crossed((1, 2)) == "first"
 }

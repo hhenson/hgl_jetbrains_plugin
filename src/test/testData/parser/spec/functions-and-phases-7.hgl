@@ -1,32 +1,41 @@
-module examples.function_template
+module examples.pack_without
 
-const fn apply(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+const fn labelled(key: str, price: f64, weight: f64 = 1.0) -> str => key
 
-const fn at_price(f: const fn(price: i64) -> i64, x: i64) -> i64 => f(x)
-
-const fn add_one(x: i64) -> i64 => x + 1
-
-const fn priced(price: i64) -> i64 => price * 2
-
-const fn halved(x: f64) -> f64 => x / 2.0
-
-const fn other_name() -> i64 {
-    # expect-error(type, "type.mismatch")
-    return at_price(add_one, 2)
+const fn rest<R, ...Ps, ...As, const skip: str = "key">(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without skip},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
 }
 
-const fn other_type() -> i64 {
-    # expect-error(type, "type.mismatch")
-    return apply(halved, 2)
+const fn fewer<R, ...Ps, ...As, const skip: set<str>>(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without skip},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
 }
 
-const fn other_result() -> i64 {
-    # expect-error(type, "type.mismatch")
-    return apply(fn(x) => "a", 2)
+const fn pair<R, ...Ps, ...As, const one: str, const two: str>(
+    f: const fn(...{Ps}) -> R, args: ...{As for f without one, two},
+) -> str {
+    var out = ""
+    for arg in arg_keys(As) { out += arg + " " }
+    return out
 }
 
-test function_template {
-    assert apply(add_one, 2) == 3
-    assert apply(priced, 2) == 4
-    assert at_price(priced, 2) == 4
+const fn named_key() -> str {
+    # expect-error(name, "argument.unknown")
+    return rest(labelled, key: "a", price: 2.5)
+}
+
+test pack_without {
+    assert rest(labelled, 2.5) == "price "
+    assert rest(labelled, "a", 2.5) == "price weight "
+    assert rest{skip: "price"}(labelled, "a") == "key "
+    assert rest{skip: "other"}(labelled, "a", 2.5) == "key price "
+    assert fewer{skip: ["key", "weight"]}(labelled, 2.5) == "price "
+    assert pair{one: "key", two: "price"}(labelled, 3.0) == "weight "
 }

@@ -1,29 +1,45 @@
-module examples.selection_fits
+module examples.selection_output
 
-abstract struct Shape {
-    name: str
+operator parsed<T>(text: str) -> T
+
+impl const fn parsed(text: str) -> i64 => 7
+impl const fn parsed(text: str) -> str => text
+
+operator checked(value: i64) -> result<i64, error>
+
+impl const fn checked(value: i64) -> result<i64, error> {
+    if value < 0 { return err(error(message: "negative")) }
+    return ok(value)
 }
 
-struct Round : Shape {
-    radius: f64
+operator half(value: i64) -> i64?
+
+impl const fn half(value: i64) -> i64? => if value % 2 == 0 { value // 2 } else { null }
+
+operator scaled(value: i64) -> result<i64, error>
+
+impl const fn scaled(value: i64) -> i64 => value * 2
+
+test output {
+    let n: i64 = parsed("a")
+    let s: str = parsed("a")
+    let written = parsed<i64>("a")
+    assert n == 7
+    assert s == "a"
+    assert written == 7
+    let v: i64 = checked(3)
+    let m: i64? = checked(-3)
+    let r: result<i64, error> = checked(-3)
+    assert v == 3
+    assert m == null
+    assert is_err(r)
+    let h: i64 = half(4)
+    assert h == 2
+    let whole: result<i64, error> = scaled(2)
+    assert is_ok(whole)
 }
 
-operator label<T>(value: T) -> str
-
-impl const fn label(value: i64?) -> str => "nullable"
-impl const fn label(value: Shape) -> str => "shape"
-impl const fn label(value: f64) -> str => "f64"
-impl const fn label<T, const N: i64>(value: list<T, N>) -> str => "sized list"
-
-test fits {
-    let n: i64 = 3
-    assert label(n) == "nullable"
-    assert label(Round(name: "r", radius: 1.0)) == "shape"
-    assert label(1.5) == "f64"
-    assert label([1, 2]) == "sized list"
-}
-
-test no_fit {
+test no_output {
     # expect-error(operator, "operator.no_candidate")
-    assert label("a") == "str"
+    let b: bool = parsed("a")
 }

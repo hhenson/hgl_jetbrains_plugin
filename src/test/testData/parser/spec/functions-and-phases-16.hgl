@@ -1,38 +1,23 @@
-module examples.loop_forms
+module examples.pack_made
 
-const fn squares(n: i64) -> list<i64> => [for i in 0..<n: i * i]
-
-const fn below(n: i64) -> i64 {
-    var sum = 0
-    for i in 0..<n { sum += i }
-    return sum
+fn tagged<R, ...Ps, ...As, const key: str = "key">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key},
+) -> R {
+    let given = {for arg in arg_keys(Ps):
+        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
+    return f(...given)
 }
 
-const fn bounds_order() -> i64 {
-    var order = 0
-    var total = 0
-    for i in ({
-        order = order * 10 + 1
-        1
-    })..<({
-        order = order * 10 + 2
-        4
-    }) {
-        total += i
-    }
-    return order * 10 + total
+fn weighted(price: f64, weight: f64 = 1.0) -> f64 => price * weight
+
+fn labelled(key: str, price: f64) -> str => key
+
+fn two(price: f64) -> str => tagged(labelled, price)
+
+fn four(price: f64) -> f64 => tagged(weighted, price)
+
+test pack_made {
+    assert eval two(price: [1.5]) == ["fixed"]
+    assert eval four(price: [1.5]) == [1.5]
 }
-
-const fn fixed_items() -> list<i64, 2> => [10, 20]
-
-const fn doubled_dict(prices: dict<str, f64>) -> list<f64> =>
-    [for key, price in prices: price * 2.0]
-
-fn doubled(prices: list<f64, 3>) -> list<f64, 3> => [for i in 0..<3: prices[i] * 2.0]
-
-fn shifted(offset: i64) -> list<i64, 2> => [for item in fixed_items(): item + offset]
-
-fn shifted_unsized(const xs: list<i64>, offset: i64) -> list<i64> =>
-    [for x in xs: x + offset]
-
-fn first_fixed<N>(items: list<i64, N>) -> i64 => items[0]

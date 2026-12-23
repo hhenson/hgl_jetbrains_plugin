@@ -1,13 +1,19 @@
-module examples.inherited_defaults
+module examples.windows
 
-abstract struct A { x: i64 = 1 }
-abstract struct B { x: i64 }
-struct M : A, B {}
-struct N : B, A {}
-struct M2 : A { x: i64 }
+fn collect(price: f64) -> rolling_window<f64, 3s, 2s> {
+    when { return price }
+}
 
-test inherited_defaults {
-    assert M().x == 1
-    assert N().x == 1
-    assert M2().x == 1
+fn readiness(prices: rolling_window<f64, 3s, 2s>) -> list<bool, 2> {
+    when valid([]) { return [valid(prices), all_valid(prices)] }
+}
+
+fn observed(price: f64) -> list<bool, 2> => readiness(collect(price))
+
+fn arrival(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
+    when modified(prices) { return delta_value(prices) }
+}
+
+fn departure(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
+    when modified(prices) { return removed_value(prices) }
 }

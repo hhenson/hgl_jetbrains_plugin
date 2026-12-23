@@ -1,29 +1,15 @@
-module examples.generic_nullable_place
-
-const fn same<T>(a: T, b: T) -> T => a
-
-const fn larger<T>(a: T, b: T) -> T
-    requires T in {i64, f64} => if a < b { b } else { a }
-
-const fn required<T>(value: T?) -> T => value
-
-const fn fixed<T>() -> T requires T == i64 => 7
-
-const fn kept(a: i64, b: i64) -> i64? => same(a, b)
-
-const fn best(a: i64, b: i64) -> i64? => larger(a, b)
-
-const fn undecided() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    let x: i64? = required(null)
-    return 1
+abstract struct Shape {
+    name: str
 }
 
-test nullable_place {
-    assert kept(1, 2) == 1
-    assert best(1, 2) == 2
-    let whole = same<i64?>(1, 2)
-    assert whole == 1
-    let bound: i64? = fixed()
-    assert bound == 7
+struct Round : Shape {
+    radius: f64
 }
+
+fn both<T>(a: atomic<T>, b: atomic<T>) -> str {
+    when valid(a, b) { return "both" }
+}
+
+fn child_first(round: atomic<Round>, shape: atomic<Shape>) -> str => both(round, shape)
+
+fn parent_first(round: atomic<Round>, shape: atomic<Shape>) -> str => both(shape, round)

@@ -1,4 +1,29 @@
-fn priced(price: f64, const lots: i64) -> f64 {
-    let doubled = scale(price)
-    if price > 0.0 { scaled(doubled, 3.0) } else { 0.0 }
+module examples.shared_result
+
+fn quote(x: i64) -> result<i64, error> {
+    when {
+        debug_print("check {}", x)
+        if x < 0 { return err(error(message: "negative price")) }
+        return ok(x)
+    }
+}
+
+fn read(r: result<i64, error>, p: i64?) -> i64 {
+    when {
+        if is_err(r) && p == null { return -1 }
+        if is_ok(r) && p != null && r.value == p { return p }
+        return -2
+    }
+}
+
+fn direct(x: i64) -> i64 => read(quote(x), quote(x))
+
+fn saved(x: i64) -> i64 {
+    let r = quote(x)
+    return read(r, r)
+}
+
+test shared_result {
+    assert eval direct([5, -1]) == [5, -1]
+    assert eval saved([5, -1]) == [5, -1]
 }

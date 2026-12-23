@@ -1,2 +1,11 @@
-struct Scaled<const k: f64> { value: f64 }
-const fn reciprocal<const k: f64>() -> f64 => 1.0 / k
+struct Track { points: list<f64> }
+
+impl fn setitem_(var container: Track, key: i64, value: f64) {
+    container.points[key] = value                               # `container` is a graph's `var`: rebound
+}
+
+fn patched(track: Track, at: i64, price: f64) -> Track {
+    var next = track
+    next[at] = price                                            # the candidate above rebinds `next`
+    return next
+}

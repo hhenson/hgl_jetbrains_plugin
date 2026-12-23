@@ -1,13 +1,30 @@
-module examples.candidates_resolvable
+module examples.selection_direct_or_lifted
 
-operator amb<A, B>(a: A, b: B) -> i64
+operator joined<T>(a: T, b: T) -> str
 
-impl const fn amb<B>(a: i64, b: B) -> i64 => 1
-impl const fn amb<A>(a: A, b: i64) -> i64 => 2
-impl const fn amb(a: i64, b: i64) -> i64 => 3
+impl const fn joined(a: i64, b: i64) -> str => "value"
+impl fn joined(a: i64, b: i64) -> str => "graph"
 
-test resolvable {
-    assert amb(1, "a") == 1
-    assert amb("a", 1) == 2
-    assert amb(1, 1) == 3
+operator marked<T>(a: T) -> str
+
+impl const fn marked{upper: bool = false}(a: i64) -> str => "value"
+impl fn marked(a: i64) -> str => "graph"
+
+fn wired(count: i64) -> str => joined(count, 1)
+
+fn scalar() -> str => joined(1, 2)
+
+fn plain_mark(count: i64) -> str => marked(count)
+
+fn upper_mark(count: i64) -> str => marked{upper: true}(count)
+
+test direct {
+    assert joined(1, 2) == "value"
+    assert eval wired(count: [1]) == ["graph"]
+    assert eval scalar() == ["value"]
+}
+
+test option {
+    assert eval plain_mark(count: [1]) == ["graph"]
+    assert eval upper_mark(count: [1]) == ["value"]
 }

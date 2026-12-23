@@ -2,8 +2,6 @@ module examples.delta_other_types
 
 const fn nudged(change: delta<f64>) -> f64 => change + 1.0
 
-const fn first(change: delta<tuple<f64, i64>>) -> f64? => change[0]
-
 const fn whole(change: delta<atomic<list<i64>>>) -> list<i64> => change
 
 const fn arrival(change: delta<rolling_window<i64, 2>>) -> i64 => change
@@ -13,7 +11,6 @@ const fn ticked(change: delta<signal>) -> i64 => 1
 
 test delta_other_types {
     assert nudged(1.0) == 2.0
-    assert first((1.0, null)) == 1.0
     assert whole([1, 2]) == [1, 2]
     assert arrival(3) == 3
 }

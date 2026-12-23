@@ -1,20 +1,20 @@
-module examples.candidate_roles
+module examples.operator_contract
 
-operator doubled<T>(value: T) -> T
+operator area<T>(shape: T, scale: f64 = 1.0) -> f64
 
-impl const fn doubled(value: i64) -> i64 => value * 2
-impl fn doubled(value: i64) -> i64 => value * 3
+impl const fn area(shape: f64, scale: f64 = 1.0) -> f64 => shape * shape * scale
+impl const fn area(shape: tuple<f64, f64>, scale: f64 = 1.0, exact: bool = false) -> f64 => shape[0] * shape[1] * scale
 
-operator tripled<T>(value: T) -> T
+# expect-error(operator, "impl.result")
+impl const fn area(shape: i64, scale: f64 = 1.0) -> i64 => shape
 
-impl const fn tripled(value: i64) -> i64 => value * 3
+test contract {
+    assert area(2.0) == 4.0
+    assert area((2.0, 3.0), 2.0) == 12.0
+    assert area((2.0, 3.0), exact: true) == 6.0
+}
 
-fn wired(count: i64) -> i64 => doubled(count)
-
-fn lifted(count: i64) -> i64 => tripled(count)
-
-test roles {
-    assert doubled(2) == 4
-    assert eval wired(count: [2]) == [6]
-    assert eval lifted(count: [2]) == [6]
+test option_of_one {
+    # expect-error(operator, "operator.no_candidate")
+    assert area(2.0, exact: true) == 4.0
 }

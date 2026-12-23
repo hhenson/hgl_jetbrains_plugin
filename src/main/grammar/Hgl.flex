@@ -59,7 +59,7 @@ TEXT_BLOCK = \"\"\" ( {TEXT_BLOCK_UNIT} | \" {TEXT_BLOCK_UNIT} | \"\" {TEXT_BLOC
 // unclosed string keeps a trailing `\` before the break (LEX-2, LEX-26 does not apply inside a string).
 STRING_LITERAL = \" ( [^\"\\\r\n] | \\ [^\r\n] )* \\? \"?
 
-// A datetime zone requires an explicit offset. The compiler validates field values.
+// LEX-11/12: a zone follows a clock directly or after an offset. The compiler validates field values.
 CLOCK_MINUTES = [0-9]{2} ":" [0-9]{2}
 CLOCK_SECONDS = {CLOCK_MINUTES} ":" [0-9]{2} ( "." [0-9]{1,6} )?
 CLOCK = {CLOCK_MINUTES} | {CLOCK_SECONDS}
@@ -73,7 +73,7 @@ ZONE = "[" {ZONE_CHARACTER}* "]"
 DATE = [0-9]{4} "-" [0-9]{2} "-" [0-9]{2}
 DATETIME_PREFIX = "@" {DATE} "T"
 LOCAL_DATETIME = {DATETIME_PREFIX} {CLOCK}
-DATE_OR_TIME = "@" ( {DATE} | {CLOCK} {ZONE}? ) | {LOCAL_DATETIME} ( {OFFSET} {ZONE}? )?
+DATE_OR_TIME = "@" ( {DATE} | {CLOCK} {ZONE}? ) | {LOCAL_DATETIME} {OFFSET}? {ZONE}?
 ZONE_AT = "@" {ZONE}
 // LEX-18: `@[` begins a temporal attempt. A malformed one runs to the first `]`
 // on its physical line, or else through its zone characters.
@@ -89,7 +89,7 @@ COLON_FIELD_PREFIX = ( "@" | {DATETIME_PREFIX} ) {CLOCK_MINUTES} | {LOCAL_DATETI
 MISSING_COLON_FIELD = ! ( !{TEMPORAL_RUN} | [0-9]{2} {TEMPORAL_RUN} )
 TEMPORAL_BEFORE_COLON = "@" ( {DATE} | {CLOCK_SECONDS} | {CLOCK} {ZONE} )
                       | {DATETIME_PREFIX} {CLOCK_SECONDS}
-                      | {LOCAL_DATETIME} ( "Z" | {OFFSET_MINUTES} | {OFFSET} {ZONE} )
+                      | {LOCAL_DATETIME} ( "Z" | {OFFSET_MINUTES} | {OFFSET}? {ZONE} )
 
 
 %%

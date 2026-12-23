@@ -1,5 +1,8 @@
-operator maybe<X>(x: X) -> i64?
+module examples.tuple_specificity
 
-impl const fn maybe(x: i64) -> i64? => x
+operator p<T>(value: T) -> str
+impl const fn p<...Ts>(value: tuple<...Ts>) -> str => "pack"
+impl const fn p<A, B>(value: tuple<A, B>) -> str => "pair"
 
-const fn required(value: i64) -> i64 => maybe(value)
+test pair { assert p((1, "a")) == "pair" }
+test pack { assert p((1, "a", true)) == "pack" }

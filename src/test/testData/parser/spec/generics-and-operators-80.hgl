@@ -1,12 +1,22 @@
-struct Pair<A, B> {
-    first: A
-    second: B
+module examples.generic_arguments_written
+
+const fn count<T>(n: i64) -> list<T> => []
+
+operator recast<T, V>(value: V) -> T
+
+impl const fn recast(value: i64) -> f64 => 0.0 + value
+
+impl const fn recast(value: i64) -> str => "n"
+
+const fn unwritten() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let values = count(3)
+    return 1
 }
 
-const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
-
-const fn boxed<...Ts>(value: tuple<...Ts>) -> bool {
-    let pair: Pair<...Ts>? = null
-    let flagged: tuple<bool, ...Ts>? = null
-    return true
+test written {
+    let values = count<i64>(3)
+    assert values == []
+    assert recast<f64>(2) == 2.0
+    assert recast<str>(2) == "n"
 }

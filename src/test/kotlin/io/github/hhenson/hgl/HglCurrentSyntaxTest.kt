@@ -24,6 +24,7 @@ import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionReference
+import io.github.hhenson.hgl.psi.HglIfExpr
 import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
@@ -407,6 +408,41 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         accepted("module literals\nconst fn blocks() => { let x: i64 = 1\n f<A, B>(x) }")
         accepted("module literals\nconst fn keys() => { f<A, B>(1): 2 }")
         rejected("const fn cases() { if {1,} {} }")
+    }
+
+    /** CTRL-9/13: a brace directly after `if` that holds a named entry is its option, not its body. */
+    fun testIfOption() {
+        val file = accepted("""
+            module options
+            fn quiet(side: bool, bid: i64, ask: i64, const ticks: bool, tick_on_change: i64) -> i64 {
+                let a = if{tick_on_change: false} side { bid } else { ask }
+                let b = if {tick_on_change: ticks,} side { bid } else if{tick_on_change: false} side { ask } else { bid }
+                let c = if{
+                    tick_on_change: false,
+                } side { tick_on_change } else { ask }
+                return if side { bid } else { ask }
+            }
+        """)
+        fun condition(expression: HglIfExpr) = PsiTreeUtil.getChildOfType(expression, HglExpr::class.java)?.text
+        val ifs = PsiTreeUtil.findChildrenOfType(file, HglIfExpr::class.java)
+        assertEquals(listOf(true, true, true, true, false), ifs.map { it.ifOption != null })
+        // The condition stays the `if`'s own expression, and the word is a name elsewhere.
+        assertEquals(List(5) { "side" }, ifs.map { condition(it) })
+        assertSize(4, PsiTreeUtil.collectElements(file) { it.node.elementType == HglTypes.TICK_ON_CHANGE_KW })
+        for (invalid in listOf(
+            "if{} ready { 1 }", "if{sample: false} ready { 1 }", "if{tick_on_change} ready { 1 }",
+            "if{tick_on_change: false, tick_on_change: false} ready { 1 }", "if{tick_on_change: false} { 1 }",
+            "if { ready } { 1 }",
+        )) {
+            rejected("fn wrong(ready: bool) { $invalid }")
+        }
+        // An unknown name or a second entry is one error, and what follows the option is read.
+        for (option in listOf("{sample: false}", "{tick_on_change: false, tick_on_change: false}")) {
+            val text = "module m\nfn f(ready: bool) -> i64 {\n    return if$option ready { 1 } else { 2 }\n}\nfn g() -> i64 => 1\n"
+            val broken = createPsiFile("option.hgl", text)
+            assertSize(1, PsiTreeUtil.findChildrenOfType(broken, PsiErrorElement::class.java))
+            assertEquals("ready", condition(PsiTreeUtil.findChildOfType(broken, HglIfExpr::class.java)!!))
+        }
     }
 
     fun testOneLineBreakBeforeBodies() {

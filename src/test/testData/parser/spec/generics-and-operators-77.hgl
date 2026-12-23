@@ -1,13 +1,5 @@
-module examples.pack_quantifiers
+module examples.generic_signal
 
-const fn all_whole<...Ts>(items: ...Ts) -> bool requires each T in types(Ts) { T == i64 } => true
+fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]
 
-const fn some_whole<...Ts>(items: ...Ts) -> bool requires any T in types(Ts) { T == i64 } => true
-
-const fn held(value: any) -> bool => true
-
-test quantifiers {
-    assert all_whole(1, 2)
-    assert all_whole()
-    assert some_whole("a", 2)
-}
+fn priced(bid: f64) -> f64 => second_of(bid, bid)

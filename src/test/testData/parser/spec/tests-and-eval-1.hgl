@@ -1,49 +1,80 @@
-module examples.signal_trace
+module examples.tests
 
-fn on_tick(tick: signal) -> bool {
-    when modified(tick) {
-        return true
+fn pass_through_i64(value: i64) -> i64 {
+    when { return delta_value(value) }
+}
+
+test repeated_ticks {
+    assert eval pass_through_i64(value: [7, _, 7, 9]) == [7, _, 7, 9]
+    assert eval pass_through_i64(value: [_, _, _]) == []
+    assert eval pass_through_i64(value: [_, 7, _, _]) == [_, 7]
+    assert eval pass_through_i64(value: []) == []
+}
+
+test bound_and_timed {
+    let seen = eval pass_through_i64(value: [7, _, 7, 9])
+    assert seen == [7, _, 7, 9]
+    assert eval pass_through_i64(value: [0s: 7, 2s: 9]) == [0s: 7, 2s: 9]
+}
+
+const fn ticks(seen: list<tuple<datetime, i64>>) -> i64 {
+    var count = 0
+    for tick in seen { count += 1 }
+    return count
+}
+
+test counted {
+    assert ticks(eval pass_through_i64(value: [7, _, 7, 9])) == 3
+}
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+fn relayed(quote: Quote) -> Quote {
+    when all_valid(quote) { return quote }
+}
+
+test whole_and_delta_cells {
+    assert eval relayed(quote: [
+        Quote(bid: 1.0, ask: 2.0),
+        delta<Quote>(ask: 3.0),
+    ]) == [Quote(bid: 1.0, ask: 2.0), Quote(bid: 1.0, ask: 3.0)]
+}
+
+fn beats(const every: duration) -> i64 {
+    state count: i64 = 0
+    while {
+        count += 1
+        yield every: count
     }
 }
 
-fn gated(tick: signal, x: i64) -> i64 {
-    when modified(tick) {
-        return x
+test bounded {
+    assert ticks(eval{length: 4s} beats(every: 1s)) == 3
+}
+
+test with_a_helper {
+    fn twice(value: i64) -> i64 {
+        when { return value * 2 }
     }
+    assert eval twice(value: [1, _, 3]) == [2, _, 6]
+    assert eval twice(value: [1]) == [2, _, _]
 }
 
-fn any_tick(ticks: ...signal) -> bool {
-    when {
-        return true
+test with_a_type {
+    struct Closed {
+        day: date
     }
+    operator open_on<C>(calendar: C, day: date) -> bool
+    impl const fn open_on(calendar: Closed, day: date) -> bool =>
+        day != calendar.day
+    assert !open_on(Closed(day: @2026-01-05), @2026-01-05)
 }
 
-fn on_opt(tick: signal = null) -> bool {
-    when modified(tick) {
-        return true
-    }
+@timeout(5s)
+integration_test beats_live {
+    let seen = run{length: 1s} beats(every: 10ms)
+    assert ticks(seen) > 0
 }
-
-fn from_beat(beat: bool) -> bool => on_tick(beat)
-
-fn use_w(bid: f64, w: rolling_window<f64, 5>?) -> bool {
-    when valid([]) {
-        return valid(w)
-    }
-}
-
-test a_signal_input {
-    assert eval on_tick(tick: [true, _, true]) == [true, _, true]
-    assert eval on_tick(tick: [0s: true, 2s: true]) == [0s: true, 2s: true]
-    assert eval on_tick(tick: []) == []
-    assert eval on_tick(tick: [_, _]) == []
-    assert eval gated(tick: [_, true, true], x: [1, 2, _]) == [_, 2, 2]
-    assert eval any_tick([true], [true, true]) == [true, true]
-    assert eval on_opt(tick: [true]) == [true]
-    assert eval on_opt() == []
-    assert eval on_opt(tick: null) == []
-    assert eval from_beat(beat: [true, _, false]) == [true, _, true]
-}
-
-test window_null_in_eval { assert eval use_w(bid: [1.0], w: null) == [false] }
-test window_out_in_eval { assert eval use_w(bid: [1.0]) == [false] }

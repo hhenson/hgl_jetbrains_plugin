@@ -1,33 +1,41 @@
-module examples.generic_argument_type_spelling
+module examples.generic_references
 
-const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
+struct Quote { bid: f64 }
 
-const fn empty<T>() -> list<T> => []
-
-const fn free<X>() -> i64 => 1
-
-const fn local_value() -> i64 {
-    let Type = 2
-    let kinds: list<Type> = empty<Type>()
-    # expect-error(type, "generic.argument_constant")
-    return free<Type>()
+fn pick<T>(flag: bool, ref low: T, ref high: T) -> ref T {
+    when modified(flag) {
+        if flag { return high }
+        return low
+    }
 }
 
-const fn no_value() -> f64 {
-    # expect-error(type, "generic.argument_kind")
-    return sized<f64, Type>(1.0)[0]
+fn follow<T>(value: T) -> T {
+    when { return value }
 }
 
-test with_constant {
-    const Type: i64 = 2
-    assert sized<f64, Type>(1.0)[1] == 1.0
-    let kinds: list<Type> = empty<Type>()
-    assert kinds == []
-    assert free<Type>() == 1
+fn picked(flag: bool, bid: f64, ask: f64) -> f64 {
+    let chosen = follow(pick(flag, bid, ask))
+    return chosen
 }
 
-test without_value {
-    let kinds: list<Type> = empty<Type>()
-    assert kinds == []
-    assert free<Type>() == 1
+fn first_of<T>(items: list<T, 3>) -> T {
+    let first = items[0]
+    return first
+}
+
+fn best(quote: Quote) -> f64 {
+    let bid = follow(quote.bid)
+    return bid
+}
+
+fn mixed(flag: bool, bid: f64, count: i64) -> f64 {
+    # expect-error(type, "type.mismatch")
+    let chosen = follow(pick(flag, bid, count))
+    return chosen
+}
+
+test generic_references {
+    assert eval picked(flag: [true], bid: [1.0], ask: [2.0]) == [2.0]
+    assert eval first_of(items: [[1.0, 2.0, 3.0]]) == [1.0]
+    assert eval best(quote: [Quote(bid: 3.0)]) == [3.0]
 }

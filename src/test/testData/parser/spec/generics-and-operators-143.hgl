@@ -1,0 +1,5 @@
+const fn through_result(r: result<list<i64>, error>) -> result<list<i64>, error> {
+    var n = r
+    n[0] = 9      # rejects: binding.immutable
+    return n
+}
