@@ -33,7 +33,7 @@ fn cold_type_assignment(value: i64) -> i64 {
 }
 
 fn unwired_type_operand(value: i64) -> i64 {
-    start { assert false }
+    start { let unreached = 1 // 0 }
     when valid(value) { return value }
 }
 
@@ -114,11 +114,11 @@ test declared_types_without_values {
 # TYPE-18, GEN-7: select each instance's result, never run the operand.
 operator cold_items<T, C>(value: T) -> C
 impl const fn cold_items<T>(value: T) -> list<i64, 2> {
-    assert false
+    let unreached = 1 // 0
     return [1, 2]
 }
 impl const fn cold_items(value: i64) -> list<i64, 3> {
-    assert false
+    let unreached = 1 // 0
     return [1, 2, 3]
 }
 const fn selected_kind<T>(value: T) -> Type => type(cold_items(value))

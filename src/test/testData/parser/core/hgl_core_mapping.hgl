@@ -93,19 +93,32 @@ Options:
     - `keys`: The keys to use for a dictionary map. When omitted the join chooses them.
 
 Returns:
-    One entry for each child that has published. A failure leaving a child
-    leaves the map. A fixed-size map gives no result when its child gives none.
+    One entry for each child from the cycle it starts. A failure leaving a
+    child leaves the map. A fixed-size map gives no result when its child
+    gives none.
 
 Ticks:
-    An entry ticks when its child publishes and is removed when its child stops.
+    An entry ticks when its child publishes. Its key belongs to `keys` of
+    the result from the cycle the child starts until it stops, even if the
+    child never publishes. When a child's result loses its value and another
+    entry keeps one, the result's delta names the key in `removed`, and
+    `keys` stays silent.
+    When its key or position leaves, the child stops without another
+    evaluation. Its `stop` sees each input in that cycle. A split input
+    whose entry has gone is invalid even under `.inner`.
 
 Validity:
-    An entry is valid after its child publishes. With `.outer`, `.left` or
+    An entry is invalid until its child publishes, and again while the
+    child's result has no value. Reading a dictionary result whole leaves
+    such an entry out. A result with entries is invalid while none of them
+    is valid. One published empty is valid. With `.outer`, `.left` or
     explicit `keys`, a split input that lacks a child's key or position is
-    invalid until its entry arrives. A value function's parameter of `T?`
-    with no default is given null there, and at a fixed-size position
-    whose entry is not valid: a child that another input wakes runs with
-    null there, where a parameter of `T` with no default would wait.
+    invalid until its entry arrives. Under any join, a dictionary's entry
+    can hold no value, as can a position within a list's bounds. The
+    child then sees an invalid input. When another input wakes it, a
+    lifted parameter of `T?` with no default takes null for an invalid
+    input. A required parameter of `T` waits. A node can tell an invalid
+    input from a published null with `valid`.
 
 Raises:
     - `operator.no_candidate`: No argument splits, or the split arguments have incompatible collection types.
@@ -161,8 +174,8 @@ Examples:
         [{"x": 1, "y": 12}]
     ~~~
 
-    The hgraph target supports one split growing list with a child that
-    returns a result. Here each position publishes twice its input.
+    A growing list has one child per position. Here each child
+    publishes twice its input.
 
     ~~~hgl
     fn double_item(item: i64) -> i64 => item * 2
@@ -171,7 +184,7 @@ Examples:
     ~~~
 
 Rules:
-    MAP-1, MAP-2, MAP-3, MAP-4, MAP-5, MAP-6, MAP-7, MAP-8, MAP-9, MAP-10
+    MAP-1, MAP-2, MAP-3, MAP-4, MAP-5, MAP-6, MAP-7, MAP-8, MAP-9, MAP-10, SET-1
 */
 export operator map<R, C, ...Ps, ...As, const key: str = "key">{
     const join: Join = .inner,
@@ -301,16 +314,25 @@ Ticks:
 Validity:
     The ordered form waits for a valid `zero`. It carries the accumulator
     past an invalid member. The tree form combines two valid sides and
-    forwards the one valid side of a pair. A withdrawn member leaves the
-    reduction of the members that remain. A step combines while its
-    accumulator and member are both valid. When a stopped step starts
-    again, its callback has fresh state.
+    forwards the one valid side of a pair. While `f` waits for a valid
+    member to be whole, `zero` does not take the result's place. Proposed
+    (RED-2): neither do the members beside it. Where `f` has whole members
+    and invalidates its result, the next pair forwards its other side. A
+    withdrawn member leaves the reduction of the members that remain. A step
+    combines while its accumulator and member are both valid. When a stopped
+    step starts again, its callback has fresh state.
 
     Over a list of nonnullable members, a nullable combiner receives every
     position, with null for an invalid endpoint. Over a list of nullable
     members, a published null is a valid member and an invalid endpoint
     is skipped. The nullable tree starts on the list's first publication
     and takes no part of `zero`.
+
+    A member of which one part has a value and another has none is valid and
+    is given as it is. One that has parts left and a value in none of them is
+    not valid. An empty list or dictionary is valid and is combined. A value
+    function given a struct, a tuple or a fixed-size list is not evaluated
+    until that is whole.
 
 Raises:
     - `operator.no_candidate`: An ordered reduction omits its zero or a set or dictionary lacks the required tree laws.
@@ -352,6 +374,67 @@ Examples:
         delta<list<i64, 2>>(updated: {1: 7}),
         delta<list<i64, 2>>(updated: {0: 2}),
     ]) == [157, 127]
+    ~~~
+
+    It receives null for a struct or a tuple that has not arrived. Here a
+    missing member counts as a hundred.
+
+    ~~~hgl
+    struct Fill {
+        bought: i64
+        sold: i64
+    }
+    const fn add_fill(total: i64, fill: Fill?) -> i64 =>
+        if fill == null { total + 100 } else { total + fill.bought + fill.sold }
+    fn fills(items: list<Fill, 2>) -> i64 => reduce(add_fill, items, 0)
+    assert eval fills(items: [
+        delta<list<Fill, 2>>(updated: {0: delta<Fill>(bought: 1, sold: 2)}),
+        delta<list<Fill, 2>>(updated: {1: delta<Fill>(bought: 5, sold: 7)}),
+    ]) == [103, 15]
+    ~~~
+
+    ~~~hgl
+    const fn add_pair(total: i64, pair: tuple<i64, i64>?) -> i64 =>
+        if pair == null { total + 100 } else { total + pair[0] + pair[1] }
+    fn pairs(items: list<tuple<i64, i64>, 2>) -> i64 => reduce(add_pair, items, 0)
+    assert eval pairs(items: [
+        delta<list<tuple<i64, i64>, 2>>(updated: {0: (1, 2)}),
+        delta<list<tuple<i64, i64>, 2>>(updated: {1: (5, 7)}),
+    ]) == [103, 15]
+    ~~~
+
+    It waits for a member of which a part has not arrived. Core gives null
+    for such a member until hgl_core#748 is done.
+
+    ~~~hgl no-run
+    struct Fill {
+        bought: i64
+        sold: i64
+    }
+    const fn add_fill(total: i64, fill: Fill?) -> i64 =>
+        if fill == null { total + 100 } else { total + fill.bought + fill.sold }
+    fn fills(items: list<Fill, 2>) -> i64 => reduce(add_fill, items, 0)
+    assert eval fills(items: [
+        delta<list<Fill, 2>>(updated: {
+            0: delta<Fill>(bought: 1, sold: 2),
+            1: delta<Fill>(bought: 5),
+        }),
+        delta<list<Fill, 2>>(updated: {1: delta<Fill>(sold: 7)}),
+    ]) == [_, 15]
+    ~~~
+
+    A fixed-size list is a member in the same way. The hgraph target does
+    not yet write the nullable list the combiner takes
+    (hgl-compiler#2351).
+
+    ~~~hgl no-run
+    const fn add_row(total: i64, row: list<i64, 2>?) -> i64 =>
+        if row == null { total + 100 } else { total + row[0] + row[1] }
+    fn rows(items: list<list<i64, 2>, 2>) -> i64 => reduce(add_row, items, 0)
+    assert eval rows(items: [
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(updated: {0: 1, 1: 2})}),
+        delta<list<list<i64, 2>, 2>>(updated: {1: delta<list<i64, 2>>(updated: {0: 5, 1: 7})}),
+    ]) == [103, 15]
     ~~~
 
     The ordered form skips positions that are not valid, and an empty
@@ -403,19 +486,67 @@ fn reduction_is_valid<V>(value: V) -> bool {
     when valid([]) { return valid(value) }
 }
 
-fn reduction_pair_validity<V>(left: V, right: V) -> tuple<bool, bool> {
-    when valid([]) { return (valid(left), valid(right)) }
+# Whether a member up to this one is valid. `before` says it of the earlier
+# ones, and has not published while none of them has.
+fn reduction_has_member<V>(before: bool, member: V) -> bool {
+    when valid([]) { return valid(before) && before || valid(member) }
 }
 
-fn reduce_tree_pair<V>(f: fn(V, V) -> V, left: V, right: V) -> V {
-    let present = reduction_pair_validity(left, right)
-    return if present[0] {
-        if present[1] { f(left, right) } else { left }
-    } else { right }
+# Whether the pair waits, and whether it is combined.
+fn reduction_pair_state<V>(waits: bool, left: V, right: V) -> tuple<bool, bool> {
+    when valid([]) {
+        return (valid(waits) && waits, valid(left) && valid(right))
+    }
 }
 
-fn tree_reduction_has_member<V>(accumulated: V, zero: signal) -> bool {
-    when valid([]) { return valid(accumulated) }
+# Where the left side waits for a member to be whole (RED-2) it has no value. It
+# is given on as it is, and `right` alone does not take its place.
+fn reduce_tree_pair<V>(f: fn(V, V) -> V, waits: bool, left: V, right: V) -> V {
+    let pair = reduction_pair_state(waits, left, right)
+    return if pair[0] { left }
+    else if pair[1] { f(left, right) }
+    else if reduction_is_valid(left) { left }
+    else { right }
+}
+
+fn no_reduction_waits() -> bool => false
+
+# Whether a step waits for a member to be whole: an earlier one does, or `f` was
+# given a side that is valid in part and has no result. A callback that
+# invalidates its result over whole sides does not wait.
+operator reduction_waits<V>(before: bool, sides: list<V, 2>, combined: V) -> bool
+
+# FN-11 holds a value function back for a struct, a tuple or a fixed-size list
+# that is valid in part. A read of one at an index worked out at run time gives
+# an `err` (ERR-14).
+impl fn reduction_waits<V>(before: bool, sides: list<V, 2>, combined: V) -> bool {
+    when valid([]) {
+        if valid(before) && before { return true }
+        if valid(combined) || !all_valid(sides) { return false }
+        for i in 0..<2 {
+            let side: result<V, error> = sides[i]
+            if !is_ok(side) { return true }
+        }
+        return false
+    }
+}
+# A gap in a growing list holds nothing back, though the list may have no whole
+# value (FN-12). A list with no gap has none where an element is valid in part.
+impl fn reduction_waits<T>(before: bool, sides: list<list<T>, 2>, combined: list<T>) -> bool {
+    when valid([]) {
+        if valid(before) && before { return true }
+        if valid(combined) || !all_valid(sides) { return false }
+        for i in 0..<2 {
+            let side: result<list<T>, error> = sides[i]
+            if !is_ok(side) && all_valid(sides[i]) { return true }
+        }
+        return false
+    }
+}
+
+# `zero` wakes this where no member has published.
+fn tree_reduction_has_member(has_member: bool, zero: signal) -> bool {
+    when valid([]) { return valid(has_member) && has_member }
 }
 
 fn tree_reduction_zero<V>(zero: V?) -> V {
@@ -432,8 +563,16 @@ impl fn reduce<V, N, const associative: bool = associative(f)>(
     requires associative && N != 0
 {
     var accumulated = items[0]
-    for i in 1..<N { accumulated = reduce_tree_pair(f, accumulated, items[i]) }
-    return if tree_reduction_has_member(accumulated, zero) {
+    var has_member = reduction_is_valid(items[0])
+    var waits = no_reduction_waits()
+    for i in 1..<N {
+        let combined = reduce_tree_pair(f, waits, accumulated, items[i])
+        let sides: list<V, 2> = [accumulated, items[i]]
+        waits = reduction_waits(waits, sides, combined)
+        accumulated = combined
+        has_member = reduction_has_member(has_member, items[i])
+    }
+    return if tree_reduction_has_member(has_member, zero) {
         accumulated
     } else { tree_reduction_zero(zero) }
 }
@@ -475,16 +614,53 @@ impl fn reduce<L, R, N, const associative: bool = associative(f)>(
     return accumulated
 }
 
-fn nullable_reduction_member<V>(member: V, wake: signal) -> V? {
-    state was_valid: bool = false
+# The member, or null while it is not valid. `wake` is another input that can
+# wake the position for its first publication.
+operator nullable_reduction_member<V>(member: V, wake: signal) -> V?
+
+# A struct, a tuple or a fixed-size list is read whole only while it is all
+# valid, and a `V` can be one. A list's position read at an index worked out at
+# run time is checked there (TIME-1), and gives an `err` where it cannot be
+# read (ERR-14). So this candidate takes every `V`, and one that cannot be read
+# whole gives null. RED-2 gives such a member as it is: `valid_reduction_member`
+# then serves every type (hgl_core#748).
+impl fn nullable_reduction_member<V>(member: V, wake: signal) -> V? {
+    let position: list<V, 1> = [member]
+    return readable_reduction_member(position, 0, wake)
+}
+# A growing list with a gap, or a dictionary with a partly valid entry, is
+# valid, and its whole read fails (TIME-1).
+impl fn nullable_reduction_member<T>(member: list<T>, wake: signal) -> list<T>? =>
+    valid_reduction_member(member, wake)
+impl fn nullable_reduction_member<K, T>(member: dict<K, T>, wake: signal) -> dict<K, T>? =>
+    valid_reduction_member(member, wake)
+
+# A later tick of `wake` alone leaves the member idle.
+const fn publishes_reduction_member(
+    published: bool, was_present: bool, present: bool, ticked: bool) -> bool =>
+    !published || (present && !was_present) || (!present && was_present) || (present && ticked)
+
+fn readable_reduction_member<V>(position: list<V, 1>, const at: i64, wake: signal) -> V? {
+    state was_present: bool = false
+    inject out
+    when valid([]) {
+        let member: result<V, error> = position[at]
+        let present = is_ok(member)
+        if publishes_reduction_member(valid(out), was_present, present, modified(position)) {
+            was_present = present
+            if is_ok(member) { return member.value }
+            return null
+        }
+    }
+}
+
+fn valid_reduction_member<V>(member: V, wake: signal) -> V? {
+    state was_present: bool = false
     inject out
     when valid([]) {
         let present = valid(member)
-        # The other input can wake a position for its first publication.
-        # A later tick of that input alone leaves the member idle.
-        if !valid(out) || (present && !was_valid) || (!present && was_valid)
-                || (present && modified(member)) {
-            was_valid = present
+        if publishes_reduction_member(valid(out), was_present, present, modified(member)) {
+            was_present = present
             if valid(member) { return member }
             return null
         }

@@ -1,0 +1,185 @@
+module core part filters
+
+# The nodes that give a reader the values, or the errors, of a connection
+# alone. Contract: spec/value-filters.md.
+
+/**
+The value of each success of a connection of a result; its failures are dropped.
+
+A failure is no tick, and the last value stays. Use it where a connection of
+`result<T, error>` meets a place that takes a connection of T. `err_value`
+gives the errors, and `is_ok` a connection of `bool`. In value code and in a
+hook, test the result instead: `if is_ok(r) { return r.value }`.
+
+| `value` publishes | The output |
+| --- | --- |
+| A success | Publishes its value, an equal one again |
+| A success that holds null, T being nullable | Publishes the null |
+| A failure | Is silent, and keeps its value |
+| Nothing, and loses its value | Loses its value |
+
+Type Args:
+    T: The type of a success's value. It is inferred.
+    E: The type of a failure's error. It is inferred.
+
+Args:
+    value: The connection of the result.
+
+Returns:
+    A connection of the values.
+
+Ticks:
+    With each success. The value is written whole: a set equal to the one
+    held is no tick.
+
+Validity:
+    Valid from the first success until `value` loses its value.
+
+Examples:
+    ~~~hgl
+    fn quote(x: i64) -> result<i64, error> {
+        when {
+            if x < 0 { return err(error(message: "negative price")) }
+            return ok(x)
+        }
+    }
+    fn prices(x: i64) -> i64 => ok_value(quote(x))
+    assert eval prices(x: [5, -1, 5, 7]) == [5, _, 5, 7]
+    ~~~
+
+Rules:
+    FILT-1, FILT-2, FILT-3, FILT-4, FILT-6, ERR-15
+*/
+export fn ok_value<T, E>(value: result<T, E>) -> T {
+    inject out
+    when valid([]) {
+        if !valid(value) { invalidate(out) }
+        else if is_ok(value) { return value.value }
+    }
+}
+
+/**
+The error of each failure of a connection of a result; its successes are dropped.
+
+A success is no tick, and the last error stays, as the `.error` of a
+`capture` does. `ok_value` gives the values, and `is_err` a connection of
+`bool` that says which of the two came last.
+
+Type Args:
+    T: The type of a success's value. It is inferred.
+    E: The type of a failure's error. It is inferred.
+
+Args:
+    value: The connection of the result.
+
+Returns:
+    A connection of the errors.
+
+Ticks:
+    With each failure, an equal one again.
+
+Validity:
+    Valid from the first failure until `value` loses its value.
+
+Examples:
+    ~~~hgl
+    const fn text(problem: error) -> str => problem.message
+    fn quote(x: i64) -> result<i64, error> {
+        when {
+            if x < 0 { return err(error(message: "negative price")) }
+            return ok(x)
+        }
+    }
+    fn problems(x: i64) -> str => text(err_value(quote(x)))
+    assert eval problems(x: [5, -1, -1, 7]) == [_, "negative price", "negative price", _]
+    ~~~
+
+Rules:
+    FILT-1, FILT-2, FILT-3, FILT-4, FILT-6, ERR-15
+*/
+export fn err_value<T, E>(value: result<T, E>) -> E {
+    inject out
+    when valid([]) {
+        if !valid(value) { invalidate(out) }
+        else if is_err(value) { return value.error }
+    }
+}
+
+/**
+Each value of a connection that is not null; the nulls are dropped.
+
+A null is no tick, and the last value stays. Use it where a connection of
+`T?` meets a place that takes a connection of T. `value == null` gives a
+connection of `bool`. In value code and in a hook, test the value instead:
+`if value != null { return value }`.
+
+| Given | Gives |
+| --- | --- |
+| A `T?` | Each value, as its change: a `Quote?` with a bid alone gives a `Quote` with a bid alone |
+| An `atomic<T?>` | Each value, whole, as an `atomic<T>` |
+| A T, an ordinary value type | The T, as it is |
+| A `result<T, error>`, where a T is expected | Each success's value: the errors are dropped too. `ok_value` says so |
+
+The first change after a null replaces all that the output held. A field, an
+entry, a position or a member that `value` does not hold then is removed.
+
+Type Args:
+    P: The type given, a `T?` or an `atomic<T?>`. It is inferred.
+    T: The type of a value that is not null. It is inferred.
+
+Args:
+    value: The connection that may hold a null.
+
+Returns:
+    A connection of the values.
+
+Ticks:
+    With each change of `value` that leaves it with a value that is not null.
+    A set equal to the one held before a null is no tick.
+
+Validity:
+    Valid from the first value until `value` loses its value.
+
+Examples:
+    ~~~hgl
+    fn paid(p: i64?) -> i64 => not_null(p)
+    assert eval paid(p: [null, 5, null, 7]) == [_, 5, _, 7]
+    ~~~
+
+Rules:
+    FILT-1, FILT-2, FILT-3, FILT-5, FILT-6, ERR-12, TYPE-9
+*/
+export operator not_null<P, T>(value: P) -> T
+
+impl fn not_null<T>(value: T?) -> T {
+    let held = last_not_null(value)
+    return held[0]
+}
+
+impl fn not_null<T>(value: atomic<T?>) -> atomic<T> {
+    inject out
+    when valid([]) {
+        if !valid(value) { invalidate(out) }
+        else if value != null { return value }
+    }
+}
+
+# The value in the one position of a list. A change is written to it as the
+# change it is. The first after a null comes to a position emptied in the same
+# evaluation, so the position ends with what `value` holds and no more, and its
+# delta is the difference (TIME-7, END-5).
+fn last_not_null<T>(value: T?) -> list<T, 1> {
+    inject out
+    state after_null = false
+    when valid([]) {
+        if !valid(value) { invalidate(out) }
+        else if value == null { after_null = true }
+        else if modified(value) {
+            if after_null { out = delta<list<T, 1>>(removed: [0]) }
+            after_null = false
+            let change = delta_value(value)
+            let update: delta<T> = change.value
+            out = delta<list<T, 1>>(updated: [0: update])
+        }
+    }
+}

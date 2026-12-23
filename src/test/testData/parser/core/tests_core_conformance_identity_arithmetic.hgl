@@ -101,6 +101,52 @@ test repeated_invalidation_is_silent {
         left: [7, null, null, 9], right: []) == [true, false, _, true]
 }
 
+fn price_plus_one(price: f64?) -> f64 => identity_price(price) +{invalid: .identity} 1
+
+fn price_less_one(price: f64?) -> f64 => identity_price(price) -{invalid: .identity} 1
+
+fn identity_price(command: f64?) -> f64 {
+    inject out
+    when valid(command) {
+        if command != null { return command }
+        invalidate(out)
+    }
+}
+
+/**
+An integer literal beside an `f64` operand is an `f64`, so the two operands
+have one type. The literal is always valid: it is the result alone while the
+price has no value, negated on the right of a difference.
+
+Rules:
+    OPS-9, TADD-1, TADD-3
+
+Status:
+    agreed
+*/
+test identity_arithmetic_takes_an_integer_literal_as_a_price {
+    assert eval price_plus_one([2.5, null, 4.0]) == [3.5, 1.0, 5.0]
+    assert eval price_less_one([2.5, null, 4.0]) == [1.5, -1.0, 3.0]
+}
+
+# A list, a dictionary or a tuple written out beside an operand takes that
+# operand's type, so its integers are `f64` here (EXPR-5, OPS-9). These graphs
+# are checked and no test runs them: the hgraph target does not write a
+# constant connection of these types yet (hgl-compiler#449).
+impl const fn add_(lhs: list<f64>, rhs: list<f64>) -> list<f64> => rhs
+impl const fn sub_(lhs: list<f64>, rhs: list<f64>) -> list<f64> => lhs
+impl const fn neg_(value: list<f64>) -> list<f64> => value
+impl const fn add_(lhs: dict<str, f64>, rhs: dict<str, f64>) -> dict<str, f64> => rhs
+impl const fn add_(lhs: tuple<f64, i64>, rhs: tuple<f64, i64>) -> tuple<f64, i64> =>
+    (lhs[0] + rhs[0], lhs[1] + rhs[1])
+
+fn list_plus_literal(prices: list<f64>) -> list<f64> => prices +{invalid: .identity} [1]
+fn list_less_literal(prices: list<f64>) -> list<f64> => prices -{invalid: .identity} [1]
+fn dictionary_plus_literal(prices: dict<str, f64>) -> dict<str, f64> =>
+    prices +{invalid: .identity} ["a": 1]
+fn tuple_plus_literal(price: tuple<f64, i64>) -> tuple<f64, i64> =>
+    price +{invalid: .identity} (1, 2)
+
 /**
 Arithmetic without `invalid: .identity` keeps ordinary candidate
 selection and lifting, so the result ticks only while both operands are
@@ -140,4 +186,559 @@ test identity_arithmetic_is_generic {
     assert eval identity_sum(lhs: [_, 5m], rhs: [2m]) == [2m, 7m]
     assert eval identity_difference(lhs: [_, 5m], rhs: [2m]) == [-2m, 3m]
     assert eval identity_sum(lhs: ["", _, "a"], rhs: [_, "b"]) == ["", "b", "ab"]
+}
+
+# The two operands are the positions of one list, so a trace can publish a
+# part of an operand and can invalidate one.
+struct IdentityPair {
+    x: i64
+    y: i64
+}
+
+impl const fn add_(lhs: IdentityPair, rhs: IdentityPair) -> IdentityPair =>
+    IdentityPair(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
+impl const fn sub_(lhs: IdentityPair, rhs: IdentityPair) -> IdentityPair =>
+    IdentityPair(x: lhs.x - rhs.x, y: lhs.y - rhs.y)
+impl const fn neg_(value: IdentityPair) -> IdentityPair =>
+    IdentityPair(x: -value.x, y: -value.y)
+
+fn pair_sum(operands: list<IdentityPair, 2>) -> IdentityPair =>
+    identity_sum(operands[0], operands[1])
+
+fn pair_difference(operands: list<IdentityPair, 2>) -> IdentityPair =>
+    identity_difference(operands[0], operands[1])
+
+fn pair_validity(value: IdentityPair) -> bool {
+    when valid([]) { return valid(value) }
+}
+
+fn pair_sum_validity(operands: list<IdentityPair, 2>) -> bool =>
+    pair_validity(pair_sum(operands))
+
+fn pair_difference_validity(operands: list<IdentityPair, 2>) -> bool =>
+    pair_validity(pair_difference(operands))
+
+/**
+Identity addition and subtraction apply to a struct that has the required
+`add_`, or `sub_` and `neg_`: both operands, the left alone, the right
+alone, and neither.
+
+Rules:
+    OPS-9, END-4, TADD-2, TADD-3, TIME-1
+
+Status:
+    agreed
+*/
+test identity_arithmetic_of_structs {
+    assert eval pair_sum(operands: [
+        delta<list<IdentityPair, 2>>(updated: {0: delta<IdentityPair>(x: 1, y: 2)}),
+        delta<list<IdentityPair, 2>>(updated: {1: delta<IdentityPair>(x: 5, y: 7)}),
+        delta<list<IdentityPair, 2>>(removed: {0,}),
+        delta<list<IdentityPair, 2>>(removed: {1,}),
+        delta<list<IdentityPair, 2>>(updated: {1: delta<IdentityPair>(x: 3, y: 4)}),
+    ]) == [
+        IdentityPair(x: 1, y: 2),
+        IdentityPair(x: 6, y: 9),
+        IdentityPair(x: 5, y: 7),
+        _,
+        IdentityPair(x: 3, y: 4),
+    ]
+    assert eval pair_difference(operands: [
+        delta<list<IdentityPair, 2>>(updated: {0: delta<IdentityPair>(x: 1, y: 2)}),
+        delta<list<IdentityPair, 2>>(updated: {1: delta<IdentityPair>(x: 5, y: 7)}),
+        delta<list<IdentityPair, 2>>(removed: {0,}),
+        delta<list<IdentityPair, 2>>(removed: {1,}),
+        delta<list<IdentityPair, 2>>(updated: {1: delta<IdentityPair>(x: 3, y: 4)}),
+    ]) == [
+        IdentityPair(x: 1, y: 2),
+        IdentityPair(x: -4, y: -5),
+        IdentityPair(x: -5, y: -7),
+        _,
+        IdentityPair(x: -3, y: -4),
+    ]
+    assert eval pair_sum_validity(operands: [
+        delta<list<IdentityPair, 2>>(updated: {0: delta<IdentityPair>(x: 1, y: 2)}),
+        delta<list<IdentityPair, 2>>(removed: {0,}),
+    ]) == [true, false]
+    assert eval pair_difference_validity(operands: [
+        delta<list<IdentityPair, 2>>(updated: {1: delta<IdentityPair>(x: 1, y: 2)}),
+        delta<list<IdentityPair, 2>>(removed: {1,}),
+    ]) == [true, false]
+}
+
+/**
+Identity addition and subtraction apply to a fixed-size list and to a
+tuple: both operands, the left alone, the right alone, and neither.
+
+The operations are declared inside the test. They are candidates for every
+test of this module (TST-1) and for nothing outside it. Adding two lists
+position by position is this program's own `+`, and none of core's.
+
+Rules:
+    OPS-9, TADD-2, TIME-1, TST-1
+
+Status:
+    agreed
+*/
+test identity_arithmetic_of_fixed_lists_and_tuples {
+    impl const fn add_(lhs: list<i64, 2>, rhs: list<i64, 2>) -> list<i64, 2> =>
+        [lhs[0] + rhs[0], lhs[1] + rhs[1]]
+    impl const fn sub_(lhs: list<i64, 2>, rhs: list<i64, 2>) -> list<i64, 2> =>
+        [lhs[0] - rhs[0], lhs[1] - rhs[1]]
+    impl const fn neg_(value: list<i64, 2>) -> list<i64, 2> => [-value[0], -value[1]]
+    impl const fn add_(lhs: tuple<i64, i64>, rhs: tuple<i64, i64>) -> tuple<i64, i64> =>
+        (lhs[0] + rhs[0], lhs[1] + rhs[1])
+    impl const fn sub_(lhs: tuple<i64, i64>, rhs: tuple<i64, i64>) -> tuple<i64, i64> =>
+        (lhs[0] - rhs[0], lhs[1] - rhs[1])
+    impl const fn neg_(value: tuple<i64, i64>) -> tuple<i64, i64> => (-value[0], -value[1])
+
+    fn list_sum(operands: list<list<i64, 2>, 2>) -> list<i64, 2> =>
+        operands[0] +{invalid: .identity} operands[1]
+    fn list_difference(operands: list<list<i64, 2>, 2>) -> list<i64, 2> =>
+        operands[0] -{invalid: .identity} operands[1]
+    fn tuple_sum(operands: list<tuple<i64, i64>, 2>) -> tuple<i64, i64> =>
+        operands[0] +{invalid: .identity} operands[1]
+    fn tuple_difference(operands: list<tuple<i64, i64>, 2>) -> tuple<i64, i64> =>
+        operands[0] -{invalid: .identity} operands[1]
+
+    # Left alone, both, right alone, neither.
+    assert eval list_sum(operands: [
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(updated: {0: 1, 1: 2})}),
+        delta<list<list<i64, 2>, 2>>(updated: {1: delta<list<i64, 2>>(updated: {0: 5, 1: 7})}),
+        delta<list<list<i64, 2>, 2>>(removed: {0,}),
+        delta<list<list<i64, 2>, 2>>(removed: {1,}),
+    ]) == [[1, 2], [6, 9], [5, 7], _]
+    assert eval list_difference(operands: [
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(updated: {0: 1, 1: 2})}),
+        delta<list<list<i64, 2>, 2>>(updated: {1: delta<list<i64, 2>>(updated: {0: 5, 1: 7})}),
+        delta<list<list<i64, 2>, 2>>(removed: {0,}),
+        delta<list<list<i64, 2>, 2>>(removed: {1,}),
+    ]) == [[1, 2], [-4, -5], [-5, -7], _]
+    assert eval tuple_sum(operands: [
+        delta<list<tuple<i64, i64>, 2>>(updated: {0: (1, 2)}),
+        delta<list<tuple<i64, i64>, 2>>(updated: {1: (5, 7)}),
+        delta<list<tuple<i64, i64>, 2>>(removed: {0,}),
+        delta<list<tuple<i64, i64>, 2>>(removed: {1,}),
+    ]) == [(1, 2), (6, 9), (5, 7), _]
+    assert eval tuple_difference(operands: [
+        delta<list<tuple<i64, i64>, 2>>(updated: {0: (1, 2)}),
+        delta<list<tuple<i64, i64>, 2>>(updated: {1: (5, 7)}),
+        delta<list<tuple<i64, i64>, 2>>(removed: {0,}),
+        delta<list<tuple<i64, i64>, 2>>(removed: {1,}),
+    ]) == [(1, 2), (-4, -5), (-5, -7), _]
+}
+
+/**
+Identity addition applies to a set, a dictionary and a result that have the
+required `add_`, which here gives its right operand. An `err` is a value, so
+it is given to `add_`.
+
+A null is no value and gives way to the other operand. The `add_` declared
+here for the nullable struct would give the null, and is not called.
+
+Rules:
+    OPS-9, END-5, TADD-2, TADD-3, TST-1
+
+Status:
+    agreed
+*/
+test identity_arithmetic_of_other_whole_values {
+    impl const fn add_(lhs: set<i64>, rhs: set<i64>) -> set<i64> => rhs
+    impl const fn add_(lhs: dict<str, i64>, rhs: dict<str, i64>) -> dict<str, i64> => rhs
+    impl const fn add_(lhs: IdentityPair?, rhs: IdentityPair?) -> IdentityPair? => rhs
+    impl const fn add_(lhs: result<i64, error>, rhs: result<i64, error>) -> result<i64, error> => rhs
+
+    fn set_sum(lhs: set<i64>, rhs: set<i64>) -> set<i64> => lhs +{invalid: .identity} rhs
+    fn dictionary_sum(lhs: dict<str, i64>, rhs: dict<str, i64>) -> dict<str, i64> =>
+        lhs +{invalid: .identity} rhs
+    fn nullable_sum(lhs: IdentityPair?, rhs: IdentityPair?) -> IdentityPair? =>
+        lhs +{invalid: .identity} rhs
+    fn result_sum(lhs: result<i64, error>, rhs: result<i64, error>) -> result<i64, error> =>
+        lhs +{invalid: .identity} rhs
+
+    # A left operand that changes alone leaves the members as they are, which
+    # is no tick of a set (END-5).
+    assert eval set_sum(lhs: [{1, 2}, _, {1, 2, 4}], rhs: [_, {1, 2, 3}, _]) ==
+        [{1, 2}, delta<set<i64>>(added: {3,}), _]
+    assert eval dictionary_sum(lhs: [["a": 1], _], rhs: [_, ["a": 2]]) == [["a": 1], ["a": 2]]
+    assert eval nullable_sum(lhs: [IdentityPair(x: 1, y: 2), _], rhs: [_, null]) ==
+        [IdentityPair(x: 1, y: 2), IdentityPair(x: 1, y: 2)]
+    assert eval result_sum(
+        lhs: [ok(1), _],
+        rhs: [_, err(error(message: "no quote", code: "convert.invalid"))]) ==
+        [ok(1), err(error(message: "no quote", code: "convert.invalid"))]
+}
+
+fn nullable_total(lhs: i64?, rhs: i64?) -> i64? => lhs +{invalid: .identity} rhs
+fn nullable_change(lhs: i64?, rhs: i64?) -> i64? => lhs -{invalid: .identity} rhs
+
+/**
+Under `invalid: .identity` a null operand is no value: it gives way to the
+other one, which is negated where it is the right of a difference. Two nulls
+give null.
+
+`i64?` declares no operation, and those of `i64` are never given the null,
+which would fail with `value.null`.
+
+Rules:
+    OPS-9, TADD-2, TADD-3
+
+Status:
+    agreed
+*/
+test identity_arithmetic_leaves_out_a_null {
+    assert eval nullable_total(
+        lhs: [null, _, 1, null, 5, _],
+        rhs: [5, null, 5, _, null, _]) == [5, null, 6, 5, 5, _]
+    assert eval nullable_change(
+        lhs: [null, _, 1, null, 5, _],
+        rhs: [5, null, 5, _, null, _]) == [-5, null, -4, -5, 5, _]
+}
+
+/**
+Under `invalid: .identity` a null beside an operand with nothing yet gives
+null, whichever side it is on, and gives way to the first value.
+
+Rules:
+    OPS-9, TADD-3
+
+Status:
+    agreed
+*/
+test identity_arithmetic_of_a_null_alone_is_null {
+    assert eval nullable_total(lhs: [null, _], rhs: [_, 5]) == [null, 5]
+    assert eval nullable_total(lhs: [_, 5], rhs: [null, _]) == [null, 5]
+    assert eval nullable_change(lhs: [null, _], rhs: [_, 5]) == [null, -5]
+    assert eval nullable_change(lhs: [_, _], rhs: [null, 5]) == [null, -5]
+}
+
+# Zero makes the operand null, and a command below zero invalidates it.
+fn nullable_operand(command: i64) -> i64? {
+    inject out
+    when valid(command) {
+        if command > 0 { return command }
+        if command == 0 { return null }
+        invalidate(out)
+    }
+}
+
+fn wired_nullable_total(left: i64, right: i64) -> i64? =>
+    nullable_total(nullable_operand(left), nullable_operand(right))
+
+fn wired_nullable_change(left: i64, right: i64) -> i64? =>
+    nullable_change(nullable_operand(left), nullable_operand(right))
+
+fn nullable_validity(value: i64?) -> bool {
+    when valid([]) { return valid(value) }
+}
+
+fn nullable_total_validity(left: i64, right: i64) -> bool =>
+    nullable_validity(wired_nullable_total(left, right))
+
+fn nullable_change_validity(left: i64, right: i64) -> bool =>
+    nullable_validity(wired_nullable_change(left, right))
+
+/**
+Under `invalid: .identity` a result of two nullable operands is null, and
+valid, while one of them is null and neither has a value. It is invalid only
+where neither operand is valid.
+
+Rules:
+    OPS-9, END-4, TADD-3
+
+Status:
+    agreed
+*/
+test identity_arithmetic_tells_a_null_from_an_invalid_operand {
+    assert eval wired_nullable_total(left: [0, _, _], right: [5, -1, _]) == [5, null, _]
+    assert eval wired_nullable_change(left: [5, -1, _], right: [0, _, 3]) == [5, null, -3]
+    assert eval nullable_total_validity(
+        left: [3, -1, _, _, 0], right: [_, _, 0, -1, _]) == [true, false, true, false, true]
+    assert eval nullable_change_validity(
+        left: [3, -1, _, _, 0], right: [_, _, 0, -1, _]) == [true, false, true, false, true]
+}
+
+/**
+Under `invalid: .identity` a nullable struct that is null gives way to the
+other operand, and two structs are given to the struct's own `add_` or
+`sub_`.
+
+Rules:
+    OPS-9, TADD-2, TADD-3
+
+Status:
+    agreed
+*/
+test identity_arithmetic_leaves_out_a_null_struct {
+    fn pair_total(lhs: IdentityPair?, rhs: IdentityPair?) -> IdentityPair? =>
+        lhs +{invalid: .identity} rhs
+    fn pair_change(lhs: IdentityPair?, rhs: IdentityPair?) -> IdentityPair? =>
+        lhs -{invalid: .identity} rhs
+
+    assert eval pair_total(
+        lhs: [IdentityPair(x: 1, y: 2), null, IdentityPair(x: 3, y: 4), null],
+        rhs: [null, IdentityPair(x: 5, y: 7), _, null]) ==
+        [IdentityPair(x: 1, y: 2), IdentityPair(x: 5, y: 7), IdentityPair(x: 8, y: 11), null]
+    assert eval pair_change(
+        lhs: [IdentityPair(x: 1, y: 2), null, IdentityPair(x: 3, y: 4), null],
+        rhs: [null, IdentityPair(x: 5, y: 7), _, null]) ==
+        [IdentityPair(x: 1, y: 2), IdentityPair(x: -5, y: -7), IdentityPair(x: -2, y: -3), null]
+}
+
+# Its `bool` has no `+`, so it is added only as a whole.
+struct IdentityFlag {
+    done: bool
+    n: i64
+}
+
+impl const fn add_(lhs: IdentityFlag, rhs: IdentityFlag) -> IdentityFlag =>
+    IdentityFlag(done: lhs.done && rhs.done, n: lhs.n + rhs.n)
+impl const fn sub_(lhs: IdentityFlag, rhs: IdentityFlag) -> IdentityFlag =>
+    IdentityFlag(done: lhs.done && !rhs.done, n: lhs.n - rhs.n)
+impl const fn neg_(value: IdentityFlag) -> IdentityFlag =>
+    IdentityFlag(done: !value.done, n: -value.n)
+
+# Zero invalidates the operand.
+fn flag_operand(command: i64) -> atomic<IdentityFlag> {
+    inject out
+    when valid(command) {
+        if command != 0 { return IdentityFlag(done: true, n: command) }
+        invalidate(out)
+    }
+}
+
+fn flag_sum(lhs: i64, rhs: i64) -> atomic<IdentityFlag> =>
+    flag_operand(lhs) +{invalid: .identity} flag_operand(rhs)
+
+fn flag_difference(lhs: i64, rhs: i64) -> atomic<IdentityFlag> =>
+    flag_operand(lhs) -{invalid: .identity} flag_operand(rhs)
+
+fn flag_validity(value: atomic<IdentityFlag>) -> bool {
+    when valid([]) { return valid(value) }
+}
+
+fn flag_sum_validity(lhs: i64, rhs: i64) -> bool => flag_validity(flag_sum(lhs, rhs))
+fn flag_difference_validity(lhs: i64, rhs: i64) -> bool =>
+    flag_validity(flag_difference(lhs, rhs))
+
+/**
+Under `invalid: .identity` an `atomic<T>` is taken whole, with the plain
+`add_`, or `sub_` and `neg_`, of T: the left alone, both, the right alone, and
+neither.
+
+Rules:
+    OPS-9, TADD-2, TADD-3
+
+Status:
+    agreed
+*/
+test identity_arithmetic_of_atomic_structs {
+    assert eval flag_sum(lhs: [1, _, 0, _], rhs: [_, 2, _, 0]) == [
+        IdentityFlag(done: true, n: 1),
+        IdentityFlag(done: true, n: 3),
+        IdentityFlag(done: true, n: 2),
+        _,
+    ]
+    assert eval flag_difference(lhs: [1, _, 0, _], rhs: [_, 2, _, 0]) == [
+        IdentityFlag(done: true, n: 1),
+        IdentityFlag(done: false, n: -1),
+        IdentityFlag(done: false, n: -2),
+        _,
+    ]
+    assert eval flag_sum_validity(lhs: [1, 0, _], rhs: [_, _, 2]) == [true, false, true]
+    assert eval flag_difference_validity(lhs: [1, 0, _], rhs: [_, _, 2]) == [true, false, true]
+}
+
+# An `atomic<T?>` is taken whole too, and its null gives way. These graphs are
+# checked and no test runs them: the hgraph target does not write a temporal
+# value of `atomic<IdentityFlag?>` yet (hgl-compiler#2562).
+fn nullable_flag_sum(
+    lhs: atomic<IdentityFlag?>, rhs: atomic<IdentityFlag?>) -> atomic<IdentityFlag?> =>
+    lhs +{invalid: .identity} rhs
+fn nullable_flag_difference(
+    lhs: atomic<IdentityFlag?>, rhs: atomic<IdentityFlag?>) -> atomic<IdentityFlag?> =>
+    lhs -{invalid: .identity} rhs
+
+/**
+A growing list with a gap is valid and has no whole value, so identity
+arithmetic fails with `value.unset_read`. It does not take the list for an
+operand that is not valid.
+
+Rules:
+    OPS-9, TIME-1, TST-1
+
+Status:
+    agreed
+*/
+test identity_arithmetic_fails_for_a_growing_list_with_a_gap {
+    impl const fn add_(lhs: list<i64>, rhs: list<i64>) -> list<i64> => rhs
+    impl const fn sub_(lhs: list<i64>, rhs: list<i64>) -> list<i64> => rhs
+    impl const fn neg_(value: list<i64>) -> list<i64> => value
+
+    fn growing_sum(lhs: list<i64>, rhs: list<i64>) -> list<i64> => lhs +{invalid: .identity} rhs
+    fn growing_difference(lhs: list<i64>, rhs: list<i64>) -> list<i64> =>
+        lhs -{invalid: .identity} rhs
+
+    assert eval growing_sum(lhs: [[1], _], rhs: [_, [9]]) == [[1], [9]]
+    assert raises("value.unset_read") {
+        eval growing_sum(lhs: [[1], delta<list<i64>>(updated: {2: 3})], rhs: [[9], _])
+    }
+    assert raises("value.unset_read") {
+        eval growing_difference(lhs: [[1], delta<list<i64>>(updated: {2: 3})], rhs: [[9], _])
+    }
+}
+
+struct IdentityPrices {
+    prices: list<f64>
+}
+
+impl const fn add_(lhs: IdentityPrices, rhs: IdentityPrices) -> IdentityPrices => rhs
+
+fn prices_sum(lhs: IdentityPrices, rhs: IdentityPrices) -> f64 {
+    let combined = identity_sum(lhs, rhs)
+    return combined.prices[0]
+}
+
+fn list_prices_sum(lhs: list<f64>, rhs: list<f64>) -> f64 {
+    let combined = lhs +{invalid: .identity} rhs
+    return combined[0]
+}
+
+/**
+A gap in a growing list of `f64` reads as NaN, so identity addition takes the
+list, and a struct that holds it, as an operand with a value.
+
+`add_` gives its right operand here. Its gap is at position one in the second
+step, and the result shows that the right operand took part.
+
+Rules:
+    OPS-9, TIME-1
+
+Status:
+    agreed
+*/
+test identity_arithmetic_reads_a_gap_in_a_list_of_floats {
+    assert eval list_prices_sum(
+        lhs: [[1.0], _],
+        rhs: [_, delta<list<f64>>(updated: {0: 5.0, 2: 3.0})]) == [1.0, 5.0]
+    assert eval prices_sum(
+        lhs: [IdentityPrices(prices: [1.0]), _],
+        rhs: [_, delta<IdentityPrices>(prices: delta<list<f64>>(updated: {0: 5.0, 2: 3.0}))]) ==
+        [1.0, 5.0]
+}
+
+fn second_price_difference(lhs: list<f64>, rhs: list<f64>) -> f64 {
+    let combined = lhs -{invalid: .identity} rhs
+    return combined[1]
+}
+
+/**
+A growing list that shrinks until only gaps are left is not valid, so identity
+arithmetic takes the other operand alone and does not read the list.
+
+Position one of the list is set and position zero is a gap. Shrinking it to
+one position leaves the gap. The sum and the difference of the `list<i64>`
+start after that: reading the gap fails, as the last case shows. The
+difference of the `list<f64>` runs throughout. It gives the left operand
+while that is valid, and then the right one, which `neg_` leaves as it is.
+
+Rules:
+    OPS-9, TADD-3, TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test identity_arithmetic_leaves_out_a_growing_list_that_shrinks_to_a_gap {
+    fn late_sum(
+        lhs: list<i64>, rhs: list<i64>, before: list<i64>, on: bool) -> list<i64> =>
+        if on { lhs +{invalid: .identity} rhs } else { before }
+    fn late_difference(
+        lhs: list<i64>, rhs: list<i64>, before: list<i64>, on: bool) -> list<i64> =>
+        if on { lhs -{invalid: .identity} rhs } else { before }
+
+    assert eval late_sum(
+        lhs: [delta<list<i64>>(updated: {1: 3}), delta<list<i64>>(size_modified: 1), _],
+        rhs: [[9], _, _], before: [[0], _, _], on: [false, _, true]) == [[0], _, [9]]
+    assert eval late_sum(
+        lhs: [[9], _, _],
+        rhs: [delta<list<i64>>(updated: {1: 3}), delta<list<i64>>(size_modified: 1), _],
+        before: [[0], _, _], on: [false, _, true]) == [[0], _, [9]]
+    assert eval late_difference(
+        lhs: [delta<list<i64>>(updated: {1: 3}), delta<list<i64>>(size_modified: 1), _],
+        rhs: [[9], _, _], before: [[0], _, _], on: [false, _, true]) == [[0], _, [9]]
+    assert eval second_price_difference(
+        lhs: [delta<list<f64>>(updated: {1: 3.0}), delta<list<f64>>(size_modified: 1)],
+        rhs: [[9.0, 8.0], _]) == [3.0, 8.0]
+    assert raises("value.unset_read") {
+        eval late_sum(
+            lhs: [delta<list<i64>>(updated: {1: 3}), _, _],
+            rhs: [[9], _, _], before: [[0], _, _], on: [false, _, true])
+    }
+}
+
+/**
+An empty list or dictionary is a value, so identity arithmetic combines it.
+
+The operand that shrinks to size zero, or loses its last key, is the one the
+value operation gives. The other operand is not the result alone.
+
+Rules:
+    OPS-9, TADD-3, TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test identity_arithmetic_combines_an_operand_that_becomes_empty {
+    fn prices_total(lhs: list<f64>, rhs: list<f64>) -> list<f64> => lhs +{invalid: .identity} rhs
+    fn prices_difference(lhs: list<f64>, rhs: list<f64>) -> list<f64> =>
+        lhs -{invalid: .identity} rhs
+    fn book_total(lhs: dict<str, f64>, rhs: dict<str, f64>) -> dict<str, f64> =>
+        lhs +{invalid: .identity} rhs
+
+    assert eval prices_total(
+        lhs: [[9.0, 8.0], _],
+        rhs: [[7.0], delta<list<f64>>(size_modified: 0)]) == [[7.0], []]
+    assert eval prices_difference(
+        lhs: [[7.0], delta<list<f64>>(size_modified: 0)],
+        rhs: [[9.0, 8.0], _]) == [[7.0], []]
+    assert eval book_total(
+        lhs: [["b": 9.0], _],
+        rhs: [["a": 7.0], delta<dict<str, f64>>(removed: {"a",})]) == [["a": 7.0], []]
+}
+
+/**
+An operand that loses its last part is not valid, so identity arithmetic takes
+the other operand alone. The result is invalid when neither has a part left.
+
+The operations of `list<i64, 2>` are those that
+`identity_arithmetic_of_fixed_lists_and_tuples` declares.
+
+Rules:
+    OPS-9, END-4, TADD-3, TIME-9, TST-1
+
+Status:
+    agreed
+*/
+test identity_arithmetic_leaves_out_an_operand_that_loses_its_last_part {
+    fn row_sum(rows: list<list<i64, 2>, 2>) -> list<i64, 2> =>
+        rows[0] +{invalid: .identity} rows[1]
+    fn row_difference(rows: list<list<i64, 2>, 2>) -> list<i64, 2> =>
+        rows[0] -{invalid: .identity} rows[1]
+    fn row_validity(value: list<i64, 2>) -> bool {
+        when valid([]) { return valid(value) }
+    }
+    fn row_sum_validity(rows: list<list<i64, 2>, 2>) -> bool => row_validity(row_sum(rows))
+
+    assert eval row_sum(rows: [
+        [[1, 2], [5, 7]],
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(removed: {0, 1})}),
+    ]) == [[6, 9], [5, 7]]
+    assert eval row_difference(rows: [
+        [[1, 2], [5, 7]],
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(removed: {0, 1})}),
+    ]) == [[-4, -5], [-5, -7]]
+    assert eval row_sum_validity(rows: [
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(updated: {0: 1, 1: 2})}),
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(removed: {0, 1})}),
+    ]) == [true, false]
 }

@@ -2,16 +2,16 @@ module core part capabilities
 
 # The capabilities a node injects (the language's TIME-8), as native types,
 # and the native operations on them. Contract: spec/capabilities.md. The
-# `log_*` helpers and `LogLevel` are in hgl/core/core.hgl.
+# `log_*` functions and `LogLevel` are in hgl/core/core.hgl.
 
 /**
 The capability a node has by `inject logger`: it writes the node's log records.
 
 A node uses its logger in its hooks, and may give it to a parameter of
 type `Logger` of a `const fn`; it does not retain it. Nothing in a
-program constructs one. `log` writes a record at a `LogLevel`, and
-`log_debug`, `log_info`, `log_warning` and `log_error` each write one at
-their level.
+program constructs one. `log_message` writes a record at a `LogLevel`,
+and `log_debug`, `log_info`, `log_warning` and `log_error` each write one
+at their level.
 
 A property is read as an ordinary value, `logger.level`, and is not
 assigned.
@@ -43,7 +43,7 @@ export native type Logger {
         fn report(value: i64) -> i64 {
             inject logger
             when {
-                log(logger, logger.level, "received")
+                log_message(logger, logger.level, "received")
                 return value
             }
         }
@@ -90,12 +90,15 @@ export native type Clock {
     /**
     The logical time shared by every node throughout the current cycle.
 
-    In `start` it is the run's start time. In `stop` it retains the last
-    cycle's time. Each cycle advances by at least `smallest_step`.
+    In `start` it is the engine time of the cycle in which the graph
+    starts. The root starts with the run. A child that asks for a wake
+    in `start` with `schedule(scheduler, 1us)` wakes 1us after that
+    cycle's time. In `stop` the clock retains the last cycle's time.
+    Each cycle advances by at least `smallest_step`.
 
     Examples:
-        In `start` the evaluation time is the run's start time. The node
-        keeps it in a `cache` and returns it at the input's first tick.
+        The root caches the run's start time before the first input.
+        The branch caches a new time each time it opens.
 
         ~~~hgl
         fn started_at(value: i64) -> datetime {
@@ -105,12 +108,18 @@ export native type Clock {
             when { return first }
         }
 
+        fn started_when_open(open: bool, value: i64) -> datetime {
+            if open { started_at(value) }
+        }
+
         let t = @2026-01-05T09:30:00Z
         assert eval{start: t} started_at(value: [_, 1]) == [_, t]
+        assert eval{start: t} started_when_open(open: [false, _, true, false, true], value: [1]) ==
+            [_, _, t + 2us, _, t + 4us]
         ~~~
 
     Rules:
-        CAP-3, CAP-8, CRUN-3, TIME-8
+        CAP-3, CAP-4, CAP-8, CRUN-3, CTRL-2, TIME-8
     */
     evaluation_time: datetime
     /**
@@ -185,7 +194,10 @@ pending one, and `reset` every one. A node injects `scheduler` or
 cancellation. A node uses its scheduler in its hooks, and may give it to
 a parameter of type `Scheduler` of a `const fn`; it does not retain it.
 
-The scheduler's properties are read-only.
+The scheduler's properties are read-only. When a handler runs, wakes
+delivered in this evaluation are already due and no longer pending.
+Cancellation and replacement affect only pending wakes and leave
+`is_scheduled_now` true for the current delivery.
 
 What `schedule` takes for `at`:
 
@@ -204,8 +216,13 @@ it logs their count when it stops.
 `schedule` on a scheduler takes a `tag`, a `str?` that is null when
 none is given, and `on_wall_clock`, a `bool` that is false when none is
 given. A wake asked for under a tag replaces the pending wake of that
-tag. The replaced wake is withdrawn: it wakes neither the node nor
-anything that holds it (CAP-4). In a run in real time `on_wall_clock: true` times the wake on the
+tag. The replaced wake is withdrawn. It wakes neither the node nor
+anything that holds it (CAP-4). Different tags keep separate wakes
+even at the same time. Repeated requests without a tag for one time
+give one pending wake. Without a tag, `un_schedule` cancels only the
+earliest untagged wake, if any.
+
+In a run in real time `on_wall_clock: true` times the wake on the
 wall clock, `clock.now`. The request is then measured from the later of
 the evaluation time and `clock.now`: a `duration` asks for a wake that
 long after it, and a `datetime` is a time on the wall clock. A wake of
@@ -305,6 +322,9 @@ export native type Scheduler {
     /**
     The time of the earliest pending wake, or null when none is pending.
 
+    This includes tagged and untagged wakes. It excludes all wakes
+    delivered in the current evaluation.
+
     Examples:
         ~~~hgl
         fn next_wake(value: i64) -> datetime? {
@@ -323,8 +343,8 @@ export native type Scheduler {
     /**
     Whether a wake is pending.
 
-    Use `Scheduler.is_scheduled_now` to ask whether a wake is due in
-    this evaluation.
+    Wakes delivered in this evaluation no longer count as pending.
+    Use `Scheduler.is_scheduled_now` to ask whether a wake is due.
 
     Examples:
         ~~~hgl
@@ -467,7 +487,7 @@ The capability a node, a graph or an application has by `inject global_state`: t
 `has` asks whether the key holds a value, and `put` puts one there. Each
 key is fixed when the graph is built. The store has no property.
 
-- A node uses it in its hooks.
+- A node can call `get`, `has` and `put` in `start`, `when` and `stop`.
 - A graph uses it where the graph is built: each call on it is
   evaluated once then, in the order written, before any node of that
   graph starts, and is given no connection (`connection.as_constant`).
@@ -477,10 +497,12 @@ key is fixed when the graph is built. The store has no property.
 - A key that holds no value gives `value.missing_key`. The place the call
   is given to takes the `result`, raises the failure where it needs the
   value, or takes null in the nullable form. Where `V` is itself nullable,
-  a stored null is a success.
-- A key keeps the type of its first value. A `put` of another type is
-  rejected with `store.key_type` where the two are in one program, and
-  fails otherwise.
+  a stored null is a success and `has` is true.
+- Every `get` and `put` of a key binds the same exact type. A read
+  before the first write binds the type and leaves the key absent.
+  `i64` and `i64?` are different types. A later use of another type
+  rejects in the same program and fails otherwise, both with
+  `store.key_type`.
 - Reading or writing the store wakes no node and is no temporal input,
   so it orders no two nodes. A `put` is seen by what is evaluated after
   it; what a node sees of a `put` by another node of the same rank in
@@ -658,35 +680,10 @@ export native type RunConfig {
     length: duration?
 }
 
-/**
-Write one record of `message` at `level`.
-
-`log_debug`, `log_info`, `log_warning` and `log_error` each call it at
-their level. It is called with the `Logger` of a node, in a hook of the
-node that injects it or in a `const fn` the node gives the logger to.
-
-Args:
-    logger: The logger the record is written to.
-    level: The record's level, a `LogLevel`: `.debug`, `.info`,
-        `.warning` or `.error`.
-    message: The record's text.
-
-Examples:
-    ~~~hgl
-    fn reported(value: i64) -> i64 {
-        inject logger
-        when {
-            log(logger, .warning, "value seen")
-            return value
-        }
-    }
-    assert eval reported(value: [3, _, 4]) == [3, _, 4]
-    ~~~
-
-Rules:
-    CAP-2, TIME-8
-*/
-export native const fn log(logger: Logger, level: LogLevel, message: str)
+# CAP-2: the native under `log_message` (hgl/core/core.hgl). It is private, so
+# `log` is free for any other module. It keeps this name until the compiler's
+# runtime library defines `log_message` (hgl-compiler#2359).
+native const fn log(logger: Logger, level: LogLevel, message: str)
 
 # CAP-4: a wake on the scheduler, under a tag or without one, on the
 # engine's clock or, in real time with `on_wall_clock`, the wall clock: a
@@ -708,31 +705,31 @@ native impl const fn schedule(
 )
 
 /**
-Cancel a pending wake asked of the scheduler.
+Cancel one pending wake asked of the scheduler.
 
-`un_schedule(scheduler)` cancels the earliest pending wake, and
-`un_schedule(scheduler, tag: name)` the wake asked for under `name`;
-`reset` cancels every one. A wake cancelled before it is due is
-withdrawn: it wakes neither the node nor anything that holds it
-(CAP-4). Where it is called in
-an evaluation in which a wake is due, `is_scheduled_now`, and so
-`scheduled()`, stays true for the rest of that evaluation. An `Alarm`
+Without a tag, cancel the earliest pending wake that has no tag.
+With a string, cancel the pending wake of that tag. If there is no
+matching wake, nothing changes. `reset` cancels every pending wake.
+A wake cancelled before it is due wakes neither the node nor anything
+that holds it (CAP-4). Cancelling a wake by its tag leaves other wakes
+at that time pending. When a wake is due, `is_scheduled_now` and
+`scheduled()` stay true for the rest of that evaluation. An `Alarm`
 has no cancellation.
 
 Args:
     scheduler: The scheduler of the node that injects it.
-    tag: The tag of the wake to cancel, a `str?`. With none given, the
-        earliest pending wake is cancelled.
+    tag: The tag to cancel, a `str?`. The empty string is a tag.
+        Null, the default, selects the earliest untagged wake.
 
 Examples:
-    Two wakes are asked for in `start`, at 1us and at 3us. Without a tag
-    the earliest is cancelled; with `tag: "late"` the later one.
+    The 1us wake has no tag. The 3us wake has the tag `"late"`.
+    The first call cancels the 1us wake and the second cancels the 3us wake.
 
     ~~~hgl
     fn one_left(const tagged: bool) -> bool {
         inject scheduler
         start {
-            schedule(scheduler, 1us, tag: "early")
+            schedule(scheduler, 1us)
             schedule(scheduler, 3us, tag: "late")
             if tagged {
                 un_schedule(scheduler, tag: "late")
@@ -754,8 +751,9 @@ export native const fn un_schedule(scheduler: Scheduler, tag: str? = null)
 /**
 Cancel every pending wake asked of the scheduler.
 
-`un_schedule` cancels one: the earliest, or the one of a tag. Where it is called in an evaluation in which
-a wake is due, `is_scheduled_now`, and so `scheduled()`, stays true for
+To cancel just one wake, use `un_schedule` with its tag, or without
+a tag for the earliest untagged wake. If `reset` is called when a
+wake is due, `is_scheduled_now`, and so `scheduled()`, stays true for
 the rest of that evaluation. An `Alarm` has no cancellation.
 
 Args:

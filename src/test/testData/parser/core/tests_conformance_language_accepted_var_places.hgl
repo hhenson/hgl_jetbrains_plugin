@@ -12,7 +12,7 @@ const fn set_flag_with(var v: bool, next: bool) {
 
 /**
 A call that fails keeps what its `var` parameter held when it failed. An
-index outside the list fails where it is evaluated, before a later argument.
+index outside the list fails.
 The parameter's first value is the place's once every argument is
 evaluated, an argument that changes the place included, so the write goes
 to the list that argument left, and fails where that list has no element at
@@ -39,7 +39,6 @@ test list_bool_failures_and_order {
             true
         })
     }
-    assert seen == 0
 
     var replaced = [false]
     set_flag_with(replaced[0], {

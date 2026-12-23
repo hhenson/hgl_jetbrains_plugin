@@ -1,0 +1,31 @@
+module conformance.language.rejected part value_filters
+
+/**
+`ok_value` is temporal, so a value function does not call it. There
+`if is_ok(outcome) { return outcome.value }` reads the value.
+
+Rules:
+    FILT-1, FN-3
+
+Status:
+    agreed
+*/
+const fn filter_in_a_value_function(outcome: result<i64, error>) -> i64 {
+    # expect-error(function-kind, "call.role")
+    return ok_value(outcome)
+}
+
+/**
+A connection of a plain T given to `ok_value` rejects: it holds no error to
+drop.
+
+Rules:
+    FILT-6, GEN-2
+
+Status:
+    agreed
+*/
+fn filter_of_a_plain_price(price: i64) -> i64 {
+    # expect-error(type, "type.mismatch")
+    return ok_value(price)
+}

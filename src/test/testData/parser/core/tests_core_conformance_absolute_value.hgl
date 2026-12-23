@@ -1,0 +1,117 @@
+module core_conformance part absolute_value
+
+/**
+`abs` gives a value that is not below zero as it is, and the negation of
+one that is, in the operand's own type.
+
+Rules:
+    NUM-13
+
+Status:
+    agreed
+*/
+test abs_drops_the_sign {
+    assert abs(-3) == 3
+    assert abs(3) == 3
+    assert abs(0) == 0
+    assert abs(-2.5) == 2.5
+    assert abs(2.5) == 2.5
+    assert abs(-90s) == 90s
+    assert abs(90s) == 90s
+    assert abs(0s) == 0s
+    assert abs(-1us) == 1us
+}
+
+/**
+The least `i64` and the least `duration` have no negation, so `abs` of
+either fails; the values next to them have one.
+
+Rules:
+    NUM-13, NUM-2, OPS-10
+
+Status:
+    agreed
+*/
+test abs_of_a_least_value_is_out_of_range {
+    let least: i64 = -9223372036854775807 - 1
+    assert raises("numeric.out_of_range") { abs(least) }
+    assert abs(least + 1) == 9223372036854775807
+
+    let least_duration: duration = 1us * least
+    assert raises("numeric.out_of_range") { abs(least_duration) }
+    assert abs(least_duration + 1us) == 1us * 9223372036854775807
+}
+
+/**
+`abs` clears the sign of a zero and of an infinity, and a NaN stays a NaN.
+
+Rules:
+    NUM-13, NUM-2
+
+Status:
+    agreed
+*/
+test abs_of_special_values {
+    let infinity = 1.0 / 0.0
+    assert 1.0 / abs(-0.0) == infinity
+    assert 1.0 / abs(0.0) == infinity
+    assert abs(-infinity) == infinity
+    assert abs(infinity) == infinity
+    let missing = abs(0.0 / 0.0)
+    assert missing != missing
+}
+
+/**
+The option `abs` of `==` and the operator `abs` are separate names, and
+both can stand in one expression.
+
+Rules:
+    NUM-13, NUM-11
+
+Status:
+    agreed
+*/
+test abs_stands_beside_the_option_abs {
+    assert 1.0 =={abs: abs(-0.01)} 1.005
+    assert !(1.0 =={abs: abs(-0.001)} 1.005)
+    assert abs(1.0 - 1.005) <= 0.01
+}
+
+fn lifted_abs(value: f64) -> f64 => abs(value)
+
+/**
+`abs` lifted over a connection ticks each time the connection ticks, even
+with the same result.
+
+Rules:
+    NUM-13, FN-6
+
+Status:
+    agreed
+*/
+test lifted_abs_ticks_with_its_operand {
+    assert eval lifted_abs(value: [_, -1.5, _, 1.5]) == [_, 1.5, _, 1.5]
+}
+
+/**
+A program's candidate of `abs` for a type of its own is the one a call
+with that type selects.
+
+Rules:
+    NUM-13, GEN-4, GEN-5
+
+Status:
+    agreed
+*/
+test abs_takes_a_programs_own_type {
+    struct Money {
+        amount: f64
+        currency: str
+    }
+    impl const fn abs(value: Money) -> Money =>
+        Money(amount: abs(value.amount), currency: value.currency)
+
+    let owed = abs(Money(amount: -4.0, currency: "EUR"))
+    assert owed.amount == 4.0
+    assert owed.currency == "EUR"
+}

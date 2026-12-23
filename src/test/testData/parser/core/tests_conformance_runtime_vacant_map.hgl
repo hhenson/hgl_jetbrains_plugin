@@ -1,0 +1,55 @@
+module conformance.runtime part vacant_map
+
+fn count_pulses_at_position(x: i64, pulse: i64) -> i64 {
+    state visits: i64 = 0
+    when modified(pulse) && valid(pulse) {
+        visits += 1
+        if valid(x) { return visits * 100 + x }
+        return visits * 100
+    }
+}
+
+fn second_position_count(xs: list<i64>, pulse: i64) -> i64 =>
+    map(count_pulses_at_position, xs, pulse)[1]
+
+/**
+A length of three starts the second child before any position has
+a value. It receives each pulse, including the one after the list
+loses its last value. Cutting the length to one stops it. When the
+position returns its count starts at one.
+
+Rules:
+    MAP-6, MAP-7, MAP-8
+
+Status:
+    agreed
+*/
+test a_position_keeps_its_child_while_the_list_has_no_values {
+    assert eval second_position_count(xs: [
+        _, delta<list<i64>>(size_modified: 3), _, [10, 20],
+        delta<list<i64>>(removed: {0, 1}), _, delta<list<i64>>(size_modified: -1), [10, 20],
+    ], pulse: [0, 1, 2, 3, 4, 5, 6, 7]) == [_, 100, 200, 320, 400, 500, _, 120]
+}
+
+fn position_on_entry(key: i64, x: i64) -> i64 {
+    when modified(key) && valid(key) { return key }
+}
+
+fn second_position_key(xs: list<i64>) -> i64 => map(position_on_entry, xs)[1]
+
+/**
+The key publishes on entry even with every position vacant. Setting
+a value and losing it leave the same child in place.
+
+Rules:
+    MAP-6, MAP-7, MAP-9
+
+Status:
+    agreed
+*/
+test a_vacant_list_position_gets_its_key_on_entry {
+    assert eval second_position_key(xs: [
+        _, delta<list<i64>>(size_modified: 2), _, [10, 20],
+        delta<list<i64>>(removed: {0, 1}), delta<list<i64>>(size_modified: 1), [10, 20],
+    ]) == [_, 1, _, _, _, _, 1]
+}
