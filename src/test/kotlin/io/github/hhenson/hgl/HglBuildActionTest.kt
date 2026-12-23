@@ -8,12 +8,10 @@ import com.intellij.openapi.application.ApplicationNamesInfo
 import com.intellij.openapi.components.service
 import com.intellij.openapi.externalSystem.model.ProjectSystemId
 import com.intellij.openapi.externalSystem.service.project.ProjectDataManager
-import com.intellij.openapi.externalSystem.service.project.manage.ExternalProjectsManagerImpl
 import com.intellij.openapi.externalSystem.util.ExternalSystemApiUtil
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.SystemInfo
-import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.testFramework.LightProjectDescriptor
@@ -26,7 +24,7 @@ import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
 import io.github.hhenson.hgl.run.HglCompatibility
 import java.io.File
 
-class HglBuildActionTest : HglEditorFixture() {
+class HglBuildActionTest : HglImportFixture() {
     private val descriptor = LightProjectDescriptor()
     override fun getProjectDescriptor() = descriptor
 
@@ -116,9 +114,7 @@ class HglBuildActionTest : HglEditorFixture() {
             return LocalFileSystem.getInstance().refreshAndFindFileByIoFile(db)!!.also { it.refresh(false, false) }
         }
         val file = writeDatabase("unit.cpp")
-        // Light projects skip the external project manager's normal startup.
-        Registry.get("external.system.auto.import.disabled").setValue(false, testRootDisposable)
-        ExternalProjectsManagerImpl.getInstance(project).init()
+        enableImports()
         importer!!.load(file)
         val id = ProjectSystemId.findById("CompDB")!!
         PlatformTestUtil.waitWithEventsDispatching("CLion did not import unit.cpp", { "unit.cpp" in importedCppFiles(project, file) }, 45)
