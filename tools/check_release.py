@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Reject releases with a mismatched version, checkout, or source branch."""
+"""Reject releases with a mismatched version, checkout or source branch, or that main does not record."""
 from pathlib import Path
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "integration"))
+from release_guard import parse_record
+
+MAIN = "refs/remotes/origin/main"
+RECORD = "tools/integration/released-versions.txt"
 
 
 def git(*args):
@@ -20,9 +26,13 @@ def check_release(tag):
     if revision != git("rev-parse", "HEAD"):
         raise ValueError("The checkout does not match the release tag.")
     try:
-        git("merge-base", "--is-ancestor", revision, "refs/remotes/origin/main")
+        git("merge-base", "--is-ancestor", revision, MAIN)
     except subprocess.CalledProcessError as error:
         raise ValueError("The tagged commit must be on origin/main.") from error
+    # The tagged commit prepares this version; a later commit of main records it.
+    if tag not in parse_record(git("show", f"{MAIN}:{RECORD}"), RECORD):
+        raise ValueError(f"origin/main does not list {tag} in {RECORD}. Land the change of "
+                         "tools/next_release.py, then run this workflow again.")
     return revision
 
 

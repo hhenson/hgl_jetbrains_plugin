@@ -938,7 +938,10 @@ observations from one run per IDE.
 
 A published stable GitHub release triggers Marketplace publishing. Its
 unprefixed YEAR.MONTH.COUNT tag must match `pluginVersion`, the checkout, and a
-commit on `main`. Manual
+commit on `main`. A later commit of `main` must already record the version in
+`tools/integration/released-versions.txt`; `tools/next_release.py` makes that
+change, which also starts the next version. So `main` lists each version before
+the Marketplace does, and the record check does not fail after a release. Manual
 workflow runs validate an existing tag without publishing.
 
 The GitHub release body supplies `RELEASE_NOTES`. JetBrains' Gradle Changelog
