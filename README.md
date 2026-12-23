@@ -256,13 +256,16 @@ Add `PUBLISH_TOKEN` as a repository Actions secret using a token from
 [Marketplace → My Tokens](https://plugins.jetbrains.com/author/me/tokens).
 The initial Marketplace listing must already exist.
 
-1. Update `pluginVersion` in `gradle.properties` and merge to `main`. Each
-   release's notes are in `docs/release-notes/VERSION.md`; paste them into the release description.
-2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example `2026.12.1`.
-   Never reuse a released version: take the next COUNT after the latest release of the month.
-   The first change after a release bumps `pluginVersion` and records the released version in
-   `tools/integration/released-versions.txt`; the release guards fail when `pluginVersion` is
-   recorded there or tagged on another commit, and when a release is missing from the record.
+1. On the commit of `main` to release, run `tools/next_release.py` (add the next version to
+   start a new month) and land its change **before** publishing. It records the version in
+   `tools/integration/released-versions.txt`, moves `pluginVersion` and the README to the next
+   one and starts its notes. It prints the commit to release; name it in the pull request.
+2. Publish a GitHub release whose unprefixed YEAR.MONTH.COUNT tag matches the version, for example
+   `2026.12.1`. Choose the printed commit as its target, not the tip of `main`, and paste in
+   `docs/release-notes/VERSION.md`. The workflow publishes nothing until `main` on GitHub records
+   the version; if it stops there, land step 1 and run it again. Never reuse a released or
+   recorded version. The release guards fail when `pluginVersion` is
+   recorded or tagged on another commit, and when a release is missing from the record.
    The forge gate checks the record against the Marketplace's published versions, and CI checks
    it against the release tags, which the forge checkout does not carry.
 3. The workflow tests both IDEs, verifies the ZIP, uploads it to Marketplace,

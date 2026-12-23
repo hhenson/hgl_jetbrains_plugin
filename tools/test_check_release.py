@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from check_release import check_release, git
+from check_release import RECORD, check_release, git
 
 
 class ReleaseCheckTest(unittest.TestCase):
@@ -17,11 +17,21 @@ class ReleaseCheckTest(unittest.TestCase):
         git("config", "user.name", "Release test")
         git("config", "user.email", "release@example.invalid")
         Path("gradle.properties").write_text("pluginVersion = 2026.12.1\n")
+        Path(RECORD).parent.mkdir(parents=True)
+        Path(RECORD).write_text("2026.11.1\n")
         git("add", ".")
         git("commit", "-m", "fixture")
         self.revision = git("rev-parse", "HEAD")
-        git("update-ref", "refs/remotes/origin/main", self.revision)
         git("tag", "2026.12.1")
+        self.main_records("2026.11.1\n2026.12.1\n")
+
+    def main_records(self, record):
+        """Move origin/main to a commit after the release that has this record."""
+        git("checkout", "--detach")
+        Path(RECORD).write_text(record)
+        git("commit", "-am", "record")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        git("checkout", "main")
 
     def tearDown(self):
         os.chdir(self.previous)
@@ -29,6 +39,16 @@ class ReleaseCheckTest(unittest.TestCase):
 
     def test_matching_release(self):
         self.assertEqual(self.revision, check_release("2026.12.1"))
+
+    def test_release_that_main_does_not_record(self):
+        self.main_records("2026.11.1\n# 2026.12.1\n2026.12.10\n")
+        with self.assertRaisesRegex(ValueError, "does not list 2026.12.1"):
+            check_release("2026.12.1")
+
+    def test_release_at_the_tip_of_main_is_not_recorded(self):
+        git("update-ref", "refs/remotes/origin/main", self.revision)
+        with self.assertRaisesRegex(ValueError, "does not list 2026.12.1"):
+            check_release("2026.12.1")
 
     def test_annotated_tag(self):
         git("tag", "-f", "-a", "2026.12.1", "-m", "release")
