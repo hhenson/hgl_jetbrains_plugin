@@ -7,14 +7,14 @@ fn time_of_input(value: i64) -> datetime {
 
 /**
 The clock reports the logical time of the input publication in simulation.
-The proposed clock property follows the configured start and the gap between
-the two replayed inputs.
+The first input publishes at the configured start. The second publishes
+two steps later, after a gap in the replay.
 
 Rules:
-    CAP-3, CRUN-3
+    CAP-3, CAP-8, CRUN-3
 
 Status:
-    proposed
+    agreed
 */
 test the_clock_reports_the_time_of_each_input {
     let start_time = @2026-01-05T09:30:00Z
@@ -57,14 +57,14 @@ fn cause_of_wake(value: i64) -> str {
 
 /**
 A due scheduler wake is observable even when an input ticks in the same cycle.
-The proposed duration deadlines place one wake on the second input and
-the other after the final input.
+The first wake coincides with the second input at 2us. The wake at 4us
+has no input tick with it.
 
 Rules:
     CAP-4, TIME-3, TIME-9
 
 Status:
-    proposed
+    agreed
 */
 test a_scheduler_wake_can_coincide_with_an_input {
     assert eval cause_of_wake(value: [7, _, 9]) ==
@@ -79,15 +79,15 @@ fn empty_selection_at_wake(value: i64) -> list<bool, 2> {
 
 /**
 In a handler whose header selects `modified([])`, it is true at a wake that lands with an input's tick.
-No input wakes the handler, so the first input leaves it silent. The
-proposed duration deadline places the wake on the second input: each
-tick is `[modified([]), modified(value)]`.
+The first input leaves the handler silent. The second coincides with the
+wake at 2us. The handler reads `modified([])` as true because its header
+selected the wake. It reads `modified(value)` as true because the input ticked.
 
 Rules:
     TIME-3, CAP-4
 
 Status:
-    proposed
+    agreed
 */
 test an_empty_selection_is_true_in_its_handler_when_an_input_ticks {
     assert eval empty_selection_at_wake(value: [7, _, 9]) == [_, _, [true, true]]
@@ -123,14 +123,14 @@ test a_reset_removes_all_wakes_from_an_inputless_node {
 
 /**
 Cancelling a named wake leaves an earlier wake with another tag in place.
-The proposed scheduler profile cancels the matching tag and measures both
-deadlines from the start hook.
+Both deadlines are relative to the start. Cancelling `"late"` leaves
+only the wake at 1us.
 
 Rules:
     CAP-4, TIME-3
 
 Status:
-    proposed
+    agreed
 */
 test cancelling_the_later_tag_preserves_the_earlier_wake {
     assert eval wake_without_inputs(pending: .keep_both) == [_, true, _, true]
@@ -390,6 +390,68 @@ Status:
 test a_wake_before_now_is_dropped {
     assert eval wake_in_the_past(value: [7, _, 9]) == ["asked", _, "asked"]
     assert eval alarm_in_the_past(value: [7, _, 9]) == ["asked", _, "asked"]
+}
+
+fn wait_for_value(value: i64) -> i64 {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us, tag: "early")
+        schedule(scheduler, 3us, tag: "late")
+    }
+    when modified([]) && valid(value) { return value }
+}
+
+/**
+A wake that finds an invalid passive input leaves a later wake pending.
+The input cannot wake the handler. A value arriving between the two wakes
+or with the second wake is read at 3us. A value arriving later is never read.
+
+Rules:
+    CAP-4, TIME-3, TIME-4
+
+Status:
+    agreed
+*/
+test a_later_wake_can_read_a_passive_input_that_was_invalid_at_the_first {
+    assert eval wait_for_value(value: [_, _, 7]) == [_, _, _, 7]
+    assert eval wait_for_value(value: [_, _, _, 7]) == [_, _, _, 7]
+    assert eval wait_for_value(value: [_, _, _, _, 7]) == []
+    assert eval wait_for_value(value: [7]) == [_, 7, _, 7]
+}
+
+fn cancel_from_wake() -> tuple<datetime?, bool, bool, datetime?> {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us, tag: "first")
+        schedule(scheduler, 1us, tag: "also")
+        schedule(scheduler, 3us)
+        schedule(scheduler, 5us, tag: "third")
+    }
+    when scheduled() {
+        let pending = scheduler.next_scheduled_time
+        if scheduler.is_scheduled { un_schedule(scheduler) }
+        return (pending, scheduler.is_scheduled_now, scheduler.is_scheduled, scheduler.next_scheduled_time)
+    }
+}
+
+/**
+Cancelling the earliest pending wake during delivery cancels a future wake.
+Both tags due at 1us have woken the node. The next wake is the one
+without a tag at 3us. Cancelling it leaves the one at 5us. The node
+reports the next time before cancelling, then the due flag, whether
+a wake is pending and the next time.
+
+Rules:
+    CAP-4, CAP-8, TIME-9
+
+Status:
+    agreed
+*/
+test a_delivered_wake_is_no_longer_pending {
+    let t = @2026-01-05T09:30:00Z
+    assert eval{start: t} cancel_from_wake() == [
+        _, (t + 3us, true, true, t + 5us), _, _, _, (null, true, false, null),
+    ]
 }
 
 fn due_after_reset() -> bool {

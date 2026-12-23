@@ -1,7 +1,7 @@
 module conformance.language.rejected part identity_operands
 
 struct Unsummed {
-    amount: i64
+    settled: bool
 }
 
 /**
@@ -23,8 +23,9 @@ fn identity_sum_of_two_types(left: i64, right: f64) -> f64 {
 
 /**
 The `invalid` option invents no identity value: a type with no `add_` has no candidate.
-`Unsummed` declares no `add_(Unsummed, Unsummed) -> Unsummed`, so the sum with
-the option is rejected with `operator.no_candidate`.
+`Unsummed` declares no `add_(Unsummed, Unsummed) -> Unsummed`, and its one
+field is a `bool`, which has no `add_` either. So the sum with the option is
+rejected with `operator.no_candidate`.
 
 Rules:
     TADD-2, OPS-9
@@ -51,4 +52,209 @@ Status:
 fn identity_difference_without_neg(left: str, right: str) -> str {
     # expect-error(operator, "operator.no_candidate")
     return left -{invalid: .identity} right
+}
+
+struct IdentityOperand {
+    size: i64
+}
+
+impl const fn add_(lhs: IdentityOperand?, rhs: IdentityOperand?) -> IdentityOperand? => rhs
+impl const fn sub_(lhs: IdentityOperand?, rhs: IdentityOperand?) -> IdentityOperand? => rhs
+impl const fn neg_(value: IdentityOperand?) -> IdentityOperand? => value
+
+/**
+Identity addition takes two operands of one type. A struct on the left is
+not widened to the nullable struct on the right.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_rejects_mixed_operands(left: IdentityOperand, right: IdentityOperand?) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left +{invalid: .identity} right
+}
+
+/**
+Identity subtraction takes two operands of one type. A struct on the left
+is not widened to the nullable struct on the right.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_difference_rejects_mixed_operands(left: IdentityOperand, right: IdentityOperand?) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left -{invalid: .identity} right
+}
+
+/**
+Identity addition takes two operands of one type. A struct on the right is
+not widened to the nullable struct on the left.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_rejects_a_nullable_left_operand(right: IdentityOperand, left: IdentityOperand?) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left +{invalid: .identity} right
+}
+
+/**
+Identity subtraction takes two operands of one type. A struct on the right is
+not widened to the nullable struct on the left.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_difference_rejects_a_nullable_left_operand(right: IdentityOperand, left: IdentityOperand?) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left -{invalid: .identity} right
+}
+
+struct AtomicOperand {
+    size: i64
+}
+
+impl const fn add_(lhs: AtomicOperand, rhs: AtomicOperand) -> AtomicOperand => rhs
+impl const fn sub_(lhs: AtomicOperand, rhs: AtomicOperand) -> AtomicOperand => rhs
+impl const fn neg_(value: AtomicOperand) -> AtomicOperand => value
+
+/**
+Identity addition takes two operands of one type. A struct is not taken for
+an `atomic` of it.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_rejects_a_struct_beside_its_atomic(
+    left: atomic<AtomicOperand>, right: AtomicOperand) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left +{invalid: .identity} right
+}
+
+/**
+Identity subtraction takes two operands of one type. An `atomic` of a struct
+is not widened to the `atomic` of the nullable struct.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_difference_rejects_an_atomic_beside_its_nullable(
+    left: atomic<AtomicOperand?>, right: atomic<AtomicOperand>) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left -{invalid: .identity} right
+}
+
+/**
+An `atomic<T>` asks T's own operation, so the sum of two needs one.
+`Unsummed` declares no `add_`.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_of_an_atomic_without_add(left: atomic<Unsummed>, right: atomic<Unsummed>) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left +{invalid: .identity} right
+}
+
+struct NullableOnly {
+    size: i64
+}
+
+impl const fn add_(lhs: NullableOnly?, rhs: NullableOnly?) -> NullableOnly? => rhs
+impl const fn sub_(lhs: NullableOnly?, rhs: NullableOnly?) -> NullableOnly? => rhs
+impl const fn neg_(value: NullableOnly?) -> NullableOnly? => value
+
+/**
+The sum of two operands of type `T?` asks for the `add_` of T, which is never
+given a null. `NullableOnly` has none, and the one declared for
+`NullableOnly?` does not answer.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_of_a_nullable_asks_its_type(left: NullableOnly?, right: NullableOnly?) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left +{invalid: .identity} right
+}
+
+/**
+The difference of two operands of type `T?` asks for the `sub_` and the `neg_`
+of T, which are never given a null. `NullableOnly` has none, and those declared
+for `NullableOnly?` do not answer.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_difference_of_a_nullable_asks_its_type(left: NullableOnly?, right: NullableOnly?) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left -{invalid: .identity} right
+}
+
+abstract struct IdentityLot {
+    size: i64
+}
+
+struct IdentityFill : IdentityLot {
+    price: i64
+}
+
+impl const fn add_(lhs: IdentityLot, rhs: IdentityLot) -> IdentityLot => rhs
+impl const fn sub_(lhs: IdentityLot, rhs: IdentityLot) -> IdentityLot => rhs
+impl const fn neg_(value: IdentityLot) -> IdentityLot => value
+
+/**
+Identity addition takes two operands of one type. A struct is not widened to
+the abstract struct on the other side.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_rejects_a_struct_beside_its_abstract_struct(left: IdentityLot, right: IdentityFill) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left +{invalid: .identity} right
+}
+
+/**
+Identity subtraction takes two operands of one type. A struct is not widened
+to the abstract struct on the other side.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_difference_rejects_a_struct_beside_its_abstract_struct(left: IdentityFill, right: IdentityLot) {
+    # expect-error(operator, "operator.no_candidate")
+    let combined = left -{invalid: .identity} right
 }

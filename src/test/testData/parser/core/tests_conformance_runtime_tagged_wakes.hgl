@@ -1,0 +1,93 @@
+module conformance.runtime part tagged_wakes
+
+fn repeated_wake(const same: bool) -> bool {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us)
+        if same { schedule(scheduler, 1us, tag: null) }
+        schedule(scheduler, 3us)
+        un_schedule(scheduler)
+    }
+    when scheduled() { return scheduler.is_scheduled }
+}
+
+/**
+Requesting an untagged wake twice at the same time leaves one pending wake for that time.
+One cancellation removes both requests for 1us. It leaves the later
+request for 3us, when the scheduler has nothing further pending.
+
+Rules:
+    CAP-4, CAP-8, TIME-9
+
+Status:
+    agreed
+*/
+test one_cancellation_removes_a_repeated_untagged_wake {
+    assert eval repeated_wake(same: true) == [_, _, _, false]
+    assert eval repeated_wake(same: false) == [_, _, _, false]
+}
+
+fn named_wakes(const first: str, const second: str, const cancel: str, const move: str) -> bool {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us, tag: first)
+        schedule(scheduler, 1us, tag: second)
+        un_schedule(scheduler, tag: cancel)
+        schedule(scheduler, 3us, tag: move)
+    }
+    when scheduled() { return scheduler.is_scheduled }
+}
+
+/**
+Two wakes with different tags at the same time can be cancelled and moved separately.
+Cancel the quote and ask for it again. The order still wakes the node
+at 1us. Move the order instead and only the 3us wake remains. Asking
+for the two in the opposite order makes no difference.
+
+Rules:
+    CAP-4, CAP-8, TIME-9
+
+Status:
+    agreed
+*/
+test moving_the_surviving_tag_withdraws_the_earlier_wake {
+    assert eval named_wakes(first: "quote", second: "order", cancel: "quote", move: "quote") ==
+        [_, true, _, false]
+    assert eval named_wakes(first: "order", second: "quote", cancel: "quote", move: "quote") ==
+        [_, true, _, false]
+    assert eval named_wakes(first: "quote", second: "order", cancel: "quote", move: "order") ==
+        [_, _, _, false]
+    assert eval named_wakes(first: "order", second: "quote", cancel: "quote", move: "order") ==
+        [_, _, _, false]
+}
+
+fn blank_tag(const move: bool) -> bool {
+    inject scheduler
+    start {
+        schedule(scheduler, 1us)
+        if move {
+            schedule(scheduler, 1us, tag: "")
+            schedule(scheduler, 3us, tag: "")
+        } else {
+            schedule(scheduler, 3us, tag: "")
+            un_schedule(scheduler, tag: "")
+        }
+    }
+    when scheduled() { return scheduler.is_scheduled }
+}
+
+/**
+The empty string is a tag and a null tag means no tag.
+Moving the empty tag from 1us to 3us leaves the untagged wake at 1us.
+Cancelling the 3us wake by its empty tag leaves only the untagged wake.
+
+Rules:
+    CAP-4, CAP-8, TIME-9
+
+Status:
+    agreed
+*/
+test the_empty_tag_and_an_omitted_tag_can_share_a_time {
+    assert eval blank_tag(move: true) == [_, true, _, false]
+    assert eval blank_tag(move: false) == [_, false]
+}

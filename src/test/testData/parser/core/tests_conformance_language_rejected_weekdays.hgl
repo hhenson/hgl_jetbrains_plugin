@@ -1,0 +1,15 @@
+module conformance.language.rejected part weekdays
+
+/**
+A `time` holds no date, so `day_of_week` has no candidate for it.
+
+Rules:
+    TEN-11, GEN-5
+
+Status:
+    agreed
+*/
+const fn day_of_week_rejects_a_time() -> DayOfWeek {
+    # expect-error(operator, "operator.no_candidate")
+    return day_of_week(@09:30)
+}

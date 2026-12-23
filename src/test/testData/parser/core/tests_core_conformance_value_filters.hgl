@@ -1,0 +1,281 @@
+module core_conformance part value_filters
+
+enum FilterFault { stale, halted }
+
+# A price below zero is an error, zero a success that holds null, and 100
+# withdraws the result.
+fn filter_find(x: i64) -> result<i64?, error> {
+    inject out
+    when {
+        if x == 100 { invalidate(out) }
+        else if x < 0 { return err(error(message: "negative price")) }
+        else if x == 0 { return ok(null) }
+        else { return ok(x) }
+    }
+}
+
+# A price below zero is an error, and 100 withdraws the result.
+fn filter_quote(x: i64) -> result<i64, error> {
+    inject out
+    when {
+        if x == 100 { invalidate(out) }
+        else if x < 0 { return err(error(message: "negative price")) }
+        else { return ok(x) }
+    }
+}
+
+# A price below zero is an error that is no `error`.
+fn filter_feed(x: i64) -> result<i64, FilterFault> {
+    when {
+        if x < 0 { return err(.halted) }
+        return ok(x)
+    }
+}
+
+# A price of zero is a null, and 100 withdraws the price.
+fn filter_stored(x: i64) -> i64? {
+    inject out
+    when {
+        if x == 100 { invalidate(out) }
+        else if x == 0 { return null }
+        else { return x }
+    }
+}
+
+fn filter_members(names: str) -> result<set<i64>, error> {
+    when {
+        if names == "seven" { return ok({7,}) }
+        if names == "both" { return ok({7, 8}) }
+        return err(error(message: "no such set"))
+    }
+}
+
+const fn filter_message(problem: error) -> str => problem.message
+
+# The value held, or -1 where there is none. It runs when the value is lost.
+fn filter_held(price: i64) -> i64 {
+    when valid([]) {
+        if !valid(price) { return -1 }
+        return price
+    }
+}
+
+fn filter_is_held(problem: error) -> bool {
+    when valid([]) { return valid(problem) }
+}
+
+fn filter_marks(price: i64, problem: error) -> list<bool> {
+    when valid([]) {
+        return [valid(price), modified(price), valid(problem), modified(problem)]
+    }
+}
+
+fn filter_prices(x: i64) -> i64 => ok_value(filter_quote(x))
+
+fn filter_problems(x: i64) -> str => filter_message(err_value(filter_quote(x)))
+
+fn filter_paid(price: i64?) -> i64 => not_null(price)
+
+/**
+`ok_value` publishes the value of each success. A failure is silent, and an
+equal value is published again.
+
+Rules:
+    FILT-1, FILT-2, FILT-4
+
+Status:
+    agreed
+*/
+test ok_value_drops_each_failure {
+    assert eval filter_prices(x: [5, -1, 7]) == [5, _, 7]
+    assert eval filter_prices(x: [-1, 5]) == [_, 5]
+    assert eval filter_prices(x: [5, 5, -1, 5]) == [5, 5, _, 5]
+}
+
+/**
+`err_value` publishes the error of each failure, an equal one again. A
+success is silent.
+
+Rules:
+    FILT-1, FILT-2, FILT-4
+
+Status:
+    agreed
+*/
+test err_value_drops_each_success {
+    assert eval filter_problems(x: [5, -1, -1, 7]) == [_, "negative price", "negative price", _]
+}
+
+/**
+`not_null` publishes each value that is not null. A null is silent.
+
+An `i64?` is an `atomic<i64?>` (the language's TYPE-9), so this selects the
+candidate for an `atomic<T?>`.
+
+Rules:
+    FILT-1, FILT-2, FILT-6
+
+Status:
+    agreed
+*/
+test not_null_drops_each_null {
+    assert eval filter_paid(price: [null, 5, null, 7]) == [_, 5, _, 7]
+    assert eval filter_paid(price: [5, null, 5, 5]) == [5, _, 5, 5]
+}
+
+fn filter_total(x: i64, fee: i64) -> i64 => ok_value(filter_quote(x)) + fee
+
+/**
+The value kept through a failure is read by another input's tick.
+
+Rules:
+    FILT-2
+
+Status:
+    agreed
+*/
+test a_dropped_failure_leaves_the_value_readable {
+    assert eval filter_total(x: [5, -1, _, 7], fee: [1, _, 2, _]) == [6, _, 7, 9]
+}
+
+fn filter_both(x: i64) -> list<bool> {
+    let quoted = filter_quote(x)
+    return filter_marks(ok_value(quoted), err_value(quoted))
+}
+
+/**
+Over one result, the value and the error are both held after one of each, and
+only the one that came last ticks.
+
+Rules:
+    FILT-2
+
+Status:
+    agreed
+*/
+test a_value_and_an_error_are_held_side_by_side {
+    assert eval filter_both(x: [5, -1, 7]) == [
+        [true, true, false, false],
+        [true, false, true, true],
+        [true, true, true, false],
+    ]
+}
+
+fn filter_value_held(x: i64) -> i64 => filter_held(ok_value(filter_quote(x)))
+
+fn filter_error_held(x: i64) -> bool => filter_is_held(err_value(filter_quote(x)))
+
+fn filter_present_held(x: i64) -> i64 => filter_held(not_null(filter_stored(x)))
+
+/**
+An input that loses its value takes the output's with it, and a failure, a
+success or a null that is dropped does not.
+
+Rules:
+    FILT-2, FILT-3
+
+Status:
+    agreed
+*/
+test a_withdrawn_input_withdraws_the_output {
+    assert eval filter_value_held(x: [5, -1, 100, 7]) == [5, _, -1, 7]
+    assert eval filter_error_held(x: [-1, 5, 100, -1]) == [true, _, false, true]
+    assert eval filter_present_held(x: [5, 0, 100, 0, 7]) == [5, _, -1, _, 7]
+}
+
+fn filter_sets(names: str) -> set<i64> => ok_value(filter_members(names))
+
+/**
+A set equal to the one held is no tick, before a failure or after one, and
+another is published as its change.
+
+Rules:
+    FILT-4
+
+Status:
+    agreed
+*/
+test an_equal_set_from_ok_value_is_no_tick {
+    assert eval filter_sets(names: ["seven", "seven", "none", "seven", "both"]) == [{7,}, _, _, _, {7, 8}]
+}
+
+fn filter_optional(x: i64) -> i64? => ok_value(filter_find(x))
+
+fn filter_chained(x: i64) -> i64 => not_null(ok_value(filter_find(x)))
+
+/**
+A success that holds null is a success: `ok_value` publishes the null, and
+`not_null` over it drops the null as well.
+
+Rules:
+    FILT-1, FILT-6
+
+Status:
+    agreed
+*/
+test a_success_that_holds_null_is_published {
+    assert eval filter_optional(x: [5, 0, -1, 7]) == [5, null, _, 7]
+    assert eval filter_chained(x: [5, 0, -1, 7]) == [5, _, _, 7]
+}
+
+fn filter_fed(x: i64) -> i64 => ok_value(filter_feed(x))
+
+fn filter_fault(x: i64) -> FilterFault => err_value(filter_feed(x))
+
+/**
+The error may be of any type a `result` takes.
+
+Rules:
+    FILT-1, FILT-6
+
+Status:
+    agreed
+*/
+test an_error_of_another_type_is_filtered {
+    assert eval filter_fed(x: [5, -1, 7]) == [5, _, 7]
+    assert eval filter_fault(x: [5, -1, 7]) == [_, .halted, _]
+}
+
+fn filter_same(price: i64) -> i64 => not_null(price)
+
+fn filter_written(x: i64) -> i64 => not_null(filter_quote(x))
+
+/**
+A connection of T comes out of `not_null` as it is, and a result given where a
+T is expected loses its errors too.
+
+Rules:
+    FILT-6
+
+Status:
+    agreed
+*/
+test not_null_takes_a_plain_value_and_a_result {
+    assert eval filter_same(price: [5, _, 5, 7]) == [5, _, 5, 7]
+    assert eval filter_written(x: [5, -1, 7]) == [5, _, 7]
+}
+
+fn filter_inside(selected: bool, x: i64) -> i64 {
+    let quoted = filter_quote(x)
+    if selected { ok_value(quoted) }
+}
+
+fn filter_outside(selected: bool, x: i64) -> i64 {
+    let price = ok_value(filter_quote(x))
+    if selected { price }
+}
+
+/**
+A filter in a branch that starts during a failure has kept nothing. One
+outside the branch has the last value.
+
+Rules:
+    FILT-2
+
+Status:
+    agreed
+*/
+test a_filter_keeps_only_what_it_has_seen {
+    assert eval filter_inside(selected: [false, _, true, _], x: [5, -1, _, 7]) == [_, _, _, 7]
+    assert eval filter_outside(selected: [false, _, true, _], x: [5, -1, _, 7]) == [_, _, 5, 7]
+}

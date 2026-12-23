@@ -47,7 +47,7 @@ Status:
 native const fn endpoint_returned(input: endpoint<i64>) -> endpoint<i64>
 
 /**
-A local holding an input's payload is no endpoint to borrow.
+A local whose type is written holds an input's payload, and is no endpoint to borrow.
 `kept` owns its value; `valid` takes only a temporal input, a child of
 one, or `out`.
 
@@ -59,7 +59,7 @@ Status:
 */
 fn kept_payload_asked_valid(value: i64) -> bool {
     when valid(value) {
-        let kept = value
+        let kept: i64 = value
         # expect-error(phase, "endpoint.argument")
         return valid(kept)
     }

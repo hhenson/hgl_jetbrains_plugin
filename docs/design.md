@@ -572,8 +572,9 @@ documentation attachment):
   and a text block's layout (LEX-2, LEX-15, LEX-24, LEX-25). The i64 and f64
   domains (LEX-7, LEX-20, LEX-23). Duration units, order and exact
   microseconds (LEX-13), and tenor counts (LEX-28). Calendar, clock and offset
-  fields (LEX-11, LEX-19), and the form of a zone name (LEX-12). A literal the
-  lexer rejects as malformed has that error only.
+  fields (LEX-11, LEX-19), the UTC instant that a written offset gives
+  (LEX-19), and the form of a zone name (LEX-12). A literal the lexer rejects
+  as malformed has that error only.
 - 2^63 is an integer only as the direct operand of a unary minus without
   configuration (LEX-7): `-9223372036854775808` is accepted, while
   `-(9223372036854775808)`, `-9223372036854775808.abs()` and

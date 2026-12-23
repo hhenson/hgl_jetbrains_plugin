@@ -266,3 +266,62 @@ test indirect_key_rejects {
     # expect-error(injectable, "store.reserved_key")
     eval indirect_key<"run.output">(value: [1])
 }
+
+/**
+A read must use the exact type written to the key.
+An ordinary integer and a nullable integer differ even when both can hold 7.
+
+Rules:
+    TIME-12, CAP-6
+
+Status:
+    agreed
+*/
+fn reading_an_integer_as_nullable(value: i64) -> bool {
+    inject global_state
+    when {
+        put(global_state, "conformance.rejections.integer", value)
+        # expect-error(injectable, "store.key_type")
+        let saved = get<i64?>(global_state, "conformance.rejections.integer")
+        return is_ok(saved)
+    }
+}
+
+/**
+A key written with a nullable integer cannot be read as an ordinary integer.
+
+Rules:
+    TIME-12, CAP-6
+
+Status:
+    agreed
+*/
+fn reading_a_nullable_as_integer(value: i64?) -> bool {
+    inject global_state
+    when {
+        put(global_state, "conformance.rejections.nullable", value)
+        # expect-error(injectable, "store.key_type")
+        let saved = get<i64>(global_state, "conformance.rejections.nullable")
+        return is_ok(saved)
+    }
+}
+
+/**
+A read binds the type of the key even before the first write.
+A nullable read followed by an ordinary integer write rejects at the write.
+
+Rules:
+    TIME-12, CAP-6
+
+Status:
+    agreed
+*/
+fn writing_a_different_type_after_a_read(value: i64) -> bool {
+    inject global_state
+    when {
+        let saved = get<i64?>(global_state, "conformance.rejections.read.first")
+        # expect-error(injectable, "store.key_type")
+        put(global_state, "conformance.rejections.read.first", value)
+        return is_ok(saved)
+    }
+}

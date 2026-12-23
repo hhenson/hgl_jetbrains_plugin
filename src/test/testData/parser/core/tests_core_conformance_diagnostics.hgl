@@ -92,13 +92,13 @@ fn diagnostic_book(book: dict<str, f64>, day: date) -> dict<str, f64> {
 }
 
 fn diagnostic_once(value: i64) -> i64 {
-    debug_print("started")
+    debug_print{sample: 1}("started")
     return value
 }
 
 /**
-A call with no arguments writes its line once, when the graph starts, and
-not again when the input ticks. The process writes `started` once.
+With an explicit sample of one and no inputs, the process writes
+`started` once at graph start. Neither input tick adds a line.
 
 Rules:
     DBG-1, DBG-2, DBG-9
@@ -370,4 +370,211 @@ test debug_print_sample_below_one_fails_at_start {
 
     assert raises("numeric.out_of_range") { eval diagnostic_sample_zero(value: [1, 2]) }
     assert raises("numeric.out_of_range") { eval line(value: [1, 2]) }
+}
+
+const fn diagnostic_factor(divisor: i64) -> i64 {
+    write("build\n", flush: true)
+    return 6 // divisor
+}
+
+fn diagnostic_multiply(x: i64, const factor: i64) -> i64 {
+    when { return x * factor }
+}
+
+fn diagnostic_open(x: i64, const divisor: i64) -> i64 {
+    debug_print{sample: 1}("open")
+    return diagnostic_multiply(x, diagnostic_factor(divisor))
+}
+
+fn diagnostic_selected(enabled: bool, x: i64, const divisor: i64) -> i64 {
+    if enabled { diagnostic_open(x, divisor) } else { x }
+}
+
+/**
+With sample set to one the line comes at start, after construction.
+The factor writes build while wiring. Only then does the process write open.
+A late first input and a second tick add no lines.
+
+Rules:
+    DBG-2, FN-3, CRUN-1
+
+Status:
+    agreed
+*/
+test debug_print_starts_after_construction {
+    assert eval diagnostic_open(x: [_, 7, 9], divisor: 3) == [_, 14, 18]
+}
+
+/**
+A graph that fails to build never writes its start line. The process
+writes build alone, even though the graph places the call first.
+
+Rules:
+    DBG-2, CRUN-1, CRUN-6
+
+Status:
+    agreed
+*/
+test debug_print_is_silent_if_construction_fails {
+    assert raises("numeric.division_by_zero") {
+        eval diagnostic_open(x: [7], divisor: 0)
+    }
+}
+
+/**
+While the branch is never selected the result is the other branch's.
+Selecting one that divides by zero as it is built fails the run.
+`run_output.json` holds the lines the two runs write.
+
+Rules:
+    DBG-2, CTRL-2, CRUN-6
+
+Status:
+    agreed
+*/
+test debug_print_waits_for_a_child_to_start {
+    assert eval diagnostic_selected(enabled: [false, false], x: [7, _], divisor: 3) == [7, _]
+    assert raises("numeric.division_by_zero") {
+        eval diagnostic_selected(enabled: [false, true], x: [7, _], divisor: 0)
+    }
+}
+
+fn diagnostic_open_time(x: i64) -> i64 {
+    debug_print{sample: 1}("open {engine_time}")
+    return x
+}
+
+fn diagnostic_returning(enabled: bool, x: i64) -> i64 {
+    if enabled { diagnostic_open_time(x) } else { x }
+}
+
+/**
+A graph starts even when there is no evaluation cycle. The single line
+gives the configured opening time.
+
+Rules:
+    DBG-2, FMT-9, CRUN-2
+
+Status:
+    agreed
+*/
+test debug_print_at_start_needs_no_tick {
+    let opening = @2026-01-05T09:30:00Z
+    assert eval{start: opening, length: 0us} diagnostic_open_time(x: [7]) == []
+}
+
+/**
+Each new child writes one line at its own start. The two lines give the
+opening time plus 2us and 4us. Both branches return the same connection,
+so changing branches alone gives no tick.
+
+Rules:
+    DBG-2, FMT-9, CTRL-2, TIME-10
+
+Status:
+    agreed
+*/
+test debug_print_dates_both_entries {
+    let opening = @2026-01-05T09:30:00Z
+    assert eval{start: opening} diagnostic_returning(
+        enabled: [false, _, true, false, true],
+        x: [7, _, _, _, _],
+    ) == [7, _, _, _, _]
+}
+
+fn diagnostic_start_rate(x: i64, const every: i64) -> i64 {
+    debug_print{sample: every, require_valid: true}("open")
+    return diagnostic_multiply(x, diagnostic_factor(3))
+}
+
+/**
+Without arguments a start is the one occasion to sample. A rate of one
+writes it: the process writes build while wiring, then open once.
+
+Rules:
+    DBG-2, DBG-4, FMT-8
+
+Status:
+    agreed
+*/
+test debug_print_sample_one_writes_the_start_line {
+    assert eval diagnostic_start_rate(x: [7, 9], every: 1) == [14, 18]
+}
+
+/**
+A rate of two skips the only occasion. The process writes build alone,
+and the ticks that follow add no occasion.
+
+Rules:
+    DBG-2, DBG-4, FMT-8
+
+Status:
+    agreed
+*/
+test debug_print_sample_two_skips_the_start_line {
+    assert eval diagnostic_start_rate(x: [7, 9], every: 2) == [14, 18]
+}
+
+/**
+A rate of zero fails as the graph starts, not while it is wired. The
+process writes build, from a call wired after the failing one, and no
+open.
+
+Rules:
+    DBG-2, DBG-4, FMT-8
+
+Status:
+    agreed
+*/
+test debug_print_sample_zero_fails_at_start_after_wiring {
+    assert raises("numeric.out_of_range") {
+        eval diagnostic_start_rate(x: [7], every: 0)
+    }
+}
+
+fn diagnostic_plain(x: i64, const divisor: i64) -> i64 {
+    debug_print("plain")
+    return diagnostic_multiply(x, diagnostic_factor(divisor))
+}
+
+/**
+With only a pattern the call selects the value candidate and writes
+plain before build, even if construction fails.
+
+Rules:
+    DBG-2, FN-3, FN-6, GEN-5
+
+Status:
+    agreed
+*/
+test debug_print_plain_during_wiring {
+    assert raises("numeric.division_by_zero") {
+        eval diagnostic_plain(x: [7], divisor: 0)
+    }
+}
+
+fn diagnostic_both(x: i64, const divisor: i64) -> i64 {
+    debug_print("open")
+    debug_print("open")
+    debug_print{require_valid: false}("open")
+    return diagnostic_multiply(x, diagnostic_factor(divisor))
+}
+
+/**
+Two value calls write open twice during wiring. An explicit option,
+even at its default value, reserves the third line for graph start.
+On failure the process writes open, open, build. On success it writes
+open, open, build, open.
+
+Rules:
+    DBG-2, FN-3, CRUN-1
+
+Status:
+    agreed
+*/
+test debug_print_distinguishes_a_written_default {
+    assert raises("numeric.division_by_zero") {
+        eval diagnostic_both(x: [7], divisor: 0)
+    }
+    assert eval diagnostic_both(x: [7, 9], divisor: 3) == [14, 18]
 }

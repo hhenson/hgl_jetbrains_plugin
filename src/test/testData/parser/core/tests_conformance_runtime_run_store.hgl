@@ -158,3 +158,29 @@ Status:
 test a_written_null_is_a_success {
     assert eval stored_nullable(value: [null, 7]) == [true, false]
 }
+
+fn first_stored_integer(value: i64) -> i64? {
+    inject global_state
+    when {
+        let prior: i64? = get<i64>(global_state, "first integer")
+        if !has(global_state, "first integer") {
+            put(global_state, "first integer", value)
+        }
+        return prior
+    }
+}
+
+/**
+A nullable place for the read leaves the key's type as `i64`.
+The first read gives null and leaves the key absent, so the first write
+runs. Later reads give the stored zero.
+
+Rules:
+    TIME-12, CAP-6, ERR-15
+
+Status:
+    agreed
+*/
+test a_nullable_place_preserves_the_store_type {
+    assert eval first_stored_integer(value: [0, 7, 8]) == [null, 0, 0]
+}

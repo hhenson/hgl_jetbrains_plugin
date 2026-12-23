@@ -1,0 +1,36 @@
+module core_conformance.abs_never_less
+
+/**
+A program's `<` and `<=` that are never true for the types `abs` takes,
+and its `<=>` of two `f64` and of two durations, do not change `abs`: core
+reads the sign without them. The candidates are declared inside this test
+in its own module so TST-1 isolates them from the rest of
+`core_conformance`.
+
+Rules:
+    NUM-13, GEN-5, TST-1
+
+Status:
+    agreed
+*/
+test abs_ignores_an_order_that_never_holds {
+    impl const fn lt_(lhs: i64, rhs: i64) -> bool => false
+    impl const fn le_(lhs: i64, rhs: i64) -> bool => false
+    impl const fn lt_(lhs: f64, rhs: f64) -> bool => false
+    impl const fn le_(lhs: f64, rhs: f64) -> bool => false
+    impl const fn lt_(lhs: duration, rhs: duration) -> bool => false
+    impl const fn le_(lhs: duration, rhs: duration) -> bool => false
+    impl const fn compare_(lhs: f64, rhs: f64) -> CmpResult => CmpResult.greater
+    impl const fn compare_(lhs: duration, rhs: duration) -> CmpResult => CmpResult.greater
+
+    assert !(1 < 2) && !(1.0 <= 2.0) && !(1s < 2s)
+    assert (1.0 <=> 2.0) == CmpResult.greater && (1s <=> 2s) == CmpResult.greater
+    assert abs(3) == 3
+    assert abs(-3) == 3
+    assert abs(2.5) == 2.5
+    assert abs(-2.5) == 2.5
+    # `==` of two durations reads the `compare_` above, so counts are compared.
+    assert abs(90s) // 1us == 90000000
+    assert abs(-90s) // 1us == 90000000
+    assert 1.0 / abs(-0.0) == 1.0 / 0.0
+}

@@ -422,7 +422,7 @@ fn publish_positive_member(member: i64) -> i64 {
 fn map_publishing_members(items: dict<i64, i64>, selected: set<i64>) -> dict<i64, i64> =>
     map{keys: selected}(publish_positive_member, items)
 
-fn map_published_keys(items: dict<i64, i64>, selected: set<i64>) -> set<i64> =>
+fn map_result_keys(items: dict<i64, i64>, selected: set<i64>) -> set<i64> =>
     keys(map_publishing_members(items, selected))
 
 fn map_result_wakes(book: dict<i64, i64>) -> bool {
@@ -433,47 +433,308 @@ fn map_publication_wakes(items: dict<i64, i64>, selected: set<i64>) -> bool =>
     map_result_wakes(map_publishing_members(items, selected))
 
 /**
-Only a published entry changes the valid map result or its key set.
+A result key enters with its child and leaves when the child stops.
 
-The first empty result is valid. Keys 1 and 2 start in the next cycle,
-but key 1's child publishes nothing from zero and key 2 has no input
-entry. Key 1 becomes visible after it publishes. Removing key 2 wakes
-no subscriber because it never published.
+Child 1 skips its first write. Child 2 lacks an input and never writes.
+The first value at 1 changes no key. Stopping 2 removes its key.
 
 Rules:
-    MAP-7, MAP-8, MAP-10, SET-1, TIME-7
+    MAP-7, MAP-8, MAP-10, SET-1
 
 Status:
     agreed
 */
-test keyed_map_ignores_unpublished_children {
-    assert eval map_publishing_members(items: [{1: 0}], selected: [{1, 2}]) == [{:}]
-    assert eval map_published_keys(items: [{1: 0}], selected: [{1, 2}]) == [{,}]
+test keyed_map_exposes_keys_before_the_first_tick {
+    assert eval map_result_keys(
+        items: [_, {1: 0}, delta<dict<i64, i64>>(updated: {1: 2})],
+        selected: [{,}, delta<set<i64>>(added: {1, 2}), _, delta<set<i64>>(removed: {2,})],
+    ) == [{,}, delta<set<i64>>(added: {1, 2}), _, delta<set<i64>>(removed: {2,})]
+}
+
+/**
+Both children start without publishing. Their keys are present even
+though the dictionary has no valid entry and gives no value.
+
+Rules:
+    MAP-10, SET-1, TIME-9
+
+Status:
+    agreed
+*/
+test keyed_map_can_start_with_only_invalid_entries {
+    assert eval map_result_keys(items: [{1: 0}], selected: [{1, 2}]) == [{1, 2}]
+    assert eval map_publishing_members(items: [{1: 0}], selected: [{1, 2}]) == [_]
+}
+
+/**
+A published empty result is valid. With two entries and neither
+valid, the result becomes invalid and wakes its reader without a tick.
+Only 1 publishes a value. Stopping 2 removes no value.
+
+Rules:
+    MAP-10, TIME-3, TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test keyed_map_distinguishes_empty_from_all_entries_invalid {
     assert eval map_publishing_members(
         items: [_, {1: 0}, delta<dict<i64, i64>>(updated: {1: 2})],
         selected: [{,}, delta<set<i64>>(added: {1, 2}), _, delta<set<i64>>(removed: {2,})],
     ) == [{:}, _, {1: 4}, _]
-    assert eval map_published_keys(
-        items: [_, {1: 0}, delta<dict<i64, i64>>(updated: {1: 2})],
-        selected: [{,}, delta<set<i64>>(added: {1, 2}), _, delta<set<i64>>(removed: {2,})],
-    ) == [{,}, _, {1,}, _]
     assert eval map_publication_wakes(
         items: [_, {1: 0}, delta<dict<i64, i64>>(updated: {1: 2})],
         selected: [{,}, delta<set<i64>>(added: {1, 2}), _, delta<set<i64>>(removed: {2,})],
-    ) == [true, _, true, _]
+    ) == [true, false, true, _]
+}
+
+fn mapped_entries_ready(book: dict<i64, i64>) -> bool {
+    when { return all_valid(book) }
+}
+
+fn mapped_result_ready(items: dict<i64, i64>) -> bool =>
+    mapped_entries_ready(map(publish_positive_member, items))
+
+/**
+A valid sibling lets the reader see that the result still lacks a value.
+
+Rules:
+    MAP-10, END-7
+
+Status:
+    agreed
+*/
+test keyed_map_counts_the_invalid_entry_in_all_valid {
+    assert eval mapped_result_ready(items: [
+        {1: 0, 2: 3}, delta<dict<i64, i64>>(updated: {1: 2}),
+    ]) == [false, true]
+}
+
+const fn keys_of_map_value(book: dict<i64, i64>) -> set<i64> => keys(book)
+
+fn value_keys_of_mapped_result(items: dict<i64, i64>) -> set<i64> =>
+    keys_of_map_value(map(publish_positive_member, items))
+
+/**
+Reading the dictionary whole leaves out the entry without a value.
+
+Rules:
+    MAP-10, SET-1, TIME-1
+
+Status:
+    agreed
+*/
+test keyed_map_whole_read_omits_an_invalid_entry {
+    assert eval value_keys_of_mapped_result(items: [
+        {1: 0, 2: 3}, delta<dict<i64, i64>>(updated: {1: 2}),
+    ]) == [{2,}, {1, 2}]
+}
+
+fn count_map_visits(member: i64, pulse: i64) -> i64 {
+    state visits: i64 = 0
+    when modified(pulse) && valid([]) {
+        visits += 1
+        if valid(member) { return visits }
+        return -visits
+    }
+}
+
+fn visit_mapped_result(items: dict<i64, i64>, pulse: i64) -> i64 =>
+    map(count_map_visits, map(publish_positive_member, items), pulse)[1]
+
+/**
+A second map starts child 1 on the first pulse. A negative count
+marks a visit with no value. Removing and restoring the key starts
+a fresh counter.
+
+Rules:
+    MAP-5, MAP-7, MAP-8, MAP-10
+
+Status:
+    agreed
+*/
+test keyed_map_starts_a_downstream_child_before_the_first_tick {
+    assert eval visit_mapped_result(items: [
+        {1: 0, 2: 3},
+        delta<dict<i64, i64>>(updated: {1: 2}),
+        delta<dict<i64, i64>>(removed: {1,}),
+        delta<dict<i64, i64>>(updated: {1: 0}),
+        delta<dict<i64, i64>>(updated: {1: 3}),
+    ], pulse: [1, 2, 3, 4, 5]) == [-1, 2, _, -1, 2]
+}
+
+fn delayed_map_window(member: i64) -> rolling_window<i64, 3> {
+    when { if member != 0 { return member } }
+}
+
+fn mapped_arrival(window: rolling_window<i64, 3>) -> i64? {
+    when modified(window) { return delta_value(window) }
+}
+
+fn selected_map_arrival(key: i64, items: dict<i64, i64>) -> i64? =>
+    mapped_arrival(map(delayed_map_window, items)[key])
+
+fn mapped_window_keys(items: dict<i64, i64>) -> set<i64> =>
+    keys(map(delayed_map_window, items))
+
+/**
+The key set already includes 1 when 4 arrives. Only stopping the
+child changes that membership.
+
+Rules:
+    MAP-7, MAP-10, SET-1
+
+Status:
+    agreed
+*/
+test keyed_map_keeps_the_key_through_the_first_window_arrival {
+    assert eval mapped_window_keys(items: [
+        {1: 0, 2: 7},
+        delta<dict<i64, i64>>(updated: {1: 4}),
+        delta<dict<i64, i64>>(updated: {1: 5}),
+        delta<dict<i64, i64>>(removed: {1,}),
+    ]) == [{1, 2}, _, _, delta<set<i64>>(removed: {1,})]
 }
 
 /**
-An invalidated child disappears from the result until it publishes again.
-
-The other entry stays valid when key 1's child invalidates its output.
-The child keeps its lifecycle key and can publish the entry again.
+The reader selects child 1 while its window is still invalid.
+Its first arrival reaches that reader with its delta.
 
 Rules:
-    MAP-7, MAP-10, SET-1, END-4
+    MAP-10, TIME-10, TYPE-11, END-9
 
 Status:
-    proposed
+    agreed
+*/
+test keyed_map_preserves_the_first_arrival_at_a_selected_key {
+    assert eval selected_map_arrival(key: [1], items: [
+        {1: 0, 2: 7},
+        delta<dict<i64, i64>>(updated: {1: 4}),
+        delta<dict<i64, i64>>(updated: {1: 5}),
+    ]) == [_, 4, 5]
+}
+
+/**
+Without child 1 at the start, the same reader first selects a valid
+window as 4 arrives. That sample ticks without an arrival delta.
+
+Rules:
+    MAP-10, TIME-10, TYPE-11, END-9
+
+Status:
+    agreed
+*/
+test keyed_map_samples_a_window_that_starts_with_a_value {
+    assert eval selected_map_arrival(key: [1], items: [
+        {2: 7},
+        delta<dict<i64, i64>>(updated: {1: 4}),
+        delta<dict<i64, i64>>(updated: {1: 5}),
+    ]) == [_, null, 5]
+}
+
+/**
+The second map counts a pulse at an invalid entry. Losing the key
+instead ends the counter, even if the price was already gone.
+
+Rules:
+    MAP-5, MAP-7, MAP-8, MAP-10, END-4
+
+Status:
+    agreed
+*/
+test keyed_map_keeps_a_downstream_counter_until_exit {
+    assert eval visit_mapped_result(
+        items: [{1: 7}, {1: -1}, {1: -1}, {1: 8}, {1: -1}, {:}, {1: 9}],
+        pulse: [1, 2, 3, 4, 5, 6, 7],
+    ) == [1, -2, -3, 4, -5, _, 1]
+}
+
+/**
+Clearing the last price wakes a reader once without a publication.
+Removing the remaining key then publishes a valid empty dictionary.
+
+Rules:
+    MAP-10, SET-1, END-4, TIME-3, TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test keyed_map_distinguishes_losing_the_last_value_from_losing_its_key {
+    assert eval map_publication_wakes(
+        items: [{1: 7}, {1: -1}, {1: -1}, _],
+        selected: [{1,}, _, _, {,}],
+    ) == [true, false, _, true]
+    assert eval map_publishing_members(
+        items: [{1: 7}, {1: -1}, {1: -1}, _],
+        selected: [{1,}, _, _, {,}],
+    ) == [{1: 14}, _, _, {:}]
+    assert eval map_result_keys(
+        items: [{1: 7}, {1: -1}, {1: -1}, _],
+        selected: [{1,}, _, _, {,}],
+    ) == [{1,}, _, _, {,}]
+}
+
+/**
+A whole read omits the missing value. The invalid entry still counts
+when testing whether every required entry has a value.
+
+Rules:
+    MAP-10, TIME-1, TIME-9, END-7
+
+Status:
+    agreed
+*/
+test keyed_map_distinguishes_a_whole_read_from_all_valid_after_a_clear {
+    assert eval mapped_result_ready(items: [
+        {1: 7, 2: 9}, delta<dict<i64, i64>>(updated: {1: -1}), {1: 8, 2: 9},
+    ]) == [true, false, true]
+    assert eval value_keys_of_mapped_result(items: [
+        {1: 7, 2: 9}, delta<dict<i64, i64>>(updated: {1: -1}), {1: 8, 2: 9},
+    ]) == [{1, 2}, {2,}, {1, 2}]
+}
+
+fn clear_map_window(member: i64) -> rolling_window<i64, 3> {
+    inject out
+    when {
+        if member < 0 { invalidate(out) }
+        else { return member }
+    }
+}
+
+fn cleared_map_arrival(items: dict<i64, i64>) -> i64? =>
+    mapped_arrival(map(clear_map_window, items)[1])
+
+/**
+A reader that kept selecting the live entry sees 8 arrive. After a
+true exit it samples the new window without an arrival delta.
+
+Rules:
+    MAP-7, MAP-10, TIME-10, TYPE-11, END-4, END-9
+
+Status:
+    agreed
+*/
+test keyed_map_keeps_a_window_reader_through_a_clear {
+    assert eval cleared_map_arrival(items: [
+        {1: 7, 2: 9}, {1: -1, 2: 9}, {1: 8, 2: 9}, {1: 10, 2: 9},
+    ]) == [null, _, 8, 10]
+    assert eval cleared_map_arrival(items: [
+        {1: 7, 2: 9}, {2: 9}, {1: 8, 2: 9}, {1: 10, 2: 9},
+    ]) == [null, _, null, 10]
+}
+
+/**
+An invalidated child gives no value until it publishes again.
+
+The other entry stays valid when key 1's child invalidates its output.
+The dictionary's delta removes the value. The key set stays silent,
+since the child still runs.
+
+Rules:
+    MAP-7, MAP-10, SET-1, END-4, TIME-7
+
+Status:
+    agreed
 */
 test keyed_map_removes_a_child_result_on_invalidation {
     assert eval map_publishing_members(
@@ -484,14 +745,14 @@ test keyed_map_removes_a_child_result_on_invalidation {
         ],
         selected: [{1, 2}],
     ) == [{1: 4, 2: 6}, delta<dict<i64, i64>>(removed: {1,}), delta<dict<i64, i64>>(updated: {1: 18})]
-    assert eval map_published_keys(
+    assert eval map_result_keys(
         items: [
             {1: 2, 2: 3},
             delta<dict<i64, i64>>(updated: {1: -1}),
             delta<dict<i64, i64>>(updated: {1: 9}),
         ],
         selected: [{1, 2}],
-    ) == [{1, 2}, delta<set<i64>>(removed: {1,}), delta<set<i64>>(added: {1,})]
+    ) == [{1, 2}, _, _]
 }
 
 fn publish_book_member(step: i64) -> dict<str, i64> {
@@ -553,16 +814,19 @@ test keyed_map_publishes_an_empty_child_dictionary {
 /**
 An invalidated child can return by publishing an empty dictionary.
 
+While its only child has no value the parent is invalid and gives no
+delta. The key stays, and the empty dictionary makes the entry valid.
+
 Rules:
-    MAP-10, TIME-7, END-4
+    MAP-10, TIME-7, TIME-9, END-4
 
 Status:
-    proposed
+    agreed
 */
 test keyed_map_republishes_an_empty_child_dictionary {
     assert eval shelves(items: [{5: 0}, {5: -1}, {5: 0}]) == [
         {5: {:}},
-        delta<dict<i64, dict<str, i64>>>(removed: {5,}),
+        _,
         delta<dict<i64, dict<str, i64>>>(updated: {5: delta<dict<str, i64>>(updated: {:})}),
     ]
 }
@@ -572,30 +836,31 @@ fn echo_member(member: i64) -> i64 => member
 fn echo_selected_members(items: dict<i64, i64>) -> dict<i64, i64> =>
     map{keys: {1, 2}}(echo_member, items)
 
-fn echo_published_keys(items: dict<i64, i64>) -> set<i64> =>
+fn echo_result_keys(items: dict<i64, i64>) -> set<i64> =>
     keys(echo_selected_members(items))
 
 /**
 A pass-through result is withdrawn when its input entry disappears.
 
-The explicit key keeps the child alive. The entry and its key return
-when the split dictionary again supplies a value to that child.
+The explicit key keeps the child alive, so the result keeps the key.
+The value returns when the split dictionary again supplies one to that
+child.
 
 Rules:
     MAP-7, MAP-8, MAP-10, SET-1
 
 Status:
-    proposed
+    agreed
 */
 test keyed_map_withdraws_a_pass_through_entry {
     assert eval echo_selected_members(items: [
         {1: 5, 2: 6}, delta<dict<i64, i64>>(removed: {2,}),
         delta<dict<i64, i64>>(updated: {2: 8}),
     ]) == [{1: 5, 2: 6}, delta<dict<i64, i64>>(removed: {2,}), delta<dict<i64, i64>>(updated: {2: 8})]
-    assert eval echo_published_keys(items: [
+    assert eval echo_result_keys(items: [
         {1: 5, 2: 6}, delta<dict<i64, i64>>(removed: {2,}),
         delta<dict<i64, i64>>(updated: {2: 8}),
-    ]) == [{1, 2}, delta<set<i64>>(removed: {2,}), delta<set<i64>>(added: {2,})]
+    ]) == [{1, 2}, _, _]
 }
 
 fn join_label(key: i64, first: i64, second: str, third: bool) -> i64 => key
@@ -910,6 +1175,200 @@ test fixed_tree_reduction_uses_its_zero_when_no_member_is_valid {
     ) == [_, 0, 4]
 }
 
+const fn sum_reduction_pairs(left: tuple<i64, i64>, right: tuple<i64, i64>) -> tuple<i64, i64> =>
+    (left[0] + right[0], left[1] + right[1])
+
+# The hgraph target gives a tuple's connection to `zero` only where it is written
+# as nullable.
+fn pair_tree(pairs: list<tuple<i64, i64>, 2>, zero: tuple<i64, i64>?) -> tuple<i64, i64> =>
+    reduce{associative: true}(sum_reduction_pairs, pairs, zero)
+
+fn three_pair_tree(pairs: list<tuple<i64, i64>, 3>, zero: tuple<i64, i64>?) -> tuple<i64, i64> =>
+    reduce{associative: true}(sum_reduction_pairs, pairs, zero)
+
+/**
+A tree that waits for a member to be whole does not give its zero.
+
+Both members are valid in the first cycle, and the second has no value at
+position one, so the value function is not evaluated. The zero is valid in
+that cycle and is not the result: there are members to reduce. It is the
+result once both are withdrawn.
+
+Rules:
+    RED-2, RED-3, FN-11, FN-12
+
+Status:
+    agreed
+*/
+test fixed_tree_reduction_waits_for_a_partly_valid_member {
+    assert eval pair_tree(
+        pairs: [
+            delta<list<tuple<i64, i64>, 2>>(updated: {0: (1, 2), 1: (3, null)}),
+            delta<list<tuple<i64, i64>, 2>>(updated: {1: (null, 4)}),
+            delta<list<tuple<i64, i64>, 2>>(removed: {0, 1}),
+        ],
+        zero: [(0, 0), _, _],
+    ) == [_, (4, 6), (0, 0)]
+    # The zero is the result until a member arrives, and is not given again.
+    assert eval pair_tree(
+        pairs: [
+            _,
+            delta<list<tuple<i64, i64>, 2>>(updated: {0: (1, 2), 1: (3, null)}),
+            delta<list<tuple<i64, i64>, 2>>(updated: {1: (null, 4)}),
+        ],
+        zero: [(0, 0), _, _],
+    ) == [(0, 0), _, (4, 6)]
+}
+
+/**
+A tree that waits for a member to be whole does not give the members beside it.
+
+The first pair waits for position one of its second member. The third member
+is whole, and is not the result alone.
+
+Proposed: that the reduction waits (RED-2).
+
+Rules:
+    RED-2, RED-3, FN-11, FN-12
+
+Status:
+    proposed
+*/
+test fixed_tree_reduction_does_not_drop_the_members_it_waits_for {
+    assert eval three_pair_tree(
+        pairs: [
+            delta<list<tuple<i64, i64>, 3>>(updated: {0: (1, 2), 1: (3, null), 2: (5, 6)}),
+            delta<list<tuple<i64, i64>, 3>>(updated: {1: (null, 4)}),
+            delta<list<tuple<i64, i64>, 3>>(removed: {1,}),
+        ],
+        zero: [(0, 0), _, _],
+    ) == [_, (9, 12), (6, 8)]
+}
+
+fn agreed_member(left: i64, right: i64) -> i64 {
+    inject out
+    when {
+        if left == right { return left }
+        invalidate(out)
+    }
+}
+
+fn agreed_tree(items: list<i64, 3>) -> i64 => reduce{associative: true}(agreed_member, items)
+
+fn agreed_tree_with_zero(items: list<i64, 3>, zero: i64) -> i64 =>
+    reduce{associative: true}(agreed_member, items, zero)
+
+fn agreed_tree_validity(items: list<i64, 3>, tick: i64) -> bool =>
+    observe_reduction_validity(agreed_tree(items), tick)
+
+/**
+A pair whose callback invalidates its result gives the next pair one valid side.
+
+The callback gives the value that both sides have, and otherwise invalidates.
+One and two do not agree, so three is the result alone. The result is
+invalidated while the last pair does not agree, and a pair that agrees again
+has a result again. Two members that do not agree are still members, so the
+zero does not take their place.
+
+Rules:
+    RED-2, RED-3, END-4
+
+Status:
+    agreed
+*/
+test fixed_tree_reduction_passes_over_a_result_its_callback_invalidates {
+    assert eval agreed_tree(items: [[1, 2, 3]]) == [3]
+    assert eval agreed_tree(items: [
+        [1, 2, 3],
+        delta<list<i64, 3>>(updated: {0: 2}),
+        delta<list<i64, 3>>(updated: {2: 2}),
+        delta<list<i64, 3>>(updated: {1: 5}),
+    ]) == [3, _, 2, 2]
+    assert eval agreed_tree_validity(
+        items: [
+            [1, 2, 3],
+            delta<list<i64, 3>>(updated: {0: 2}),
+            delta<list<i64, 3>>(updated: {2: 2}),
+            delta<list<i64, 3>>(updated: {1: 5}),
+            delta<list<i64, 3>>(removed: {2,}),
+            delta<list<i64, 3>>(updated: {2: 8}),
+        ],
+        tick: [1, 2, 3, 4, 5, 6],
+    ) == [true, false, true, true, false, true]
+    assert eval agreed_tree_with_zero(
+        items: [
+            delta<list<i64, 3>>(updated: {0: 1, 1: 2}),
+            delta<list<i64, 3>>(removed: {0, 1}),
+        ],
+        zero: [0, _],
+    ) == [_, 0]
+}
+
+fn agreed_pair(left: tuple<i64, i64>, right: tuple<i64, i64>) -> tuple<i64, i64> {
+    inject out
+    when all_valid(left) && all_valid(right) {
+        if left[0] == right[0] { return right }
+        invalidate(out)
+    }
+}
+
+fn agreed_pair_tree(pairs: list<tuple<i64, i64>, 3>) -> tuple<i64, i64> =>
+    reduce{associative: true}(agreed_pair, pairs)
+
+/**
+A callback that invalidates its result over whole members does not wait.
+
+The first members of the first two pairs do not agree, so the third pair is
+the result alone. In the second trace the callback waits for position one of
+the second pair, and the third is not the result alone.
+
+Proposed: that the reduction waits (RED-2).
+
+Rules:
+    RED-2, RED-3, FN-11
+
+Status:
+    proposed
+*/
+test fixed_tree_reduction_tells_an_invalidated_result_from_a_wait {
+    assert eval agreed_pair_tree(pairs: [[(1, 2), (3, 4), (5, 6)]]) == [(5, 6)]
+    assert eval agreed_pair_tree(pairs: [
+        delta<list<tuple<i64, i64>, 3>>(updated: {0: (1, 2), 1: (1, null), 2: (1, 6)}),
+        delta<list<tuple<i64, i64>, 3>>(updated: {1: (null, 4)}),
+        delta<list<tuple<i64, i64>, 3>>(updated: {1: (3, null)}),
+    ]) == [_, (1, 6), (1, 6)]
+}
+
+const fn count_price_row(total: i64, row: list<f64>) -> i64 => total + 1
+
+fn counted_rows(rows: list<list<f64>, 2>) -> i64 => reduce(count_price_row, rows, 0)
+
+/**
+An empty list is a member, and a list of gaps alone is not.
+
+The first row shrinks to size zero and is still counted. A row that shrinks
+until only a gap is left is passed over, and so is no longer counted.
+
+Rules:
+    RED-2, RED-5, TIME-7, TIME-9
+
+Status:
+    agreed
+*/
+test fixed_reduction_counts_an_empty_member {
+    assert eval counted_rows(rows: [
+        [[7.0], [8.0]],
+        delta<list<list<f64>, 2>>(updated: {0: delta<list<f64>>(size_modified: 0)}),
+    ]) == [2, 2]
+    assert eval counted_rows(rows: [
+        delta<list<list<f64>, 2>>(updated: {
+            0: delta<list<f64>>(updated: {1: 7.0}),
+            1: delta<list<f64>>(updated: {0: 8.0}),
+        }),
+        delta<list<list<f64>, 2>>(updated: {0: delta<list<f64>>(size_modified: 1)}),
+    ]) == [2, 1]
+}
+
 fn count_reduction_step(accumulated: i64, member: i64) -> i64 {
     state visits: i64 = 0
     when {
@@ -1093,6 +1552,171 @@ test fixed_nullable_tree_leaves_an_unchanged_pair_idle {
         delta<list<i64, 3>>(updated: {2: 4}),
         delta<list<i64, 3>>(updated: {2: 5}),
     ]) == [2006, 3007, 4008]
+}
+
+struct ReductionLeg {
+    x: i64
+    y: i64
+}
+
+const fn append_nullable_leg(accumulated: i64, leg: ReductionLeg?) -> i64 {
+    if leg == null { return accumulated * 10 + 5 }
+    return accumulated * 10 + leg.x + leg.y
+}
+
+const fn sum_nullable_legs(left: ReductionLeg?, right: ReductionLeg?) -> ReductionLeg? {
+    let lhs = if left == null { ReductionLeg(x: 5, y: 5) } else { left }
+    let rhs = if right == null { ReductionLeg(x: 5, y: 5) } else { right }
+    return ReductionLeg(x: lhs.x + rhs.x, y: lhs.y + rhs.y)
+}
+
+const fn append_nullable_row(accumulated: i64, row: list<i64, 2>?) -> i64 {
+    if row == null { return accumulated * 10 + 5 }
+    return accumulated * 10 + row[0] + row[1]
+}
+
+const fn sum_nullable_rows(left: list<i64, 2>?, right: list<i64, 2>?) -> list<i64, 2>? {
+    let lhs: list<i64, 2> = if left == null { [5, 5] } else { left }
+    let rhs: list<i64, 2> = if right == null { [5, 5] } else { right }
+    return [lhs[0] + rhs[0], lhs[1] + rhs[1]]
+}
+
+const fn append_nullable_entry(accumulated: i64, entry: tuple<i64, i64>?) -> i64 {
+    if entry == null { return accumulated * 10 + 5 }
+    return accumulated * 10 + entry[0] + entry[1]
+}
+
+const fn sum_nullable_entries(left: tuple<i64, i64>?, right: tuple<i64, i64>?) -> tuple<i64, i64>? {
+    let lhs = if left == null { (5, 5) } else { left }
+    let rhs = if right == null { (5, 5) } else { right }
+    return (lhs[0] + rhs[0], lhs[1] + rhs[1])
+}
+
+fn ordered_legs(legs: list<ReductionLeg, 3>) -> i64 => reduce(append_nullable_leg, legs, 1)
+
+fn tree_legs(legs: list<ReductionLeg, 3>) -> ReductionLeg? =>
+    reduce{associative: true}(sum_nullable_legs, legs)
+
+# The target writes no connection of a `list<i64, 2>?` yet (hgl-compiler#2351,
+# which has the case), so `ordered_rows` and `tree_rows` are checked and not run.
+fn ordered_rows(rows: list<list<i64, 2>, 3>) -> i64 => reduce(append_nullable_row, rows, 1)
+
+const fn row_or_zeros(row: list<i64, 2>?) -> list<i64, 2> {
+    if row == null { return [0, 0] }
+    return row
+}
+
+fn tree_rows(rows: list<list<i64, 2>, 3>) -> list<i64, 2> =>
+    row_or_zeros(reduce{associative: true}(sum_nullable_rows, rows))
+
+fn ordered_entries(entries: list<tuple<i64, i64>, 3>) -> i64 =>
+    reduce(append_nullable_entry, entries, 1)
+
+fn tree_entries(entries: list<tuple<i64, i64>, 3>) -> tuple<i64, i64>? =>
+    reduce{associative: true}(sum_nullable_entries, entries)
+
+/**
+A nullable combiner takes struct members, and receives null for a position
+that is not valid.
+
+Rules:
+    RED-2, RED-3, RED-5, TIME-1
+
+Status:
+    agreed
+*/
+test fixed_nullable_reduction_takes_struct_members {
+    assert eval ordered_legs(legs: [
+        delta<list<ReductionLeg, 3>>(updated: {0: delta<ReductionLeg>(x: 1, y: 1)}),
+        delta<list<ReductionLeg, 3>>(updated: {2: delta<ReductionLeg>(x: 3, y: 4)}),
+        delta<list<ReductionLeg, 3>>(removed: {0,}),
+    ]) == [1255, 1257, 1557]
+    assert eval tree_legs(legs: [
+        delta<list<ReductionLeg, 3>>(updated: {0: delta<ReductionLeg>(x: 1, y: 1)}),
+        delta<list<ReductionLeg, 3>>(updated: {2: delta<ReductionLeg>(x: 3, y: 4)}),
+        delta<list<ReductionLeg, 3>>(removed: {0,}),
+    ]) == [ReductionLeg(x: 11, y: 11), ReductionLeg(x: 9, y: 10), ReductionLeg(x: 13, y: 14)]
+}
+
+const fn append_row(accumulated: i64, row: list<i64, 2>) -> i64 =>
+    accumulated * 10 + row[0] + row[1]
+
+fn plain_ordered_rows(rows: list<list<i64, 2>, 2>) -> i64 => reduce(append_row, rows, 1)
+
+/**
+A member that loses its last part is not valid, and a reduction passes over it.
+
+The tree form over these members is not run: the target writes no connection
+of a `list<i64, 2>?`, which its `zero` is (hgl-compiler#2351).
+
+Rules:
+    RED-2, RED-5, TIME-9
+
+Status:
+    agreed
+*/
+test fixed_reduction_passes_over_a_member_that_loses_its_last_part {
+    assert eval plain_ordered_rows(rows: [
+        [[1, 1], [3, 4]],
+        delta<list<list<i64, 2>, 2>>(updated: {0: delta<list<i64, 2>>(removed: {0, 1})}),
+    ]) == [127, 17]
+}
+
+struct ReductionOrder {
+    leg: ReductionLeg
+    size: i64
+    note: i64?
+}
+
+const fn append_nullable_order(accumulated: i64, order: ReductionOrder?) -> i64 {
+    if order == null { return accumulated * 10 + 5 }
+    let noted = if order.note == null { 0 } else { 4 }
+    return accumulated * 10 + order.leg.x + order.leg.y + order.size + noted
+}
+
+fn ordered_orders(orders: list<ReductionOrder, 1>) -> i64 =>
+    reduce(append_nullable_order, orders, 1)
+
+/**
+A nullable combiner receives a member of which only an optional field has no
+value, with null for that field.
+
+Rules:
+    RED-2, RED-5, TIME-1
+
+Status:
+    agreed
+*/
+test fixed_nullable_reduction_takes_a_member_with_an_unset_optional_field {
+    assert eval ordered_orders(orders: [
+        delta<list<ReductionOrder, 1>>(updated: {
+            0: delta<ReductionOrder>(leg: delta<ReductionLeg>(x: 1, y: 1), size: 1),
+        }),
+        delta<list<ReductionOrder, 1>>(updated: {0: delta<ReductionOrder>(note: 2)}),
+    ]) == [13, 17]
+}
+
+/**
+A nullable combiner takes tuple members, and receives null for a position
+that is not valid.
+
+Rules:
+    RED-2, RED-3, RED-5, TIME-1
+
+Status:
+    agreed
+*/
+test fixed_nullable_reduction_takes_tuple_members {
+    assert eval ordered_entries(entries: [
+        delta<list<tuple<i64, i64>, 3>>(updated: {0: (1, 1)}),
+        delta<list<tuple<i64, i64>, 3>>(updated: {2: (3, 4)}),
+        delta<list<tuple<i64, i64>, 3>>(removed: {0,}),
+    ]) == [1255, 1257, 1557]
+    assert eval tree_entries(entries: [
+        delta<list<tuple<i64, i64>, 3>>(updated: {0: (1, 1)}),
+        delta<list<tuple<i64, i64>, 3>>(updated: {2: (3, 4)}),
+        delta<list<tuple<i64, i64>, 3>>(removed: {0,}),
+    ]) == [(11, 11), (9, 10), (13, 14)]
 }
 
 fn fixed_ordered_nullable_list(items: list<i64?, 3>) -> i64 =>
@@ -1307,11 +1931,10 @@ test fixed_map_runs_resultless_children_for_a_nullable_parameter {
     ) == [_, [-1, 5]]
 }
 
-# The native candidates of `map` for a parameter of `T?`, keyed and by
-# position. The pack's check selects them; the hgraph target does not write
-# them yet (hgl-compiler#1562), so their traces are not cases here. Keyed,
-# with `first` as `{"x": 1, "y": 2}` and `second` as `{"y": 10}`, the
-# expected trace is `[{"x": 1, "y": 12}]` (MAP-2, MAP-8).
+# These calls check selection for a parameter of `T?`, by key and by
+# position (MAP-2, MAP-8). Their traces await hgl-compiler#1562.
+# With `first` as `{"x": 1, "y": 2}` and `second` as `{"y": 10}`,
+# `nullable_outer_sums` gives `[{"x": 1, "y": 12}]`.
 fn nullable_outer_sums(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
     map{join: .outer}(sum_or_zero, first, second)
 

@@ -202,8 +202,6 @@ test a_child_result_is_a_growing_list {
     ]
 }
 
-# MAP-10: a child that gives its input is forwarded, as hgraph's list map
-# takes no pass-through result.
 fn echo(x: i64) -> i64 => x
 
 fn echoed(values: list<i64>) -> list<i64> => map(echo, values)
@@ -212,9 +210,9 @@ fn watch_echoed(step: i64, values: list<i64>) -> tuple<bool, bool> =>
     list_result_state(step, echoed(values))
 
 /**
-A child that gives its input is forwarded.
-The map over a list takes no pass-through result, so the child's result is its
-own publication.
+When each child returns its input, the result follows the list by position.
+As the list shrinks, the positions that leave are removed in that cycle.
+The empty result stays valid and a second empty list gives no tick.
 
 Rules:
     MAP-10
@@ -233,4 +231,42 @@ test an_identity_child_follows_the_input {
     assert eval watch_echoed(step: [0, 1, 2, 3, 4], values: [_, [], [1], [], []]) == [
         (false, false), (true, true), (true, true), (true, true), (true, false),
     ]
+}
+
+const fn pulse_or_sum(pulse: i64, x: i64?) -> i64 {
+    if x == null { return -pulse }
+    return x + pulse
+}
+
+fn observe_member(pulse: i64, x: i64?) -> i64 {
+    when modified(pulse) && valid(pulse) {
+        if !valid(x) { return 0 }
+        if x == null { return -pulse }
+        return x + pulse
+    }
+}
+
+fn lifted_second(xs: list<i64?>, pulse: i64) -> i64 => map(pulse_or_sum, pulse, xs)[1]
+
+fn temporal_second(xs: list<i64?>, pulse: i64) -> i64 => map(observe_member, pulse, xs)[1]
+
+/**
+A position can have a child even when it holds no value. The node
+reports 0 on the clear and on the next pulse. A lifted helper gets
+null both times, as it does for a published null. Shrinking to one
+position stops the second child in both maps.
+
+Rules:
+    MAP-7, MAP-8, LIFT-5
+
+Status:
+    agreed
+*/
+test a_cleared_position_still_receives_a_whole_input {
+    assert eval lifted_second(xs: [
+        [1], [1, null], delta<list<i64?>>(removed: {1,}), _, [2, 3], [4], [4, null],
+    ], pulse: [10, 11, 12, 13, 14, 15, 16]) == [_, -11, -12, -13, 17, _, -16]
+    assert eval temporal_second(xs: [
+        [1], [1, null], delta<list<i64?>>(removed: {1,}), _, [2, 3], [4], [4, null],
+    ], pulse: [10, 11, 12, 13, 14, 15, 16]) == [_, -11, 0, 0, 17, _, -16]
 }

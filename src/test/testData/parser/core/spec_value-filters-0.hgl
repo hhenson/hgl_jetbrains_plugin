@@ -1,0 +1,44 @@
+module examples.value_filters
+
+errors { "price.negative" }
+
+struct Quote {
+    bid: i64
+    ask: i64
+}
+
+# A zero withdraws the price.
+fn quote(x: i64) -> result<i64, error> {
+    inject out
+    when {
+        if x == 0 { invalidate(out) }
+        else if x < 0 { return err(error(message: "negative price", code: "price.negative")) }
+        else { return ok(x) }
+    }
+}
+
+const fn text(problem: error) -> str => problem.message
+
+fn is_held(price: i64) -> bool {
+    when valid([]) { return valid(price) }
+}
+
+fn prices(x: i64) -> i64 => ok_value(quote(x))
+
+fn problems(x: i64) -> str => text(err_value(quote(x)))
+
+fn paid(p: i64?) -> i64 => not_null(p)
+
+fn held(x: i64) -> bool => is_held(ok_value(quote(x)))
+
+fn total(x: i64, fee: i64) -> i64 => ok_value(quote(x)) + fee
+
+fn quoted(p: Quote?) -> Quote => not_null(p)
+
+test value_filters {
+    assert eval prices([-1, 5, -1, 5, 7]) == [_, 5, _, 5, 7]
+    assert eval problems([5, -1, -1, 7]) == [_, "negative price", "negative price", _]
+    assert eval paid([null, 5, null, 7]) == [_, 5, _, 7]
+    assert eval held([-1, 5, -1, 0]) == [_, true, _, false]
+    assert eval total([5, -1, _, 7], fee: [1, _, 2, _]) == [6, _, 7, 9]
+}

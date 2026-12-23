@@ -331,7 +331,7 @@ Status:
 */
 test a_size_worked_out_from_a_generic_value_is_judged_in_the_instance {
     const fn sized<const N: i64>() -> i64 {
-        let items: list<i64, N - 2> = []
+        let items: list<i64, N - 2>? = null
         return 0
     }
 

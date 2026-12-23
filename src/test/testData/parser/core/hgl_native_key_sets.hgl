@@ -22,7 +22,9 @@ Ticks:
 
 Validity:
     A dictionary published empty gives a valid empty key set. Key
-    membership needs no read of the entries' values.
+    membership needs no read of the entries' values. The set includes the
+    key of an entry that is not valid, as `map` gives before its child
+    publishes.
 
 Examples:
     ~~~hgl
@@ -47,7 +49,7 @@ Examples:
     ~~~
 
 Rules:
-    SET-1, GEN-5, TIME-7
+    SET-1, MAP-10, GEN-5, TIME-7
 */
 export operator keys<K, V>(dictionary: dict<K, V>) -> set<K>
 

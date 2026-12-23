@@ -1,0 +1,13 @@
+module examples.money
+
+struct Money {
+    amount: f64
+    currency: str
+}
+
+impl const fn abs(value: Money) -> Money =>
+    Money(amount: abs(value.amount), currency: value.currency)
+
+test owed {
+    assert abs(Money(amount: -4.0, currency: "EUR")).amount == 4.0
+}

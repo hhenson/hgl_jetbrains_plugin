@@ -130,10 +130,11 @@ valid is not all valid; a valid one that has no child is.
 | A window of a duration | the values held span at least its minimum, from the oldest to the newest |
 
 A window's minimum of zero is held by its first value, and an empty
-window is not all valid. A window of a duration becomes all valid only
-at an arrival, and may stop being all valid when a value leaves it. A
-window's value is a `list<V>` of the values held, oldest first. Below
-its minimum a read of it fails with `value.unset_read` in a `list<V>`
+window is not all valid. A reader can first see an all valid window at
+an arrival or at a sample that holds its minimum. A window of a duration
+may stop being all valid when a value leaves it. A window's value is a
+`list<V>` of the values held, oldest first. Below its minimum a read
+of it fails with `value.unset_read` in a `list<V>`
 place, gives an `err` with that code in a `result<list<V>, error>`
 place, and null in a `list<V>?` place. A lifted value function is given
 the window only where it is all valid: one that is valid and not all
@@ -278,12 +279,14 @@ valid, is no tick either, nor is a collection given whole that changes
 nothing: a set given the members it holds, or an empty list or
 dictionary given to a valid empty one.
 
-Two endpoints are modified without a tick of their own:
+These inputs also count as modified even without a publication.
 
 - An input of a node in a branch that starts while the program runs,
   bound to an endpoint already valid, is modified in the cycle the
   branch starts, and wakes its node, so the branch's nodes run once with
   the values held. Other inputs bound to that endpoint see it as it is.
+- A reader that samples a valid window sees it modified, even when the
+  window is a child of another value. The parent is modified too.
 - A window of a duration is modified in a cycle in which a value leaves
   it, though nothing arrives.
 
@@ -305,8 +308,8 @@ Args:
     input: An input of the node or a child of one.
 
 Returns:
-    True where the endpoint ticked in this cycle, or is modified as a
-    branch starts or as a value leaves a window of a duration.
+    True when the endpoint ticks, including a held branch input at
+    start, a sampled window and a duration window at an exit.
 
 Validity:
     Nothing is required valid. An input is not modified without being
@@ -393,13 +396,23 @@ other than a `signal`, bound to an endpoint that is already valid, has an
 initial delta, whether or not that endpoint publishes in the cycle (the
 language's CTRL-2). It is the delta from holding nothing to the value held:
 the whole value where that can be read, otherwise the valid children, with
-nothing removed. A window of either kind is modified
-but has no delta, even where a value arrives in that cycle; a window child
-contributes no update to its parent's delta.
+nothing removed.
 
-Outside this activation, an endpoint that does not tick in the cycle has no
-delta, and nor does a window of a duration in a cycle in which a value only
-leaves it. The place the read stands in chooses what such a read gives:
+Whenever a reader samples a valid window of either kind, the window
+counts as modified and has no delta. A value arriving in that cycle
+is in the sample once, even if it is the first value. A reader already
+following arrivals gets that value as its delta. On a first or
+changed designation the reader samples every valid window in the
+selected endpoint. A position cleared in place stays selected.
+Its next arrival gives a delta, as does the first arrival in a
+field of a struct the reader already follows.
+At a sample or an exit without an arrival the parent ticks. The
+window's slot in a struct or tuple delta is null. Its key or index
+in a dictionary or list is absent from `updated`.
+
+An endpoint that does not tick has no delta. A duration window also
+has none in a cycle in which a value only leaves it. The place of the
+read determines its result.
 
 | Place | With a delta | With none |
 | --- | --- | --- |
@@ -409,11 +422,9 @@ leaves it. The place the read stands in chooses what such a read gives:
 
 A window of a duration takes the second and third places only, and a
 `delta<T>` place rejects its read with `payload.unguarded`. A window's
-delta is read before the window is all valid as after. Both window kinds
-tick without a delta at branch activation. Away from activation only a
-window of a duration can do so, so an endpoint of any other type that is
-modified gives `ok` in the `result` place. The value that left a window is
-`removed_value`.
+delta is read before the window is all valid as after. Among endpoints
+that admit the read, only windows can tick without a delta. Read the
+value that left a window with `removed_value`.
 
 A `ref` parameter, a child of one, and `out` of a `ref` result are not
 given to `delta_value`: the read rejects with `ref.read` (the language's
@@ -500,7 +511,7 @@ Examples:
     ~~~
 
 Rules:
-    END-2, END-3, END-9, END-10, TYPE-11, TYPE-16, ERR-14, ERR-15, TIME-1, TIME-4, TIME-5, TIME-9, FN-16, CTRL-2
+    END-2, END-3, END-9, END-10, TYPE-11, TYPE-16, ERR-14, ERR-15, TIME-1, TIME-4, TIME-5, TIME-9, TIME-10, FN-16, CTRL-2
 */
 export native const fn delta_value<T>(input: endpoint<T>) -> delta<T>
 
@@ -512,9 +523,12 @@ oldest out. In a window of a duration, a value leaves by age, one
 smallest step after its age is the window's maximum, whether or not a
 value arrives then. Each value leaves in a cycle of its own.
 
-The read stands where a `result<V, error>` is taken: it gives `ok` of
-the value that left, or an `err` coded `value.unset_read` where none
-left. A `V` or a `V?` place rejects the read with `payload.unguarded`.
+A reader already following the window gets `ok` of the value that
+left. A reader sampling the window gets an `err` coded
+`value.unset_read`, even if an arrival displaced a value or one
+expired in that cycle. Where no value left, every reader gets that
+error. The read requires a `result<V, error>` place. A `V` or a
+`V?` place rejects the read with `payload.unguarded`.
 For a window of a nullable `V` the value is the `V` itself, a null
 included. A window that is a child of a `ref` parameter, or of `out` of
 a `ref` result, is not given to `removed_value`: the read rejects with
@@ -533,8 +547,8 @@ Args:
     input: A window that is an input of the node or a child of one.
 
 Returns:
-    The value that left the window in this cycle, as a
-    `result<V, error>`.
+    A `result<V, error>` with the value that left, or an error at a
+    sample or where no value left.
 
 Examples:
     A window of two readings: the third pushes the first out. Each tick
@@ -607,8 +621,14 @@ branch while the program runs, a held non-signal input, including either
 window kind, bound to an endpoint that is already valid, instead reports that
 activation cycle's UTC evaluation time, even when the producer is silent (the
 language's CTRL-2). A delta that names no change, given to a valid endpoint,
-moves no `last_modified`. While the
-endpoint is not valid, before its first tick and after an invalidation,
+moves no `last_modified`.
+
+A reader outside a temporal `if` that selects a valid result gets the
+selection cycle's time, even when the result is silent then. With
+`tick_on_change: false` it gets the selected result's own
+`last_modified` (the language's CTRL-13).
+
+While the endpoint is not valid, before its first tick and after an invalidation,
 the time is null.
 
 Given a `ref` parameter, `last_modified` observes the reference, not the
@@ -630,8 +650,9 @@ Args:
 Returns:
     The UTC evaluation time of the publication the endpoint holds, or of the
     activation cycle for a held valid non-signal branch input, including
-    either window kind and even when the producer is silent; null where the
-    endpoint is not valid.
+    either window kind and even when the producer is silent, or of the
+    cycle in which an `if` read from outside selects a valid result by
+    default; null where the endpoint is not valid.
 
 Validity:
     Nothing is required valid: an endpoint that is not valid gives null.
@@ -663,7 +684,7 @@ Examples:
     ~~~
 
 Rules:
-    END-2, END-3, END-5, END-6, TIME-5, TIME-9, TIME-10, CTRL-2
+    END-2, END-3, END-5, END-6, TIME-5, TIME-9, TIME-10, CTRL-2, CTRL-13
 */
 export native const fn last_modified<T>(input: endpoint<T>) -> datetime?
 

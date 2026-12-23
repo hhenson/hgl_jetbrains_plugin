@@ -1,0 +1,26 @@
+module core_conformance.logging_names
+
+const fn log(x: f64) -> f64 => x + 1.0
+
+fn logged(value: f64) -> f64 {
+    inject logger
+    when {
+        log_message(logger, .info, "seen")
+        return log(value)
+    }
+}
+
+/**
+A module can declare its own `log` and still write records with `log_message`.
+Core exports the logging function as `log_message` alone, so `log` is no
+prelude name.
+
+Rules:
+    CAP-2, UNIT-12
+
+Status:
+    agreed
+*/
+test a_module_declares_log_beside_the_logger {
+    assert eval logged(value: [1.0, _, 2.5]) == [2.0, _, 3.5]
+}

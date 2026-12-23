@@ -3,6 +3,10 @@ module core part diagnostics
 /**
 Write a formatted diagnostic line to the process's standard output.
 
+In composition, `debug_print("open")` writes during wiring. That line
+remains visible if construction later fails. For a line at graph start,
+give a graph option, as in `debug_print{sample: 1}("open")`.
+
 In a value function or a node's handler the line is written and flushed
 where the call is executed. The text has a newline and goes to the
 process stream, outside the run's record. The format string follows
@@ -20,7 +24,8 @@ Args:
 
 Raises:
     - `format.syntax`: a brace belongs to no place.
-    - `format.argument`: a place has no argument, or asks for `{engine_time}`.
+    - `format.argument`: a place has no argument, or a value call asks for
+      `{engine_time}`, the plain call that writes during wiring included.
     - `format.unused`: no place takes an argument.
     - `format.specifier`: the argument does not admit a specifier or mark.
 
@@ -33,7 +38,7 @@ Notes:
     See the [formatting reference](https://github.com/hhenson/hgl_core/blob/main/spec/formatting.md#reference).
 
 Rules:
-    DBG-1, DBG-3, DBG-9, FMT-1, FMT-2, FMT-3, FMT-9
+    DBG-1, DBG-2, DBG-3, DBG-9, FMT-1, FMT-2, FMT-3, FMT-9
 */
 export operator debug_print<...As, ...Ks>(
     const fmt_str: str, args: ...As, kwargs: ...{Ks})
@@ -43,11 +48,9 @@ Write a line whenever an argument ticks, in a graph.
 
 Each text `format` gives is written with a newline and flushed, as it
 ticks. The arguments are inputs of type `i64`, `f64`, `bool` or `str`,
-at least one. A call with no arguments and no trigger is the value
-candidate's, written once when the graph starts. The options are
-`format`'s given on to it (FMT-8), except that `require_valid` is false
-unless given, so that a line shows what has no value yet
-(`<not valid>`). A call that gives a `trigger` selects the trigger
+at least one. The options are `format`'s (FMT-8), except that
+`require_valid` is false unless given, so that a line shows what has
+no value yet (`<not valid>`). Giving a `trigger` selects the trigger
 candidate in its place.
 
 Type Args:
@@ -139,7 +142,7 @@ impl fn debug_print<...As, ...Ks>{
 }
 
 /**
-Write the line at the point of execution in a value function or handler.
+Write the line when the value call executes, including during wiring.
 
 Examples:
     ~~~hgl
@@ -147,10 +150,64 @@ Examples:
     ~~~
 
 Rules:
-    DBG-1, DBG-3, DBG-9, FMT-9, OUT-2
+    DBG-1, DBG-2, DBG-3, DBG-9, FMT-9, OUT-2
 */
 impl const fn debug_print<...As, ...Ks>(
     const fmt_str: str, args: ...As, kwargs: ...{Ks})
 {
     write(format(fmt_str, ...args, ...kwargs) + "\n", flush: true)
+}
+
+/**
+Write a line at graph start with no inputs or trigger.
+
+Give `sample` or `require_valid` explicitly to select this form, even
+when the option has its default value. A child gets one occasion to
+write each time it starts. If construction fails, there is no start
+line. The format string may ask for `{engine_time}`, the time the graph
+starts.
+
+Type Args:
+    As: The empty pack of positional input types.
+    Ks: The empty pack of named input types.
+
+Options:
+    - `sample`: Defaults to one. A larger value skips the single line.
+    - `require_valid`: Defaults to false. Either setting admits the call.
+
+Args:
+    fmt_str: The constant format string.
+    args: No positional inputs.
+    kwargs: No named inputs.
+
+Ticks:
+    The call needs no tick and has no result.
+
+Validity:
+    There are no inputs to wait for.
+
+Raises:
+    - `numeric.out_of_range`: A sample below one fails at start.
+
+Examples:
+    ~~~hgl
+    fn opened(x: i64) -> i64 {
+        debug_print{sample: 1}("opened")
+        return x
+    }
+    assert eval opened(x: [7, 9]) == [7, 9]
+    ~~~
+
+Rules:
+    DBG-1, DBG-2, DBG-4, DBG-9, FMT-8, FMT-9, OUT-2
+*/
+impl fn debug_print<...As, ...Ks>{
+    const sample: i64 = 1,
+    const require_valid: bool = false,
+}(const fmt_str: str, args: ...As{0}, kwargs: ...{Ks}{0}) {
+    inject clock
+    start {
+        let count: i64 = _at_least_one(sample)
+        if count == 1 { write(_format(fmt_str, clock) + "\n", flush: true) }
+    }
 }
