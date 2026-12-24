@@ -4,8 +4,7 @@ Review HGL code in CLion and RustRover with one plugin. The plugin provides
 highlighting, folding, documentation, a structure view, completion and
 navigation for `.hgl` files. Run a named test or application from its gutter icon.
 The editor highlights and completes all five service interface kinds, including
-`publish`. Compiler 2026.12.8 cannot yet parse `publish` and reports
-`services.unsupported` for the other four kinds.
+`publish`. Compiler 2026.12.10 checks all five and runs all but `publish` on hgraph.
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
@@ -46,12 +45,12 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 | Pin | Revision |
 | --- | --- |
 | hgl_spec | `bf0565cd314d9e7ad1ce85d11f81daf2626db5a9` |
-| hgl_core | `9ca7aee956c5f01b2f82aac419956220b2faf2a6` |
-| hgl-compiler (`tools/test-compiler.pin`) | `b04b05e8f0ef2dce2fe5febd56e2fc5ba0e744a9`, release 2026.12.8 |
-| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.36 |
+| hgl_core | `22aec60103deca6b404009b714d6202c6f8de122` |
+| hgl-compiler (`tools/test-compiler.pin`) | `9533902d23705bcd8de1e48e5c4105c99ccb8bb4`, release 2026.12.10 |
+| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.39 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
-The plugin and the tested compiler 2026.12.8 use the same hgl_core revision.
+The plugin and the tested compiler 2026.12.10 use the same hgl_core revision.
 Build probes the compiler first and stops before launching one older than
 2026.12.2, naming the version to install. Run and Test probe while the compiler
 runs and report a version problem only if the run fails. A failure under any
@@ -72,7 +71,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-2026.12.9.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.10.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 

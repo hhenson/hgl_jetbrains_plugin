@@ -1,0 +1,16 @@
+module conformance.language.rejected part absolute_value
+
+/**
+Core has no candidate of `abs` for a `tenor`, whose counts can have
+different signs.
+
+Rules:
+    NUM-13, GEN-5
+
+Status:
+    agreed
+*/
+const fn abs_rejects_a_tenor() -> tenor {
+    # expect-error(operator, "operator.no_candidate")
+    return abs(1M - 2D)
+}

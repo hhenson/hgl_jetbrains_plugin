@@ -1,0 +1,25 @@
+module core_conformance.rolling_always_equal
+
+/**
+A program-defined `eq_(Rolling, Rolling)` that always returns true does
+not change the business day a rolling rule gives: core still tells all
+four members apart. Each date's next business day the rule's way is in
+another month, so the four results show which rule was read. The
+candidate is declared inside this test in its own module so TST-1
+isolates it from the rest of `core_conformance`.
+
+Rules:
+    TEN-8, GEN-5, TST-1
+
+Status:
+    agreed
+*/
+test rolling_always_equal_does_not_affect_rules {
+    impl const fn eq_(lhs: Rolling, rhs: Rolling) -> bool => true
+
+    assert Rolling.following == Rolling.preceding
+    assert @2026-01-31 +{rolling_rule: Rolling.following} 0D == @2026-02-02
+    assert @2026-01-31 +{rolling_rule: Rolling.modified_following} 0D == @2026-01-30
+    assert @2026-02-01 +{rolling_rule: Rolling.preceding} 0D == @2026-01-30
+    assert @2026-02-01 +{rolling_rule: Rolling.modified_preceding} 0D == @2026-02-02
+}

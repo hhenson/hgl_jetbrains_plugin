@@ -50,3 +50,103 @@ test recorded_collection_deltas_are_replayed {
     let published = eval same_list(value: [[1, 2], _, [1]])
     assert eval same_list(value: published) == [[1, 2], _, [1]]
 }
+
+fn window_after_clear(command: i64) -> rolling_window<i64, 2> {
+    inject out
+    when {
+        if command == 0 { invalidate(out) }
+        else { return command }
+    }
+}
+
+fn window_state(items: rolling_window<i64, 2>) -> list<bool, 2> {
+    when valid([]) { return [valid(items), all_valid(items)] }
+}
+
+fn after_clear(command: i64) -> list<bool, 2> =>
+    window_state(window_after_clear(command))
+
+/**
+A trace of window arrivals has no entry for an invalidation.
+The live window is cleared after 2. When 3 arrives it holds only 3.
+On replay the window keeps 1 and 2 until 3 arrives, then holds 2 and 3.
+
+Rules:
+    CEVAL-3, CEVAL-4, END-4
+
+Status:
+    agreed
+*/
+test a_window_recording_has_no_entry_for_invalidation {
+    assert eval after_clear(command: [1, 2, 0, 3]) ==
+        [[true, false], [true, true], [false, false], [true, false]]
+    let ticks = eval window_after_clear(command: [1, 2, 0, 3])
+    assert ticks == [1, 2, _, 3]
+    assert eval window_state(items: ticks) ==
+        [[true, false], [true, true], _, [true, true]]
+}
+
+fn selected_for_recording(take: bool, w: rolling_window<i64, 3>) -> rolling_window<i64, 3> {
+    if take { w }
+}
+
+fn ready_on_tick(w: rolling_window<i64, 3>) -> bool {
+    when modified(w) { return all_valid(w) }
+}
+
+fn ready_when_seen(take: bool, w: rolling_window<i64, 3>) -> bool =>
+    ready_on_tick(selected_for_recording(take, w))
+
+/**
+The reader joins as 4 arrives and sees 2, 3 and 4. Only 5 enters
+the recording. On replay the window has one arrival and needs three.
+
+Rules:
+    TYPE-11, CTRL-13, CEVAL-3, CEVAL-4, TST-7, TST-16
+
+Status:
+    agreed
+*/
+test a_window_recording_omits_the_sample {
+    assert eval ready_when_seen(take: [false, _, _, true], w: [1, 2, 3, 4, 5]) ==
+        [_, _, _, true, true]
+    let ticks = eval selected_for_recording(take: [false, _, _, true], w: [1, 2, 3, 4, 5])
+    assert ticks == [_, _, _, _, 5]
+    assert eval ready_on_tick(w: ticks) == [_, _, _, _, false]
+    assert eval selected_for_recording(
+        take: [0s: false, 3us: true],
+        w: [0s: 1, 1us: 2, 2us: 3, 3us: 4, 4us: 5],
+    ) == [4us: 5]
+}
+
+fn empty_book_again(step: i64) -> dict<i64, i64> {
+    when { return delta<dict<i64, i64>>() }
+}
+
+const fn one_empty_change(items: list<tuple<datetime, delta<dict<i64, i64>>>>) -> bool {
+    var count = 0
+    for item in items {
+        if item[0] != earliest_start { return false }
+        if item[1] != delta<dict<i64, i64>>() { return false }
+        count += 1
+    }
+    return count == 1
+}
+
+/**
+An empty delta makes an invalid dictionary valid and adds a tuple.
+Writing that delta again to the valid dictionary adds none.
+
+Rules:
+    CEVAL-4, CRUN-8, TIME-7, TST-5, TST-6, TST-7, TST-16
+
+Status:
+    agreed
+*/
+test a_recording_keeps_an_empty_delta {
+    let ticks = eval empty_book_again(step: [1, 2])
+    assert ticks == [delta<dict<i64, i64>>(), _]
+    assert ticks != []
+    assert one_empty_change(ticks)
+    assert eval empty_book_again(step: [0s: 1, 1us: 2]) == [0s: delta<dict<i64, i64>>()]
+}

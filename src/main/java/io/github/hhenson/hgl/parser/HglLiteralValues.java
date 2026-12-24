@@ -3,16 +3,18 @@ package io.github.hhenson.hgl.parser;
 import com.intellij.psi.tree.IElementType;
 import io.github.hhenson.hgl.psi.HglTypes;
 import java.math.BigInteger;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * The value rules of a literal token, read from its text alone: escapes and the end of a string
  * (LEX-2, LEX-15, LEX-24, LEX-25), the numeric domains (LEX-7, LEX-20, LEX-23), duration units
- * (LEX-13), tenor counts (LEX-28), calendar, clock and offset fields (LEX-11, LEX-19) and the form
- * of a zone name (LEX-12). The lexer settles a literal's shape; these are the compiler's checks of
- * its value (hgl_lexer {@code literal.rs} and the lexer's string reading), and a text the lexer
- * did not take as a literal of the kind has no problem here. Whether a zone exists is a provider
- * check at run time and is not made.
+ * (LEX-13), tenor counts (LEX-28), calendar, clock and offset fields (LEX-11, LEX-19), the UTC
+ * instant that a written offset gives (LEX-19) and the form of a zone name (LEX-12). The lexer
+ * settles a literal's shape; these are the compiler's checks of its value (hgl_lexer
+ * {@code literal.rs} and the lexer's string reading), and a text the lexer did not take as a
+ * literal of the kind has no problem here. Whether a zone exists is a provider check at run time
+ * and is not made.
  */
 public final class HglLiteralValues {
 
@@ -306,10 +308,10 @@ public final class HglLiteralValues {
             if (problem == null && fields.eat('T')) {
                 problem = fields.time();
                 char next = fields.peek(0);
-                if (problem == null && (next == 'Z' || next == '+' || next == '-')) {
-                    problem = fields.offset();
-                }
+                boolean offset = next == 'Z' || next == '+' || next == '-';
+                if (problem == null && offset) problem = fields.offset();
                 if (problem == null && fields.peek(0) == '[') problem = fields.zone();
+                if (problem == null && offset && !fields.malformed) problem = fields.instantRange();
             }
         } else {
             problem = fields.time();
@@ -324,6 +326,7 @@ public final class HglLiteralValues {
         final String text;
         int at;
         boolean malformed;
+        int year, month, day, hour, minute, offsetMinutes;
 
         Fields(String text) {
             this.text = text;
@@ -359,11 +362,11 @@ public final class HglLiteralValues {
 
         String date() {
             int start = at;
-            int year = number(4);
+            year = number(4);
             expect('-');
-            int month = number(2);
+            month = number(2);
             expect('-');
-            int day = number(2);
+            day = number(2);
             if (malformed) return null;
             String written = text.substring(start, at);
             if (year == 0) return "date `" + written + "` is outside the years 1 to 9999 (LEX-11)";
@@ -376,9 +379,9 @@ public final class HglLiteralValues {
 
         String time() {
             int start = at;
-            int hour = number(2);
+            hour = number(2);
             expect(':');
-            int minute = number(2);
+            minute = number(2);
             int second = 0;
             if (eat(':')) {
                 second = number(2);
@@ -400,12 +403,21 @@ public final class HglLiteralValues {
         String offset() {
             int start = at;
             if (eat('Z')) return null;
-            at++; // the sign
+            int sign = text.charAt(at++) == '-' ? -1 : 1;
             int hours = number(2);
             int minutes = eat(':') ? number(2) : 0;
             if (malformed) return null;
+            offsetMinutes = sign * (hours * 60 + minutes);
             return hours > 23 || minutes > 59
                 ? "offset `" + text.substring(start, at) + "` does not exist: hours are 00 to 23, minutes 00 to 59 (LEX-19)"
+                : null;
+        }
+
+        /** The instant of the fields read so far. An offset has no seconds, so they cannot change its year. */
+        String instantRange() {
+            int utcYear = LocalDateTime.of(year, month, day, hour, minute).minusMinutes(offsetMinutes).getYear();
+            return utcYear < 1 || utcYear > 9999
+                ? "the UTC instant of `" + text + "` is outside the years 1 to 9999 (LEX-19)"
                 : null;
         }
 

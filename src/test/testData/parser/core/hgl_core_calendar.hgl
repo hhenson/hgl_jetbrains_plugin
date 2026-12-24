@@ -1,7 +1,7 @@
 module core part calendar
 
 # A date moved by a tenor, on a calendar and under a rolling rule (TEN-4
-# to TEN-8). Contract: spec/tenor-operations.md. The native parts are in
+# to TEN-8), and the weekday of a date (TEN-11, TEN-12). Contract: spec/tenor-operations.md. The native parts are in
 # hgl/native/tenors.hgl.
 
 /**
@@ -375,19 +375,200 @@ impl const fn sub_<R, C>(lhs: date, rhs: tenor, rolling_rule: R, calendar: C) ->
 impl const fn mul_(lhs: i64, rhs: tenor) -> tenor => mul_(rhs, lhs)
 
 # TEN-8: core's rolling rules, on any calendar. Each looks only the way
-# its rule needs: a calendar may have no business day the other way.
+# its rule needs: a calendar may have no business day the other way. The
+# member is read by its number, not by a `switch`, so no program candidate
+# of `eq_` on two `Rolling` redirects it (CTRL-6, GEN-5).
 impl const fn roll<C>(rolling_rule: Rolling, calendar: C, day: date) -> date
     requires business_day(C, date) -> bool {
-    switch rolling_rule {
-        case .following: return on_or_after(day, calendar)
-        case .preceding: return on_or_before(day, calendar)
-        case .modified_following:
-            let after = on_or_after(day, calendar)
-            if same_month(after, day) { return after }
-            return on_or_before(day, calendar)
-        case .modified_preceding:
-            let before = on_or_before(day, calendar)
-            if same_month(before, day) { return before }
-            return on_or_after(day, calendar)
+    let rule = rolling_number(rolling_rule)
+    if rule == rolling_number(Rolling.following) { return on_or_after(day, calendar) }
+    if rule == rolling_number(Rolling.preceding) { return on_or_before(day, calendar) }
+    if rule == rolling_number(Rolling.modified_following) {
+        let after = on_or_after(day, calendar)
+        if same_month(after, day) { return after }
+        return on_or_before(day, calendar)
     }
+    # The fourth member, modified_preceding.
+    let before = on_or_before(day, calendar)
+    if same_month(before, day) { return before }
+    return on_or_after(day, calendar)
+}
+
+/**
+The seven days of the week, numbered 1 to 7 from Monday, as ISO 8601 numbers them.
+
+`day_of_week` gives one. `convert<i64>` gives a member's number, and
+`DayOfWeek(7)` the member of a number.
+
+Examples:
+    ~~~hgl
+    assert day_of_week(@2024-02-29) == DayOfWeek.thursday
+    assert convert<i64>(DayOfWeek.monday) == 1
+    assert DayOfWeek(7) == DayOfWeek.sunday
+    ~~~
+
+Rules:
+    TEN-12, TYPE-7
+*/
+export enum DayOfWeek {
+    /**
+    Monday, number 1.
+
+    Examples:
+        ~~~hgl
+        assert day_of_week(@2024-02-26) == DayOfWeek.monday
+        ~~~
+
+    Rules:
+        TEN-12
+    */
+    monday = 1,
+    /**
+    Tuesday, number 2.
+
+    Examples:
+        ~~~hgl
+        assert day_of_week(@2024-02-27) == DayOfWeek.tuesday
+        ~~~
+
+    Rules:
+        TEN-12
+    */
+    tuesday,
+    /**
+    Wednesday, number 3.
+
+    Examples:
+        ~~~hgl
+        assert day_of_week(@2024-02-28) == DayOfWeek.wednesday
+        ~~~
+
+    Rules:
+        TEN-12
+    */
+    wednesday,
+    /**
+    Thursday, number 4.
+
+    Examples:
+        ~~~hgl
+        assert day_of_week(@2024-02-29) == DayOfWeek.thursday
+        ~~~
+
+    Rules:
+        TEN-12
+    */
+    thursday,
+    /**
+    Friday, number 5.
+
+    Examples:
+        ~~~hgl
+        assert day_of_week(@2024-03-01) == DayOfWeek.friday
+        ~~~
+
+    Rules:
+        TEN-12
+    */
+    friday,
+    /**
+    Saturday, number 6.
+
+    Examples:
+        ~~~hgl
+        assert day_of_week(@2024-03-02) == DayOfWeek.saturday
+        ~~~
+
+    Rules:
+        TEN-12
+    */
+    saturday,
+    /**
+    Sunday, number 7.
+
+    Examples:
+        ~~~hgl
+        assert day_of_week(@2024-03-03) == DayOfWeek.sunday
+        ~~~
+
+    Rules:
+        TEN-12
+    */
+    sunday,
+}
+
+/**
+The day of the week on which a date falls.
+
+| Operand | The date whose weekday is given |
+| --- | --- |
+| `date` | The date itself |
+| `civil_datetime` | The date as written |
+| `datetime` | The date in UTC, which can differ from the one written with an offset |
+
+A program gives a type of its own a candidate with `impl`.
+
+Type Args:
+    D: The operand's type. It is inferred.
+
+Args:
+    day: The date, or the value that holds one.
+
+Returns:
+    The weekday, a member of `DayOfWeek`.
+
+Ticks:
+    In a graph the weekday ticks each time the operand ticks, even when
+    the weekday is unchanged.
+
+Validity:
+    The operand, where it is a connection, needs a value.
+
+Examples:
+    ~~~hgl
+    assert day_of_week(@2024-02-29) == DayOfWeek.thursday
+    assert day_of_week(@2026-09-06T00:30) == DayOfWeek.sunday
+    ~~~
+
+    Half past midnight an hour ahead of UTC is still the day before in UTC:
+
+    ~~~hgl
+    assert day_of_week(@2026-09-06T00:30+01:00) == DayOfWeek.saturday
+    ~~~
+
+    In a graph, where two dates a week apart give two ticks:
+
+    ~~~hgl
+    fn weekday(day: date) -> DayOfWeek => day_of_week(day)
+
+    assert eval weekday(day: [@2024-02-29, _, @2024-03-07]) ==
+        [DayOfWeek.thursday, _, DayOfWeek.thursday]
+    ~~~
+
+    For a type of the program's own:
+
+    ~~~hgl no-run
+    struct Period {
+        last: date
+    }
+
+    impl const fn day_of_week(day: Period) -> DayOfWeek => day_of_week(day.last)
+    ~~~
+
+Rules:
+    TEN-11, TEN-12, GEN-4, GEN-5, FN-6, FN-11
+*/
+export operator day_of_week<D>(day: D) -> DayOfWeek
+
+# TEN-11: 1 January of year 1 is a Monday, and `//` and `%` round down. The
+# candidate for a `zoned_datetime` is still owed (hgl_core#744).
+impl const fn day_of_week(day: date) -> DayOfWeek =>
+    DayOfWeek(((day - @0001-01-01) // 24h) % 7 + 1)
+impl const fn day_of_week(day: datetime) -> DayOfWeek =>
+    DayOfWeek(((day - @0001-01-01T00:00Z) // 24h) % 7 + 1)
+# scripts/check_core_bodies.py reads each literal with a `T` as a `datetime`,
+# so this one has its type from a local.
+impl const fn day_of_week(day: civil_datetime) -> DayOfWeek {
+    let first: civil_datetime = @0001-01-01T00:00
+    return DayOfWeek(((day - first) // 24h) % 7 + 1)
 }

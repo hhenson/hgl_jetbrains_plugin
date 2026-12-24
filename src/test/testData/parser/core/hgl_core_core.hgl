@@ -8,8 +8,9 @@ module core
 # are in hgl/native/scalar_operators.hgl, the capabilities in
 # hgl/native/capabilities.hgl, the endpoint operations in
 # hgl/native/endpoints.hgl, the list operations in hgl/native/lists.hgl
-# and a tenor's in hgl/native/tenors.hgl. The calendar, the rolling rule
-# and the candidates that move a date are in hgl/core/calendar.hgl.
+# and a tenor's in hgl/native/tenors.hgl. The calendar, the rolling rule,
+# the candidates that move a date and the weekday are in
+# hgl/core/calendar.hgl.
 # The types in spec/services.md are in hgl/core/services.hgl and
 # hgl/native/services.hgl.
 
@@ -282,21 +283,22 @@ It is written `left +{invalid: .identity} right`, and `identity` is its
 only member. Without it a sum or a difference is lifted as any value
 operation is, and needs both operands valid. It takes two operands and a
 result of one type `T`, which has a value `add_(T, T) -> T`, or for `-` a
-value `sub_(T, T) -> T` and `neg_(T) -> T`; it converts nothing and
-invents no identity value. A call with the option whose operands and
-result are not all of one type is admitted by no candidate, and is
+value `sub_(T, T) -> T` and `neg_(T) -> T`. For operands of type `T?` or
+`atomic<T>` these are asked of `T`, and for a struct or a tuple of each part.
+It converts nothing and invents no identity value. A call with the option whose
+operands and result are not all of one type is admitted by no candidate, and is
 rejected with `operator.no_candidate`.
 
-| Valid operands | `+` | `-` |
+| Operands with a value | `+` | `-` |
 | --- | --- | --- |
 | Both | `lhs + rhs` | `lhs - rhs` |
 | The left only | `lhs` | `lhs` |
 | The right only | `rhs` | `-rhs` |
-| Neither | The output is invalidated | The output is invalidated |
+| Neither | Null where either is null, otherwise the output is invalidated | Null where either is null, otherwise the output is invalidated |
 
 An operand that is invalidated wakes the node; one that is silent keeps
-its value and wakes nothing. A valid zero, empty text, null or NaN is a
-value, not an invalid operand.
+its value and wakes nothing. A valid zero, empty text or NaN is a value. A
+null is none, and gives way to the other operand.
 
 Examples:
     With one operand valid the sum is that operand; without the option it
@@ -310,6 +312,16 @@ Examples:
     assert eval sum(left: [7, _, 9], right: [_, 2, _]) == [7, 9, 11]
     assert eval plain_sum(left: [7, _, 9], right: [_, 2, _]) == [_, 9, 11]
     assert eval difference(left: [_, 7], right: [2, _]) == [-2, 5]
+    ~~~
+
+    A null gives way as an operand that is not valid does. Two give null.
+
+    ~~~hgl
+    fn sum(left: i64?, right: i64?) -> i64? => left +{invalid: .identity} right
+    fn difference(left: i64?, right: i64?) -> i64? => left -{invalid: .identity} right
+
+    assert eval sum(left: [null, 1, null], right: [5, _, null]) == [5, 6, null]
+    assert eval difference(left: [null, 1, null], right: [5, _, null]) == [-5, -4, null]
     ~~~
 
     A null command invalidates a producer's output. Where neither operand
@@ -340,7 +352,10 @@ Rules:
 */
 export enum InvalidInputPolicy {
     /**
-    With one operand valid the result is that operand, negated where it is the right of a `-`, and with neither the output is invalidated.
+    Where one operand alone has a value the result is that operand, negated where it is the right of a `-`.
+
+    Where neither has one the result is null if either is null, and otherwise
+    the output is invalidated.
 
     Rules:
         OPS-9
@@ -349,7 +364,7 @@ export enum InvalidInputPolicy {
 }
 
 /**
-The level of a log record: what `log` takes, and what a logger's `level` drops records below.
+The level of a log record: what `log_message` takes, and the least a logger's `level` keeps.
 
 `log_debug`, `log_info`, `log_warning` and `log_error` each write a
 record at their level. `logger.level` is the logger's current level: a
@@ -362,7 +377,7 @@ Examples:
     fn noted(value: i64, const level: LogLevel) -> i64 {
         inject logger
         when {
-            log(logger, level, "seen")
+            log_message(logger, level, "seen")
             return value
         }
     }
@@ -514,9 +529,41 @@ Rules:
 export const latest_end: datetime = forever - smallest_step
 
 /**
+Write one record of `message` at `level`.
+
+`log_debug`, `log_info`, `log_warning` and `log_error` each call it at
+their level. It is called with the `Logger` of a node, in a hook of the
+node that injects it or in a `const fn` the node gives the logger to.
+
+Args:
+    logger: The logger the record is written to.
+    level: The record's level, a `LogLevel`: `.debug`, `.info`,
+        `.warning` or `.error`.
+    message: The record's text.
+
+Examples:
+    ~~~hgl
+    fn reported(value: i64) -> i64 {
+        inject logger
+        when {
+            log_message(logger, .warning, "value seen")
+            return value
+        }
+    }
+    assert eval reported(value: [3, _, 4]) == [3, _, 4]
+    ~~~
+
+Rules:
+    CAP-2, TIME-8
+*/
+export const fn log_message(logger: Logger, level: LogLevel, message: str) {
+    log(logger, level, message)
+}
+
+/**
 Write a record of `message` at the debug level.
 
-It is `log(logger, .debug, message)`. The record is dropped where
+It is `log_message(logger, .debug, message)`. The record is dropped where
 `.debug` is below the logger's `level`. A node calls it in its hooks,
 and a source in its body, with the logger it injects, and so does a
 `const fn` given that logger; a graph and a value function inject no
@@ -542,16 +589,17 @@ Rules:
     CAP-2, CAP-8, TIME-8, FN-9
 */
 export const fn log_debug(logger: Logger, message: str) {
-    log(logger, .debug, message)
+    log_message(logger, .debug, message)
 }
 
 /**
 Write a record of `message` at the info level.
 
-It is `log(logger, .info, message)`. The record is dropped where `.info`
-is below the logger's `level`. A node calls it in its hooks, and a
-source in its body, with the logger it injects, and so does a `const fn`
-given that logger; a graph and a value function inject no logger.
+It is `log_message(logger, .info, message)`. The record is dropped where
+`.info` is below the logger's `level`. A node calls it in its hooks, and
+a source in its body, with the logger it injects, and so does a
+`const fn` given that logger; a graph and a value function inject no
+logger.
 
 Args:
     logger: The logger the record is written to.
@@ -573,13 +621,13 @@ Rules:
     CAP-2, CAP-8, TIME-8, FN-9
 */
 export const fn log_info(logger: Logger, message: str) {
-    log(logger, .info, message)
+    log_message(logger, .info, message)
 }
 
 /**
 Write a record of `message` at the warning level.
 
-It is `log(logger, .warning, message)`. The record is dropped where
+It is `log_message(logger, .warning, message)`. The record is dropped where
 `.warning` is below the logger's `level`. A node calls it in its hooks,
 and a source in its body, with the logger it injects, and so does a
 `const fn` given that logger; a graph and a value function inject no
@@ -612,13 +660,13 @@ Rules:
     CAP-2, CAP-8, TIME-8, FN-9
 */
 export const fn log_warning(logger: Logger, message: str) {
-    log(logger, .warning, message)
+    log_message(logger, .warning, message)
 }
 
 /**
 Write a record of `message` at the error level.
 
-It is `log(logger, .error, message)`. The record is dropped where
+It is `log_message(logger, .error, message)`. The record is dropped where
 `.error` is below the logger's `level`. A node calls it in its hooks,
 and a source in its body, with the logger it injects, and so does a
 `const fn` given that logger; a graph and a value function inject no
@@ -644,7 +692,7 @@ Rules:
     CAP-2, CAP-8, TIME-8, FN-9
 */
 export const fn log_error(logger: Logger, message: str) {
-    log(logger, .error, message)
+    log_message(logger, .error, message)
 }
 
 # `replay` and `record` are a run's own (CEVAL-1, CRUN-8). They are not
@@ -661,10 +709,10 @@ fn replay<T>(const items: list<tuple<datetime, delta<T>>>) -> T {
     }
 }
 
-# Each publication of `input`, with its evaluation time, put in the store
-# under `key` at stop (CEVAL-4). The delta is read into a `result`: a
-# cycle in which a value only leaves a window of a duration has none, and
-# adds no tuple (END-3, END-9). A run wires one to its entry's result
+# Each delta of `input`, with its evaluation time, put in the store
+# under `key` at stop (CEVAL-4). A tick of a window with no delta gives
+# an `err` on the read and adds no tuple (END-3, END-9). An empty delta
+# gives an `ok` and adds one. A run wires one to its entry's result
 # under the run's key (CRUN-8).
 fn record<T>(input: T, const key: str) {
     state entries: list<tuple<datetime, delta<T>>> = []
@@ -716,8 +764,11 @@ Args:
 Options:
     - `tag`: a `str?`, null when none is given. A wake asked for under a
       tag replaces the pending wake of that tag, and
-      `un_schedule(scheduler, tag: name)` cancels it. A scheduler takes
-      it, and an alarm does not. Written
+      `un_schedule(scheduler, tag: name)` cancels it. Requests under
+      different tags for the same time stay separate. Requests without
+      a tag for the same time give one pending wake. Without a tag,
+      `un_schedule(scheduler)` cancels the earliest untagged wake, if any.
+      Only a scheduler takes a tag. Written
       `schedule(scheduler, 5s, tag: "poll")`.
     - `on_wall_clock`: a `bool`, false when none is given. In a run in
       real time `true` times the wake on the wall clock, `clock.now`. The
@@ -1229,9 +1280,11 @@ Options:
       `day +{rolling_rule: Rolling.modified_following} 3M`.
     - `invalid`: an `InvalidInputPolicy`, whose one member `.identity`
       lets the sum tick while only one operand has a value: that value
-      is the sum, and the sum is invalidated when neither has one. With
-      none given both need a value. It takes two operands of one type
-      `T` for which a value `T + T` gives a `T`. Written
+      is the sum. A null is no value. When neither has one the sum is null
+      where either is null, and otherwise is invalidated. With none given
+      both need a value. It takes two operands of one type `T` for which a
+      value `T + T` gives a `T`. For a `T?` and an `atomic<T>` that is
+      asked of `T`, and for a struct and a tuple of each part. Written
       `left +{invalid: .identity} right`. Only temporal candidates
       declare it: a value function, a node's body and value code reject
       it.
@@ -1244,22 +1297,45 @@ Raises:
       outside its type's range, or a tenor's count outside the `i64` range.
     - `tenor.mixed_units`: a tenor of business days added to one of months
       and days.
+    - `value.unset_read`: in a graph, an operand that is a growing list with
+      a gap, where its element type has no value for one, as `i64` has none.
+      With `.identity`, also a part that is one.
 
 Ticks:
     In a graph the sum ticks each time an operand ticks while both have a
     value, even when the sum is unchanged. When an operand is invalidated
     the sum does not tick, and keeps its last value. With `.identity` the
     sum ticks each time an operand ticks or is invalidated while at least
-    one has a value: the sum of both, or the one value there is. When
-    neither has a value any more, the sum is invalidated. A connection
-    given to `calendar` ticks the sum as an operand does.
+    one is valid: the sum of both, the one value there is, or null where
+    there is none. When neither is valid any more, the sum is invalidated.
+    A connection given to `calendar` ticks the sum as an operand does.
+    A set, as the sum or as a part of it, ticks only where its members
+    change, and an empty list or dictionary that stays empty does not tick
+    (END-5).
 
 Validity:
     Each operand that is a connection needs a value; with `.identity` one
     is enough. A `calendar` given a connection needs a value too: there is
     no tick until it has one. An operand that is silent in a cycle gives
     its last value.
-    A zero, an empty text, a null or a NaN is a value.
+    With `.identity` a struct and a tuple are added part by part, to any
+    depth: a part that one operand alone has is that one's, and a part that
+    neither has is null in the sum where either is null, and otherwise has no
+    value there. Every part needs a `+`, and one that the whole type declares
+    is not called. Where a part's type has none, declare one for it, or one for
+    the whole type that takes the `invalid` option, or use an `atomic<T>`: it
+    is added whole, with the `+` of `T`.
+    A list, a set and a dictionary are each added whole, with their type's own
+    `+`. A `list<i64>` with a gap then fails with `value.unset_read`. An
+    operand that has parts left and a value in none of them, as a growing list
+    that shrinks until only gaps are left, has no value. An empty list or
+    dictionary is a value, and is added as any other.
+    Proposed (OPS-9): a fixed-size list is added whole, with the `+` the
+    program declares for it, and the sum waits while either list has only some
+    of its elements.
+    A zero, an empty text or a NaN is a value. A null is none, as an operand
+    and as a part, and gives way to the other side. One inside a list or a
+    dictionary is part of that collection.
 
 Examples:
     ~~~hgl
@@ -1354,6 +1430,49 @@ Examples:
         [[false, true], [true, true], [true, true], [true, false]]
     ~~~
 
+    With `.identity` a null gives way too, and an `atomic<T>` is added whole,
+    with the `+` of `T`.
+
+    ~~~hgl
+    struct Position {
+        symbol: str
+        qty: i64
+    }
+
+    impl const fn add_(lhs: Position, rhs: Position) -> Position =>
+        Position(symbol: lhs.symbol, qty: lhs.qty + rhs.qty)
+
+    fn total(left: i64?, right: i64?) -> i64? => left +{invalid: .identity} right
+
+    fn held(left: atomic<Position>, right: atomic<Position>) -> atomic<Position> =>
+        left +{invalid: .identity} right
+
+    assert eval total(left: [null, 1, null], right: [5, _, null]) == [5, 6, null]
+    assert eval held(
+        left: [Position(symbol: "AAPL", qty: 10), _],
+        right: [_, Position(symbol: "AAPL", qty: 5)]) ==
+        [Position(symbol: "AAPL", qty: 10), Position(symbol: "AAPL", qty: 15)]
+    ~~~
+
+    With `.identity`, a part that has not arrived takes the other side's.
+    Core does not add part by part yet (hgl_core#747).
+
+    ~~~hgl no-run
+    struct Fill {
+        bought: i64
+        sold: i64
+    }
+    fn filled(left: Fill, right: Fill) -> Fill => left +{invalid: .identity} right
+    fn pair_sum(left: tuple<i64, i64>, right: tuple<i64, i64>) -> tuple<i64, i64> =>
+        left +{invalid: .identity} right
+
+    assert eval filled(
+        left: [Fill(bought: 1, sold: 2), _],
+        right: [delta<Fill>(bought: 5), delta<Fill>(sold: 7)]) ==
+        [Fill(bought: 6, sold: 2), delta<Fill>(sold: 9)]
+    assert eval pair_sum(left: [(1, 2), _], right: [(5, null), (null, 7)]) == [(6, 2), (null, 9)]
+    ~~~
+
     Out of range, and mixed tenors:
 
     ~~~hgl
@@ -1364,7 +1483,7 @@ Examples:
 
 Rules:
     RED-7, GEN-9, NUM-1, NUM-2, NUM-8, OPS-1, OPS-9, OPS-10, TEN-1, TEN-2, TEN-4, TEN-5,
-    TEN-6, TEN-7, END-1, END-4, EXPR-10, FN-3, FN-6, FN-11, GEN-5, GEN-6
+    TEN-6, TEN-7, END-1, END-4, END-5, EXPR-10, FN-3, FN-6, FN-11, GEN-5, GEN-6
 */
 export operator add_<L, R, O>(lhs: L, rhs: R) -> O
     properties<i64> { associative, commutative, identity = 0 }
@@ -1426,10 +1545,12 @@ Options:
       `day -{rolling_rule: Rolling.preceding} 1M`.
     - `invalid`: an `InvalidInputPolicy`, whose one member `.identity`
       lets the difference tick while only one operand has a value: the
-      left value as it is, or the right value negated; the difference is
-      invalidated when neither has one. With none given both need a
-      value. It takes two operands of one type `T` for which a value
-      `T - T` and a value `-T` give a `T`. Written
+      left value as it is, or the right value negated. A null is no value.
+      When neither has one the difference is null where either is null, and
+      otherwise is invalidated. With none given both need a value. It takes
+      two operands of one type `T` for which a value `T - T` and a value
+      `-T` give a `T`. For a `T?` and an `atomic<T>` these are asked of `T`,
+      and for a struct and a tuple of each part. Written
       `left -{invalid: .identity} right`. Only temporal candidates
       declare it: a value function, a node's body and value code reject
       it.
@@ -1442,23 +1563,48 @@ Raises:
       outside its type's range, or a tenor's count outside the `i64` range.
     - `tenor.mixed_units`: a tenor of business days and one of months and
       days.
+    - `value.unset_read`: in a graph, an operand that is a growing list with
+      a gap, where its element type has no value for one, as `i64` has none.
+      With `.identity`, also a part that is one.
 
 Ticks:
     In a graph the difference ticks each time an operand ticks while both
     have a value, even when the difference is unchanged. When an operand
     is invalidated the difference does not tick, and keeps its last value.
     With `.identity` the difference ticks each time an operand ticks or is
-    invalidated while at least one has a value: the difference of both,
-    the left value, or the right value negated. When neither has a value
-    any more, the difference is invalidated. A connection given to
+    invalidated while at least one is valid: the difference of both, the left
+    value, the right value negated, or null where there is none. When neither
+    is valid any more, the difference is invalidated. A connection given to
     `calendar` ticks the difference as an operand does.
+    A set, as the difference or as a part of it, ticks only where its members
+    change, and an empty list or dictionary that stays empty does not tick
+    (END-5).
 
 Validity:
     Each operand that is a connection needs a value; with `.identity` one
     is enough. A `calendar` given a connection needs a value too: there is
     no tick until it has one. An operand that is silent in a cycle gives
     its last value.
-    A zero, an empty text, a null or a NaN is a value.
+    With `.identity` a struct and a tuple are subtracted part by part, to any
+    depth: a part that the left alone has is the left's, one that the right
+    alone has is the right's negated, and a part that neither has is null in
+    the difference where either is null, and otherwise has no value there.
+    Every part needs a `-` and a unary `-`, and those that the whole type
+    declares are not called. Where a part's type has none, declare them for it,
+    or a `-` for the whole type that takes the `invalid` option, or use an
+    `atomic<T>`: it is subtracted whole, with the `-` and the unary `-` of `T`.
+    A list, a set and a dictionary are each subtracted whole, with their type's
+    own `-` and unary `-`. A `list<i64>` with a gap then fails with
+    `value.unset_read`. An operand that has parts left and a value in none of
+    them, as a growing list that shrinks until only gaps are left, has no
+    value. An empty list or dictionary is a value, and is subtracted as any
+    other.
+    Proposed (OPS-9): a fixed-size list is subtracted whole, with the `-` and
+    the unary `-` the program declares for it, and the difference waits while
+    either list has only some of its elements.
+    A zero, an empty text or a NaN is a value. A null is none, as an operand
+    and as a part, and gives way to the other side. One inside a list or a
+    dictionary is part of that collection.
 
 Examples:
     ~~~hgl
@@ -1553,6 +1699,54 @@ Examples:
         [[false, true], [true, true], [true, true], [true, false]]
     ~~~
 
+    With `.identity` a null gives way too, and an `atomic<T>` is subtracted
+    whole, with the `-` and the unary `-` of `T`.
+
+    ~~~hgl
+    struct Position {
+        symbol: str
+        qty: i64
+    }
+
+    impl const fn sub_(lhs: Position, rhs: Position) -> Position =>
+        Position(symbol: lhs.symbol, qty: lhs.qty - rhs.qty)
+
+    impl const fn neg_(value: Position) -> Position =>
+        Position(symbol: value.symbol, qty: -value.qty)
+
+    fn change(left: i64?, right: i64?) -> i64? => left -{invalid: .identity} right
+
+    fn unsold(left: atomic<Position>, right: atomic<Position>) -> atomic<Position> =>
+        left -{invalid: .identity} right
+
+    assert eval change(left: [null, 1, null], right: [5, _, null]) == [-5, -4, null]
+    assert eval unsold(
+        left: [_, Position(symbol: "AAPL", qty: 10)],
+        right: [Position(symbol: "AAPL", qty: 4), _]) ==
+        [Position(symbol: "AAPL", qty: -4), Position(symbol: "AAPL", qty: 6)]
+    ~~~
+
+    With `.identity`, a part that has not arrived on the right leaves the
+    left's, and one that has not arrived on the left gives the right's
+    negated. Core does not subtract part by part yet (hgl_core#747).
+
+    ~~~hgl no-run
+    struct Fill {
+        bought: i64
+        sold: i64
+    }
+    fn remaining(left: Fill, right: Fill) -> Fill => left -{invalid: .identity} right
+    fn pair_difference(left: tuple<i64, i64>, right: tuple<i64, i64>) -> tuple<i64, i64> =>
+        left -{invalid: .identity} right
+
+    assert eval remaining(
+        left: [delta<Fill>(bought: 5), delta<Fill>(sold: 7)],
+        right: [Fill(bought: 1, sold: 2), _]) ==
+        [Fill(bought: 4, sold: -2), delta<Fill>(sold: 5)]
+    assert eval pair_difference(left: [(5, null), (null, 7)], right: [(1, 2), _]) ==
+        [(4, -2), (null, 5)]
+    ~~~
+
     Out of range, and mixed tenors:
 
     ~~~hgl
@@ -1563,7 +1757,7 @@ Examples:
 
 Rules:
     NUM-1, NUM-2, NUM-8, OPS-1, OPS-9, OPS-10, TEN-1, TEN-2, TEN-4, TEN-5,
-    TEN-6, TEN-7, END-1, END-4, EXPR-10, FN-3, FN-6, FN-11, GEN-5, GEN-6
+    TEN-6, TEN-7, END-1, END-4, END-5, EXPR-10, FN-3, FN-6, FN-11, GEN-5, GEN-6
 */
 export operator sub_<L, R, O>(lhs: L, rhs: R) -> O
 
@@ -2115,6 +2309,84 @@ Rules:
     FN-3, FN-6, FN-11, GEN-5
 */
 export operator neg_<T, O>(value: T) -> O
+
+/**
+The size of a value without its sign: `abs(-2.5)` is `2.5`.
+
+A value that is not below zero is given as it is, and one below zero is
+negated. The least `i64` and the least `duration` have no negation in
+range, so `abs` of either is an error; it never wraps.
+
+| Operand | Result |
+| --- | --- |
+| `i64` | `i64` |
+| `f64` | `f64`: `0.0` for `-0.0`, and NaN for NaN |
+| `duration` | `duration` |
+
+A `tenor` has no candidate. A program gives a type of its own one with
+`impl`. The option `abs` of `==` and `!=` is a tolerance written in
+braces and no call of this operator (`eq_`).
+
+Type Args:
+    T: The operand's type.
+    O: The result's type: for core's candidates, the operand's.
+
+Args:
+    value: The value whose size is asked.
+
+Returns:
+    The value, or its negation where it is below zero.
+
+Raises:
+    - `numeric.out_of_range`: the value is the least `i64` or the least
+      `duration`.
+
+Ticks:
+    In a graph the result ticks each time the operand ticks, even when
+    the result is unchanged.
+
+Validity:
+    The operand, where it is a connection, needs a value.
+
+Examples:
+    ~~~hgl
+    assert abs(-3) == 3
+    assert abs(-2.5) == 2.5
+    assert abs(-90s) == 90s
+    assert abs(4) == 4
+    ~~~
+
+    The least `i64` has no negation:
+
+    ~~~hgl
+    let smallest: i64 = -9223372036854775808
+    assert raises("numeric.out_of_range") { abs(smallest) }
+    ~~~
+
+    In a graph, where two values of one size give two ticks:
+
+    ~~~hgl
+    fn size(value: f64) -> f64 => abs(value)
+
+    assert eval size(value: [-1.5, _, 1.5]) == [1.5, _, 1.5]
+    ~~~
+
+    For a type of the program's own:
+
+    ~~~hgl no-run
+    struct Money {
+        amount: f64
+        currency: str
+    }
+
+    impl const fn abs(value: Money) -> Money =>
+        Money(amount: abs(value.amount), currency: value.currency)
+    ~~~
+
+Rules:
+    NUM-13, NUM-2, NUM-11, OPS-10, GEN-4, GEN-5, FN-6, FN-11
+*/
+export operator abs<T, O>(value: T) -> O
 
 /**
 Whether two values are equal: `a == b` is `eq_(a, b)`.
@@ -3195,8 +3467,11 @@ Ticks:
       an in-bounds constant `list<V, N>`, non-negative constant
       `list<V>`, or tuple index, and follows the selected child for a
       connection index or key, or a negative constant index on a growing
-      `list<V>`. An atomic projection lifts the value candidate and ticks
-      when an input ticks and is admitted.
+      `list<V>`. Changing the index from `0` to `-2` on a list of two
+      keeps the same position and gives no tick of its own. Keeping
+      `-1` as the list grows selects the new last position.
+    - An atomic projection lifts the value candidate and ticks when an
+      input ticks and is admitted.
 
 Validity:
     - A structural child connection is not valid where the key is not
@@ -3237,13 +3512,13 @@ export operator getitem_<C, K, V>(container: C, key: K) -> V
 /**
 Read a named field or member: `x.name` is `getattr_(x, "name")`.
 
-Core's read contract covers fields of a struct or an `error`, alongside
-candidates a program declares for a type with no member of its own, such
-as an enum. A struct's or an `error`'s dot binds core's candidate
-whatever is declared, a generic candidate included, or, of a hook's
-child, calls none (GEN-19c); a candidate declared outside core naming one
-of them as its first parameter's type rejects where declared (GEN-19,
-condition 6).
+Core supplies the fields of a struct or an `error` and the read-only
+date and clock properties. Those reads bind Core's candidate whatever
+a program declares, even a generic candidate. A hook's child calls none
+(GEN-19c). A candidate declared outside Core naming one of these types
+as its first parameter's type rejects where declared (GEN-19,
+condition 6). A program can supply a candidate for its own type with
+no members, such as an enum.
 The member name is a constant `str`. Written with one,
 `getattr_(x, "name")` is the read `x.name` and binds as it does (GEN-19b):
 of a structural connection's field it is the structural projection. An
@@ -3259,6 +3534,9 @@ first parameter's type rejects where declared (GEN-19c, condition 5).
 | Value | Member | Result |
 | --- | --- | --- |
 | Struct or `error` | Field name (`const str`) | That field's value |
+| `date` | `year`, `month`, `day` | An `i64`. Months and days start at 1 |
+| `time`, `zoned_time` | `hour`, `minute`, `second`, `microsecond` | An `i64`. Each part starts at 0 |
+| `civil_datetime`, `datetime`, `zoned_datetime` | Both sets of properties | An `i64` in local civil time, UTC or the value's own zone, respectively |
 | User type that is no struct, with `getattr_` | Constant `str` | What the selected candidate returns |
 
 Type Args:
@@ -3266,7 +3544,7 @@ Type Args:
     V: The type of the member returned.
 
 Args:
-    value: The struct, `error`, or user value read.
+    value: The struct, `error`, date or time value, or user value read.
     name: The constant member name.
 
 Returns:
@@ -3305,8 +3583,8 @@ Examples:
     ~~~
 
 Rules:
-    IDX-1, IDX-2, IDX-5, IDX-6, GEN-19, GEN-21, EXPR-7, FN-6, FN-11, FN-12,
-    LIFT-11
+    IDX-1, IDX-2, IDX-5, IDX-6, IDX-8, TYPE-2, GEN-19, GEN-20, GEN-21,
+    EXPR-7, FN-6, FN-11, FN-12, LIFT-11
 */
 export operator getattr_<S, V>(value: S, const name: str) -> V
 
@@ -3330,6 +3608,29 @@ impl const fn mul_(lhs: i64, rhs: str) -> str => mul_(rhs, lhs)
 # NUM-2, NUM-4, NUM-5, NUM-11: preserve the integer's type and tolerances.
 impl const fn eq_{abs: f64 = 0.0, rel: f64 = 0.0}(lhs: f64, rhs: i64) -> bool =>
     eq_{abs: abs, rel: rel}(rhs, lhs)
+
+# NUM-13: the sign is read from core's own `compare_` of numbers, not with `<`,
+# so no program candidate of `<` or `<=` redirects it (GEN-5).
+impl const fn abs(value: i64) -> i64 {
+    if below_zero(value) { return -value }
+    return value
+}
+# A zero is subtracted too, so `-0.0` gives `0.0`. A NaN is unordered. The
+# literal is an `i64`: core's `compare_` of an `f64` and an `i64` is concrete,
+# and that of two `f64` is generic, which a program's candidate outranks.
+impl const fn abs(value: f64) -> f64 {
+    let sign = cmp_outcome_number(compare_(value, 0))
+    if sign == cmp_outcome_number(CmpResult.less)
+        || sign == cmp_outcome_number(CmpResult.equivalent) {
+        return 0.0 - value
+    }
+    return value
+}
+# The sign is that of the count of microseconds.
+impl const fn abs(value: duration) -> duration {
+    if below_zero(value // 1us) { return -value }
+    return value
+}
 
 # OPS-12: `<=>` gives a type its order and its equality. Each Boolean
 # comparison of two types that have `<=>` reads its outcome, unless a more
@@ -3402,22 +3703,227 @@ impl const fn ne_(lhs: zoned_datetime, rhs: zoned_datetime, utc: bool = false) -
 
 # OPS-9: the required option keeps these candidates out of unconfigured calls.
 # The requirements name value operations; a runtime body calls those candidates.
+# Each operand binds its own type and the two must be equal. One `T` for both
+# would take a `P` beside a `P?`, or a struct beside one it inherits from,
+# widened to it (TYPE-14, TYPE-3). The compiler still reads a connection of a
+# `P?` as a P beside a P, whatever the condition (hgl-compiler#2157).
+#
+# A literal takes its type from the other operand only through one `T`, as in
+# `price +{invalid: .identity} 1` and `prices +{invalid: .identity} [1]`. So the
+# types `literal_operand` names have a candidate with one. None is a type
+# another widens to.
+#
+# `.identity` is the only `InvalidInputPolicy`, so no condition tests it.
+impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> L
+    requires L == R && same_operand(R) -> L && sum_unless_null(L, L) -> L =>
+    sum_of_present(lhs, rhs)
 impl fn add_<T, const invalid: InvalidInputPolicy>(lhs: T, rhs: T) -> T
-    requires invalid == .identity && add_(T, T) -> T {
+    requires literal_operand(T) && sum_unless_null(T, T) -> T =>
+    sum_of_present(lhs, rhs)
+
+impl fn sub_<L, R, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> L
+    requires L == R && same_operand(R) -> L
+        && difference_unless_null(L, L) -> L && negation_unless_null(L) -> L =>
+    difference_of_present(lhs, rhs)
+impl fn sub_<T, const invalid: InvalidInputPolicy>(lhs: T, rhs: T) -> T
+    requires literal_operand(T)
+        && difference_unless_null(T, T) -> T && negation_unless_null(T) -> T =>
+    difference_of_present(lhs, rhs)
+
+# An `atomic<T>` has no parts: it is there or it is not, and two that are there
+# are given to the operations of T.
+impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: atomic<L>, rhs: atomic<R>) -> atomic<L>
+    requires L == R && same_operand(R) -> L && sum_unless_null(L, L) -> L {
     inject out
-    when valid(lhs, rhs) { return add_(lhs, rhs) }
+    when valid(lhs, rhs) { return sum_unless_null(lhs, same_operand(rhs)) }
+    when valid(lhs) { return lhs }
+    when valid(rhs) { return same_operand(rhs) }
+    when valid([]) { invalidate(out) }
+}
+impl fn sub_<L, R, const invalid: InvalidInputPolicy>(lhs: atomic<L>, rhs: atomic<R>) -> atomic<L>
+    requires L == R && same_operand(R) -> L
+        && difference_unless_null(L, L) -> L && negation_unless_null(L) -> L {
+    inject out
+    when valid(lhs, rhs) { return difference_unless_null(lhs, same_operand(rhs)) }
+    when valid(lhs) { return lhs }
+    when valid(rhs) { return negation_unless_null(same_operand(rhs)) }
+    when valid([]) { invalidate(out) }
+}
+
+# A null is no value, so the operations of a `T?` are those of its T, and they
+# are never given a null. Those the program declares for the `T?` itself are not
+# called.
+operator sum_unless_null<T>(lhs: T, rhs: T) -> T
+
+impl const fn sum_unless_null<T>(lhs: T, rhs: T) -> T
+    requires !nullable_operand(T) -> T && add_(T, T) -> T =>
+    add_(lhs, rhs)
+impl const fn sum_unless_null<T>(lhs: T?, rhs: T?) -> T?
+    requires add_(T, T) -> T {
+    if lhs == null { return rhs }
+    if rhs == null { return lhs }
+    let left: T = lhs
+    let right: T = rhs
+    return add_(left, right)
+}
+
+operator difference_unless_null<T>(lhs: T, rhs: T) -> T
+
+impl const fn difference_unless_null<T>(lhs: T, rhs: T) -> T
+    requires !nullable_operand(T) -> T && sub_(T, T) -> T =>
+    sub_(lhs, rhs)
+impl const fn difference_unless_null<T>(lhs: T?, rhs: T?) -> T?
+    requires sub_(T, T) -> T && neg_(T) -> T {
+    if rhs == null { return lhs }
+    let right: T = rhs
+    if lhs == null { return neg_(right) }
+    let left: T = lhs
+    return sub_(left, right)
+}
+
+operator negation_unless_null<T>(value: T) -> T
+
+impl const fn negation_unless_null<T>(value: T) -> T
+    requires !nullable_operand(T) -> T && neg_(T) -> T =>
+    neg_(value)
+impl const fn negation_unless_null<T>(value: T?) -> T?
+    requires neg_(T) -> T {
+    if value == null { return null }
+    let present: T = value
+    return neg_(present)
+}
+
+# Named only in the requirements above. It holds for a `T?` alone: a T is
+# widened to its parameter, but the result is then no T.
+operator nullable_operand<T>(value: T) -> T
+
+impl const fn nullable_operand<T>(value: T?) -> T? => value
+
+# Named only in the requirements above: the types whose literals can need the
+# other operand's type.
+operator literal_operand<T>(value: T) -> bool
+
+impl const fn literal_operand(value: f64) -> bool => true
+impl const fn literal_operand<T>(value: list<T>) -> bool => true
+impl const fn literal_operand<K, V>(value: dict<K, V>) -> bool => true
+impl const fn literal_operand<...Ts>(value: tuple<...Ts>) -> bool => true
+
+# Gives a value of the right operand's type as the left's. The two are equal
+# wherever these candidates are selected, but a generic body has two names.
+operator same_operand<A, B>(value: A) -> B
+
+impl const fn same_operand<T>(value: T) -> T => value
+
+# A struct, a tuple or a fixed-size list is read whole only while it is all
+# valid, and a `T` can be one. A list's position read at an index worked out at
+# run time is checked there (TIME-1), and gives an `err` where it cannot be
+# read (ERR-14). So the first candidate takes every type, and an operand that
+# cannot be read whole is left out. OPS-9 takes a struct and a tuple part by
+# part, and these bodies do not yet (hgl_core#747).
+#
+# `valid` admits the whole read of the other candidates' types, but for a
+# nullable struct (hgl-compiler#1605). A growing list with a gap, or a
+# dictionary with a partly valid entry, still fails that read (TIME-1). The
+# hgraph target writes no list of sets, dictionaries, nullable structs or
+# results yet (hgl-compiler#1604, #2320).
+operator sum_of_present<L, R>(lhs: L, rhs: R) -> L
+
+impl fn sum_of_present<L, R>(lhs: L, rhs: R) -> L
+    requires same_operand(R) -> L && sum_unless_null(L, L) -> L {
+    let left: list<L, 1> = [lhs]
+    let right: list<R, 1> = [rhs]
+    return sum_of_readable(left, right, 0)
+}
+impl fn sum_of_present<T>(lhs: set<T>, rhs: set<T>) -> set<T>
+    requires sum_unless_null(set<T>, set<T>) -> set<T> =>
+    sum_of_valid(lhs, rhs)
+impl fn sum_of_present<K, V>(lhs: dict<K, V>, rhs: dict<K, V>) -> dict<K, V>
+    requires sum_unless_null(dict<K, V>, dict<K, V>) -> dict<K, V> =>
+    sum_of_valid(lhs, rhs)
+impl fn sum_of_present<T>(lhs: list<T>, rhs: list<T>) -> list<T>
+    requires sum_unless_null(list<T>, list<T>) -> list<T> =>
+    sum_of_valid(lhs, rhs)
+impl fn sum_of_present<T>(lhs: T?, rhs: T?) -> T?
+    requires sum_unless_null(T?, T?) -> T? =>
+    sum_of_valid(lhs, rhs)
+impl fn sum_of_present<T, E>(lhs: result<T, E>, rhs: result<T, E>) -> result<T, E>
+    requires sum_unless_null(result<T, E>, result<T, E>) -> result<T, E> =>
+    sum_of_valid(lhs, rhs)
+
+fn sum_of_valid<T>(lhs: T, rhs: T) -> T
+    requires sum_unless_null(T, T) -> T {
+    inject out
+    when valid(lhs, rhs) { return sum_unless_null(lhs, rhs) }
     when valid(lhs) { return lhs }
     when valid(rhs) { return rhs }
     when valid([]) { invalidate(out) }
 }
 
-impl fn sub_<T, const invalid: InvalidInputPolicy>(lhs: T, rhs: T) -> T
-    requires invalid == .identity && sub_(T, T) -> T && neg_(T) -> T {
+fn sum_of_readable<L, R>(left: list<L, 1>, right: list<R, 1>, const position: i64) -> L
+    requires same_operand(R) -> L && sum_unless_null(L, L) -> L {
     inject out
-    when valid(lhs, rhs) { return sub_(lhs, rhs) }
+    when valid([]) {
+        let lhs: result<L, error> = left[position]
+        let rhs: result<R, error> = right[position]
+        if is_ok(lhs) && is_ok(rhs) { return sum_unless_null(lhs.value, same_operand(rhs.value)) }
+        if is_ok(lhs) { return lhs.value }
+        if is_ok(rhs) { return same_operand(rhs.value) }
+        invalidate(out)
+    }
+}
+
+operator difference_of_present<L, R>(lhs: L, rhs: R) -> L
+
+impl fn difference_of_present<L, R>(lhs: L, rhs: R) -> L
+    requires same_operand(R) -> L
+        && difference_unless_null(L, L) -> L && negation_unless_null(L) -> L {
+    let left: list<L, 1> = [lhs]
+    let right: list<R, 1> = [rhs]
+    return difference_of_readable(left, right, 0)
+}
+impl fn difference_of_present<T>(lhs: set<T>, rhs: set<T>) -> set<T>
+    requires difference_unless_null(set<T>, set<T>) -> set<T>
+        && negation_unless_null(set<T>) -> set<T> =>
+    difference_of_valid(lhs, rhs)
+impl fn difference_of_present<K, V>(lhs: dict<K, V>, rhs: dict<K, V>) -> dict<K, V>
+    requires difference_unless_null(dict<K, V>, dict<K, V>) -> dict<K, V>
+        && negation_unless_null(dict<K, V>) -> dict<K, V> =>
+    difference_of_valid(lhs, rhs)
+impl fn difference_of_present<T>(lhs: list<T>, rhs: list<T>) -> list<T>
+    requires difference_unless_null(list<T>, list<T>) -> list<T>
+        && negation_unless_null(list<T>) -> list<T> =>
+    difference_of_valid(lhs, rhs)
+impl fn difference_of_present<T>(lhs: T?, rhs: T?) -> T?
+    requires difference_unless_null(T?, T?) -> T? && negation_unless_null(T?) -> T? =>
+    difference_of_valid(lhs, rhs)
+impl fn difference_of_present<T, E>(lhs: result<T, E>, rhs: result<T, E>) -> result<T, E>
+    requires difference_unless_null(result<T, E>, result<T, E>) -> result<T, E>
+        && negation_unless_null(result<T, E>) -> result<T, E> =>
+    difference_of_valid(lhs, rhs)
+
+fn difference_of_valid<T>(lhs: T, rhs: T) -> T
+    requires difference_unless_null(T, T) -> T && negation_unless_null(T) -> T {
+    inject out
+    when valid(lhs, rhs) { return difference_unless_null(lhs, rhs) }
     when valid(lhs) { return lhs }
-    when valid(rhs) { return neg_(rhs) }
+    when valid(rhs) { return negation_unless_null(rhs) }
     when valid([]) { invalidate(out) }
+}
+
+fn difference_of_readable<L, R>(left: list<L, 1>, right: list<R, 1>, const position: i64) -> L
+    requires same_operand(R) -> L
+        && difference_unless_null(L, L) -> L && negation_unless_null(L) -> L {
+    inject out
+    when valid([]) {
+        let lhs: result<L, error> = left[position]
+        let rhs: result<R, error> = right[position]
+        if is_ok(lhs) && is_ok(rhs) {
+            return difference_unless_null(lhs.value, same_operand(rhs.value))
+        }
+        if is_ok(lhs) { return lhs.value }
+        if is_ok(rhs) { return negation_unless_null(same_operand(rhs.value)) }
+        invalidate(out)
+    }
 }
 
 /**

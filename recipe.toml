@@ -18,27 +18,27 @@ env = { CXX = "g++-15" }
 [[git]]
 name = "compiler"
 repo = "hgl-compiler"
-rev = "b04b05e8f0ef2dce2fe5febd56e2fc5ba0e744a9"
+rev = "9533902d23705bcd8de1e48e5c4105c99ccb8bb4"
 
 [[git]]
 name = "core"
 repo = "hgl_core"
-rev = "9ca7aee956c5f01b2f82aac419956220b2faf2a6"
+rev = "22aec60103deca6b404009b714d6202c6f8de122"
 
 [[git]]
 name = "spec"
 repo = "hgl_spec"
-rev = "7c4a6f6de8846da6ddb0a84d76bbae7663e04bf6"
+rev = "1d946aa651ed8013abf96aa9f53bf07d9d23301c"
 
 [[git]]
 name = "core-spec"
 repo = "hgl_spec"
-rev = "0f94bf45bf999d446001b35a0554e112c4b0d3f9"
+rev = "51075fb6883564c88cbf2a044bd9c177db6334a9"
 
 [[git]]
 name = "hgraph"
 repo = "hgraph"
-rev = "d920dd2b313c6c44e782cc6f1a13cc845b8560c0"
+rev = "a7ec4a17eb7aacc05d8939b43bc509db56a177da"
 
 # The pinned compiler, its native SDK and the SDK's dependencies, for both test steps.
 # The SDK finds the dependencies beside it, so the three can move to another host.

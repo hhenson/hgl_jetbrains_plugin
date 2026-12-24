@@ -200,6 +200,15 @@ class HglSourceChecksTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
             "@2026-09-03T09:30+25:00[Europe/London]")
     }
 
+    /** LEX-19: a written offset gives the UTC instant, whose year is 1 to 9999. Without one there is no such check. */
+    fun testInstantRange() {
+        assertAccepted("@0001-01-01T01:00+01", "@0001-01-01T00:00Z", "@0001-01-01T00:00-23:59",
+            "@9999-12-31T22:59:59.999999-01", "@9999-12-31T23:59:59.999999Z", "@9999-12-31T23:59+23:59",
+            "@0001-01-01T00:00[Europe/London]", "@9999-12-31T23:59[America/New_York]", "@0001-01-01T00:00")
+        assertRejected("LEX-19", "@0001-01-01T00:59:59.999999+01", "@9999-12-31T23:00-01[UTC]", "@9999-12-31T23:00-01",
+            "@0001-01-01T00:00+00:01[Europe/London]", "@0001-01-01T23:58+23:59")
+    }
+
     fun testZoneNames() {
         assertAccepted("@[Europe/London]", "@[Etc/GMT+1]", "@[a.b/c-d/e_f]", "@[" + "a".repeat(255) + "]")
         assertRejected("LEX-12", "@[]", "@[/Europe]", "@[Europe/]", "@[Europe//London]", "@[.]", "@[Europe/../London]",

@@ -512,3 +512,179 @@ Status:
 test a_repeat_of_a_live_designation_does_not_wake_a_ref_follower {
     assert eval watched_live_reference(x: [1.0, _, 2.0], poke: [1, 2, 3]) == [true, _, _]
 }
+
+# 0 leaves the result alone, 1 designates a, and 2 clears the result.
+fn source_reference(sel: i64, a: f64) -> ref f64 {
+    inject out
+    when modified(sel) {
+        if sel == 1 { return a }
+        if sel == 2 { invalidate(out) }
+    }
+}
+
+fn reference_valid(sel: i64, ref value: f64) -> bool {
+    when modified(sel) { return valid(value) }
+}
+
+fn source_reference_valid(sel: i64, a: f64) -> bool =>
+    reference_valid(sel, source_reference(sel, a))
+
+fn held_reference_valid(sel: i64, a: f64) -> bool =>
+    reference_valid(sel, hold_reference(sel, source_reference(sel, a)))
+
+/**
+A result never written or cleared by `invalidate(out)` holds no reference.
+The last 0 leaves the live designation in place.
+
+Rules:
+    TIME-10, FN-16, END-4, END-10, END-11
+
+Status:
+    agreed
+*/
+test an_unwritten_or_cleared_result_holds_no_reference {
+    assert eval source_reference_valid(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [false, true, false, true, true]
+}
+
+/**
+Returning a parameter that holds no reference gives the empty designation.
+The relay writes it on the first and third cycles. Its follower sees a
+valid reference on both, just as it does for the live designation.
+
+Rules:
+    TIME-3, TIME-10, FN-16, END-10, END-11
+
+Status:
+    agreed
+*/
+test the_empty_designation_is_a_valid_reference {
+    assert eval held_reference_valid(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [true, true, true, true, true]
+}
+
+fn reference_modified(sel: i64, ref value: f64) -> bool {
+    when modified(sel) { return modified(value) }
+}
+
+fn source_reference_modified(sel: i64, a: f64) -> bool =>
+    reference_modified(sel, source_reference(sel, a))
+
+fn held_reference_modified(sel: i64, a: f64) -> bool =>
+    reference_modified(sel, hold_reference(sel, source_reference(sel, a)))
+
+/**
+Clearing a reference leaves it unmodified.
+The probe sees each designation of a, including the one after the clear.
+
+Rules:
+    TIME-3, TIME-10, FN-16, END-4, END-10, END-11
+
+Status:
+    agreed
+*/
+test invalidating_a_reference_does_not_satisfy_modified {
+    assert eval source_reference_modified(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [false, true, false, true, false]
+}
+
+/**
+The first empty designation and each change between empty and live satisfy
+`modified`. The relay repeats the live designation on the last cycle.
+
+Rules:
+    TIME-10, FN-16, END-10
+
+Status:
+    agreed
+*/
+test a_change_between_empty_and_live_modifies_the_reference {
+    assert eval held_reference_modified(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [true, true, true, true, false]
+}
+
+fn repeated_empty_reference(sel: i64, poke: i64, a: f64) -> bool =>
+    reference_modified(poke, hold_reference(poke, source_reference(sel, a)))
+
+/**
+Only the first of three empty designations satisfies `modified`.
+The source never writes. Each poke makes the relay return its parameter.
+
+Rules:
+    TIME-10, FN-16, END-10
+
+Status:
+    agreed
+*/
+test repeating_the_empty_designation_is_quiet {
+    assert eval repeated_empty_reference(sel: [0, 0, 0], poke: [0, 1, 2], a: [1.0, _, _]) ==
+        [true, false, false]
+}
+
+fn on_reference_change(ref value: f64) -> bool {
+    when modified(value) { return true }
+}
+
+fn guarded_source_activity(sel: i64, a: f64) -> bool =>
+    on_reference_change(source_reference(sel, a))
+
+fn source_activity(sel: i64, a: f64) -> bool =>
+    watch_reference(source_reference(sel, a))
+
+/**
+A handler guarded by `modified(value)` stays silent when the reference clears.
+Only the two live designations pass the guard.
+
+Rules:
+    TIME-3, TIME-10, FN-16, END-4, END-10, END-11
+
+Status:
+    agreed
+*/
+test a_reference_clear_does_not_run_the_modified_handler {
+    assert eval guarded_source_activity(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [_, true, _, true, _]
+}
+
+/**
+Clearing a live reference wakes its active follower once.
+The follower reports false on that wake and stays silent on a second clear.
+
+Rules:
+    TIME-3, TIME-10, FN-16, END-4, END-10, END-11
+
+Status:
+    agreed
+*/
+test clearing_a_reference_wakes_its_active_follower_once {
+    assert eval source_activity(sel: [1, 2, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [true, false, _, true, _]
+}
+
+fn reader_valid(sel: i64, value: f64?) -> bool {
+    when valid(sel) { return valid(value) }
+}
+
+fn source_reader_valid(sel: i64, a: f64) -> bool =>
+    reader_valid(sel, source_reference(sel, a))
+
+fn held_reader_valid(sel: i64, a: f64) -> bool =>
+    reader_valid(sel, hold_reference(sel, source_reference(sel, a)))
+
+/**
+An ordinary reader is invalid both with no reference and with the empty designation.
+The source holds no reference on the first and third cycles. The relay
+gives the empty designation on those same cycles.
+
+Rules:
+    TIME-10, FN-16, END-4, END-10, END-11
+
+Status:
+    agreed
+*/
+test an_ordinary_reader_is_invalid_for_absent_and_empty_references {
+    assert eval source_reader_valid(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [false, true, false, true, true]
+    assert eval held_reader_valid(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
+        [false, true, false, true, true]
+}

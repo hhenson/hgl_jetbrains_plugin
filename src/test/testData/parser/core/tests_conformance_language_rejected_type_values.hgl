@@ -165,11 +165,11 @@ struct Tagged<const Kind: Type> { value: i64 }
 const fn empty_items<T>() -> list<T> => []
 operator label_kind<A, R>(value: A) -> R
 impl const fn label_kind(value: list<i64>) -> bool {
-    assert false
+    let unreached = 1 // 0
     return true
 }
 impl const fn label_kind(value: list<str>) -> str {
-    assert false
+    let unreached = 1 // 0
     return "label"
 }
 const fn make_label<T>(item: T, n: i64) -> Tagged<type(label_kind(empty_items<T>()))>

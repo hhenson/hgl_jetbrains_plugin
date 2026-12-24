@@ -1,0 +1,94 @@
+module core_conformance part weekdays
+
+/**
+`day_of_week` of a date is its Gregorian weekday, from the first date to
+the last.
+
+Rules:
+    TEN-11
+
+Status:
+    agreed
+*/
+test a_date_has_its_weekday {
+    assert day_of_week(@2024-02-29) == DayOfWeek.thursday
+    assert day_of_week(@2026-02-28) == DayOfWeek.saturday
+    assert day_of_week(@0001-01-01) == DayOfWeek.monday
+    assert day_of_week(@9999-12-31) == DayOfWeek.friday
+}
+
+/**
+A `datetime` has the weekday of its date in UTC, and a `civil_datetime`
+that of the date as written, up to the last microsecond of the last date.
+
+Rules:
+    TEN-11, IDX-8
+
+Status:
+    agreed
+*/
+test a_date_with_a_time_has_its_weekday {
+    assert day_of_week(@2026-09-06T00:30+01:00) == DayOfWeek.saturday
+    assert day_of_week(@2026-09-06T00:30) == DayOfWeek.sunday
+    assert day_of_week(@0001-01-01T00:00Z) == DayOfWeek.monday
+    assert day_of_week(@0001-01-01T00:00) == DayOfWeek.monday
+    assert day_of_week(@9999-12-31T23:59:59.999999Z) == DayOfWeek.friday
+    assert day_of_week(@9999-12-31T23:59:59.999999) == DayOfWeek.friday
+}
+
+/**
+The members of `DayOfWeek` are numbered 1 to 7 from Monday.
+
+Rules:
+    TEN-12, TYPE-7
+
+Status:
+    agreed
+*/
+test weekdays_are_numbered_from_monday {
+    assert convert<i64>(DayOfWeek.monday) == 1
+    assert convert<i64>(DayOfWeek.tuesday) == 2
+    assert convert<i64>(DayOfWeek.wednesday) == 3
+    assert convert<i64>(DayOfWeek.thursday) == 4
+    assert convert<i64>(DayOfWeek.friday) == 5
+    assert convert<i64>(DayOfWeek.saturday) == 6
+    assert convert<i64>(DayOfWeek.sunday) == 7
+    assert DayOfWeek(7) == DayOfWeek.sunday
+    assert convert<i64>(day_of_week(@2024-02-29)) == 4
+}
+
+fn lifted_weekday(day: date) -> DayOfWeek => day_of_week(day)
+
+/**
+`day_of_week` lifted over a connection ticks each time the connection
+ticks, even with the same weekday.
+
+Rules:
+    TEN-11, FN-6
+
+Status:
+    agreed
+*/
+test lifted_weekday_ticks_with_its_operand {
+    assert eval lifted_weekday(day: [@2024-02-29, _, @2024-03-07]) ==
+        [DayOfWeek.thursday, _, DayOfWeek.thursday]
+}
+
+/**
+A program's candidate of `day_of_week` for a type of its own is the one a
+call with that type selects.
+
+Rules:
+    TEN-11, GEN-4, GEN-5
+
+Status:
+    agreed
+*/
+test day_of_week_takes_a_programs_own_type {
+    struct Period {
+        last: date
+    }
+    impl const fn day_of_week(day: Period) -> DayOfWeek => day_of_week(day.last)
+
+    assert day_of_week(Period(last: @2024-02-29)) == DayOfWeek.thursday
+}

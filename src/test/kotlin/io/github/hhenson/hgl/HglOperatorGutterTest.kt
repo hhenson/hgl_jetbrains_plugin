@@ -163,7 +163,7 @@ class HglOperatorGutterTest : HglEditorFixture() {
         val labels = choices.map(OperatorTargetRenderer::getElementText)
         assertContainsElements(labels, "native impl const fn add_(lhs: i64, rhs: f64) -> f64",
             "impl const fn add_(lhs: f64, rhs: i64) -> f64",
-            "impl fn add_<T, const invalid: InvalidInputPolicy>(lhs: T, rhs: T) -> T requires invalid == .identity && add_(T, T) -> T")
+            "impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> L requires L == R && same_operand(R) -> L && sum_unless_null(L, L) -> L")
         val nativeChoices = choices.filter { it.containingFile == native }
         assertNotEmpty(nativeChoices)
         assertTrue(nativeChoices.all { OperatorTargetRenderer.getContainerText(it).endsWith("native/scalar_operators.hgl") })

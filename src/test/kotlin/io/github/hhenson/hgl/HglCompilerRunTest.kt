@@ -9,8 +9,6 @@ import com.intellij.execution.process.ProcessOutput
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.openapi.components.service
-import com.intellij.openapi.externalSystem.service.project.manage.ExternalProjectsManagerImpl
-import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
@@ -39,7 +37,7 @@ import java.io.File
 import java.nio.file.Files
 
 /** Opt in with HGL_TEST_CLI and the native hgraph SDK. */
-class HglCompilerRunTest : HglEditorFixture() {
+class HglCompilerRunTest : HglImportFixture() {
     // A reused light project can refer to a previous test's deleted process working directory.
     private val descriptor = LightProjectDescriptor()
     override fun getProjectDescriptor() = descriptor
@@ -420,8 +418,7 @@ class HglCompilerRunTest : HglEditorFixture() {
         val expected = setOf("mod-hello.cpp", "app-hello-main.cpp")
         assertTrue(units.toString(), units.containsAll(expected))
         project.getService(HglCompilationDatabaseImporter::class.java)?.let { importer ->
-            Registry.get("external.system.auto.import.disabled").setValue(false, testRootDisposable)
-            ExternalProjectsManagerImpl.getInstance(project).init()
+            enableImports()
             importer.load(database)
             PlatformTestUtil.waitWithEventsDispatching("CLion did not import the starter's generated C++", {
                 val imported = importedCppFiles(project, database)

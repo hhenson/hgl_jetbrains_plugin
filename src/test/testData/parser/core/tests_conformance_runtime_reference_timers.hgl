@@ -65,3 +65,99 @@ test a_timer_can_designate_an_ordinary_input {
     assert eval through_scheduler(input: [7, _, 9, _, 9]) == [_, 7, 9, _, 9]
     assert eval through_alarm(input: [7, _, 9, _, 9]) == [_, 7, 9, _, 9]
 }
+
+fn quote_after_open(send: bool, price: i64) -> ref i64 {
+    when modified(send) && send { return price }
+}
+
+fn opening_alarm(ref bid: i64, ref ask: i64) -> list<bool, 4> {
+    inject alarm
+    start { schedule(alarm, 0s) }
+    when scheduled() && modified([]) && valid([]) {
+        return [scheduled(), modified([]), modified(bid), modified(ask)]
+    }
+    when modified(bid) && valid([]) {
+        return [scheduled(), modified([]), modified(bid), modified(ask)]
+    }
+}
+
+fn active_bid(send: bool, price: i64) -> list<bool, 4> =>
+    opening_alarm(price, quote_after_open(send, price))
+
+fn passive_ask(send: bool, price: i64) -> list<bool, 4> =>
+    opening_alarm(quote_after_open(send, price), price)
+
+/**
+The first designation of an active reference takes precedence over a due alarm.
+The price has no value at the start. Its reference is already present.
+The four columns report `scheduled()`, `modified([])`, `modified(bid)` and
+`modified(ask)`. The reader subscribes only to the bid.
+
+Rules:
+    TIME-3, TIME-10, TIME-11, FN-16, END-5, END-10, CAP-5
+
+Status:
+    agreed
+*/
+test the_first_bid_reference_takes_the_alarm_cycle {
+    assert eval active_bid(send: [false, true, _], price: [_, 7, 8]) ==
+        [[false, false, true, false], _, _]
+}
+
+/**
+The alarm handler can see the first designation of a passive reference.
+Here the same price supplies the ask. The alarm runs first. The bid arrives
+at 1us and a price change at 2us leaves the reader silent.
+
+Rules:
+    TIME-3, TIME-10, TIME-11, FN-16, END-5, END-10, CAP-5
+
+Status:
+    agreed
+*/
+test the_first_ask_reference_leaves_the_alarm_due {
+    assert eval passive_ask(send: [false, true, _], price: [_, 7, 8]) ==
+        [[true, true, false, true], [false, false, true, false], _]
+}
+
+fn opening_scheduler(ref quote: i64) -> list<bool, 2> {
+    inject scheduler
+    start { schedule(scheduler, 0s) }
+    when scheduled() && modified([]) && valid([]) {
+        return [modified([]), modified(quote)]
+    }
+    when modified(quote) && valid([]) { return [false, true] }
+}
+
+/**
+The scheduler stays due when an active reference gets its first designation.
+The empty selection is true inside its handler. The reference is modified too.
+
+Rules:
+    TIME-3, TIME-9, TIME-10, FN-16, END-10, CAP-4
+
+Status:
+    agreed
+*/
+test the_first_designation_leaves_the_scheduler_due {
+    assert eval opening_scheduler(quote: [_, 7]) == [[true, true], _]
+}
+
+fn opening_probe(ref quote: i64, pulse: bool) -> bool {
+    when modified(pulse) && valid([]) { return modified(quote) }
+}
+
+/**
+A first visit after the start does not repeat a passive reference's first tick.
+The first price of 7 arrives at 1us. Both probes see a quiet reference then.
+
+Rules:
+    TIME-3, TIME-10, FN-16, END-5, END-10
+
+Status:
+    agreed
+*/
+test a_late_probe_sees_a_quiet_reference {
+    assert eval opening_probe(quote: [_, 7], pulse: [true, true]) == [true, false]
+    assert eval opening_probe(quote: [_, 7], pulse: [_, true]) == [_, false]
+}

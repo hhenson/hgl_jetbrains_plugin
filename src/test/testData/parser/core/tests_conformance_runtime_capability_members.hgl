@@ -33,13 +33,13 @@ fn logged_at_every_level(value: i64) -> i64 {
         log_info(logger, "info record")
         log_warning(logger, "warning record")
         log_error(logger, "error record")
-        log(logger, .info, "record at a given level")
+        log_message(logger, .info, "record at a given level")
         return value
     }
 }
 
 /**
-`log` and each `log_*` helper can be called from a node without changing what it publishes.
+`log_message` and each level's own function leave what a node publishes unchanged.
 A node calls each at every tick, including a repeated value. The trace holds the
 node's values alone: a record is no part of a run's result, and the log sink is
 not observable here, so what each record holds and whether the level filters it
@@ -66,7 +66,7 @@ fn logger_level_is_declared(value: i64) -> bool {
 fn logged_at_the_current_level(value: i64) -> i64 {
     inject logger
     when {
-        log(logger, logger.level, "record at the logger's level")
+        log_message(logger, logger.level, "record at the logger's level")
         return value
     }
 }
@@ -128,8 +128,8 @@ fn stamp_of_cycle(value: i64) -> datetime {
 
 const fn same_instant(first: datetime, second: datetime) -> bool => first == second
 
-fn nodes_agree_on_the_cycle(value: i64) -> bool =>
-    same_instant(stamp_of_cycle(value), stamp_of_cycle(value))
+fn nodes_agree_on_the_cycle(left: i64, right: i64) -> bool =>
+    same_instant(stamp_of_cycle(left), stamp_of_cycle(right))
 
 fn evaluation_time_in_start(value: i64) -> datetime {
     inject clock
@@ -140,8 +140,8 @@ fn evaluation_time_in_start(value: i64) -> datetime {
 
 /**
 The evaluation time is the logical time of the cycle, for every node in it.
-Two nodes of one cycle read one instant, which is the instant of that tick
-of the input. In `start` it is the run's start time.
+Nodes on distinct inputs read the same instant. The root reads the run's
+start time in `start` even when its first input arrives later.
 
 Rules:
     CAP-8, CRUN-2, TIME-8
@@ -151,12 +151,81 @@ Status:
 */
 test the_evaluation_time_is_one_instant_for_a_cycle {
     let opening = @2026-01-05T09:30:00Z
-    assert eval{start: opening} nodes_agree_on_the_cycle(value: [1, _, 2]) ==
+    assert eval{start: opening} nodes_agree_on_the_cycle(left: [1, _, 2], right: [3, _, 4]) ==
         [true, _, true]
     assert eval{start: opening} stamp_of_cycle(value: [1, _, 2]) ==
         [opening, _, opening + 2us]
     assert eval{start: opening} evaluation_time_in_start(value: [_, 1]) ==
         [_, opening]
+}
+
+fn branch_start(open: bool, value: i64) -> datetime {
+    if open { evaluation_time_in_start(value) }
+}
+
+fn time_after_start() -> datetime {
+    inject clock, scheduler
+    start { schedule(scheduler, 1us) }
+    when scheduled() { return clock.evaluation_time }
+}
+
+fn branch_wake(open: bool) -> datetime {
+    if open { time_after_start() }
+}
+
+/**
+Each time a branch opens, its child reads that cycle's time in `start`.
+The first trace reads the cached time on entry and re-entry. The second
+lets the branch stay open for a wake 1us after each start.
+
+Rules:
+    CAP-4, CAP-8, CTRL-2, TIME-8, TIME-9
+
+Status:
+    agreed
+*/
+test a_branch_times_its_wake_from_each_start {
+    let t = @2026-01-05T09:30:00Z
+    assert eval{start: t} branch_start(open: [false, _, true, false, true], value: [1]) ==
+        [_, _, t + 2us, _, t + 4us]
+    assert eval{start: t} branch_wake(open: [false, _, true, _, false, true]) ==
+        [_, _, _, t + 3us, _, _, t + 6us]
+}
+
+fn second_position_start(values: list<i64>) -> datetime =>
+    map(evaluation_time_in_start, values)[1]
+
+fn position_wake(value: i64) -> datetime {
+    inject clock, scheduler
+    start { schedule(scheduler, 1us) }
+    when scheduled() && valid([]) { return clock.evaluation_time }
+}
+
+fn second_position_wake(values: list<i64>) -> datetime =>
+    map(position_wake, values)[1]
+
+/**
+A mapped child starts when its position enters the list, even without a value.
+Position 1 appears at 2us. Clearing its value keeps the start time.
+Shrinking the list and growing it again starts a new child. In the
+second trace the first wake precedes the position's first value.
+
+Rules:
+    CAP-4, CAP-8, MAP-7, TIME-8, TIME-9
+
+Status:
+    agreed
+*/
+test a_position_times_its_wake_from_entry_into_the_list {
+    let t = @2026-01-05T09:30:00Z
+    assert eval{start: t} second_position_start(values: [
+        [1], _, delta<list<i64>>(size_modified: 2), [1, 2],
+        delta<list<i64>>(removed: {1,}), [1, 3], [1], [1, 4],
+    ]) == [_, _, _, t + 2us, _, t + 2us, _, t + 7us]
+    assert eval{start: t} second_position_wake(values: [
+        [1], _, delta<list<i64>>(size_modified: 2), _, [1, 2],
+        delta<list<i64>>(removed: {1,}), [1, 3], [1], [1, 4],
+    ]) == [_, _, _, t + 3us, _, _, _, _, _, t + 9us]
 }
 
 fn pending_wakes(value: i64) -> tuple<bool, datetime?> {
@@ -199,7 +268,11 @@ enum WakeChange { none, cancel_earliest, replace_tag, cancel_tag, reset_all }
 fn changed_wakes(const change: WakeChange) -> bool {
     inject scheduler
     start {
-        schedule(scheduler, 1us, tag: "early")
+        if change == .cancel_earliest {
+            schedule(scheduler, 1us)
+        } else {
+            schedule(scheduler, 1us, tag: "early")
+        }
         schedule(scheduler, 3us, tag: "late")
         if change == .cancel_earliest { un_schedule(scheduler) }
         if change == .replace_tag { schedule(scheduler, 2us, tag: "early") }
@@ -211,9 +284,10 @@ fn changed_wakes(const change: WakeChange) -> bool {
 
 /**
 Each scheduler operation changes the pending wakes as the table says.
-Two wakes are asked for under two tags, at 1us and 3us from the start. An
-untagged `un_schedule` cancels the earliest. A tag asked for again replaces
-that tag's pending wake, and `un_schedule` with a tag cancels that tag's.
+Two wakes are asked for at 1us and 3us from the start. In the second
+run, the 1us wake has no tag and `un_schedule(scheduler)` cancels it.
+In the other runs both wakes have tags. Reusing a tag replaces its wake.
+Cancelling by tag leaves the other wake pending.
 `reset` cancels every wake.
 
 Rules:

@@ -114,15 +114,15 @@ test nested_descriptor_queries {
 # TYPE-18, UNIT-7: defaults and bodies see the same selected type.
 operator cold_sample<T, R>(x: T) -> R
 impl const fn cold_sample<T>(x: T) -> list<str, 2> {
-    assert false
+    let unreached = 1 // 0
     return ["a", "b"]
 }
 impl const fn cold_sample(x: list<str>) -> tuple<bool, bool> {
-    assert false
+    let unreached = 1 // 0
     return (true, false)
 }
 const fn cold_make<T>() -> list<T> {
-    assert false
+    let unreached = 1 // 0
     return []
 }
 const fn original<T>(x: T, tag: Type = type(cold_sample(cold_make<T>()))) -> str => format("{}", tag)
@@ -358,11 +358,11 @@ test reflected_field_layout {
 # field, parent and callable signatures. The selected body stays cold.
 operator label_kind<A, R>(value: A) -> R
 impl const fn label_kind(value: list<i64>) -> bool {
-    assert false
+    let unreached = 1 // 0
     return true
 }
 impl const fn label_kind(value: list<str>) -> str {
-    assert false
+    let unreached = 1 // 0
     return "label"
 }
 abstract struct KindLabelled<T> requires T in {i64, str} {

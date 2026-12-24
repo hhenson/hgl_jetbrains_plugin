@@ -94,6 +94,17 @@
           "documentation": null
         },
         {
+          "name": "filters",
+          "source": {
+            "module": "core",
+            "part": "filters",
+            "file": "<core>/core/filters.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
           "name": "formatting",
           "source": {
             "module": "core",
@@ -226,7 +237,7 @@
             "module": "core",
             "part": null,
             "file": "<core>/core/core.hgl",
-            "line": 422,
+            "line": 437,
             "column": 14
           },
           "documentation": {
@@ -342,35 +353,35 @@
                 "module": "core",
                 "part": "capabilities",
                 "file": "<core>/native/capabilities.hgl",
-                "line": 115,
+                "line": 124,
                 "column": 5
               },
               "documentation": {
-                "text": "The logical time shared by every node throughout the current cycle.\n\nIn `start` it is the run's start time. In `stop` it retains the last\ncycle's time. Each cycle advances by at least `smallest_step`.\n\nExamples:\n    In `start` the evaluation time is the run's start time. The node\n    keeps it in a `cache` and returns it at the input's first tick.\n\n    ~~~hgl\n    fn started_at(value: i64) -> datetime {\n        inject clock\n        cache first: datetime = never\n        start { first = clock.evaluation_time }\n        when { return first }\n    }\n\n    let t = @2026-01-05T09:30:00Z\n    assert eval{start: t} started_at(value: [_, 1]) == [_, t]\n    ~~~\n\nRules:\n    CAP-3, CAP-8, CRUN-3, TIME-8",
+                "text": "The logical time shared by every node throughout the current cycle.\n\nIn `start` it is the engine time of the cycle in which the graph\nstarts. The root starts with the run. A child that asks for a wake\nin `start` with `schedule(scheduler, 1us)` wakes 1us after that\ncycle's time. In `stop` the clock retains the last cycle's time.\nEach cycle advances by at least `smallest_step`.\n\nExamples:\n    The root caches the run's start time before the first input.\n    The branch caches a new time each time it opens.\n\n    ~~~hgl\n    fn started_at(value: i64) -> datetime {\n        inject clock\n        cache first: datetime = never\n        start { first = clock.evaluation_time }\n        when { return first }\n    }\n\n    fn started_when_open(open: bool, value: i64) -> datetime {\n        if open { started_at(value) }\n    }\n\n    let t = @2026-01-05T09:30:00Z\n    assert eval{start: t} started_at(value: [_, 1]) == [_, t]\n    assert eval{start: t} started_when_open(open: [false, _, true, false, true], value: [1]) ==\n        [_, _, t + 2us, _, t + 4us]\n    ~~~\n\nRules:\n    CAP-3, CAP-4, CAP-8, CRUN-3, CTRL-2, TIME-8",
                 "summary": "The logical time shared by every node throughout the current cycle.",
                 "sections": [
                   {
                     "heading": null,
                     "recognized": false,
-                    "text": "In `start` it is the run's start time. In `stop` it retains the last\ncycle's time. Each cycle advances by at least `smallest_step`.",
+                    "text": "In `start` it is the engine time of the cycle in which the graph\nstarts. The root starts with the run. A child that asks for a wake\nin `start` with `schedule(scheduler, 1us)` wakes 1us after that\ncycle's time. In `stop` the clock retains the last cycle's time.\nEach cycle advances by at least `smallest_step`.",
                     "entries": []
                   },
                   {
                     "heading": "Examples:",
                     "recognized": true,
-                    "text": "In `start` the evaluation time is the run's start time. The node\nkeeps it in a `cache` and returns it at the input's first tick.\n\n~~~hgl\nfn started_at(value: i64) -> datetime {\n    inject clock\n    cache first: datetime = never\n    start { first = clock.evaluation_time }\n    when { return first }\n}\n\nlet t = @2026-01-05T09:30:00Z\nassert eval{start: t} started_at(value: [_, 1]) == [_, t]\n~~~",
+                    "text": "The root caches the run's start time before the first input.\nThe branch caches a new time each time it opens.\n\n~~~hgl\nfn started_at(value: i64) -> datetime {\n    inject clock\n    cache first: datetime = never\n    start { first = clock.evaluation_time }\n    when { return first }\n}\n\nfn started_when_open(open: bool, value: i64) -> datetime {\n    if open { started_at(value) }\n}\n\nlet t = @2026-01-05T09:30:00Z\nassert eval{start: t} started_at(value: [_, 1]) == [_, t]\nassert eval{start: t} started_when_open(open: [false, _, true, false, true], value: [1]) ==\n    [_, _, t + 2us, _, t + 4us]\n~~~",
                     "entries": []
                   },
                   {
                     "heading": "Rules:",
                     "recognized": true,
-                    "text": "CAP-3, CAP-8, CRUN-3, TIME-8",
+                    "text": "CAP-3, CAP-4, CAP-8, CRUN-3, CTRL-2, TIME-8",
                     "entries": []
                   }
                 ],
                 "examples": [
                   {
-                    "code": "fn started_at(value: i64) -> datetime {\n    inject clock\n    cache first: datetime = never\n    start { first = clock.evaluation_time }\n    when { return first }\n}\n\nlet t = @2026-01-05T09:30:00Z\nassert eval{start: t} started_at(value: [_, 1]) == [_, t]\n",
+                    "code": "fn started_at(value: i64) -> datetime {\n    inject clock\n    cache first: datetime = never\n    start { first = clock.evaluation_time }\n    when { return first }\n}\n\nfn started_when_open(open: bool, value: i64) -> datetime {\n    if open { started_at(value) }\n}\n\nlet t = @2026-01-05T09:30:00Z\nassert eval{start: t} started_at(value: [_, 1]) == [_, t]\nassert eval{start: t} started_when_open(open: [false, _, true, false, true], value: [1]) ==\n    [_, _, t + 2us, _, t + 4us]\n",
                     "position": 1,
                     "runnable": true
                   }
@@ -401,7 +412,7 @@
                 "module": "core",
                 "part": "capabilities",
                 "file": "<core>/native/capabilities.hgl",
-                "line": 136,
+                "line": 145,
                 "column": 5
               },
               "documentation": {
@@ -460,7 +471,7 @@
                 "module": "core",
                 "part": "capabilities",
                 "file": "<core>/native/capabilities.hgl",
-                "line": 152,
+                "line": 161,
                 "column": 5
               },
               "documentation": {
@@ -513,7 +524,7 @@
                 "module": "core",
                 "part": "capabilities",
                 "file": "<core>/native/capabilities.hgl",
-                "line": 176,
+                "line": 185,
                 "column": 5
               },
               "documentation": {

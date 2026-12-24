@@ -1,0 +1,481 @@
+module conformance.runtime part window_samples
+
+# A published null marks a tick with no delta. Silence gives no result.
+fn sample_delta(w: rolling_window<i64, 3>) -> i64? {
+    when modified(w) { return delta_value(w) }
+}
+
+fn sample_values(w: rolling_window<i64, 3>) -> list<i64> {
+    when all_valid(w) { return w }
+}
+
+fn selected_window(open: bool, w: rolling_window<i64, 3>) -> rolling_window<i64, 3> {
+    if open { w }
+}
+
+fn selected_delta(open: bool, w: rolling_window<i64, 3>) -> i64? =>
+    sample_delta(selected_window(open, w))
+
+fn selected_values(open: bool, w: rolling_window<i64, 3>) -> list<i64> =>
+    sample_values(selected_window(open, w))
+
+/**
+An outside reader first sees a held window when the branch opens.
+If 4 arrives then, it is already in the sample. Only the next arrival
+gives this reader a delta.
+
+Rules:
+    CTRL-13, TYPE-11, END-3
+
+Status:
+    agreed
+*/
+test a_branch_result_samples_an_outer_window {
+    assert eval selected_delta(open: [false, _, _, true, _], w: [1, 2, 3, _, 4]) ==
+        [_, _, _, null, 4]
+    assert eval selected_values(open: [false, _, _, true, _], w: [1, 2, 3, _, 4]) ==
+        [_, _, _, [1, 2, 3], [2, 3, 4]]
+    assert eval selected_delta(open: [false, _, _, true, _], w: [1, 2, 3, 4, 5]) ==
+        [_, _, _, null, 5]
+    assert eval selected_values(open: [false, _, _, true, _], w: [1, 2, 3, 4, 5]) ==
+        [_, _, _, [2, 3, 4], [3, 4, 5]]
+}
+
+fn three_samples(x: i64) -> rolling_window<i64, 3> {
+    when { return x }
+}
+
+fn new_window(open: bool, x: i64) -> rolling_window<i64, 3> {
+    if open { three_samples(x) }
+}
+
+fn new_window_delta(open: bool, x: i64) -> i64? => sample_delta(new_window(open, x))
+
+/**
+A producer in the new branch makes its first arrival. Its reader sees
+the delta even before the window holds its minimum.
+
+Rules:
+    CTRL-2, TYPE-11, END-9
+
+Status:
+    agreed
+*/
+test a_fresh_child_window_gives_its_first_arrival {
+    assert eval new_window_delta(open: [false, _, _, true, _], x: [1, 2, 3, 4, 5]) ==
+        [_, _, _, 4, 5]
+}
+
+fn outer_window(member: i64, w: rolling_window<i64, 3>) -> rolling_window<i64, 3> => w
+
+fn member_delta(members: dict<i64, i64>, w: rolling_window<i64, 3>) -> i64? =>
+    sample_delta(map(outer_window, members, w)[1])
+
+fn member_values(members: dict<i64, i64>, w: rolling_window<i64, 3>) -> list<i64> =>
+    sample_values(map(outer_window, members, w)[1])
+
+/**
+The new member returns a window that was running before the member joined.
+The reader at key 1 ticks with no delta even when 4 arrives at the join.
+
+Rules:
+    CTRL-7, TYPE-11, END-3
+
+Status:
+    agreed
+*/
+test a_new_map_member_samples_an_outer_window {
+    assert eval member_delta(members: [{:}, _, _, {1: 7}, _], w: [1, 2, 3, _, 4]) ==
+        [_, _, _, null, 4]
+    assert eval member_values(members: [{:}, _, _, {1: 7}, _], w: [1, 2, 3, _, 4]) ==
+        [_, _, _, [1, 2, 3], [2, 3, 4]]
+    assert eval member_delta(members: [{:}, _, _, {1: 7}, _], w: [1, 2, 3, 4, 5]) ==
+        [_, _, _, null, 5]
+    assert eval member_values(members: [{:}, _, _, {1: 7}, _], w: [1, 2, 3, 4, 5]) ==
+        [_, _, _, [2, 3, 4], [3, 4, 5]]
+}
+
+fn keyed_window_delta(key: i64, ticks: dict<i64, i64>) -> i64? =>
+    sample_delta(map(three_samples, ticks)[key])
+
+fn keyed_window_values(key: i64, ticks: dict<i64, i64>) -> list<i64> =>
+    sample_values(map(three_samples, ticks)[key])
+
+/**
+Selection by a key samples a window that was already in the dictionary.
+Repeating the same key leaves the reader on the stream for the next tick.
+
+Rules:
+    TIME-10, TYPE-11, END-9
+
+Status:
+    agreed
+*/
+test a_key_selects_a_held_window {
+    assert eval keyed_window_delta(
+        key: [_, _, _, 1, 1], ticks: [{1: 1}, {1: 2}, {1: 3}, _, {1: 4}],
+    ) == [_, _, _, null, 4]
+    assert eval keyed_window_values(
+        key: [_, _, _, 1, 1], ticks: [{1: 1}, {1: 2}, {1: 3}, _, {1: 4}],
+    ) == [_, _, _, [1, 2, 3], [2, 3, 4]]
+    assert eval keyed_window_delta(
+        key: [_, _, _, 1, 1], ticks: [{1: 1}, {1: 2}, {1: 3}, {1: 4}, {1: 5}],
+    ) == [_, _, _, null, 5]
+    assert eval keyed_window_values(
+        key: [_, _, _, 1, 1], ticks: [{1: 1}, {1: 2}, {1: 3}, {1: 4}, {1: 5}],
+    ) == [_, _, _, [2, 3, 4], [3, 4, 5]]
+}
+
+struct WindowBox {
+    readings: rolling_window<i64, 3>
+}
+
+fn window_box(x: i64) -> WindowBox {
+    inject out
+    when { return delta<WindowBox>(readings: x) }
+}
+
+fn select_box(second: bool, a: WindowBox, b: WindowBox) -> ref WindowBox {
+    when modified(second) {
+        if second { return b }
+        return a
+    }
+}
+
+fn box_delta(second: bool, x: i64, y: i64) -> i64? =>
+    sample_delta(select_box(second, window_box(x), window_box(y)).readings)
+
+fn box_values(second: bool, x: i64, y: i64) -> list<i64> =>
+    sample_values(select_box(second, window_box(x), window_box(y)).readings)
+
+/**
+The reference changes between two live boxes. The ordinary reader of
+the field samples the second box's window on the fourth cycle.
+
+Rules:
+    TIME-10, FN-16, TYPE-11
+
+Status:
+    agreed
+*/
+test a_rebound_reference_samples_a_window_field {
+    assert eval box_delta(
+        second: [false, _, _, true, _], x: [10, 11, 12, _, _], y: [1, 2, 3, _, 4],
+    ) == [null, 11, 12, null, 4]
+    assert eval box_values(
+        second: [false, _, _, true, _], x: [10, 11, 12, _, _], y: [1, 2, 3, _, 4],
+    ) == [_, _, [10, 11, 12], [1, 2, 3], [2, 3, 4]]
+    assert eval box_delta(
+        second: [false, _, _, true, _], x: [10, 11, 12, _, _], y: [1, 2, 3, 4, 5],
+    ) == [null, 11, 12, null, 5]
+    assert eval box_values(
+        second: [false, _, _, true, _], x: [10, 11, 12, _, _], y: [1, 2, 3, 4, 5],
+    ) == [_, _, [10, 11, 12], [2, 3, 4], [3, 4, 5]]
+}
+
+fn first_at_fixed_key(ticks: dict<i64, i64>) -> i64? =>
+    sample_delta(map(three_samples, ticks)[1])
+
+fn first_in_result(d: dict<i64, rolling_window<i64, 3>>) -> i64? {
+    when modified(d) {
+        for key, item in delta_value(d).updated { return item }
+        return null
+    }
+}
+
+fn first_in_map(ticks: dict<i64, i64>) -> i64? =>
+    first_in_result(map(three_samples, ticks))
+
+/**
+A new reader samples even when the window receives its first value
+that cycle. A reader wired to the producer from the outset sees 4.
+A map whose child produces 4 has an update for the new key. A separate
+read selecting the entry for the first time samples its window.
+
+Rules:
+    TYPE-11, TIME-10, END-9
+
+Status:
+    agreed
+*/
+test sampling_can_coincide_with_the_first_value {
+    assert eval selected_delta(open: [false, _, true, _], w: [_, _, 4, 5]) ==
+        [_, _, null, 5]
+    assert eval sample_delta(w: [_, _, 4, 5]) == [_, _, 4, 5]
+    assert eval keyed_window_delta(key: [_, _, 1, _], ticks: [{:}, _, {1: 4}, {1: 5}]) ==
+        [_, _, null, 5]
+    assert eval first_at_fixed_key(ticks: [{:}, _, {1: 4}, {1: 5}]) == [_, _, null, 5]
+    assert eval first_in_map(ticks: [{:}, _, {1: 4}, {1: 5}]) == [null, _, 4, 5]
+}
+
+fn outer_in_map(members: dict<i64, i64>, w: rolling_window<i64, 3>) -> i64? =>
+    first_in_result(map(outer_window, members, w))
+
+/**
+The first cycle follows the same rule. A new child samples a valid
+outer window. A child present before its outer window's first value
+sees the arrival. A child producing its own window also gives the
+dictionary an arrival. First selection by key still samples.
+
+Rules:
+    CTRL-2, TYPE-11, END-9
+
+Status:
+    agreed
+*/
+test the_first_cycle_distinguishes_samples_from_arrivals {
+    assert eval selected_delta(open: [true, _], w: [4, 5]) == [null, 5]
+    assert eval member_delta(members: [{1: 7}, _], w: [4, 5]) == [null, 5]
+    assert eval outer_in_map(members: [{1: 7}, _, _], w: [_, 4, 5]) == [_, 4, 5]
+    assert eval first_in_map(ticks: [{1: 4}, {1: 5}]) == [4, 5]
+    assert eval first_at_fixed_key(ticks: [{1: 4}, {1: 5}]) == [null, 5]
+}
+
+/**
+A reader samples on returning to a key and when an entry appears
+under a held key. A repeat of the key alone is silent. After a
+removal either form of key samples the new entry.
+
+Rules:
+    TIME-10, TYPE-11, END-9
+
+Status:
+    agreed
+*/
+test returning_to_a_window_samples_it_again {
+    assert eval keyed_window_delta(
+        key: [1, 2, 1, 1, 1], ticks: [{1: 1, 2: 3}, _, {1: 4}, _, {1: 5}],
+    ) == [null, null, null, _, 5]
+    assert eval keyed_window_delta(
+        key: [1, _, _, _, _, _],
+        ticks: [{:}, {1: 4}, {1: 5}, delta<dict<i64, i64>>(removed: {1,}), {1: 8}, {1: 9}],
+    ) == [_, null, 5, _, null, 9]
+    assert eval first_at_fixed_key(
+        ticks: [{1: 4}, delta<dict<i64, i64>>(removed: {1,}), {1: 8}, {1: 9}],
+    ) == [null, _, null, 9]
+}
+
+fn third_window_delta(xs: list<i64>) -> i64? => sample_delta(map(three_samples, xs)[2])
+
+/**
+A reader at a constant index samples a window when its position
+appears, even when that position held a window before the list shrank.
+
+Rules:
+    GEN-21, TIME-10, TYPE-11
+
+Status:
+    agreed
+*/
+test a_window_in_a_growing_list_is_sampled_on_regrowth {
+    assert eval third_window_delta(
+        xs: [[1, 2], [1, 2, 4], [1, 2, 5], delta<list<i64>>(size_modified: 2), [1, 2, 8], [1, 2, 9]],
+    ) == [_, null, 5, _, null, 9]
+}
+
+fn box_change(box: WindowBox) -> i64? {
+    when modified(box) { return delta_value(box).readings }
+}
+
+fn selected_box_change(second: bool, x: i64, y: i64) -> i64? =>
+    box_change(select_box(second, window_box(x), window_box(y)))
+
+/**
+The reader of the whole struct ticks on each new designation.
+The field's slot in the struct delta is null then, even as 4 arrives.
+The field holds 2, 3 and 4 in that cycle.
+
+Rules:
+    TIME-10, TYPE-11, END-3
+
+Status:
+    agreed
+*/
+test a_struct_delta_omits_a_window_arrival_at_a_sample {
+    assert eval selected_box_change(
+        second: [false, _, _, true, _], x: [10, 11, 12, _, _], y: [1, 2, 3, 4, 5],
+    ) == [null, 11, 12, null, 5]
+}
+
+struct TaggedWindow {
+    tag: i64
+    readings: rolling_window<i64, 3>
+}
+
+fn tag_then_reading(x: i64) -> TaggedWindow {
+    when {
+        if x == 0 { return delta<TaggedWindow>(tag: 1) }
+        return delta<TaggedWindow>(readings: x)
+    }
+}
+
+fn tagged_change(box: TaggedWindow) -> i64? {
+    when modified(box) { return delta_value(box).readings }
+}
+
+fn seen_after_tag(x: i64) -> i64? => tagged_change(tag_then_reading(x))
+
+/**
+The struct is already valid through its tag. The window's first
+arrival gives its reader a delta before the window holds its minimum.
+
+Rules:
+    TYPE-11, END-3, END-9
+
+Status:
+    agreed
+*/
+test the_first_arrival_in_a_field_of_a_followed_struct_has_a_delta {
+    assert eval seen_after_tag(x: [0, 4, 5]) == [null, 4, 5]
+}
+
+struct TimedWindowBox {
+    readings: rolling_window<i64, 3us, 0s>
+}
+
+fn timed_box(x: i64) -> TimedWindowBox {
+    when { return delta<TimedWindowBox>(readings: x) }
+}
+
+fn time_box_delta(box: TimedWindowBox) -> i64? {
+    when modified(box) { return delta_value(box).readings }
+}
+
+fn time_box_removal(box: TimedWindowBox) -> str {
+    when modified(box) && valid(box.readings) {
+        return value_or_code(removed_value(box.readings))
+    }
+}
+
+fn seen_at_exit(x: i64) -> i64? => time_box_delta(timed_box(x))
+
+fn left_at_exit(x: i64) -> str => time_box_removal(timed_box(x))
+
+/**
+Each expiry wakes the reader of the struct. Its delta gives null
+for the window even though the window loses a value. The reader
+of that field sees each departure and the empty window stays valid.
+
+Rules:
+    TYPE-11, END-3, END-9
+
+Status:
+    agreed
+*/
+test a_window_field_loses_a_value_without_an_update {
+    assert eval seen_at_exit(x: [1, 2]) == [1, 2, _, _, null, null]
+    assert eval left_at_exit(x: [1, 2]) == ["value.unset_read", "value.unset_read", _, _, "1", "2"]
+}
+
+# Keep position 0 valid. Clear position 2 with -1 or drop it with -2.
+fn window_positions(t: i64) -> list<rolling_window<i64, 3>> {
+    when {
+        if t == 0 {
+            return delta<list<rolling_window<i64, 3>>>(updated: {0: 10}, size_modified: 3)
+        }
+        if t == -1 { return delta<list<rolling_window<i64, 3>>>(removed: {2,}) }
+        if t == -2 { return delta<list<rolling_window<i64, 3>>>(size_modified: 2) }
+        return delta<list<rolling_window<i64, 3>>>(updated: {2: t})
+    }
+}
+
+fn list_and_window(
+    xs: list<rolling_window<i64, 3>>, w: rolling_window<i64, 3>,
+) -> tuple<i64?, i64?, bool> {
+    when modified(xs) && valid([]) {
+        if !valid(w) { return (null, null, false) }
+        let arrived: i64? = delta_value(w)
+        for i, v in delta_value(xs).updated {
+            if i == 2 { return (v, arrived, modified(w)) }
+        }
+        return (null, arrived, modified(w))
+    }
+}
+
+fn compare_third(t: i64) -> tuple<i64?, i64?, bool> {
+    let xs = window_positions(t)
+    return list_and_window(xs, xs[2])
+}
+
+/**
+The list reports an update at 2 on each arrival. Its reader at 2 sees
+4 and 8 as arrivals because the position stays in bounds through a
+clear. After a shrink, 9 brings the position back. The reader ticks
+with a sample, then sees 10 arrive.
+
+Rules:
+    TIME-10, END-3, END-9
+
+Status:
+    agreed
+*/
+test clearing_a_position_preserves_its_designation_but_shrinking_can_end_it {
+    assert eval compare_third(t: [0, 4, -1, 8, -2, 9, 10]) == [
+        (null, null, false), (4, 4, true), (null, null, false), (8, 8, true),
+        (null, null, false), (9, null, true), (10, 10, true),
+    ]
+}
+
+fn two_windows(t: i64) -> list<rolling_window<i64, 3>, 2> {
+    when {
+        if t == 0 { return delta<list<rolling_window<i64, 3>, 2>>(updated: {1: 10}) }
+        if t == -1 { return delta<list<rolling_window<i64, 3>, 2>>(removed: {0,}) }
+        return delta<list<rolling_window<i64, 3>, 2>>(updated: {0: t, 1: 10 + t})
+    }
+}
+
+fn fixed_window_delta(t: i64, i: i64) -> i64? => sample_delta(two_windows(t)[i])
+
+fn last_window_delta(xs: list<i64>) -> i64? => sample_delta(map(three_samples, xs)[-1])
+
+/**
+A change of index need not select a different window. On a list of
+two, 0 and -2 select the first. A constant -1 can move to another
+window as a growing list changes size.
+
+Rules:
+    GEN-21, IDX-6, TIME-10
+
+Status:
+    agreed
+*/
+test a_sample_follows_a_change_of_position {
+    assert eval fixed_window_delta(t: [0, 4, -1, 8, 9], i: [0]) == [_, 4, _, 8, 9]
+    assert eval fixed_window_delta(t: [1, 2, 3, 4, 5], i: [0, -2, 1, -1, 1]) ==
+        [null, 2, null, 14, 15]
+    assert eval fixed_window_delta(t: [1, _, _, _, 5], i: [0, -2, 1, -1, 1]) ==
+        [null, _, null, _, 15]
+    assert eval last_window_delta(xs: [[1], [2], [3, 4], [5, 6], [7], [8]]) ==
+        [null, 2, null, 6, null, 8]
+}
+
+fn choose_tagged(second: bool, a: TaggedWindow, b: TaggedWindow) -> ref TaggedWindow {
+    when modified(second) {
+        if second { return b }
+        return a
+    }
+}
+
+fn followed_box(second: bool, x: i64, y: i64) -> i64? =>
+    tagged_change(choose_tagged(second, tag_then_reading(x), tag_then_reading(y)))
+
+fn followed_field(second: bool, x: i64, y: i64) -> i64? =>
+    sample_delta(choose_tagged(second, tag_then_reading(x), tag_then_reading(y)).readings)
+
+/**
+The first window receives 4 while the reader is already following
+its struct. The second receives 8 as the reader switches to it.
+Both the struct and its projected field report 4 and omit 8.
+
+Rules:
+    TYPE-11, TIME-10, END-9
+
+Status:
+    agreed
+*/
+test a_first_arrival_in_a_selected_field_depends_on_when_the_reader_switched {
+    assert eval followed_box(second: [false, _, true, _], x: [0, 4], y: [0, _, 8, 9]) ==
+        [null, 4, null, 9]
+    assert eval followed_field(second: [false, _, true, _], x: [0, 4], y: [0, _, 8, 9]) ==
+        [_, 4, null, 9]
+}
