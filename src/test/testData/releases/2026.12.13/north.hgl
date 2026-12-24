@@ -1,0 +1,6 @@
+module notes.north
+
+/** A listing of the north desk. */
+export struct Tag {
+    x: i64
+}

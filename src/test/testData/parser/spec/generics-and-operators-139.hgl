@@ -1,0 +1,8 @@
+enum Side { buy, sell }
+
+impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
+
+const fn bought(side: Side) -> bool => side.buy         # the candidate above
+
+impl const fn getattr_(value: Quote, const name: str) -> f64 => 0.0   # rejects where declared
+impl const fn getattr_(value: date, const name: str) -> i64 => 0      # rejects where declared

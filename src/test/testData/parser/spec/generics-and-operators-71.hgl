@@ -1,25 +1,25 @@
-module examples.generic_unrolled
+module examples.generic_no_result
 
-fn tagged<R, ...Ps, ...As, const key: str = "key">(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without key},
-) -> R {
-    let given = {for arg in arg_keys(Ps):
-        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
-    return f(...given)
+fn record(value: i64) {
 }
 
-fn labelled(key: str, price: f64) -> str => key
+fn plus_one(value: i64) -> i64 => value + 1
 
-fn numbered(key: i64, price: f64) -> f64 => price
+fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
 
-fn two(price: f64) -> str => tagged(labelled, price)
+fn returned<R>(f: fn(i64) -> R, a: i64) -> R { return f(a) }
 
-fn three(price: f64) -> f64 {
+fn counted(count: i64) -> i64 => through(plus_one, count)
+
+fn recorded(count: i64) {
+    through(record, count)
+}
+
+fn rejected(count: i64) {
     # expect-error(type, "type.mismatch")
-    return tagged(numbered, price)
+    returned(record, count)
 }
 
-test passes {
-    assert eval two(price: [1.5]) == ["fixed"]
+test gives_result {
+    assert eval counted(count: [1, 2]) == [2, 3]
 }

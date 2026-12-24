@@ -1,0 +1,25 @@
+module notes.sums
+
+const fn twice<T>(value: T) -> T requires add_(T, T) -> T => value + value
+
+/** Each of the two types has the `+` that `twice` requires. */
+const fn doubled<T>(value: T) -> T requires T in {i64, f64} => twice(value)
+
+const fn apply<T>(f: const fn(T, T) -> T, value: T) -> T => f(value, value)
+
+/** `add_` is chosen for the type of each call. */
+const fn applied<T>(value: T) -> T requires T in {i64, f64} => apply(add_, value)
+
+test each_type_is_added {
+    assert doubled(2) == 4
+    assert doubled(1.5) == 3.0
+    assert applied(2) == 4
+    assert applied(1.5) == 3.0
+}
+
+/** An even number of lots, fixed when the program is checked. */
+const fn paired<const lots: i64>() -> i64 requires lots % 2 == 0 => lots
+
+test an_even_number_is_taken {
+    assert paired<4>() == 4
+}

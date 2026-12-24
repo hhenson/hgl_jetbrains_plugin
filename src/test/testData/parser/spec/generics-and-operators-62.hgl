@@ -1,22 +1,33 @@
-module examples.generic_operator_use
+module examples.generic_declared
 
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+const fn total<N>(items: list<i64, N>) -> i64 {
+    var sum = 0
+    for i in 0..<N { sum += items[i] }
+    return sum
+}
 
-operator kind_of<V>(value: V) -> i64
+# expect-error(type, "type.mismatch")
+const fn keep<T>(a: T) -> i64 => a
 
-impl const fn kind_of(value: i64) -> i64 => 1
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+const fn either<T>(a: T, flag: bool) -> i64 {
+    if flag { return 1 }
+    # expect-error(type, "type.mismatch")
+    return a
+}
 
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+# expect-error(type, "type.mismatch")
+const fn given<X>() -> i64 => X
 
-# expect-error(operator, "operator.no_candidate")
-const fn bare_less<T>(a: T, b: T) -> bool => a < b
+fn between<const N: i64>(x: i64, const n: i64) -> i64 {
+    var sum = x
+    for i in n..<N { sum = sum + i }
+    return sum
+}
 
-# expect-error(operator, "operator.no_candidate")
-const fn bare_wrap<U>(value: U) -> i64 => kind_of(value)
+fn from_one(x: i64) -> i64 => between<3>(x, 1)
 
-test known_candidate {
-    assert less(1, 2)
-    assert wrap(7) == 1
-    assert wrap(true) == 2
+test declared {
+    let xs: list<i64, 3> = [1, 2, 3]
+    assert total(xs) == 6
+    assert eval from_one(x: [1]) == [4]
 }

@@ -1,0 +1,38 @@
+module notes.line
+
+/** The line to a venue: a symbol goes out, and prices come back. */
+channel venue(symbol: str) -> f64
+
+/** What the clients read. */
+export feed latest() -> f64
+
+fn later() -> bool { yield 1s: true }
+
+/** Starts to read after a second: each price that waits, or the newest alone. */
+export adaptor quoted{every: bool} serves latest {
+    latest = if later() {
+        if every { venue("VOD.L") } else { conflate(venue("VOD.L")) }
+    }
+}
+
+fn recorded() -> f64 {
+    yield 0s: 70.0
+    yield 1ms: 70.5
+    yield 1ms: 71.0
+}
+
+adaptor tape serves venue { venue = recorded() }
+
+fn prices() -> f64 => latest()
+
+test every_price_is_read {
+    bind quoted{every: true}
+    bind tape
+    assert eval prices() == [1s: 70.0, 1.000001s: 70.5, 1.000002s: 71.0]
+}
+
+test the_newest_is_read {
+    bind quoted{every: false}
+    bind tape
+    assert eval prices() == [1s: 71.0]
+}

@@ -1,19 +1,17 @@
-module examples.requirement_order
+module examples.generic_identity
 
-operator left<T>(value: T) -> str
-operator right<T>(value: T) -> str
-operator both<T>(value: T) -> str
+struct Scaled<const k: f64> { value: f64 }
 
-impl const fn left<T>(value: T) -> str requires !left(T) || T == i64 => "left"
-impl const fn right<T>(value: T) -> str requires T == i64 || !right(T) => "right"
-impl const fn both<T>(value: T) -> str requires !both(T) && T == i64 => "both"
+const fn reciprocal<const k: f64>() -> f64 => 1.0 / k
 
-test other_side_holds {
-    assert left(1) == "left"
-    assert right(1) == "right"
+const fn signed() -> f64 {
+    # expect-error(type, "type.mismatch")
+    let zero: Scaled<0.0> = Scaled<-0.0>(value: 1.0)
+    return zero.value
 }
 
-test other_side_does_not_hold {
-    # expect-error(operator, "operator.no_candidate")
-    assert both(1.5) == "both"
+test identity {
+    let one: Scaled<1> = Scaled<1.0>(value: 2.0)
+    assert one.value == 2.0
+    assert reciprocal<1>() == reciprocal<1.0>()
 }

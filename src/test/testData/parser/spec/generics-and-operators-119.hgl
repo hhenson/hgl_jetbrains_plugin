@@ -1,8 +1,19 @@
-operator bump<T>(var value: T, by: T)             # every candidate marks `value`
-impl const fn bump(var value: i64, by: i64) { value = value + by }
+module examples.requirement_order
 
-const fn twice<T>(var total: T, by: T)
-    requires bump(var T, T) {
-    bump(total, by)
-    bump(total, by)
+operator left<T>(value: T) -> str
+operator right<T>(value: T) -> str
+operator both<T>(value: T) -> str
+
+impl const fn left<T>(value: T) -> str requires !left(T) || T == i64 => "left"
+impl const fn right<T>(value: T) -> str requires T == i64 || !right(T) => "right"
+impl const fn both<T>(value: T) -> str requires !both(T) && T == i64 => "both"
+
+test other_side_holds {
+    assert left(1) == "left"
+    assert right(1) == "right"
+}
+
+test other_side_does_not_hold {
+    # expect-error(operator, "operator.no_candidate")
+    assert both(1.5) == "both"
 }

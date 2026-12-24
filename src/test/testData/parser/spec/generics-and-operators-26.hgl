@@ -1,29 +1,16 @@
-module examples.selection_fits
+module examples.selection_nullable_output
 
-abstract struct Shape {
-    name: str
-}
+operator half(value: i64) -> i64?
 
-struct Round : Shape {
-    radius: f64
-}
+impl const fn half(value: i64) -> i64? => if value % 2 == 0 { value // 2 } else { null }
 
-operator label<T>(value: T) -> str
+fn outcome(count: i64) -> result<i64?, error> => half(count)
 
-impl const fn label(value: i64?) -> str => "nullable"
-impl const fn label(value: Shape) -> str => "shape"
-impl const fn label(value: f64) -> str => "f64"
-impl const fn label<T, const N: i64>(value: list<T, N>) -> str => "sized list"
-
-test fits {
-    let n: i64 = 3
-    assert label(n) == "nullable"
-    assert label(Round(name: "r", radius: 1.0)) == "shape"
-    assert label(1.5) == "f64"
-    assert label([1, 2]) == "sized list"
-}
-
-test no_fit {
+fn required(count: i64) -> result<i64, error> {
     # expect-error(operator, "operator.no_candidate")
-    assert label("a") == "str"
+    return half(count)
+}
+
+test output {
+    assert eval outcome(count: [4, 3]) == [ok(2), ok(null)]
 }

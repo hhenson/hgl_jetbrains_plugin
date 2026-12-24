@@ -1,0 +1,39 @@
+module notes.desk
+
+/** What became of one order. */
+struct Fill {
+    symbol: str
+    lots: i64
+}
+
+/** Tells of the last fill of an order. */
+export publish filled(fill: Fill)
+
+/** The lots filled over every order. */
+export feed volume() -> i64
+
+/** The lots of the fills that every order holds now. */
+fn total(fills: dict<requestor_id, Fill>) -> i64 {
+    when modified(fills) {
+        var sum = 0
+        for client, fill in fills { sum += fill.lots }
+        return sum
+    }
+}
+
+/** The one who hears: `filled.fill` has a `Fill` for each client. */
+export adaptor blotter serves filled, volume { volume = total(filled.fill) }
+
+/** An order tells of its fill, and gives what every order has. */
+fn order(fill: Fill) -> i64 {
+    filled(fill)
+    return volume()
+}
+
+test a_fill_is_told_field_by_field {
+    bind blotter
+    assert eval order(fill: [
+        Fill(symbol: "VOD.L", lots: 30),
+        delta<Fill>(lots: 50),
+    ]) == [0, 30, 50]
+}

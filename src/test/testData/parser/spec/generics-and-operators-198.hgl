@@ -1,0 +1,8 @@
+struct OnlyInt { v: i64 }
+
+operator label<T>(value: T) -> str
+impl const fn label(value: OnlyInt) -> str => "only"
+
+const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+
+const fn plain(x: OnlyInt) -> str => text(x)

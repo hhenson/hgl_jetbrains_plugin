@@ -1,20 +1,33 @@
-module examples.composition_through
+module examples.assignment_candidates
 
-struct Quote {
-    bid: f64
-    ask: f64
-}
-
-fn rebid_through(price: f64, quote: Quote?) -> Quote? {
-    var next = quote
-    next.bid = price
+const fn changed(xs: list<i64>) -> list<i64> {
+    var next = xs
+    next[0] = 7
+    next = [next[0], 8]
     return next
 }
 
-fn bid_through(price: f64, quote: Quote?) -> f64 => rebid_through(price, quote).bid
+const fn keyed(d: dict<str, i64>) -> dict<str, i64> {
+    var next = d
+    next["b"] = 2
+    return next
+}
 
-test writes_through {
-    assert eval rebid_through(price: [5.0], quote: [Quote(bid: 1.0, ask: 3.0)]) == [Quote(bid: 5.0, ask: 3.0)]
-    assert eval bid_through(price: [5.0], quote: [null]) == [5.0]
-    assert eval rebid_through(price: [], quote: [null]) == [null]
+const fn paired(t: tuple<i64, str>) -> tuple<i64, str> {
+    var next = t
+    next[0] = 5
+    return next
+}
+
+fn replaced(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
+    var next = prices
+    next[1] = by
+    return next
+}
+
+test value_candidates {
+    assert changed([1, 2, 3]) == [7, 8]
+    let d: dict<str, i64> = ["a": 1]
+    assert keyed(d)["b"] == 2
+    assert paired((1, "a"))[0] == 5
 }

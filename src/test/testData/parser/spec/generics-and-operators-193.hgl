@@ -1,12 +1,27 @@
-export enum Zero { ieee, nan, error }
+module examples.candidate_parameter_types
 
-operator ratio<L, R, O>(lhs: L, rhs: R) -> O
+operator joined<...As>(args: ...As) -> str
 
-native impl fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
-    requires zero in {.ieee, .nan}
+impl const fn joined<...As>(args: ...As) -> str => "value"
 
-native impl fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> result<f64, error>
-    requires zero == .error
+impl fn joined<...As>(args: ...As) -> str => "graph"
 
-fn ratio_in<const z: Zero>(lhs: f64, rhs: f64) -> f64
-    requires z in {.ieee, .nan} => ratio(lhs, rhs, zero: z)
+operator rendered<...As>(args: ...As) -> str
+
+impl const fn rendered<...As>(args: ...As) -> str => "value"
+
+impl fn rendered<...As>{const require_valid: bool = true}(args: ...As) -> str => "graph"
+
+fn wired_joined(count: i64) -> str => joined(count, "a")
+
+fn scalar_joined() -> str => joined(1, "a")
+
+fn wired_rendered(count: i64) -> str => rendered(count, "a")
+
+test phase_preference {
+    assert joined(1, "a") == "value"
+    assert rendered(1, "a") == "value"
+    assert eval wired_joined(count: [1]) == ["graph"]
+    assert eval scalar_joined() == ["value"]
+    assert eval wired_rendered(count: [1]) == ["graph"]
+}

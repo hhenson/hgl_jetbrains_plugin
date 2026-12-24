@@ -1,45 +1,26 @@
-module examples.selection_output
+module examples.selection_var_mark
 
-operator parsed<T>(text: str) -> T
+operator bump<T>(value: T) -> i64
 
-impl const fn parsed(text: str) -> i64 => 7
-impl const fn parsed(text: str) -> str => text
+impl const fn bump(var value: i64) -> i64 {
+    value += 1
+    return 1
+}
+impl const fn bump<T>(value: T) -> i64 => 2
 
-operator checked(value: i64) -> result<i64, error>
-
-impl const fn checked(value: i64) -> result<i64, error> {
-    if value < 0 { return err(error(message: "negative")) }
-    return ok(value)
+test place {
+    var n = 5
+    bump(n)
+    assert n == 6
 }
 
-operator half(value: i64) -> i64?
-
-impl const fn half(value: i64) -> i64? => if value % 2 == 0 { value // 2 } else { null }
-
-operator scaled(value: i64) -> result<i64, error>
-
-impl const fn scaled(value: i64) -> i64 => value * 2
-
-test output {
-    let n: i64 = parsed("a")
-    let s: str = parsed("a")
-    let written = parsed<i64>("a")
-    assert n == 7
-    assert s == "a"
-    assert written == 7
-    let v: i64 = checked(3)
-    let m: i64? = checked(-3)
-    let r: result<i64, error> = checked(-3)
-    assert v == 3
-    assert m == null
-    assert is_err(r)
-    let h: i64 = half(4)
-    assert h == 2
-    let whole: result<i64, error> = scaled(2)
-    assert is_ok(whole)
+test literal_is_no_place {
+    # expect-error(type, "argument.place")
+    assert bump(5) == 1
 }
 
-test no_output {
-    # expect-error(operator, "operator.no_candidate")
-    let b: bool = parsed("a")
+test let_is_read_only {
+    let n = 5
+    # expect-error(name, "binding.immutable")
+    assert bump(n) == 1
 }

@@ -1,8 +1,8 @@
-struct Box<T> { value: T }
-const fn boxed() -> Box<i64> => Box<i64>(value: 7)
+module examples.tuple_specificity
 
-fn preserve<T, N>(items: list<T, N>) -> list<T, N> => items
+operator p<T>(value: T) -> str
+impl const fn p<...Ts>(value: tuple<...Ts>) -> str => "pack"
+impl const fn p<A, B>(value: tuple<A, B>) -> str => "pair"
 
-fn numeric<T>(value: T) -> T requires T in {i64, f64} { return value }
-
-const fn configuration<N>() -> bool requires type(N) in {i64, f64} { return true }
+test pair { assert p((1, "a")) == "pair" }
+test pack { assert p((1, "a", true)) == "pack" }

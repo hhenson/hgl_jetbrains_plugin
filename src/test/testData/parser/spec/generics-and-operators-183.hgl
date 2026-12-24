@@ -1,27 +1,37 @@
-module examples.candidate_parameter_types
+module examples.pack_expansion
 
-operator joined<...As>(args: ...As) -> str
+struct Pair<A, B> {
+    first: A
+    second: B
+}
 
-impl const fn joined<...As>(args: ...As) -> str => "value"
+struct Row<...Ts> {
+    cells: tuple<...Ts>
+}
 
-impl fn joined<...As>(args: ...As) -> str => "graph"
+struct Tagged<...Ts> {
+    cells: tuple<str, ...Ts>
+}
 
-operator rendered<...As>(args: ...As) -> str
+const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
 
-impl const fn rendered<...As>(args: ...As) -> str => "value"
+const fn row<...Ts>(value: tuple<...Ts>) -> Row<...Ts> => Row<...Ts>(cells: value)
 
-impl fn rendered<...As>{const require_valid: bool = true}(args: ...As) -> str => "graph"
+const fn pairs<...Ts{2}>(value: tuple<...Ts>) -> bool {
+    let pair: Pair<...Ts>? = null
+    return true
+}
 
-fn wired_joined(count: i64) -> str => joined(count, "a")
-
-fn scalar_joined() -> str => joined(1, "a")
-
-fn wired_rendered(count: i64) -> str => rendered(count, "a")
-
-test phase_preference {
-    assert joined(1, "a") == "value"
-    assert rendered(1, "a") == "value"
-    assert eval wired_joined(count: [1]) == ["graph"]
-    assert eval scalar_joined() == ["value"]
-    assert eval wired_rendered(count: [1]) == ["graph"]
+test expansion {
+    let same = echo((1, "a"))
+    let same_typed: tuple<i64, str> = same
+    let none = echo(())
+    let none_typed: tuple<> = none
+    let cells = row((1, "a"))
+    let cells_typed: Row<i64, str> = cells
+    let tagged = Tagged<i64, bool>(cells: ("n", 1, true))
+    assert same[1] == "a"
+    assert cells.cells[0] == 1
+    assert tagged.cells[2]
+    assert pairs((1, "a"))
 }

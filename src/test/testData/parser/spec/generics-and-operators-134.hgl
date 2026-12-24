@@ -1,37 +1,55 @@
-module examples.reads_through
+module examples.law_predicates
 
-struct Quote {
-    bid: f64
-    ask: f64
+operator plus<T>(a: T, b: T) -> T properties<i64> { associative, commutative }
+
+impl const fn plus(a: i64, b: i64) -> i64 => a + b
+
+impl const fn plus(a: f64, b: f64) -> f64 => a + b
+
+operator joined<T>(a: T, b: T) -> T properties<str> { associative }
+
+impl const fn joined(a: str, b: str) -> str => a + b
+
+const fn add(a: i64, b: i64) -> i64 => a + b
+
+const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
+    requires associative(f) => f(a, f(b, c))
+
+const fn swapped<T>(f: const fn(T, T) -> T, a: T, b: T) -> T
+    requires commutative(f) => f(b, a)
+
+operator paired<T>(f: const fn(T, T) -> T, a: T) -> T
+
+impl const fn paired<T>(f: const fn(T, T) -> T, a: T) -> T requires associative(f) => f(a, a)
+
+const fn plain() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return regrouped(add, 1, 2, 3)
 }
 
-impl const fn getitem_<C>(container: C, key: i64) -> i64 => 0
-impl const fn getattr_<C>(value: C, const name: str) -> f64 => 0.0
-
-const fn head(maybe: list<i64>?) -> i64 => maybe[0]
-
-const fn named(maybe: list<i64>?) -> i64 => getitem_(maybe, 0)
-
-const fn bid(maybe: Quote?) -> f64 => maybe.bid
-
-const fn parsed(text: str) -> result<list<i64>, error> {
-    if text == "" { return err(error(message: "empty")) }
-    return ok([4, 5])
+const fn anonymous() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return regrouped(fn(a, b) => a + b, 1, 2, 3)
 }
 
-const fn first(text: str) -> i64 => parsed(text)[0]
+const fn real() -> f64 {
+    # expect-error(constraint, "requires.unmet")
+    return regrouped(plus, 1.0, 2.0, 3.0)
+}
 
-fn live_bid(maybe: Quote?) -> f64 => maybe.bid
+const fn text() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return swapped(joined, "a", "b")
+}
 
-test reads_through {
-    let rows: list<i64>? = [7, 8]
-    let none: list<i64>? = null
-    let quote: Quote? = Quote(bid: 1.0, ask: 3.0)
-    assert head(rows) == 7
-    assert named(rows) == 7
-    assert bid(quote) == 1.0
-    assert first("4 5") == 4
-    assert raises("value.null") { let lost = head(none) }
-    assert raises("value.null") { let lost = named(none) }
-    assert eval live_bid(maybe: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+const fn unadmitted() -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return paired(add, 1)
+}
+
+test law_predicates {
+    assert regrouped(plus, 1, 2, 3) == 6
+    assert swapped(plus, 1, 2) == 3
+    assert regrouped(joined, "a", "b", "c") == "abc"
+    assert paired(plus, 2) == 4
 }

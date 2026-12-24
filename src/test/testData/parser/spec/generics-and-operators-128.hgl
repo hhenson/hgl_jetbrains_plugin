@@ -1,5 +1,45 @@
-struct Track { points: list<f64> }
+module examples.requirement_option
 
-impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
+enum Mode { fast, slow }
 
-const fn first(track: Track) -> f64 => track[0]         # the candidate above
+operator paced<T>(value: T) -> T
+
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
+
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .slow => value + 2
+
+const fn quick<T>(value: T) -> T
+    requires paced{mode: .fast}(T) -> T => paced{mode: .fast}(value)
+
+const fn chosen<T, const M: Mode>(value: T) -> T
+    requires paced{mode: M}(T) -> T => paced{mode: M}(value)
+
+fn total<T>(a: T, b: T) -> T
+    requires add_{invalid: .identity}(T, T) -> T => a +{invalid: .identity} b
+
+fn whole_total(a: i64, b: i64) -> i64 => total(a, b)
+
+const fn computed_total<T>(a: T, b: T) -> T
+    requires add_{invalid: .identity}(T, T) -> T => a +{invalid: .identity} b
+
+# expect-error(name, "argument.unknown")
+const fn misspelt<T>(value: T) -> T requires paced{mood: .fast}(T) -> T => value
+
+# expect-error(constraint, "requirement.operand")
+const fn kind_given<T>(value: T) -> T requires paced{mode: Mode}(T) -> T => value
+
+test options {
+    assert quick(1) == 2
+    assert chosen(1, M: .slow) == 3
+    assert eval whole_total(a: [1, _], b: [_, 2]) == [1, 3]
+}
+
+test option_not_met {
+    # expect-error(constraint, "requires.unmet")
+    assert quick("a") == "a"
+}
+
+test nodes_alone {
+    # expect-error(constraint, "requires.unmet")
+    assert computed_total(1, 2) == 3
+}

@@ -1,24 +1,80 @@
-module examples.requirement_value_candidates
+module examples.generic_argument_kinds
 
-operator tick<V>(value: V) -> V
+struct Box<T> { value: T }
 
-impl fn tick(value: i64) -> i64 {
-    when { return value }
+struct Row<T, ...Ts> { first: T }
+
+const limit: i64 = 2
+
+const fn count<T>(n: i64) -> list<T> => []
+
+# expect-error(type, "generic.argument_kind")
+instantiate count<limit>
+
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+const fn valued() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    return Box<3>(value: 7).value
 }
 
-impl const fn tick(value: f64) -> f64 => value
-
-operator pass<T>(a: T) -> T
-
-impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
-
-fn reals(x: f64) -> f64 => pass(x)
-
-fn wholes(n: i64) -> i64 {
-    # expect-error(operator, "operator.no_candidate")
-    return pass(n)
+const fn typed() -> f64 {
+    # expect-error(type, "generic.argument_kind")
+    return sized<f64, i64>(1.0)[0]
 }
 
-test value_candidate {
-    assert eval reals(x: [1.5]) == [1.5]
+const fn named() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let values = count<limit>(3)
+    return 1
+}
+
+const fn annotated() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let box: Box<limit> = Box(value: 7)
+    return box.value
+}
+
+const fn constructed() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    return Box<limit>(value: 7).value
+}
+
+const fn listed() -> i64 {
+    # expect-error(type, "type.not_a_type")
+    let values: list<limit> = []
+    return 1
+}
+
+const fn packed() -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let row: Row<i64, 3> = Row(first: 1)
+    return 1
+}
+
+const fn runtime(n: i64) -> f64 {
+    # expect-error(type, "generic.argument_constant")
+    return sized<f64, n>(1.0)[0]
+}
+
+const fn parameter(n: i64) -> i64 {
+    # expect-error(type, "generic.argument_kind")
+    let values = count<n>(3)
+    return 1
+}
+
+const fn local() -> i64 {
+    let x = 2
+    # expect-error(type, "generic.argument_kind")
+    return Box<x>(value: 7).value
+}
+
+const fn rowed() -> i64 {
+    let row: Row<i64, str, bool> = Row(first: 1)
+    return row.first
+}
+
+test generic_argument_kinds {
+    assert sized<f64, limit>(1.0)[1] == 1.0
+    assert sized<f64, 2>(1.0)[1] == 1.0
 }

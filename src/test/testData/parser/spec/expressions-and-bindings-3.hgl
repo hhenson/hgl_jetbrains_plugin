@@ -1,2 +1,97 @@
-operator make_set_<T>(members: ...T) -> set<T>
-operator make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V>
+module examples.is_test
+
+abstract struct Shape { name: str }
+
+abstract struct Flat : Shape { sides: i64 }
+
+struct Round : Shape { radius: f64 }
+
+struct Square : Flat { side: f64 }
+
+const fn area(shape: Shape) -> f64 {
+    if shape is Round { return 3.0 * shape.radius * shape.radius }
+    if shape is Square { return shape.side * shape.side }
+    return 0.0
+}
+
+const fn large(shape: Shape?) -> bool => shape is Round && shape.radius > 1.0
+
+const fn radius(shape: Shape) -> f64 {
+    if !(shape is Round) { return 0.0 }
+    return shape.radius
+}
+
+const fn sides(shape: Shape) -> i64 {
+    if !(shape is Flat) { return 0 }
+    var extra = 0
+    if shape is Square { if shape.side > 2.0 { extra = 1 } }
+    return shape.sides + extra
+}
+
+const fn only<S>(shape: Shape) -> S? requires S is Shape {
+    if shape is S { return shape }
+    return null
+}
+
+const fn size_of<T>(x: T) -> f64 {
+    if T is Round { return x.radius }
+    if T is Square { return x.side }
+    return 0.0
+}
+
+const fn title<T>(x: T) -> str requires T is Shape => x.name
+
+const fn shown<T>(x: T) -> str {
+    if T is Shape { return title(x) }
+    return ""
+}
+
+fn rounds(shape: atomic<Shape>) -> bool => shape is Round
+
+fn radii(shape: atomic<Shape>) -> f64 {
+    when {
+        if shape is Round { return shape.radius }
+    }
+}
+
+const fn counted(n: i64) -> bool {
+    # expect-error(type, "type.mismatch")
+    return n is Shape
+}
+
+const fn unproved(shape: Shape) -> f64 {
+    if shape is Flat { return 0.0 }
+    # expect-error(name, "member.unknown")
+    return shape.radius
+}
+
+fn entry_radius(shapes: list<Shape, 2>) -> f64 {
+    when all_valid(shapes[0]) {
+        let entry = shapes[0]
+        if entry is Round {
+            # expect-error(name, "member.unknown")
+            return entry.radius
+        }
+    }
+}
+
+test is_test {
+    let round = Round(name: "a", radius: 2.0)
+    let square = Square(name: "b", sides: 4, side: 3.0)
+    let shapes: list<Shape> = [round, square]
+    assert area(round) == 12.0
+    assert area(shapes[1]) == 9.0
+    assert large(round)
+    assert !large(null)
+    assert radius(square) == 0.0
+    assert sides(square) == 5
+    assert sides(round) == 0
+    assert only<Round>(round) != null
+    assert only<Flat>(round) == null
+    assert size_of(square) == 3.0
+    assert size_of(7) == 0.0
+    assert shown(round) == "a"
+    assert shown(7) == ""
+    assert eval rounds(shape: [round, square]) == [true, false]
+    assert eval radii(shape: [square, round]) == [_, 2.0]
+}

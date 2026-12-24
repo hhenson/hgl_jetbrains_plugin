@@ -1,45 +1,9 @@
-struct Quote { bid: f64 }
+const fn maybe(xs: list<i64>?) -> i64 => if xs == null { 0 } else { 1 }
 
-abstract struct Base { id: i64 }
+const fn open<T>(xs: list<T>?) -> i64 => if xs == null { 0 } else { 1 }
 
-struct Leaf : Base { size: i64 }
+const fn head(xs: list<i64>) -> i64 => xs[0]
 
-const Q: Quote = Quote(bid: 1.0)
+const fn given(xs: list<i64, 2>?) -> i64 => maybe(xs) + open(xs)
 
-const L: Leaf = Leaf(id: 1, size: 2)
-
-operator either<T>(value: T) -> i64
-
-impl fn either(value: Quote) -> i64 {
-    when valid(value.bid) { return 1 }
-}
-
-impl fn either(value: atomic<Quote>) -> i64 {
-    when { return 2 }
-}
-
-operator beside<T>(value: T) -> i64
-
-impl fn beside(value: Base) -> i64 {
-    when valid(value.id) { return 1 }
-}
-
-impl fn beside(value: atomic<Leaf>) -> i64 {
-    when { return 2 }
-}
-
-operator within<T>(value: T) -> i64
-
-impl fn within(value: atomic<Base>) -> i64 {
-    when { return 1 }
-}
-
-impl fn within(value: atomic<Leaf>) -> i64 {
-    when { return 2 }
-}
-
-fn as_it_is() -> i64 => either(Q)
-
-fn widened() -> i64 => beside(L)
-
-fn wired() -> i64 => within(L)
+const fn read(xs: list<i64, 2>?) -> i64 => head(xs)

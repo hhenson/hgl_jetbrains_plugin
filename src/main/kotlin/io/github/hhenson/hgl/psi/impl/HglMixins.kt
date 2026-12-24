@@ -7,6 +7,8 @@ import io.github.hhenson.hgl.psi.HglArgument
 import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglBindTarget
+import io.github.hhenson.hgl.psi.HglConstraintCall
+import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglInterfaceReference
 import io.github.hhenson.hgl.psi.HglMemberName
@@ -21,6 +23,7 @@ import io.github.hhenson.hgl.reference.HglModulePathReference
 import io.github.hhenson.hgl.reference.HglOptionLabelReference
 import io.github.hhenson.hgl.reference.HglQualifiedNameReference
 import io.github.hhenson.hgl.reference.HglQualifierReference
+import io.github.hhenson.hgl.reference.HglRequirementOptionReference
 import io.github.hhenson.hgl.reference.callArguments
 import io.github.hhenson.hgl.reference.fieldMemberReference
 
@@ -58,6 +61,12 @@ abstract class HglNamedArgumentMixin(node: ASTNode) : ASTWrapperPsiElement(node)
             HglCallLabelReference(this as HglNamedArgument, it, inBraces = false)
         }
         else -> null
+    }
+}
+
+abstract class HglConstraintOptionMixin(node: ASTNode) : ASTWrapperPsiElement(node) {
+    override fun getReference(): PsiReference? = (parent?.parent as? HglConstraintCall)?.let {
+        HglRequirementOptionReference(this as HglConstraintOption, it)
     }
 }
 

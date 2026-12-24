@@ -1,0 +1,13 @@
+module notes.quotes
+
+struct Quote {
+    bid: i64
+    ask: i64
+}
+
+/** The bid, or 0 where there is no quote. */
+fn bid_or_none(quote: Quote?) -> i64 => if quote != null { quote.bid } else { 0 }
+
+test no_quote_has_no_bid {
+    assert eval bid_or_none(quote: [Quote(bid: 70, ask: 71), null]) == [70, 0]
+}

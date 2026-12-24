@@ -1,23 +1,13 @@
-module examples.connection_selection
+module examples.selection_result_reads
 
-operator cost<A, B>(r: A, p: B) -> i64
-impl const fn cost(r: result<i64, error>, p: i64) -> i64 => 1
-impl const fn cost(r: i64?, p: i64?) -> i64 => 2
+operator sum3<A, B, C>(a: A, b: B, c: C) -> str
 
-fn wired(x: i64, p: i64?) -> i64 {
-    let r: result<i64, error> = ok(x)
-    return cost(r, p)
-}
+impl const fn sum3(a: i64, b: i64, c: result<i64, error>) -> str => "reads two"
+impl const fn sum3(a: result<i64, error>, b: result<i64, error>, c: i64) -> str => "reads one"
 
-fn read(x: i64, p: i64?) -> i64 {
-    when {
-        let r: result<i64, error> = ok(x)
-        return cost(r, p)
-    }
-}
+const fn checked(value: i64) -> result<i64, error> => ok(value)
 
-test choices {
-    assert eval wired([5, 7], [5, null]) == [2, 2]
-    assert eval read([5], [5]) == [1]
-    assert raises("value.null") { eval read([5], [null]) }
+test fewer_reads {
+    let r: result<i64, error> = checked(1)
+    assert sum3(r, r, r) == "reads one"
 }

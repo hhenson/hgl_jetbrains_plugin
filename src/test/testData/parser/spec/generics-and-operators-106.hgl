@@ -1,80 +1,39 @@
-module examples.generic_argument_kinds
+module examples.specificity_compared
 
-struct Box<T> { value: T }
+operator held<T>(value: T) -> str
 
-struct Row<T, ...Ts> { first: T }
-
-const limit: i64 = 2
-
-const fn count<T>(n: i64) -> list<T> => []
-
-# expect-error(type, "generic.argument_kind")
-instantiate count<limit>
-
-const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
-
-const fn valued() -> i64 {
-    # expect-error(type, "generic.argument_kind")
-    return Box<3>(value: 7).value
+impl fn held<T>(ref value: T) -> str {
+    when modified(value) { return "variable" }
 }
 
-const fn typed() -> f64 {
-    # expect-error(type, "generic.argument_kind")
-    return sized<f64, i64>(1.0)[0]
+impl fn held(value: f64) -> str {
+    when { return "f64" }
 }
 
-const fn named() -> i64 {
-    # expect-error(type, "generic.argument_kind")
-    let values = count<limit>(3)
+fn seen(price: f64) -> str => held(price)
+
+fn counted(count: i64) -> str => held(count)
+
+const fn same<T>(left: T, right: T) -> T => left
+
+operator matched<A, B>(a: A, b: B) -> str
+
+impl const fn matched<T>(a: T, b: T) -> str => "same"
+
+const fn later() -> i64 {
+    # expect-error(type, "type.mismatch")
+    let text = same(right: "a", left: 1)
     return 1
 }
 
-const fn annotated() -> i64 {
-    # expect-error(type, "generic.argument_kind")
-    let box: Box<limit> = Box(value: 7)
-    return box.value
+const fn unmatched() -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return matched(1, "a")
 }
 
-const fn constructed() -> i64 {
-    # expect-error(type, "generic.argument_kind")
-    return Box<limit>(value: 7).value
-}
-
-const fn listed() -> i64 {
-    # expect-error(type, "type.not_a_type")
-    let values: list<limit> = []
-    return 1
-}
-
-const fn packed() -> i64 {
-    # expect-error(type, "generic.argument_kind")
-    let row: Row<i64, 3> = Row(first: 1)
-    return 1
-}
-
-const fn runtime(n: i64) -> f64 {
-    # expect-error(type, "generic.argument_constant")
-    return sized<f64, n>(1.0)[0]
-}
-
-const fn parameter(n: i64) -> i64 {
-    # expect-error(type, "generic.argument_kind")
-    let values = count<n>(3)
-    return 1
-}
-
-const fn local() -> i64 {
-    let x = 2
-    # expect-error(type, "generic.argument_kind")
-    return Box<x>(value: 7).value
-}
-
-const fn rowed() -> i64 {
-    let row: Row<i64, str, bool> = Row(first: 1)
-    return row.first
-}
-
-test generic_argument_kinds {
-    assert sized<f64, limit>(1.0)[1] == 1.0
-    assert sized<f64, 2>(1.0)[1] == 1.0
+test specificity_compared {
+    assert eval seen(price: [1.0]) == ["f64"]
+    assert eval counted(count: [1]) == ["variable"]
+    assert same(right: 1, left: 2.0) == 2.0
+    assert matched(1, 2) == "same"
 }

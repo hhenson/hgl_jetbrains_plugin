@@ -121,6 +121,131 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         }
     }
 
+    /** GEN-16h: the labels in a requirement's braces are the options its operator's candidates declare. */
+    fun testRequirementOptionsCompleteInsertAndNavigate() {
+        val library = """
+            enum Mode { fast, exact }
+            operator paced<T>(x: T, limit: i64 = 1) -> T
+            impl const fn paced<const mode: Mode = .exact>(x: i64, limit: i64 = 1, strict: bool = false) -> i64 => x
+            impl const fn paced(x: f64, limit: i64 = 1, scale: f64 = 1.0) -> f64 => x
+        """.trimIndent() + "\n"
+        fun client(constraint: String) = library + "const fn f<T>(x: T) -> T requires $constraint => x"
+
+        val names = completions(client("paced{<caret>}(T) -> T"))
+        assertContainsElements(names, "limit", "mode", "strict", "scale")
+        assertDoesntContain(names, "x", "T", "i64")
+        val second = completions(client("paced{strict: bool, <caret>}(T) -> T"))
+        assertContainsElements(second, "limit", "mode")
+        assertDoesntContain(second, "strict", "scale")
+        assertDoesntContain(completions(client("paced{strict: <caret>}(T) -> T")), "limit", "mode", "scale")
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("paced{stri<caret>}(T) -> T"))
+        if (myFixture.completeBasic() != null) myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
+        myFixture.checkResult("module sample\n" + client("paced{strict: <caret>}(T) -> T"))
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("paced{mo<caret>de: .fast}(T) -> T"))
+        assertEquals("mode", (myFixture.elementAtCaret as HglGenericParameter).name)
+        myFixture.renameElementAtCaret("pace")
+        myFixture.checkResult("module sample\n" + client("paced{pace: .fast}(T) -> T").replace("const mode:", "const pace:"))
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("paced{x<caret>: i64}(T) -> T"))
+        assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset - 1)?.resolve())
+    }
+
+    /** GEN-16h: an option resolves to the candidates that answer; completion still offers those one more option would admit. */
+    fun testRequirementOptionResolvesOnlyWhereMandatoryOptionsAreWritten() {
+        fun client(signatures: String, constraint: String) =
+            "module sample\noperator p(x: i64) -> i64\n" + signatures.trimIndent() + "\nconst fn f() -> i64 requires $constraint => 1"
+        fun targets(source: String): List<HglNamedElement> {
+            myFixture.configureByText("sample.hgl", source)
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+            return reference.multiResolve(false).map { it.element as HglNamedElement }
+        }
+        val configured = """
+            impl const fn p{mode: bool}(x: i64) -> i64 => x
+            impl const fn p{mode: bool, limit: i64}(x: i64) -> i64 => x
+        """
+        assertEquals(listOf("{mode: bool}"), targets(client(configured, "p{mo<caret>de: bool}(i64)")).map { it.parent.text })
+        assertEquals(listOf("{mode: bool, limit: i64}"),
+            targets(client(configured, "p{mo<caret>de: bool, limit: i64}(i64)")).map { it.parent.text })
+        myFixture.configureByText("sample.hgl", client(configured, "p{mode: bool, <caret>}(i64)"))
+        if (myFixture.completeBasic() != null) assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "limit")
+        else assertTrue(myFixture.file.text.contains("limit: }"))
+
+        // An input past the types given is mandatory too, and so is a value that no type can supply.
+        val trailing = """
+            impl const fn p(x: i64, mode: bool) -> i64 => x
+            impl const fn p(x: i64, mode: bool, limit: i64) -> i64 => x
+            impl const fn p<const size: i64>(x: i64, mode: bool) -> i64 => x
+        """
+        assertSize(1, targets(client(trailing, "p{mo<caret>de: bool}(i64)")))
+        assertSize(1, targets(client(trailing, "p{mo<caret>de: bool, size: 1}(i64)")))
+    }
+
+    /** GEN-2/3c: only a type given or a positive conjunct binds a generic, so any other has to be written. */
+    fun testRequirementOptionResolvesOnlyWhereValueGenericsAreBound() {
+        fun targets(parameters: String, signature: String, requires: String, constraint: String): List<Boolean> {
+            myFixture.configureByText("sample.hgl", "module sample\noperator p(x: i64) -> i64\n" +
+                "impl const fn p{mode: bool}(x: i64) -> i64 => x\n" +
+                "impl const fn p<$parameters>{mode: bool}$signature requires $requires => x\n" +
+                "const fn f() -> i64 requires $constraint => 1")
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+            val candidates = reference.multiResolve(false).map { it.element!!.parentOfType<HglFunctionDecl>()!! }
+            return candidates.map { it.genericParameters != null }.sorted()
+        }
+        val first = listOf(false)
+        val both = listOf(false, true)
+        val plain = "(x: i64) -> i64"
+        val asked = "p{mo<caret>de: bool}(i64)"
+        for (requires in listOf("!flag", "flag", "!(flag == true)", "flag == true || flag == false", "flag != true", "flag in {true}",
+            "flag == flag", "each T in {i64} { flag == true }", "!(any T in {i64} { flag == true })")) {
+            assertEquals(requires, first, targets("const flag: bool", plain, requires, asked))
+            assertEquals(requires, listOf(true),
+                targets("const flag: bool", plain, requires, "p{mo<caret>de: bool, flag: true}(i64)"))
+        }
+        for (requires in listOf("flag == true", "true == flag", "(flag == true) && !flag", "any T in {i64} { flag == true }")) {
+            assertEquals(requires, both, targets("const flag: bool", plain, requires, asked))
+        }
+        for (requires in listOf("any T in {list<i64, 2>} { T == list<i64, n> }", "any T in {list<i64, 2>} { T in {str, list<i64, n>} }",
+            "list<i64, n> == list<i64, 2>")) {
+            assertEquals(requires, both, targets("const n: i64", plain, requires, asked))
+        }
+        // An equality binds one generic, from what is known by then.
+        assertEquals(first, targets("const n: i64, const m: i64", plain, "n == m", asked))
+        assertEquals(both, targets("const n: i64, const m: i64", plain, "n == m && m == 2", asked))
+
+        // The types given bind, and the result only where it is asked for.
+        assertEquals(both, targets("const n: i64", "(x: list<i64, n>) -> i64", "!(n == 2)", "p{mo<caret>de: bool}(list<i64, 3>)"))
+        val result = "(x: i64) -> list<i64, n>"
+        assertEquals(first, targets("const n: i64", result, "!(n == 2)", asked))
+        assertEquals(both, targets("const n: i64", result, "!(n == 2)", "$asked -> list<i64, 3>"))
+    }
+
+    /** GEN-13a: a bare generic used as a list's size is a value, so a requirement can name it. */
+    fun testRequirementOptionNamesAnInferredValueGeneric() {
+        val library = """
+            operator width<T>(x: T) -> i64
+            impl const fn width<N>(x: list<i64, N>) -> i64 => N
+        """.trimIndent() + "\n"
+        fun client(options: String) = library + "const fn f() -> i64 requires width{$options}(list<i64, 2>) -> i64 => 1"
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("N<caret>: 2"))
+        val target = myFixture.file.findReferenceAt(myFixture.caretOffset - 1)?.resolve() as HglGenericParameter
+        assertEquals("N", target.name)
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("<caret>"))
+        if (myFixture.completeBasic() != null) assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "N")
+        else myFixture.checkResult("module sample\n" + client("N: <caret>"))
+    }
+
+    /** EXPR-34: types, and no other keywords, complete after `is`. */
+    fun testTypeTestCompletesTypes() {
+        val names = completions("""
+            struct Round { radius: f64 }
+            const fn f(shape: Round) -> bool => shape is <caret>
+        """)
+        assertContainsElements(names, "Round", "i64")
+        assertDoesntContain(names, "application", "true", "let")
+    }
+
     fun testCompoundAssignmentOptionsCompleteInsertAndNavigateForAllSixIdentities() {
         val meter = """
             enum Mode { fast, exact }

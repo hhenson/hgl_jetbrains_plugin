@@ -1,23 +1,39 @@
-module examples.property_clauses
+module examples.generic_whole_read
 
-operator combined<T>(a: T, b: T) -> T
-    properties<i64, f64> { associative, commutative, identity = 0 }
-
-impl const fn combined(a: i64, b: i64) -> i64 => a + b
-
-impl const fn combined(a: f64, b: f64) -> f64 => a + b
-
-impl const fn combined(a: str, b: str) -> str => a + b
-
-const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
-    requires associative(f) => f(a, f(b, c))
-
-const fn text() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(combined, "a", "b", "c")
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-test property_clauses {
-    assert regrouped(combined, 1, 2, 3) == 6
-    assert regrouped(combined, 1.0, 2.0, 3.0) == 6.0
+const fn double<V>(x: V) -> V => x
+
+fn twice<T>(a: T) -> T {
+    when valid(a) { return double(a) }
+}
+
+fn complete(a: Quote) -> Quote {
+    when all_valid(a) { return double(a) }
+}
+
+fn pass<T>(a: T) -> T {
+    when valid(a) { return a }
+}
+
+fn counted(count: i64) -> i64 => twice(count)
+
+fn named(name: str) -> str => twice(name)
+
+fn whole(q: Quote) -> Quote => complete(q)
+
+fn passed(q: Quote) -> Quote => pass(q)
+
+fn partial(q: Quote) -> Quote {
+    # expect-error(phase, "payload.unguarded")
+    let half = twice(q)
+    return half
+}
+
+test whole_read_of_instance {
+    assert eval counted(count: [1, 2]) == [1, 2]
+    assert eval named(name: ["a"]) == ["a"]
 }

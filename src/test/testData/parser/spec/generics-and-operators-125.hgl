@@ -1,23 +1,7 @@
-module examples.law_default
+module examples.requirement_negation
 
-operator plus<T>(a: T, b: T) -> T properties<i64> { associative }
+operator first<T>(value: T) -> str
+operator second<T>(value: T) -> str
 
-impl const fn plus(a: i64, b: i64) -> i64 => a + b
-
-const fn add(a: i64, b: i64) -> i64 => a + b
-
-operator fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
-
-impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
-    requires associative => "tree"
-
-impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
-    requires !associative => "chain"
-
-test law_default {
-    let xs: list<i64> = [1, 2, 3]
-    assert fold(plus, xs) == "tree"
-    assert fold(add, xs) == "chain"
-    assert fold(fn(a, b) => a - b, xs) == "chain"
-    assert fold{associative: true}(add, xs) == "tree"
-}
+impl const fn first<T>(value: T) -> str requires !second(T) => "first"
+impl const fn second<T>(value: T) -> str requires !first(T) => "second"

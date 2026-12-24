@@ -1,21 +1,25 @@
-module examples.seeded
+module examples.store_order
 
-fn counted(const every: duration = 1s) -> i64 {
+fn change(value: i64) -> i64 {
     inject global_state
-    cache count: i64 = 0
-    while count < get<i64>(global_state, "limit") {
-        count += 1
-        yield every: count
+    when {
+        put(global_state, "seen", value)
+        return 0
     }
 }
 
-fn seeded(const limit: i64) -> i64 {
+fn observe(value: i64) -> i64 {
     inject global_state
-    put(global_state, "limit", limit)
-    return counted()
+    when {
+        if has(global_state, "seen") { return get<i64>(global_state, "seen") }
+        return 0
+    }
 }
 
-test the_store_is_set_where_the_graph_is_built {
-    assert eval seeded(limit: 2) == [1s: 1, 2s: 2]
-    assert eval seeded(limit: 3) == [1s: 1, 2s: 2, 3s: 3]
+fn ranked(value: i64) -> i64 => observe(change(value))
+
+fn level(value: i64) -> i64 {
+    let changed = change(value)
+    let observed = observe(value)
+    return changed + observed
 }

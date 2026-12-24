@@ -1,20 +1,15 @@
-module examples.generic_kinds
+module examples.field_types_form
 
-struct Box<T> { value: T }
+struct Row {
+    id: i64
+    name: str
+}
 
-struct Scaled<const k: f64> { value: f64 }
+const fn whole<S>(value: S) -> bool requires each T in field_types(S) { T in {i64, str} } => true
 
-const fn width<T, N>(items: list<T, N>) -> i64 => N
+# expect-error(name, "name.unknown")
+const fn missing<S>(value: S) -> bool requires each T in field_types(Missing) { T == i64 } => true
 
-const fn inner<const N: i64>() -> i64 => N
-
-const fn outer<const N: i64>() -> i64 => inner<N + 1>()
-
-test generic_kinds {
-    let three: list<i64, 3> = [1, 2, 3]
-    assert width(three) == 3
-    assert Box(value: 7).value == 7
-    let one: Scaled<1> = Scaled<1.0>(value: 2.0)
-    assert one.value == 2.0
-    assert outer<1>() == 2
+test form {
+    assert whole(Row(id: 1, name: "a"))
 }

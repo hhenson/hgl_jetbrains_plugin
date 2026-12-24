@@ -1,20 +1,44 @@
-module examples.generic_membership_conversion
+module examples.generic_operator_option
 
-abstract struct Base<A> { value: A }
+const fn near<T>(a: T, b: T) -> bool requires eq_{abs: f64}(T, T) -> bool => a =={abs: 0.1} b
 
-struct Child<T>: Base<T> { label: str }
+# accepted, with the warning `requires.incomplete` at the `==`
+const fn loose<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool => a =={abs: 0.1} b
 
-# expect-error(type, "type.mismatch")
-const fn bare_parent<T>(x: Child<T>) -> Base<i64> => x
+const fn misspelt<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool {
+    # expect-error(name, "argument.unknown")
+    return a =={abz: 0.1} b
+}
 
-# expect-error(type, "type.mismatch")
-const fn str_parent<T>(x: Child<T>) -> Base<i64> requires T in {str} => x
+enum Mode { fast, slow }
 
-struct Stamp<A> { a: A }
+operator paced<T, R>(value: T) -> R
 
-const fn stamp_of(s: Stamp<i64>) -> i64 => s.a
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
 
-const fn apply_stamp<U>(s: Stamp<U>, f: const fn(Stamp<U>) -> i64) -> i64 => f(s)
+impl const fn paced<const mode: Mode>(value: i64) -> str requires mode == .slow => "slow"
 
-# expect-error(type, "type.mismatch")
-const fn bare_go<T>(s: Stamp<T>) -> i64 => apply_stamp(s, stamp_of)
+const fn label<T>(value: T) -> str
+    requires paced{mode: .fast}(T) -> i64 && paced{mode: .slow}(T) -> str {
+    let count = paced{mode: .fast}(value)
+    let text = paced{mode: .slow}(value)
+    if count > 1 { return text }
+    return "none"
+}
+
+const fn near_text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return near("a", "b")
+}
+
+const fn loose_text() -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return loose("a", "b")
+}
+
+test option {
+    assert near(1.0, 1.05)
+    assert loose(1.0, 1.05)
+    assert label(1) == "slow"
+    assert label(0) == "none"
+}

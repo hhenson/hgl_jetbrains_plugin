@@ -1,4 +1,2 @@
-impl const fn label<T>(value: T?) -> str requires label(T) -> str {
-    if value != null { return label(value) }
-    return "none"
-}
+operator combined<T>(a: T, b: T) -> T
+    properties<i64, f64> { associative, commutative, identity = 0 }

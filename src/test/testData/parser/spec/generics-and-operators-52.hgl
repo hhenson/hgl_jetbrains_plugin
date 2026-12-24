@@ -1,26 +1,28 @@
-module examples.candidate_modifiers
+module examples.candidate_parameter_type
 
-operator at(value: i64, const n: i64) -> i64
+operator pick<T, R>(value: T) -> R
 
-impl const fn at(value: i64, const n: i64) -> i64 => value + n
+impl const fn pick(value: any) -> i64 => 1
+impl const fn pick(value: str) -> str => value
 
-operator bump<T>(value: T) -> i64
+operator fixed(value: i64) -> i64
 
-impl const fn bump(var value: i64) -> i64 {
-    value += 1
-    return 1
-}
+impl const fn fixed(value: any) -> i64 => 2
 
-operator applied<V>(f: fn(V) -> V, x: V) -> V
+operator choose<T>(value: T, zero: T? = null) -> T
 
-impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+impl const fn choose<T>(value: T, zero: T? = null) -> T => value
+impl const fn choose(value: i64, zero: i64) -> i64 => zero
 
-const fn inc(x: i64) -> i64 => x + 1
+operator bounded<T>(value: T) -> T requires T in {i64, f64}
 
-test modifiers {
-    assert at(1, 2) == 3
-    var n = 5
-    bump(n)
-    assert n == 6
-    assert applied(inc, 1) == 2
+impl const fn bounded(value: i64) -> i64 => value
+
+# expect-error(operator, "impl.requires")
+impl const fn bounded(value: str) -> str => value
+
+test types {
+    assert pick("a") == "a"
+    assert choose(1, 5) == 5
+    assert bounded(3) == 3
 }

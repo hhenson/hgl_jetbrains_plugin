@@ -1,0 +1,19 @@
+module notes.lists
+
+/** One row at step 0. At step 1 the list is emptied and given a new row. */
+fn rows(step: i64) -> list<list<i64>> {
+    inject out
+    when {
+        if step == 0 { return [[1, 2]] }
+        out = []
+        return delta<list<list<i64>>>(updated: [0: delta<list<i64>>(updated: [0: 9])], size_modified: 1)
+    }
+}
+
+const fn text(rows: list<list<i64>>) -> str => format("{}", rows)
+
+fn shown(step: i64) -> str => text(rows(step))
+
+test a_row_given_again_is_a_new_one {
+    assert eval shown(step: [0, 1]) == ["[[1, 2]]", "[[9]]"]
+}

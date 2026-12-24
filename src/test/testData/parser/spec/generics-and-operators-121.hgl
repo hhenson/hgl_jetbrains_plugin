@@ -1,25 +1,23 @@
-module examples.function_pack_keys
+module examples.requirement_forms
 
-const fn total(scale: f64, values: ...f64) -> f64 => scale
+operator total<T>(l: T, r: T) -> T properties<i64> { associative }
 
-const fn tagged<...Fields>(named: ...{Fields}) -> i64 => 2
+impl const fn total(l: i64, r: i64) -> i64 => l + r
 
-const fn kinds<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
-    var out = ""
-    for arg in arg_keys(Ps) {
-        if arg == "scale" { out += "s" }
-        else if arg == 0 { out += "0" }
-        else if arg != 1 { out += "+" }
-        else { out += "1" }
-    }
-    return out
+operator less<T>(l: T, r: T) -> T
+
+impl const fn less(l: i64, r: i64) -> i64 => l - r
+
+const fn fold3<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T requires associative(f) => f(f(a, b), c)
+
+const fn sum3<T>(a: T, b: T, c: T) -> T requires total(T, T) -> T => total(total(a, b), c)
+
+test forms {
+    assert fold3(total, 1, 2, 3) == 6
+    assert sum3(1, 2, 3) == 6
 }
 
-const fn labelled_by<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires any arg in arg_keys(Ps) { arg == "label" } => true
-
-test function_pack_keys {
-    assert kinds(total, 2.0, 3.0, 4.0, 5.0) == "s01+"
-    assert kinds(total, 2.0) == "s"
-    assert labelled_by(tagged, label: "a")
+test no_law {
+    # expect-error(constraint, "requires.unmet")
+    assert fold3(less, 1, 2, 3) == 0
 }

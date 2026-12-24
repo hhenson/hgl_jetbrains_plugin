@@ -4,7 +4,7 @@ Review HGL code in CLion and RustRover with one plugin. The plugin provides
 highlighting, folding, documentation, a structure view, completion and
 navigation for `.hgl` files. Run a named test or application from its gutter icon.
 The editor highlights and completes all five service interface kinds, including
-`publish`. Compiler 2026.12.10 checks all five and runs all but `publish` on hgraph.
+`publish`. Compiler 2026.12.13 checks all five and runs them on hgraph.
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
@@ -18,6 +18,7 @@ When calling a callback, complete a named argument or use Go to Declaration
 on its label to jump to the parameter in the callback type. Inside a configured
 compound assignment such as `x +={ }`, complete options from the compound
 identity's candidates and use Go to Declaration on a label to jump to its declaration.
+The options of an operator in a `requires`, such as `eq_{abs: f64}(T, T)`, complete and navigate too.
 Choose **Code → Reformat Code** to indent a file or selection, and press Enter to indent the
 new line. Formatting changes only leading indentation, trailing spaces and blank lines, so text
 blocks, documentation comments and line breaks keep their meaning.
@@ -44,13 +45,13 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 
 | Pin | Revision |
 | --- | --- |
-| hgl_spec | `bf0565cd314d9e7ad1ce85d11f81daf2626db5a9` |
+| hgl_spec | `13fb0a0bb0e4ab46a9b5658524ea8c71b9af98ec` |
 | hgl_core | `22aec60103deca6b404009b714d6202c6f8de122` |
-| hgl-compiler (`tools/test-compiler.pin`) | `9533902d23705bcd8de1e48e5c4105c99ccb8bb4`, release 2026.12.10 |
-| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.39 |
+| hgl-compiler (`tools/test-compiler.pin`) | `25ad9a2b49235da008efc8b66ef0f2c38a5ed94b`, release 2026.12.13 |
+| hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.41 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
-The plugin and the tested compiler 2026.12.10 use the same hgl_core revision.
+The plugin and the tested compiler 2026.12.13 use the same hgl_core revision.
 Build probes the compiler first and stops before launching one older than
 2026.12.2, naming the version to install. Run and Test probe while the compiler
 runs and report a version problem only if the run fails. A failure under any

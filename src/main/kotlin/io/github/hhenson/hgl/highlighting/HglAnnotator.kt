@@ -14,6 +14,7 @@ import io.github.hhenson.hgl.psi.HglCacheDecl
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglConstantDecl
+import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglEnumMember
 import io.github.hhenson.hgl.psi.HglFieldExpr
@@ -67,7 +68,7 @@ class HglAnnotator : Annotator {
             is LeafPsiElement -> annotateLeaf(element, holder)
             is HglIdent -> annotateName(element, holder)
             is HglMemberName -> colour(holder, element, when (element.parent) {
-                is HglNamedArgument -> HglColors.NAMED_ARGUMENT
+                is HglNamedArgument, is HglConstraintOption -> HglColors.NAMED_ARGUMENT
                 is HglModulePath -> HglColors.MODULE_PATH
                 else -> HglColors.FIELD
             })

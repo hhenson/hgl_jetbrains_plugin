@@ -1,20 +1,30 @@
-module examples.operator_contract
+module examples.selection_direct_or_lifted
 
-operator area<T>(shape: T, scale: f64 = 1.0) -> f64
+operator joined<T>(a: T, b: T) -> str
 
-impl const fn area(shape: f64, scale: f64 = 1.0) -> f64 => shape * shape * scale
-impl const fn area(shape: tuple<f64, f64>, scale: f64 = 1.0, exact: bool = false) -> f64 => shape[0] * shape[1] * scale
+impl const fn joined(a: i64, b: i64) -> str => "value"
+impl fn joined(a: i64, b: i64) -> str => "graph"
 
-# expect-error(operator, "impl.result")
-impl const fn area(shape: i64, scale: f64 = 1.0) -> i64 => shape
+operator marked<T>(a: T) -> str
 
-test contract {
-    assert area(2.0) == 4.0
-    assert area((2.0, 3.0), 2.0) == 12.0
-    assert area((2.0, 3.0), exact: true) == 6.0
+impl const fn marked{upper: bool = false}(a: i64) -> str => "value"
+impl fn marked(a: i64) -> str => "graph"
+
+fn wired(count: i64) -> str => joined(count, 1)
+
+fn scalar() -> str => joined(1, 2)
+
+fn plain_mark(count: i64) -> str => marked(count)
+
+fn upper_mark(count: i64) -> str => marked{upper: true}(count)
+
+test direct {
+    assert joined(1, 2) == "value"
+    assert eval wired(count: [1]) == ["graph"]
+    assert eval scalar() == ["value"]
 }
 
-test option_of_one {
-    # expect-error(operator, "operator.no_candidate")
-    assert area(2.0, exact: true) == 4.0
+test option {
+    assert eval plain_mark(count: [1]) == ["graph"]
+    assert eval upper_mark(count: [1]) == ["value"]
 }
