@@ -1,0 +1,36 @@
+module notes.quotes
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+/** The bid of the venue in use while the desk is open, and the ask of `a` when it is shut. */
+fn shown(open: bool, first: bool, a: Quote, b: Quote) -> f64 {
+    if open {
+        let selected = if first { a } else { b }
+        return selected.bid
+    } else {
+        return a.ask
+    }
+}
+
+test a_branch_gives_the_bid {
+    assert eval shown(
+        open: [true, _, false],
+        first: [true, false, _],
+        a: [Quote(bid: 70.0, ask: 70.5)],
+        b: [Quote(bid: 69.5, ask: 70.0)],
+    ) == [70.0, 69.5, 70.5]
+}
+
+/** Whether `prices` is connected, asked at each `probe`. */
+fn connected(probe: i64, ref prices: list<f64, 2>) -> bool {
+    when modified(probe) { return valid(prices) }
+}
+
+fn made(probe: i64, bid: f64, ask: f64) -> bool => connected(probe, [bid, ask])
+
+test a_list_of_two_is_connected_from_the_start {
+    assert eval made(probe: [1, 2], bid: [_, 70.0], ask: [_, 70.5]) == [true, true]
+}

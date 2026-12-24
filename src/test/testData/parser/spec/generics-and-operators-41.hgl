@@ -1,27 +1,4 @@
-module examples.selection_type_condition
+operator k<R, N>(r: R, n: N) -> i64
 
-operator dbl<T>(v: T) -> T
-
-impl const fn dbl<T>(v: T) -> T requires T in {str} => v
-impl const fn dbl(v: f64) -> f64 => v * 2.0
-
-operator sized<T>(xs: T) -> str
-
-impl const fn sized<const N: i64>(xs: list<i64, N>) -> str requires N == 2 => "pair"
-impl const fn sized(xs: list<f64>) -> str => "reals"
-
-struct Grid<const K: i64> { cell: i64 }
-
-operator grid<T, U>(x: T, n: U) -> str
-
-impl const fn grid<const K: i64>(x: Grid<K>, n: i64) -> str requires K == 2 => "two"
-impl const fn grid<const K: i64>(x: Grid<K>, n: f64) -> str => "real"
-
-test type_condition {
-    assert dbl(1) == 2.0
-    assert dbl("a") == "a"
-    assert sized([1, 2]) == "pair"
-    assert sized([1, 2, 3]) == "reals"
-    assert grid(Grid<2>(cell: 0), 1) == "two"
-    assert grid(Grid<3>(cell: 0), 1) == "real"
-}
+impl const fn k<const mode: i64 = 0>(r: i64, n: i64) -> i64 requires mode == 1 => n
+impl const fn k<const mode: i64 = 0>(r: result<i64, error>, n: f64) -> i64 => 0

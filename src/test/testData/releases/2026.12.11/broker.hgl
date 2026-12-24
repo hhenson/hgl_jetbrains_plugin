@@ -1,0 +1,33 @@
+module notes.broker
+
+struct Order {
+    symbol: str
+    lots: i64
+}
+
+/** Places a whole order. The reply is the lots filled. */
+export request place{timeout: duration = 1s}(order: atomic<Order>) -> response<atomic<Order>, i64>
+
+fn filled(order: atomic<Order>) -> result<i64, error> {
+    when {
+        if order.lots > 100 { return err(error(message: "too many lots")) }
+        return ok(order.lots)
+    }
+}
+
+export adaptor broker serves place { place = map(filled, place.requests) }
+
+const fn said(order: Order, outcome: result<i64, error>) -> str {
+    if is_ok(outcome) { return format("{} lots of {}", outcome.value, order.symbol) }
+    return format("{} refused: {}", order.symbol, outcome.error.message)
+}
+
+fn sent(order: atomic<Order>) -> str {
+    let reply = place(order)
+    return said(reply.request, reply.outcome)
+}
+
+test an_order_is_placed_whole {
+    bind broker
+    assert eval sent(order: [Order(symbol: "VOD.L", lots: 30)]) == [_, _, "30 lots of VOD.L"]
+}

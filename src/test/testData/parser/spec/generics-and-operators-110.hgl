@@ -1,32 +1,18 @@
-module examples.constraint_bindings
+module examples.generic_value_type
 
-const fn bound<T>() -> T requires T == i64 && T in {i64, f64} => 7
+const fn configuration<N>() -> bool requires type(N) in {i64, f64} => true
 
-const fn loose<T>() -> i64 requires T == i64 || T == f64 && T == f64 => 7
-
-const fn doubled<T>() -> i64 requires !!(T == i64) => 7
-
-const fn sized<const n: i64 = 3>() -> i64 requires n == 3 || n == 4 => n
-
-const fn unbound() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return loose()
-}
-
-const fn negated() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return doubled()
-}
-
-const fn written() -> f64 {
+const fn text() -> bool {
     # expect-error(constraint, "requires.unmet")
-    return bound<f64>()
+    return configuration<"a">()
 }
 
-test constraint_bindings {
-    let seven = bound()
-    assert seven == 7
-    assert loose<i64>() == 7
-    assert doubled<i64>() == 7
-    assert sized() == 3
+const fn unvalued() -> bool {
+    # expect-error(type, "generic.unresolved")
+    return configuration()
+}
+
+test value_type {
+    assert configuration<1>()
+    assert configuration<1.5>()
 }

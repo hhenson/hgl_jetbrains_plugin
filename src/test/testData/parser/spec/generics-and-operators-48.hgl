@@ -1,30 +1,22 @@
-module examples.selection_direct_or_lifted
+module examples.selection_written_value
 
-operator joined<T>(a: T, b: T) -> str
-
-impl const fn joined(a: i64, b: i64) -> str => "value"
-impl fn joined(a: i64, b: i64) -> str => "graph"
-
-operator marked<T>(a: T) -> str
-
-impl const fn marked{upper: bool = false}(a: i64) -> str => "value"
-impl fn marked(a: i64) -> str => "graph"
-
-fn wired(count: i64) -> str => joined(count, 1)
-
-fn scalar() -> str => joined(1, 2)
-
-fn plain_mark(count: i64) -> str => marked(count)
-
-fn upper_mark(count: i64) -> str => marked{upper: true}(count)
-
-test direct {
-    assert joined(1, 2) == "value"
-    assert eval wired(count: [1]) == ["graph"]
-    assert eval scalar() == ["value"]
+struct Sc<const k: i64> {
+    v: f64
 }
 
-test option {
-    assert eval plain_mark(count: [1]) == ["graph"]
-    assert eval upper_mark(count: [1]) == ["value"]
+operator label<T>(x: T) -> str
+
+impl const fn label(x: Sc<1>) -> str => "one"
+impl const fn label<const k: i64>(x: Sc<k>) -> str => "any"
+
+operator shape<T>(xs: T) -> str
+
+impl const fn shape(xs: list<i64, 2>) -> str => "pair"
+impl const fn shape<const n: i64>(xs: list<i64, n>) -> str => "sized"
+
+test written_value {
+    assert label(Sc<1>(v: 0.5)) == "one"
+    assert label(Sc<2>(v: 0.5)) == "any"
+    assert shape([1, 2]) == "pair"
+    assert shape([1, 2, 3]) == "sized"
 }

@@ -16,6 +16,9 @@ import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
+import io.github.hhenson.hgl.psi.HglConstraintCall
+import io.github.hhenson.hgl.psi.HglConstraintOperand
+import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglFnExpr
@@ -149,6 +152,41 @@ internal class HglCallLabelReference(element: HglNamedArgument, private val argu
         val targets = (if (inBraces) signature.configuration else signature.arguments).filter {
             it.name == element.memberName.text && (it.slot == null || it.slot >= positional)
         }
+        return PsiElementResolveResult.createResults(targets.map { it.parameter }.distinct())
+    }
+
+    override fun handleElementRename(newElementName: String): PsiElement {
+        element.memberName.ident?.replace(HglElementFactory.createIdent(element.project, newElementName))
+        return element
+    }
+}
+
+/**
+ * GEN-16h. The options a named operator requirement can name: the operator's own, then those of the
+ * candidates that declare every other option written and take the types given.
+ */
+internal fun HglConstraintCall.optionLabels(editing: HglConstraintOption): List<CallLabel> {
+    val target = (qualifiedName.reference as? HglQualifiedNameReference)?.declarations(includeImplementations = false)
+        ?.singleOrNull() as? HglOperatorDecl ?: return emptyList()
+    val given = PsiTreeUtil.getChildrenOfTypeAsList(this, HglConstraintOperand::class.java).size
+    val written = PsiTreeUtil.getChildrenOfTypeAsList(editing.parent, HglConstraintOption::class.java)
+        .filter { it != editing }.map { it.memberName.text }
+    fun options(signature: CallSignature) = signature.configuration.filter { it.slot == null || it.slot >= given }
+    val public = CallSignature(target)
+    val shared = options(public)
+    val publicNames = shared.mapTo(mutableSetOf()) { it.name }
+    val candidates = target.callCandidates(this).map { CallSignature(it, public.slotCount) }
+        .filter { given <= it.slotCount || it.takesPositionalPack }
+        .map { signature -> options(signature).filter { it.name !in publicNames } }
+        .filter { labels -> labels.map { it.name }.containsAll(written.filter { it !in publicNames }) }
+    return shared + candidates.flatten()
+}
+
+internal class HglRequirementOptionReference(element: HglConstraintOption, private val call: HglConstraintCall) :
+    PsiPolyVariantReferenceBase<HglConstraintOption>(element, element.memberName.textRangeInParent) {
+
+    override fun multiResolve(incompleteCode: Boolean): Array<ResolveResult> {
+        val targets = call.optionLabels(element).filter { it.name == element.memberName.text }
         return PsiElementResolveResult.createResults(targets.map { it.parameter }.distinct())
     }
 

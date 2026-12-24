@@ -1,20 +1,9 @@
-module examples.generic_instance_asks
+const fn parent<T>(x: Child<T>) -> Base<i64> requires T in {i64} => x
 
-operator bump<T>(value: T) -> i64
+const fn go<T>(s: Stamp<T>) -> i64 requires T in {i64} => apply_stamp(s, stamp_of)
 
-impl const fn bump<T>(value: T) -> i64 => 2
-impl const fn bump(var value: i64) -> i64 {
-    value += 1
-    return 1
-}
+const fn same_parent<T>(x: Child<T>) -> Base<i64> requires T == i64 => x
 
-const fn through<T>(value: T) -> i64 => bump(value)
+const fn whole<T>(x: T) -> i64 requires T == i64 => x
 
-test admitted {
-    assert through("a") == 2
-}
-
-test place_asked {
-    # expect-error(name, "binding.immutable")
-    assert through(3) == 1
-}
+const fn left_parent<T>(x: Child<T>) -> Base<i64> requires T in {i64, str} && !(T == str) => x

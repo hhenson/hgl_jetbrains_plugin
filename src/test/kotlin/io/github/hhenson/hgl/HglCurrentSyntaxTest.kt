@@ -15,6 +15,7 @@ import io.github.hhenson.hgl.psi.HglBraceLiteralExpr
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglComparisonExpr
 import io.github.hhenson.hgl.psi.HglConstantDecl
+import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglEnumDecl
@@ -38,6 +39,7 @@ import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglSwitchStmt
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglTypeExpansion
+import io.github.hhenson.hgl.psi.HglTypeTestExpr
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUnaryExpr
 import io.github.hhenson.hgl.psi.HglUnclosedApplicationExpr
@@ -1511,6 +1513,108 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         val relations = PsiTreeUtil.findChildrenOfType(file, HglConstraintRelation::class.java).map { it.text }
         assertEquals(listOf("== n + 1", "== m", "!= 0", "== i64", "== 1"), relations)
         rejected("const fn broken<const n: i64>() -> i64 requires n == n + => n")
+    }
+
+    /** GEN-10, GEN-17: parentheses group an operand, a pack is read by position, and a break may stand before the `{`. */
+    fun testGroupedAndIndexedOperandsInRequires() {
+        val constraints = listOf(
+            "any T in (types(Ts)) { T == i64 }",
+            "any T in ((types((Ts)))) { T == i64 }",
+            "each T in types(Ts)\n    { T == i64 }",
+            "any T in types(Ts)\n    { T == i64 }",
+            "any T in (types(Ts))\n    { T == i64 }",
+            "Ts[0] == i64",
+            "i64 == Ts[0]",
+            "(Ts[0]) == i64",
+            "Ts[0] in {i64, f64}",
+            "Ts[n] == i64",
+            "Ts[0 + 1] == i64 && n == 1",
+            "(n + 1) * 2 == 4",
+            "4 == (n + 1) * 2",
+            "(n == 1 || n == 2) && Ts[0] == i64",
+            "!(n == 1)",
+            "n ==\n    1",
+            "n\n    == 1",
+        )
+        for (constraint in constraints) {
+            val text = "module demo\nconst fn f<...Ts, const n: i64>(args: ...{Ts}) -> bool requires $constraint => true\n" +
+                "const fn after() -> i64 => 1\n"
+            val file = createPsiFile("operands.hgl", text)
+            val errors = PsiTreeUtil.collectElementsOfType(file, PsiErrorElement::class.java)
+            assertTrue("$constraint: ${errors.joinToString { it.errorDescription }}", errors.isEmpty())
+            assertEquals(constraint, listOf("f", "after"),
+                PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java).map { it.name })
+        }
+        for (constraint in listOf(
+            "any T in types(Ts)\n\n    { T == i64 }",
+            "any T in (types(Ts) { T == i64 }",
+            "Ts [0] == i64",
+            "Ts[] == i64",
+            "n ==",
+        )) rejected("const fn f<...Ts, const n: i64>(args: ...{Ts}) -> bool requires $constraint => true")
+    }
+
+    /** GEN-16h: options stand in braces that a `(` directly follows; any other brace is the body's. */
+    fun testOptionsOfANamedOperatorRequirement() {
+        val file = accepted("""
+            module demo.requirement_options
+            const fn near<T>(a: T, b: T) -> bool requires eq_{abs: f64}(T, T) -> bool => a =={abs: 0.1} b
+            const fn paced_by<T, const M: i64>(a: T) -> T requires paced{mode: M, limit: M + 1,}(T) -> T => a
+            fn summed<T>(a: T, b: T) -> T requires add_{invalid: .identity}(T, T) -> T && !api::less{
+                strict: true
+            }(T, T) => a
+            const fn stable() -> bool => true
+            const fn body() -> i64 requires stable { return 1 }
+            const fn next() -> i64 requires stable
+            { return 1 }
+        """)
+        val options = PsiTreeUtil.findChildrenOfType(file, HglConstraintOption::class.java)
+        assertEquals(listOf("abs", "mode", "limit", "invalid", "strict"), options.map { it.memberName.text })
+        assertEquals(listOf("near", "paced_by", "summed", "stable", "body", "next"),
+            PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java).map { it.name })
+        for (constraint in listOf("eq_{abs}(T, T)", "eq_{abs: }(T, T)", "eq_{}(T, T)", "eq_{abs: f64} (T, T)")) {
+            rejected("const fn f<T>(x: T) -> bool requires $constraint => true")
+        }
+    }
+
+    /** EXPR-34: `x is S` stands at the tier of a comparison, and its right side is a type. */
+    fun testTypeTestIsAComparison() {
+        val file = accepted("""
+            module demo.type_tests
+            const fn both(x: Shape?, n: i64) -> bool => x is Round && n + 1 > 2
+            const fn negated(x: Shape) -> bool => !(x is Base<i64>)
+            const fn compared(x: Shape) -> bool => x is Round == true
+            const fn broken(x: Shape) -> bool => x
+                is
+                Round
+            const fn branch<T>(x: T, y: Shape) -> f64 {
+                if T is Round { return 1.0 }
+                if y is lib::Round { return 2.0 }
+                assert y.is is Round
+                return 0.0
+            }
+            const fn packed<...Ps>(args: ...{Ps}) -> bool => Ps[0] is Round
+            const fn listed(x: Shape) -> list<bool> => [x is Round, x is Square]
+        """)
+        val tests = PsiTreeUtil.findChildrenOfType(file, HglTypeTestExpr::class.java)
+        assertEquals(listOf("Round", "Base<i64>", "Round", "Round", "Round", "lib::Round", "Round", "Round", "Round", "Square"),
+            tests.map { it.type?.text })
+        assertEquals(listOf("x", "x", "x", "x", "T", "y", "y.is", "Ps[0]", "x", "x"), tests.map { it.expr.text })
+        for (expression in listOf("x is", "x is 1", "x is Round + 1", "x is Round.radius", "x is Round(1)", "is Round")) {
+            rejected("const fn f(x: Shape) -> bool => $expression")
+        }
+    }
+
+    /** ERR-16: the codes of GEN-16i are warnings, which `@suppress_warning` names like any other. */
+    fun testRequirementWarningsCanBeSuppressed() {
+        val file = accepted("""
+            module demo.suppressed
+            @suppress_warning("requires.incomplete")
+            @suppress_warning("requires.unused")
+            @suppress_warning("requires.excluded")
+            const fn f<T>(x: T) -> T requires T in {i64, str} => x
+        """)
+        assertEquals(3, PsiTreeUtil.findChildrenOfType(file, HglWarningAnnotation::class.java).size)
     }
 
     fun testRequiresClauseHonorsLogicalBreaks() {

@@ -1,39 +1,26 @@
-module examples.specificity_compared
+module examples.pack_cardinality
 
-operator held<T>(value: T) -> str
+const fn pair<...Ts{2}>(items: ...Ts) -> i64 => 2
 
-impl fn held<T>(ref value: T) -> str {
-    when modified(value) { return "variable" }
+const fn some(items: ...i64{1:*}) -> i64 => items[0]
+
+const fn few(items: ...i64{1:2}) -> i64 => items[0]
+
+const fn any_number(items: ...i64) -> i64 => 0
+
+test admitted {
+    assert pair(1, "a") == 2
+    assert some(7, 8, 9) == 7
+    assert few(7, 8) == 7
+    assert any_number() == 0
 }
 
-impl fn held(value: f64) -> str {
-    when { return "f64" }
+test too_few {
+    # expect-error(type, "pack.cardinality")
+    assert pair(1) == 2
 }
 
-fn seen(price: f64) -> str => held(price)
-
-fn counted(count: i64) -> str => held(count)
-
-const fn same<T>(left: T, right: T) -> T => left
-
-operator matched<A, B>(a: A, b: B) -> str
-
-impl const fn matched<T>(a: T, b: T) -> str => "same"
-
-const fn later() -> i64 {
-    # expect-error(type, "type.mismatch")
-    let text = same(right: "a", left: 1)
-    return 1
-}
-
-const fn unmatched() -> str {
-    # expect-error(operator, "operator.no_candidate")
-    return matched(1, "a")
-}
-
-test specificity_compared {
-    assert eval seen(price: [1.0]) == ["f64"]
-    assert eval counted(count: [1]) == ["variable"]
-    assert same(right: 1, left: 2.0) == 2.0
-    assert matched(1, 2) == "same"
+test too_many {
+    # expect-error(type, "pack.cardinality")
+    assert few(1, 2, 3) == 1
 }

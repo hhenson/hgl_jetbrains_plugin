@@ -1,34 +1,11 @@
-const fn pick<const K: i64>(v: i64) -> str {
-    switch v {
-        case 1: return "one"
-        case K: return "other"
-    }
-    return "none"
+struct Track { points: list<f64> }
+
+impl fn setitem_(var container: Track, key: i64, value: f64) {
+    container.points[key] = value                               # `container` is a graph's `var`: rebound
 }
 
-fn watch<T>(x: T) -> bool {
-    when modified(x) {
-        let d: result<delta<T>, error> = delta_value(x)
-        return true
-    }
-}
-
-const fn check<...Ts>(xs: tuple<...Ts>) -> bool {
-    let p: Pair<...Ts>? = null
-    return true
-}
-
-const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
-    let p: Pair<bool, ...Ts>? = null
-    return true
-}
-
-fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]
-
-fn twice<T>(a: T) -> T {
-    when valid(a) { return double(a) }
-}
-
-fn entire<S>(a: S) -> S requires S in struct {
-    when all_valid(a) { return double(a) }
+fn patched(track: Track, at: i64, price: f64) -> Track {
+    var next = track
+    next[at] = price                                            # the candidate above rebinds `next`
+    return next
 }

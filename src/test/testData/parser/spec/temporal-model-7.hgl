@@ -1,66 +1,64 @@
-module examples.own_tick
+module examples.write_after_invalidate
 
-fn book(step: i64) -> dict<i64, i64> {
+fn cleared(step: i64) -> i64 {
     inject out
     when {
-        out = delta<dict<i64, i64>>(updated: [8: step])
-        # expect-error(phase, "out.tick_read")
-        if modified(out) { out = delta<dict<i64, i64>>(removed: [8]) }
-    }
-}
-
-fn changed(step: i64) -> dict<i64, i64> {
-    inject out
-    when {
-        out = delta<dict<i64, i64>>(updated: [8: step])
-        # expect-error(phase, "out.tick_read")
-        return delta_value(out)
-    }
-}
-
-struct Quote {
-    bid: i64
-    prices: rolling_window<i64, 2>
-}
-
-fn reads(quote: Quote, ref low: Quote) -> Quote {
-    inject out
-    start {
-        # expect-error(phase, "input.lifecycle")
-        let from_input: i64 = removed_value(low.prices)
-        # expect-error(phase, "out.lifecycle")
-        let from_output: i64 = removed_value(out.prices)
-    }
-    when {
-        # expect-error(phase, "out.tick_read")
-        let d: result<i64, error> = delta_value(out.prices)
-        # expect-error(phase, "ref.read")
-        let old: i64 = removed_value(low.prices)
-        # expect-error(phase, "payload.unguarded")
-        let incoming: result<i64, error> = delta_value(quote.prices)
-        # expect-error(phase, "payload.unguarded")
-        let price: i64 = quote.bid
-    }
-}
-
-fn raised(step: i64) -> i64 {
-    inject out
-    when {
+        invalidate(out)
+        # expect-error(phase, "out.write_after_invalidate")
         out = step
-        if valid(out) { out = out + 1 }
     }
 }
 
-fn stamp(step: i64) -> bool {
+fn cleared_ref(step: i64, ref low: i64) -> ref i64 {
+    inject out
+    when modified(step) {
+        invalidate(out)
+        # expect-error(phase, "out.write_after_invalidate")
+        return low
+    }
+}
+
+fn gated(step: i64, clear: bool) -> i64 {
     inject out
     when {
-        let before = last_modified(out)
-        out = true
-        return last_modified(out) == before
+        if clear { invalidate(out) }
+        out = step
     }
 }
 
-test own_tick {
-    assert eval raised(step: [1, 2]) == [2, 3]
-    assert eval stamp(step: [1, 2]) == [true, true]
+fn replaced(step: i64) -> dict<str, i64> {
+    inject out
+    when {
+        if step == 1 { return ["a": 9, "b": 9] }
+        return ["a": 1]
+    }
+}
+
+fn churned(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return [1] }
+        out = delta<set<i64>>(added: [2, 3])
+        out = delta<set<i64>>(removed: [1, 2])
+    }
+}
+
+fn regained(step: i64) -> set<i64> {
+    inject out
+    when {
+        if step == 1 { return [] }
+        out = delta<set<i64>>(added: [2])
+        out = delta<set<i64>>(removed: [2])
+        out = delta<set<i64>>(added: [2])
+    }
+}
+
+test write_after_invalidate {
+    assert eval gated(step: [1, 2], clear: [false, false]) == [1, 2]
+    assert raises("value.write_after_invalidate") {
+        let got = eval gated(step: [1], clear: [true])
+    }
+    assert eval replaced(step: [1, 2]) == [["a": 9, "b": 9], delta<dict<str, i64>>(updated: ["a": 1], removed: ["b"])]
+    assert eval churned(step: [1, 2, 3]) == [[1], delta<set<i64>>(added: [3], removed: [1]), _]
+    assert eval regained(step: [1, 2]) == [[], delta<set<i64>>(added: [2])]
 }

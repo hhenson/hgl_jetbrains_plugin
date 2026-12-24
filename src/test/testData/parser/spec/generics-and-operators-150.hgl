@@ -1,19 +1,17 @@
-module examples.composition_nested_keys
+module examples.assignment_compound
 
-struct Level { qty: f64 }
-
-fn requoted(books: dict<str, list<Level>>, symbol: str, at: i64, qty: f64) -> dict<str, list<Level>> {
-    var next = books
-    next[symbol][at].qty = qty
+const fn bumped(xs: list<f64>) -> list<f64> {
+    var next = xs
+    next[0] += 1.5
     return next
 }
 
-fn by_hand(books: dict<str, list<Level>>, symbol: str, at: i64, qty: f64) -> dict<str, list<Level>> {
-    var next = books
-    var rows: list<Level> = next[symbol]
-    var row: Level = rows[at]
-    row.qty = qty
-    rows[at] = row
-    next[symbol] = rows
+fn stepped(prices: list<f64, 2>, by: f64) -> list<f64, 2> {
+    var next = prices
+    next[0] += by
     return next
+}
+
+test compound {
+    assert bumped([1.0, 2.0]) == [2.5, 2.0]
 }

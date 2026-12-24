@@ -174,6 +174,32 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
         """,
     )
 
+    /** EXPR-34, GEN-16h: the type after `is` continues its line, and an option's braces indent what is in them. */
+    fun testTypeTestsAndRequirementOptions() = check(
+        """
+        |module m
+        |
+        |const fn f(x: Shape) -> bool => x is
+        |Round
+        |
+        |const fn g<T>(a: T) -> bool
+        |requires eq_{
+        |abs: f64,
+        |}(T, T) => true
+        """,
+        """
+        |module m
+        |
+        |const fn f(x: Shape) -> bool => x is
+        |    Round
+        |
+        |const fn g<T>(a: T) -> bool
+        |    requires eq_{
+        |        abs: f64,
+        |    }(T, T) => true
+        """,
+    )
+
     fun testSwitchCases() = check(
         """
         |module m

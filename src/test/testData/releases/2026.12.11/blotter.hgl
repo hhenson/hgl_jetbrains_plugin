@@ -1,0 +1,32 @@
+module notes.blotter
+
+/** Tells of the lots an order holds now. */
+export publish holds(lots: i64)
+
+/** The lots held over every order. */
+export feed position() -> i64
+
+const fn total(held: dict<requestor_id, i64>) -> i64 {
+    var lots = 0
+    for client, count in held { lots += count }
+    return lots
+}
+
+/** The one who hears: `holds.lots` has an entry for each client. */
+export adaptor blotter serves holds, position { position = total(holds.lots) }
+
+/** An order says what it holds, and gives what every order holds. */
+fn order(lots: i64) -> i64 {
+    holds(lots)
+    return position()
+}
+
+fn two_orders(first: i64, second: i64) -> i64 {
+    order(first)
+    return order(second)
+}
+
+test every_order_is_counted {
+    bind blotter
+    assert eval two_orders(first: [100, _, 150], second: [_, 20, _]) == [0, 100, 120, 170]
+}

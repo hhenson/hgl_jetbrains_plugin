@@ -1,18 +1,32 @@
-module examples.selection_specificity
+module examples.selection_function_arguments
 
-operator sized<T>(value: T) -> str
+fn record(value: i64) {
+}
 
-impl const fn sized<T>(value: T) -> str => "variable"
-impl const fn sized<T>(value: list<T>) -> str => "list"
-impl const fn sized<T, const N: i64>(value: list<T, N>) -> str => "sized list"
-impl const fn sized(value: list<i64, 2>) -> str => "two i64"
-impl const fn sized<...Ts>(value: tuple<Ts>) -> str => "tuple"
-impl const fn sized<A, B>(value: tuple<A, B>) -> str => "pair"
+const fn note(value: i64) {
+}
 
-test specific {
-    assert sized("a") == "variable"
-    assert sized([1, 2]) == "two i64"
-    assert sized(["a", "b", "c"]) == "sized list"
-    assert sized((1, "a")) == "pair"
-    assert sized((1, "a", true)) == "tuple"
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+
+impl fn visit<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+impl fn visit(f: fn(i64), a: i64) {
+    f(a)
+}
+
+operator each<T, R>(f: fn(T), items: list<R>) -> str
+
+impl const fn each<R>(f: const fn(R), items: list<R>) -> str => "as given"
+impl const fn each<R>(f: const fn(R?), items: list<R>) -> str => "widened"
+
+fn counted(count: i64) -> i64 => visit(fn(x) => x + 1, count)
+
+fn recorded(count: i64) {
+    visit(fn(x) => record(x), count)
+}
+
+test function_arguments {
+    assert eval counted(count: [1, 2]) == [2, 3]
+    let items: list<i64> = [1, 2]
+    assert each(fn(x) => note(x), items) == "as given"
+    assert each(fn(x: i64?) => note(x), items) == "widened"
 }

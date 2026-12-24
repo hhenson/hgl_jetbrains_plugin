@@ -1,26 +1,16 @@
-module examples.pack_cardinality
+module examples.pack_types_written
 
-const fn pair<...Ts{2}>(items: ...Ts) -> i64 => 2
+const fn f<...Ts>(items: ...Ts) -> i64 => 1
 
-const fn some(items: ...i64{1:*}) -> i64 => items[0]
+const fn g<...Ts, ...Fields>(items: ...Ts, named: ...{Fields}) -> i64 => 2
 
-const fn few(items: ...i64{1:2}) -> i64 => items[0]
-
-const fn any_number(items: ...i64) -> i64 => 0
-
-test admitted {
-    assert pair(1, "a") == 2
-    assert some(7, 8, 9) == 7
-    assert few(7, 8) == 7
-    assert any_number() == 0
+const fn second() -> i64 {
+    # expect-error(type, "pack.cardinality")
+    return f<i64>(1, true)
 }
 
-test too_few {
-    # expect-error(type, "pack.cardinality")
-    assert pair(1) == 2
-}
-
-test too_many {
-    # expect-error(type, "pack.cardinality")
-    assert few(1, 2, 3) == 1
+test pack_types {
+    assert f(1, true) == 1
+    assert f<i64>(1) == 1
+    assert g<i64, bool>(1, true, label: "a") == 2
 }

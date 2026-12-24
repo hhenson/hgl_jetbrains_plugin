@@ -1,15 +1,23 @@
-module examples.field_types_form
+module examples.generic_value_default
 
-struct Row {
-    id: i64
-    name: str
-}
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
 
-const fn whole<S>(value: S) -> bool requires each T in field_types(S) { T in {i64, str} } => true
+impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
 
-# expect-error(name, "name.unknown")
-const fn missing<S>(value: S) -> bool requires each T in field_types(Missing) { T == i64 } => true
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
 
-test form {
-    assert whole(Row(id: 1, name: "a"))
+const fn pinned<const n: i64 = 4>() -> i64 requires n == 3 => n
+
+test value_default {
+    let three = window<f64>(1.0)
+    assert three[2] == 1.0
+    let five: list<f64, 5> = window<f64>(1.0)
+    assert five[4] == 1.0
+    let also_three = sized<f64>(1.0)
+    assert also_three[2] == 1.0
+    let also_five: list<f64, 5> = sized<f64>(1.0)
+    assert also_five[4] == 1.0
+    assert sized(1.0, size: 2)[1] == 1.0
+    assert window<f64, 5>(1.0)[4] == 1.0
+    assert pinned() == 3
 }

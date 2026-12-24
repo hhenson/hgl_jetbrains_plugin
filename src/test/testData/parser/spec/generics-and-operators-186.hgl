@@ -1,7 +1,10 @@
-fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+operator call_through<R, ...Ps, ...As>(f: fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] }
 
-operator visit<R>(f: fn(i64) -> R, a: i64) -> R
-
-impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
-
-impl fn visit(f: fn(i64), a: i64) => f(a)
+operator each_key<K, R, ...Ps, ...As, const key: str = "key">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key},
+) -> dict<K, R>
+    requires each arg in arg_keys(As) {
+        As[arg] == Ps[arg] || As[arg] == dict<K, Ps[arg]>
+    }

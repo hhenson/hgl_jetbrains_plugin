@@ -1,12 +1,21 @@
-module examples.first_tick
+module examples.nullable_rows
 
-fn counted(value: i64) -> i64 {
-    state seen: i64 = 0
-    inject scheduler
-    start { schedule(scheduler, 0s) }
-    when scheduled() && valid([]) { return seen }
-    when modified() {
-        seen += 1
-        return seen
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+fn cleared(rows: list<Quote?, 2>) -> bool {
+    when all_valid(rows[0]) {
+        var held: Quote? = rows[0]
+        return held == null
+    }
+}
+
+fn unset(rows: list<Quote?, 2>) -> bool {
+    when all_valid(rows) {
+        # expect-error(phase, "payload.unguarded")
+        var held: Quote? = rows[0]
+        return held == null
     }
 }

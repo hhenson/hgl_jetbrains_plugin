@@ -1,35 +1,45 @@
-module examples.function_pack_has_key
+module examples.requirement_as_written
 
-const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+struct OnlyInt { v: i64 }
 
-const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
-    var out = ""
-    for arg in arg_keys(Ps) {
-        if arg in arg_keys(As) && arg != "price" { out += "g" } else { out += "-" }
-    }
-    return out
+operator label<T>(value: T) -> str
+
+impl const fn label(value: OnlyInt) -> str => "only"
+
+const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+
+const fn plain(x: OnlyInt) -> str => text(x)
+
+const fn maybe(x: OnlyInt?) -> str {
+    # expect-error(constraint, "requires.unmet")
+    return text(x)
 }
 
-const fn takes<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
-    if key in arg_keys(Ps) { return true } else { return false }
+operator parse<R, T>(value: T) -> R
+
+impl const fn parse(value: str) -> result<i64, error> => ok(7)
+
+const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
+
+const fn outcome<T>(x: T) -> result<i64, error>
+    requires parse(T) -> result<i64, error> => parse(x)
+
+const fn direct(x: str) -> i64 => parse<i64>(x)
+
+const fn generic(x: str) -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return number(x)
 }
 
-const fn has_position<...Ps, const key: i64>(items: ...Ps) -> bool {
-    return key in arg_keys(Ps)
-}
+operator half<R, T>(value: T) -> R
 
-const fn binds_key<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
-    let present = key in arg_keys(Ps)
-    return present
-}
+impl const fn half(value: i64) -> i64 => value // 2
 
-test function_pack_has_key {
-    assert given(scaled, 1.0) == "--"
-    assert given(scaled, 1.0, 3.0) == "-g"
-    assert takes{key: "factor"}(scaled)
-    assert !takes(scaled)
-    assert has_position{key: 1}(3, 4)
-    assert !has_position{key: 1}(3)
-    assert binds_key{key: "factor"}(scaled)
-    assert !binds_key(scaled)
+const fn halved<T>(x: T) -> i64? requires half(T) -> i64? => half(x)
+
+test as_written {
+    assert plain(OnlyInt(v: 1)) == "only"
+    assert direct("7") == 7
+    assert is_ok(outcome("7"))
+    assert halved(4) == 2
 }

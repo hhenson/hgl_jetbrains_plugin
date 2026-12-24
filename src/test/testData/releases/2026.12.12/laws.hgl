@@ -1,0 +1,16 @@
+module notes.laws
+
+operator plus<T>(a: T, b: T) -> T properties<i64> { associative }
+impl const fn plus(a: i64, b: i64) -> i64 => a + b
+
+operator minus<T>(a: T, b: T) -> T
+impl const fn minus(a: i64, b: i64) -> i64 => a - b
+
+const fn twice_by<T>(g: const fn(T, T) -> T, a: T) -> T requires associative(g) => g(a, a)
+
+/** Calls `f` with the arguments that follow it. */
+operator pass<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
+impl const fn pass<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R => f(...args)
+
+/** Accepted: `plus` on an `i64` is associative. */
+const fn four() -> i64 => pass(twice_by<i64>, plus, 2)

@@ -1,72 +1,58 @@
-module examples.guard_paths
+module examples.selectors
 
-fn priced(quote: f64, retail: bool) -> f64 {
-    when valid(retail) {
-        if retail {
-            if !valid(quote) { return 0.0 }
-        } else {
-            if !valid(quote) { return -1.0 }
-        }
-        return quote
-    }
+fn default_sum(a: f64, b: f64) -> f64 {
+    when { return a + b }
 }
 
-fn second(parts: list<f64, 2>, strict: bool) -> f64 {
-    when valid(strict) {
-        if strict {
-            if !all_valid(parts) { return 0.0 }
-        } else {
-            if !valid(parts[1]) { return -1.0 }
-        }
-        return parts[1]
-    }
+fn explicit_sum(a: f64, b: f64) -> f64 {
+    when modified(a, b) && valid(a, b) { return a + b }
 }
 
-fn held(parts: list<f64, 2>) -> f64 {
-    when {
-        let entry = parts[1]
-        if valid(parts[1]) { return entry }
-        let first = parts[0]
-        if valid(first) { return parts[0] }
+fn on_a(a: f64, b: f64) -> f64 {
+    when modified(a) { return a + b }
+}
+
+fn while_a_valid(a: f64, b: f64) -> f64 {
+    when valid(a) { return a }
+}
+
+fn first_given(args: ...f64) -> f64 {
+    when valid(args[0]) { return args[0] }
+}
+
+fn latest_a(a: f64, b: f64) -> f64 {
+    when modified(a) && valid([]) { return a }
+}
+
+fn sum_or_zero(a: f64, b: f64) -> f64 {
+    when valid([]) {
+        if valid(a) && valid(b) { return a + b }
         return 0.0
     }
 }
 
-fn one_path(quote: f64, retail: bool) -> f64 {
-    when valid(retail) {
-        if retail {
-            if !valid(quote) { return 0.0 }
-        }
-        # expect-error(phase, "payload.unguarded")
-        return quote
+fn running_sum(a: f64, b: f64) -> f64 {
+    inject out
+    when !valid(out) { return a + b }
+    when valid(out) { return out + a + b }
+}
+
+fn sampled(a: f64, const every: duration = 1s) -> f64 {
+    inject scheduler
+    start { schedule(scheduler, every) }
+    when modified([]) && valid([]) {
+        schedule(scheduler, every)
+        if valid(a) { return a }
     }
 }
 
-fn other_child(parts: list<f64, 2>, strict: bool) -> f64 {
-    when valid(strict) {
-        if strict {
-            if !valid(parts[0]) { return 0.0 }
-        } else {
-            if !valid(parts[1]) { return -1.0 }
-        }
-        # expect-error(phase, "payload.unguarded")
-        return parts[1]
-    }
+fn later(a: f64, const after: duration = 1s) -> f64 {
+    inject scheduler
+    when modified(a) { schedule(scheduler, after) }
+    when modified([]) { return a }
 }
 
-fn in_a_loop(quote: f64, tries: list<i64>) -> f64 {
-    when valid(tries) {
-        for attempt in tries {
-            if !valid(quote) { return 0.0 }
-        }
-        # expect-error(phase, "payload.unguarded")
-        return quote
-    }
-}
-
-test guards_where_paths_meet {
-    assert eval priced(quote: [_, _, 5.0], retail: [true, false, _]) == [0.0, -1.0, 5.0]
-    assert eval second(parts: [delta<list<f64, 2>>(updated: [0: 1.0]), delta<list<f64, 2>>(updated: [1: 2.0])], strict: [true, _]) == [0.0, 2.0]
-    assert eval second(parts: [delta<list<f64, 2>>(updated: [0: 1.0]), delta<list<f64, 2>>(updated: [1: 2.0])], strict: [false, _]) == [-1.0, 2.0]
-    assert eval held(parts: [delta<list<f64, 2>>(updated: [0: 1.0]), delta<list<f64, 2>>(updated: [1: 2.0])]) == [1.0, 2.0]
+@suppress_warning("node.no_activation")
+fn null_sink(a: f64) {
+    when modified([]) { }
 }

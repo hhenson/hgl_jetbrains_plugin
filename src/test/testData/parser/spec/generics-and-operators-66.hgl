@@ -1,13 +1,20 @@
-module examples.generic_instance_candidate
+module examples.generic_membership_conversion
 
-operator kind_of<V>(value: V) -> i64
+abstract struct Base<A> { value: A }
 
-impl const fn kind_of(value: i64) -> i64 => 1
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+struct Child<T>: Base<T> { label: str }
 
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+# expect-error(type, "type.mismatch")
+const fn bare_parent<T>(x: Child<T>) -> Base<i64> => x
 
-test own_candidate {
-    assert wrap(7) == 1
-    assert wrap(true) == 2
-}
+# expect-error(type, "type.mismatch")
+const fn str_parent<T>(x: Child<T>) -> Base<i64> requires T in {str} => x
+
+struct Stamp<A> { a: A }
+
+const fn stamp_of(s: Stamp<i64>) -> i64 => s.a
+
+const fn apply_stamp<U>(s: Stamp<U>, f: const fn(Stamp<U>) -> i64) -> i64 => f(s)
+
+# expect-error(type, "type.mismatch")
+const fn bare_go<T>(s: Stamp<T>) -> i64 => apply_stamp(s, stamp_of)

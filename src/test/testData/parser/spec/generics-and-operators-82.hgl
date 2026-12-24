@@ -1,16 +1,11 @@
-module examples.pack_types_written
+struct Pair<A, B> { fields: tuple<A, B> }
 
-const fn f<...Ts>(items: ...Ts) -> i64 => 1
-
-const fn g<...Ts, ...Fields>(items: ...Ts, named: ...{Fields}) -> i64 => 2
-
-const fn second() -> i64 {
-    # expect-error(type, "pack.cardinality")
-    return f<i64>(1, true)
+const fn check<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<...Ts>? = null
+    return true
 }
 
-test pack_types {
-    assert f(1, true) == 1
-    assert f<i64>(1) == 1
-    assert g<i64, bool>(1, true, label: "a") == 2
+const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<bool, ...Ts>? = null
+    return true
 }

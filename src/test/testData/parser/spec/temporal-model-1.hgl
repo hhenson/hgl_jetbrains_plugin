@@ -1,40 +1,23 @@
-module examples.collection_validity
+module examples.handlers
 
-struct Quote {
-    bid: f64
-    ask: f64
-}
-
-fn spread(quote: Quote) -> f64 {
-    when all_valid(quote) { return quote.ask - quote.bid }
-}
-
-fn has_quote(quote: Quote) -> bool {
-    when valid([]) { return valid(quote) }
-}
-
-fn ask_or_zero(quote: Quote) -> f64 {
-    when {
-        if valid(quote.ask) { return quote.ask }
-        return 0.0
+fn manual_forward(value: i64) -> i64 {
+    inject out
+    when valid([]) {
+        if valid(value) { return value }
+        invalidate(out)
     }
 }
 
-struct Order {
-    price: f64
-    note: str?
+fn guarded_forward(value: i64) -> i64 {
+    inject out
+    when modified(value) { return value }
+    when valid([]) { invalidate(out) }
 }
 
-const fn label(order: Order) -> str {
-    let note = order.note
-    if note == null { return "plain" }
-    return note
-}
-
-fn labelled(order: Order) -> str {
-    when all_valid(order) { return label(order) }
-}
-
-fn noted(order: Order) -> bool {
-    when all_valid(order) { return valid(order.note) }
+fn last_seen(value: i64) -> i64 {
+    state last: i64 = 0
+    when { return value }
+    stop {
+        if valid(value) { last = value }
+    }
 }

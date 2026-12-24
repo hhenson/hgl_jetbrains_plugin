@@ -1,13 +1,9 @@
-operator same<L, R>(lhs: L, rhs: R) -> i64
-impl const fn same<T>(lhs: T, rhs: T) -> i64 => 1
-impl const fn same<L, R>(lhs: L, rhs: R) -> i64 requires L != R => 2
+operator held<T>(items: T) -> str
 
-const fn literals(unsized: list<i64>, short: list<i64, 1>) -> i64 {
-    return same(short, [9]) + same([9], short) + same(unsized, short)   # 2 + 2 + 2
-}
+impl const fn held(items: any) -> str => "any"
+impl const fn held(items: set<i64>) -> str => "set"
 
-operator shaped<T>(items: T) -> str
-impl const fn shaped(items: list<i64>) -> str => "unsized"
-impl const fn shaped(items: list<i64, 2>) -> str => "sized"
+operator kept<T>(items: T) -> str
 
-const fn declared() -> str => shaped([1, 2])   # "sized", by R6 (condition 10)
+impl const fn kept<T>(items: T) -> str => "T"
+impl const fn kept(items: set<i64>) -> str => "set"

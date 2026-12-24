@@ -1,0 +1,18 @@
+module notes.loops
+
+const fn doubled(size: i64) -> i64 => size * 2
+
+/** Each size doubled, whatever keys come and go. */
+fn all_doubled(sizes: dict<str, i64>) -> dict<str, i64> => map(doubled, sizes)
+
+/** Both sizes added to `base`: a `list<i64, 2>` always has two. */
+fn added(base: i64, pair: list<i64, 2>) -> i64 {
+    var total = base
+    for size in pair { total = total + size }
+    return total
+}
+
+test members_that_change_take_a_map {
+    assert eval all_doubled(sizes: [["VOD.L": 1], ["BP.L": 3]]) == [["VOD.L": 2], ["BP.L": 6]]
+    assert eval added(base: [10, _], pair: [[1, 2], [5, 2]]) == [13, 17]
+}

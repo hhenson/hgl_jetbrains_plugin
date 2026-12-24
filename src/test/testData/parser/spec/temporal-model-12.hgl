@@ -1,12 +1,15 @@
-module examples.expired_ref
+module examples.references
 
-fn hold(poke: i64, ref value: f64) -> ref f64 {
-    when modified(poke) { return value }
+fn pick(flag: bool, ref low: f64, ref high: f64) -> ref f64 {
+    when modified(flag) {
+        if flag { return high }
+        return low
+    }
 }
 
-fn seen(ref value: f64) -> bool {
-    when modified(value) { return true }
+fn follow(value: f64) -> f64 {
+    when { return value }
 }
 
-fn watched(d: dict<str, f64>, key: str, poke: i64) -> bool =>
-    seen(hold(poke, d[key]))
+fn picked(flag: bool, bid: f64, ask: f64) -> f64 =>
+    follow(pick(flag, bid, ask))

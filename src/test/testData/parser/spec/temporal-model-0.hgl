@@ -1,23 +1,103 @@
-module examples.handlers
+module examples.shape_held
 
-fn manual_forward(value: i64) -> i64 {
-    inject out
-    when valid([]) {
-        if valid(value) { return value }
-        invalidate(out)
+abstract struct Shape { name: str }
+
+struct Round : Shape { radius: f64 }
+
+struct Square : Shape { side: f64 }
+
+abstract struct Leg {}
+
+struct Low : Leg {}
+
+struct High : Leg {}
+
+fn whole(shape: Shape) -> atomic<Shape> {
+    when all_valid(shape) { return shape }
+}
+
+fn states(shape: Shape) -> tuple<bool, bool, bool> {
+    when modified(shape) && valid([]) {
+        return (valid(shape), all_valid(shape), delta_value(shape) == delta<Shape>())
     }
 }
 
-fn guarded_forward(value: i64) -> i64 {
-    inject out
-    when modified(value) { return value }
-    when valid([]) { invalidate(out) }
+fn passed(shape: Shape) -> Shape {
+    when { return shape }
 }
 
-fn last_seen(value: i64) -> i64 {
-    state last: i64 = 0
-    when { return value }
-    stop {
-        if valid(value) { last = value }
+fn passed_list(shapes: list<Shape>) -> list<Shape> {
+    when { return shapes }
+}
+
+fn whole_list(shapes: list<Shape>) -> atomic<list<Shape>> {
+    when { return shapes }
+}
+
+fn latest(first: Shape, second: Shape) -> Shape {
+    when modified(first) && valid(first) { return first }
+    when modified(second) && valid(second) { return second }
+}
+
+fn made(n: i64) -> Shape {
+    when {
+        if n == 1 { return Round(name: "a", radius: 2.0) }
+        return Square(name: "b", side: 3.0)
     }
+}
+
+fn named(name: str) -> Shape {
+    inject out
+    when { out.name = name }
+}
+
+fn made_leg(n: i64) -> Leg {
+    when {
+        if n == 1 { return Low() }
+        return High()
+    }
+}
+
+fn passed_leg(leg: Leg) -> Leg {
+    when { return leg }
+}
+
+fn whole_leg(leg: Leg) -> atomic<Leg> {
+    when all_valid(leg) { return leg }
+}
+
+fn read(round: Round) -> atomic<Shape> => whole(round)
+
+fn read_passed(round: Round) -> atomic<Shape> => whole(passed(round))
+
+fn round_states(round: Round) -> tuple<bool, bool, bool> => states(round)
+
+fn read_list(round: Round, square: Square) -> atomic<list<Shape>> =>
+    whole_list(passed_list([round, square]))
+
+fn read_latest(round: Round, square: Square) -> atomic<Shape> => whole(latest(round, square))
+
+fn read_made(n: i64) -> atomic<Shape> => whole(made(n))
+
+fn read_leg(n: i64) -> atomic<Leg> => whole_leg(passed_leg(made_leg(n)))
+
+fn name_states(name: str) -> tuple<bool, bool, bool> => states(named(name))
+
+test shape_held {
+    let round = Round(name: "a", radius: 2.0)
+    let square = Square(name: "b", side: 3.0)
+    assert eval read(round: [delta<Round>(name: "a"), delta<Round>(radius: 2.0)]) == [_, round]
+    assert eval read_passed(round: [delta<Round>(name: "a"), delta<Round>(radius: 2.0)]) == [_, round]
+    assert eval round_states(round: [delta<Round>(radius: 2.0), delta<Round>(name: "a")]) == [
+        (true, false, true), (true, true, false),
+    ]
+    assert eval read_list(round: [round, delta<Round>(radius: 5.0)], square: [square]) == [
+        [round, square], [Round(name: "a", radius: 5.0), square],
+    ]
+    assert eval read_latest(
+        round: [round], square: [_, delta<Square>(name: "b"), delta<Square>(side: 3.0)]
+    ) == [round, _, square]
+    assert eval read_made(n: [1, 2]) == [round, square]
+    assert eval read_leg(n: [1, 2, 2]) == [Low(), High(), _]
+    assert eval name_states(name: ["x"]) == [(true, false, false)]
 }

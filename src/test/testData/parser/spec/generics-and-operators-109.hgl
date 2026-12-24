@@ -1,37 +1,30 @@
-module examples.constraint_precedence
+module examples.generic_kind_inference
 
-const fn either<T>(value: T) -> str requires T == i64 || T == f64 && T == str => "either"
+struct Box<T> { value: T }
 
-const fn grouped<T>(value: T) -> str requires (T == i64 || T == f64) && T == str => "grouped"
+struct Wrap<T> { inner: Box<T> }
 
-const fn other<T>(value: T) -> str requires !T in {i64} && T in {i64, f64} => "other"
+struct Sized<N> { values: list<f64, N> }
 
-operator classed<T>(value: T) -> str
+# expect-error(type, "generic.kind_conflict")
+struct Mixed<X> { values: list<X, X> }
 
-impl const fn classed<T>(value: T) -> str requires T == i64 || T == f64 && T == str => "classed"
+# expect-error(type, "generic.kind_unresolved")
+struct Unused<X> { value: i64 }
 
-const fn real() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return either(1.5)
+const fn typed<const N: f64>() -> f64 => N
+
+const fn free<X>() -> i64 => 1
+
+const fn unsupplied() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return free()
 }
 
-const fn whole() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return grouped(1)
-}
-
-const fn text() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return other("a")
-}
-
-const fn unclassed() -> str {
-    # expect-error(operator, "operator.no_candidate")
-    return classed(1.5)
-}
-
-test constraint_precedence {
-    assert either(1) == "either"
-    assert other(1.5) == "other"
-    assert classed(1) == "classed"
+test kind_inference {
+    assert Wrap(inner: Box(value: 7)).inner.value == 7
+    let three: list<f64, 3> = [1.0, 2.0, 3.0]
+    assert Sized(values: three).values[2] == 3.0
+    assert typed<1>() == 1.0
+    assert free<i64>() == 1
 }

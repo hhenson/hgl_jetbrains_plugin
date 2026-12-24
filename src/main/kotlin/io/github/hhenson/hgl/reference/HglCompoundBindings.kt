@@ -144,7 +144,8 @@ internal class CompoundBindings(private val parameters: Set<String>, private val
     }
 
     private fun HglConstraintOperand.parameterName(): String? =
-        constraintName?.qualifiedName?.identList?.singleOrNull()?.text?.takeIf { it in parameters }
+        (constraintName?.qualifiedName ?: (valueExpression()?.ungrouped() as? HglReferenceExpr)?.qualifiedName)
+            ?.identList?.singleOrNull()?.text?.takeIf { it in parameters }
 
     private fun HglConstraintOperand.value(): CompoundValue? =
         constraintName?.qualifiedName?.let(::candidateValue) ?: valueExpression()?.knownValue(::candidateValue)
@@ -203,9 +204,9 @@ internal fun HglType?.bindingNames(): Set<String> {
 
 private fun HglReferenceExpr.bareName(): String? = qualifiedName.identList.singleOrNull()?.text
 
-private fun HglTupleOrGroupExpr.isGroup(): Boolean = node.findChildByType(HglTypes.COMMA) == null
+internal fun HglTupleOrGroupExpr.isGroup(): Boolean = node.findChildByType(HglTypes.COMMA) == null
 
-private tailrec fun HglExpr.ungrouped(): HglExpr {
+internal tailrec fun HglExpr.ungrouped(): HglExpr {
     if (this is HglTupleOrGroupExpr && isGroup()) {
         val inner = PsiTreeUtil.getChildrenOfTypeAsList(this, HglExpr::class.java).singleOrNull()
         if (inner != null) return inner.ungrouped()

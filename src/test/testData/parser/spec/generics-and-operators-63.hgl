@@ -1,35 +1,27 @@
-module examples.generic_requires_of_callee
+module examples.generic_operator_use
 
-const fn bounded<T>(a: T) -> T requires T in {i64, f64} => a
+const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
 
-const fn relay<U>(a: U) -> U requires U in {i64, f64} => bounded(a)
+operator kind_of<V>(value: V) -> i64
 
-const fn narrow<U>(a: U) -> U requires U == i64 => bounded(a)
+impl const fn kind_of(value: i64) -> i64 => 1
+impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
 
-# expect-error(constraint, "requires.unmet")
-const fn bare_relay<U>(a: U) -> U => bounded(a)
+const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
 
-const fn one_only<const X: f64>(v: f64) -> f64 requires X == 1.0 => v
+const fn combine<T>(f: const fn(T, T) -> T, a: T, b: T) -> T => f(a, b)
 
-const fn outer<const Y: f64>(v: f64) -> f64 requires Y == 1.0 => one_only<Y>(v)
+const fn summed<T>(a: T, b: T) -> T requires add_(T, T) -> T => combine(add_, a, b)
 
-# expect-error(constraint, "requires.unmet")
-const fn bare_outer<const Y: f64>(v: f64) -> f64 => one_only<Y>(v)
+# expect-error(operator, "operator.no_candidate")
+const fn bare_less<T>(a: T, b: T) -> bool => a < b
 
-const fn add(a: i64, b: i64) -> i64 => a + b
+# expect-error(operator, "operator.no_candidate")
+const fn bare_wrap<U>(value: U) -> i64 => kind_of(value)
 
-const fn need<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
-    requires each k in arg_keys(As) { As[k] == Ps[k] } => f(...args)
-
-const fn given_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
-    requires each k in arg_keys(As) { As[k] == Ps[k] } => need(f, ...args)
-
-# expect-error(constraint, "requires.unmet")
-const fn bare_given_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R => need(f, ...args)
-
-test stated {
-    assert relay(1) == 1
-    assert narrow(2) == 2
-    assert outer<1.0>(2.5) == 2.5
-    assert given_on(add, 2, 3) == 5
+test known_candidate {
+    assert less(1, 2)
+    assert wrap(7) == 1
+    assert wrap(true) == 2
+    assert summed(1, 2) == 3
 }

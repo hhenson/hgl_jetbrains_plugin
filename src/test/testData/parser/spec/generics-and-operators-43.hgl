@@ -1,59 +1,15 @@
-module examples.selection_exact_match
+module examples.selection_nullable_whole
 
-operator plain<T>(value: T) -> str
+operator same<A, B>(a: A, b: B) -> str
 
-impl const fn plain(value: i64) -> str => "as it is"
-impl const fn plain(value: i64?) -> str => "widened"
+impl const fn same<T>(a: T, b: T) -> str => "whole"
+impl const fn same(a: i64, b: i64) -> str => "read"
 
-operator wide<T>(value: T) -> str
+const fn maybe(value: i64) -> i64? => value
 
-impl const fn wide(value: i64?) -> str => "widened"
-
-operator pick<T>(value: T) -> str
-
-impl const fn pick<T>(value: T) -> str => "as it is"
-impl const fn pick(value: i64?) -> str => "widened"
-
-operator held<T>(value: T) -> str
-
-impl const fn held<T>(value: list<T>) -> str => "list"
-impl const fn held<T>(value: delta<atomic<T?>>) -> str => "delta"
-
-enum Color { red, green }
-
-operator shade<T>(value: T) -> str
-
-impl const fn shade(value: Color) -> str => "as it is"
-impl const fn shade(value: Color?) -> str => "widened"
-
-struct Box<T> { value: T }
-
-operator label<T>(value: T) -> str
-
-impl const fn label(value: Box<i64>) -> str => "whole"
-impl const fn label(value: Box<i64?>) -> str => "nullable"
-impl const fn label(value: tuple<i64, any>) -> str => "second"
-impl const fn label(value: tuple<any, any>) -> str => "both"
-
-operator crossed<T>(value: T) -> str
-
-impl const fn crossed(value: tuple<i64, any>) -> str => "second"
-impl const fn crossed(value: tuple<any, i64>) -> str => "first"
-
-test exact {
-    let v: i64 = 1
-    assert plain(v) == "as it is"
-    assert wide(v) == "widened"
-    assert pick(v) == "as it is"
-    assert held([1, 2]) == "list"
-    assert plain(1) == "as it is"
-    assert plain(if v > 0 { v } else { 0 }) == "as it is"
-    assert shade(.red) == "as it is"
-    assert label(Box(value: v)) == "whole"
-    assert label((1, 2)) == "second"
-}
-
-test crossed_entries {
-    # expect-error(operator, "operator.ambiguous")
-    assert crossed((1, 2)) == "first"
+test whole {
+    let x: i64? = maybe(1)
+    let y: i64? = null
+    assert same(x, y) == "whole"
+    assert same(1, 2) == "read"
 }

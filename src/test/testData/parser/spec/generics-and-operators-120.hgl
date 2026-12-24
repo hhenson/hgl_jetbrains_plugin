@@ -1,27 +1,18 @@
-module examples.function_pack
+module examples.operator_requirement
 
-const fn scaled(price: f64, factor: f64) -> f64 => price * factor
+struct Point { x: f64 }
 
-const fn labelled(key: str, price: f64) -> str => key
+operator label<T>(value: T) -> str
 
-const fn applied<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => f(...args)
+impl const fn label(value: i64) -> str => "whole"
 
-const fn order<R, ...Ps>(f: const fn(...{Ps}) -> R) -> str {
-    var out = ""
-    for arg in arg_keys(Ps) { out += arg + " " }
-    return out
+const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
+
+test holds {
+    assert text(7) == "whole"
 }
 
-const fn rest<R, ...Ps>(f: const fn(key: str, ...{Ps}) -> R) -> str {
-    var out = ""
-    for arg in arg_keys(Ps) { out += arg + " " }
-    return out
-}
-
-test function_pack {
-    assert applied(scaled, 2.0, factor: 3.0) == 6.0
-    assert applied(labelled, "a", 1.0) == "a"
-    assert order(scaled) == "price factor "
-    assert rest(labelled) == "price "
+test does_not_hold {
+    # expect-error(constraint, "requires.unmet")
+    assert text(Point(x: 1.0)) == "point"
 }

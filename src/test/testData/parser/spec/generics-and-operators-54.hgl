@@ -1,33 +1,40 @@
-module examples.candidate_options
+module examples.candidate_result
 
-enum Zero { ieee, nan, error }
+operator fixed<T>(value: T) -> T
 
-operator ratio<L, R, O>(lhs: L, rhs: R) -> O
+impl const fn fixed(value: i64) -> i64 => value
 
-impl const fn ratio<const zero: Zero = .ieee>(lhs: f64, rhs: f64) -> f64
-    requires zero in {.ieee, .nan} => lhs / rhs
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: f64) -> i64 => 1
 
-impl const fn ratio<const zero: Zero>(lhs: f64, rhs: f64) -> result<f64, error>
-    requires zero == .error => ok(lhs / rhs)
+# expect-error(operator, "impl.result")
+impl const fn fixed(value: str) -> str? => value
 
-operator sorted<T>(values: list<T>) -> str
+operator parsed(text: str) -> result<i64, error>
 
-impl const fn sorted<const stable: bool = false>(values: list<i64>) -> str requires stable => "stable"
-impl const fn sorted<const stable: bool = false>(values: list<i64>) -> str requires !stable => "fast"
+impl const fn parsed(text: str) -> i64 => 7
 
-operator weighed<L, R, O>(lhs: L, rhs: R) -> O
+operator made<T, R>(value: T) -> R
 
-# expect-error(operator, "impl.option_kind")
-impl const fn weighed(lhs: f64, rhs: f64, exact: bool = false) -> f64 => lhs * rhs
+impl const fn made(value: i64) -> result<i64, error> => ok(value)
 
-impl const fn weighed<const exact: bool = false>(lhs: i64, rhs: i64) -> i64 => lhs * rhs
+fn record(value: i64) {
+}
 
-test options {
-    assert ratio(1.0, 2.0) == 0.5
-    assert ratio(1.0, 2.0, zero: .nan) == 0.5
-    let r: result<f64, error> = ratio(1.0, 2.0, zero: .error)
-    assert is_ok(r)
-    let xs: list<i64> = [2, 1]
-    assert sorted(xs) == "fast"
-    assert sorted(xs, stable: true) == "stable"
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+
+impl fn visit(f: fn(i64), a: i64) {
+    f(a)
+}
+
+fn recorded(count: i64) {
+    visit(record, count)
+}
+
+test results {
+    assert fixed(3) == 3
+    let p: i64 = parsed("a")
+    assert p == 7
+    let m: result<i64, error> = made(1)
+    assert is_ok(m)
 }

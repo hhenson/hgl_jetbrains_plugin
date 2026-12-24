@@ -1,0 +1,26 @@
+module notes.relay
+
+use notes.north as north
+use notes.south as south
+
+/** What the desk has, of one kind of listing. */
+export feed raw<T>() -> i64 requires T in struct
+
+/** What a client asks, of one kind of listing. */
+export feed price<T>() -> i64 requires T in struct
+
+adaptor north_raw serves raw<north::Tag> { raw = 1 }
+adaptor south_raw serves raw<south::Tag> { raw = 2 }
+
+/** Serves `price` for any kind of listing, from the `raw` of the same. */
+adaptor relay<T> serves price<T> requires T in struct { price = raw<T>() }
+
+/** One from each desk, as the digits of a number. */
+fn both() -> i64 => price<north::Tag>() * 10 + price<south::Tag>()
+
+test each_desk_has_its_own_source {
+    bind north_raw
+    bind south_raw
+    bind relay
+    assert eval both() == [12]
+}

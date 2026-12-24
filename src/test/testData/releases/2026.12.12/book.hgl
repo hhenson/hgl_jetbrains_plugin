@@ -1,0 +1,34 @@
+module notes.book
+
+enum Side { buy, sell }
+
+/** The lots bid for, from a book of both sides. */
+fn bought(book: dict<Side, i64>) -> i64 => book[Side.buy]
+
+test a_side_is_a_key {
+    assert eval bought(book: [[Side.buy: 30, Side.sell: 20], [Side.buy: 50]]) == [30, 50]
+}
+
+struct Listing {
+    venue: str
+    symbol: str
+}
+
+/** The lots on offer of one listing. */
+export subscribe depth(listing: atomic<Listing>) -> i64
+
+/** A hundred lots of each listing asked for. */
+const fn depths(listings: set<Listing>) -> dict<Listing, i64> {
+    var found: dict<Listing, i64> = {:}
+    for listing in listings { found[listing] = 100 }
+    return found
+}
+
+adaptor venues serves depth { depth = depths(depth.keys) }
+
+fn depth_of(listing: atomic<Listing>) -> i64 => depth(listing)
+
+test a_struct_is_a_key {
+    bind venues
+    assert eval depth_of(listing: [Listing(venue: "L", symbol: "VOD")]) == [_, 100]
+}

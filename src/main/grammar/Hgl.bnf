@@ -21,6 +21,7 @@
   implements("function_decl|native_function_decl|operator_decl|struct_decl|enum_decl|enum_member|native_type_decl|native_property|constant_decl|test_decl|interface_decl|adaptor_decl|native_adaptor_decl|configuration_parameter|parameter|function_type_parameter|generic_parameter|local_decl|state_decl|cache_decl|for_binding|struct_member|import_item|use_alias|anonymous_parameter|inject_item")="io.github.hhenson.hgl.psi.HglNamedElement"
   mixin("function_decl|native_function_decl|operator_decl|struct_decl|enum_decl|enum_member|native_type_decl|native_property|constant_decl|test_decl|interface_decl|adaptor_decl|native_adaptor_decl|configuration_parameter|parameter|function_type_parameter|generic_parameter|local_decl|state_decl|cache_decl|for_binding|struct_member|use_alias|anonymous_parameter|inject_item")="io.github.hhenson.hgl.psi.impl.HglNamedElementImpl"
   mixin("named_argument")="io.github.hhenson.hgl.psi.impl.HglNamedArgumentMixin"
+  mixin("constraint_option")="io.github.hhenson.hgl.psi.impl.HglConstraintOptionMixin"
   mixin("import_item")="io.github.hhenson.hgl.psi.impl.HglImportItemMixin"
   mixin("qualified_name")="io.github.hhenson.hgl.psi.impl.HglQualifiedNameMixin"
   mixin("member_name")="io.github.hhenson.hgl.psi.impl.HglMemberNameMixin"
@@ -392,25 +393,34 @@ expect_clause ::= <<kw "EXPECT_KW">> expect_condition (continuation_gap &RAISES_
 
 constraint ::= constraint_and (or_op constraint_and)*
 constraint_and ::= constraint_term (and_op constraint_term)*
-constraint_term ::= constraint_atom (constraint_requirement | constraint_relation)?
+constraint_term ::= constraint_atom (constraint_requirement | constraint_relation | continuation_gap &(EQEQ | NEQ | IS_KW) constraint_relation)?
+// A parenthesis opens a constraint unless what follows it makes it the start of an operand: `(n + 1) * 2 == 4`.
 private constraint_atom ::= constraint_each
                           | BANG constraint_term
-                          | LPAREN nls constraint nls RPAREN
+                          | LPAREN nls constraint nls RPAREN !operand_goes_on
                           | constraint_operand
 constraint_requirement ::= ARROW nls type {pin=1}
-constraint_relation ::= (EQEQ | NEQ | IS_KW) constraint_operand
-                      | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | constraint_operand)
-constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> constraint_operand LBRACE nls constraint nls RBRACE {pin=1}
+constraint_relation ::= (EQEQ | NEQ | IS_KW) operand_gap constraint_operand
+                      | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | operand_gap constraint_operand)
+// LEX-5: the operand may start the next line; a declaration there is no operand, so an unfinished relation leaves it whole.
+private operand_gap ::= continuation_gap !<<namedDeclarationAhead>>
+constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> operand_gap constraint_operand body_gap LBRACE nls constraint nls RBRACE {pin=1}
 constraint_set ::= LBRACE nls <<list_of constraint_operand>> nls RBRACE {pin=1}
-constraint_call ::= &(ident (name_separator ident)? LPAREN) qualified_name <<adjacent>> LPAREN nls (!RPAREN <<list_of constraint_argument>>)? nls RPAREN {pin=2}
+constraint_call ::= &(ident (name_separator ident)? (LPAREN | <<constraintOptionsAhead>>)) qualified_name constraint_options? <<adjacent>> LPAREN nls (!RPAREN <<list_of constraint_argument>>)? nls RPAREN {pin=2}
 private constraint_argument ::= (VAR_KW | <<constraintConst>>)? constraint_operand {pin=1}
+// GEN-16h: what a named operator requirement gives beside its types.
+constraint_options ::= <<constraintOptionsAhead>> LBRACE nls <<list_of constraint_option>> nls RBRACE {pin=2}
+constraint_option ::= member_name COLON nls !LBRACE constraint_operand {pin=1}
+// An operand is a type, a set or an additive expression. A type or a call is one only where no
+// index, member or arithmetic goes on from it; what does go on makes an expression of the whole.
 constraint_operand ::= implied_member_expr | constraint_set
-                     | (strip_null_type | pack_member | container_type | scalar_type) QUESTION?
-                     | constraint_call
-                     | &(ident (LT | name_separator | QUESTION)) named_type QUESTION?
-                     | &constraint_value_start size_expression
-                     | &(IDENTIFIER (PLUS | MINUS | STAR | SLASH | FLOOR_SLASH | PERCENT)) size_expression
+                     | (strip_null_type | &(IDENTIFIER LBRACKET IDENTIFIER RBRACKET) pack_member | container_type | scalar_type) QUESTION? !operand_goes_on
+                     | constraint_call !operand_goes_on
+                     | &(ident (LT | name_separator | QUESTION)) named_type QUESTION? !operand_goes_on
+                     | &(constraint_value_start | LPAREN) size_expression
+                     | &(ident (name_separator ident)? (LPAREN | operand_goes_on)) size_expression
                      | constraint_name
+private operand_goes_on ::= PLUS | MINUS | STAR | SLASH | FLOOR_SLASH | PERCENT | DOT | <<adjacent>> LBRACKET
 constraint_name ::= qualified_name
 private constraint_value_start ::= INT_LITERAL | FLOAT_LITERAL | STRING_LITERAL | TEMPORAL_LITERAL
                                  | TRUE_KW | FALSE_KW | NULL_KW | MINUS
@@ -515,13 +525,15 @@ private compound_assign_op ::= PLUS_EQ | MINUS_EQ | STAR_EQ | SLASH_EQ | FLOOR_S
 expr ::= or_expr
        | and_expr
        | equality_expr
-       | comparison_expr
+       | comparison_group
        | add_expr
        | mul_expr
        | unary_expr
        | postfix_group
        | primary_group
 
+// Both stand at the priority of a comparison (HglParserUtil.SIZE_EXPRESSION_PRIORITY).
+private comparison_group ::= comparison_expr | type_test_expr
 private postfix_group ::= call_expr | index_expr | field_expr
 private primary_group ::= applied_constructor_expr
                         | unclosed_application_expr
@@ -546,6 +558,9 @@ or_expr ::= expr or_op expr
 and_expr ::= expr and_op expr
 equality_expr ::= expr equality_op expr
 comparison_expr ::= expr comparison_op expr
+// EXPR-34: the right side is a type, so nothing that binds tighter goes on from it.
+type_test_expr ::= expr type_test
+private type_test ::= continuation_gap IS_KW continuation_gap type !(nls operand_goes_on | <<adjacent>> LPAREN) {pin=2}
 add_expr ::= expr add_op expr
 mul_expr ::= expr mul_op expr
 unary_expr ::= <<unaryExpression>>

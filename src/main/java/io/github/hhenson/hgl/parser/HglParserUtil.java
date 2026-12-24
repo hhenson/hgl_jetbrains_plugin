@@ -29,7 +29,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * Priority passed to the generated {@code expr(b, l, g)} to parse a size
      * expression: every binary operator at or below comparison precedence is
      * excluded, so the parse stops before a closing {@code >}. The number is
-     * the generated priority of {@code comparison_expr}; keep it in step with
+     * the generated priority of {@code comparison_group}; keep it in step with
      * the order of alternatives in the {@code expr} rule.
      */
     static final int SIZE_EXPRESSION_PRIORITY = 3;
@@ -49,17 +49,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             HglTypes.SIGNAL_KW, HglTypes.DELTA_KW, HglTypes.ERROR_KW,
             // GEN-10 expansions and GEN-14 constant expressions other than a closing `>`.
             HglTypes.ELLIPSIS, HglTypes.LE, HglTypes.GE, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.SPACESHIP,
-            HglTypes.ANDAND, HglTypes.OROR, HglTypes.BANG);
+            HglTypes.ANDAND, HglTypes.OROR, HglTypes.BANG, HglTypes.IS_KW);
 
     private static final TokenSet GENERIC_TYPE_NAMES = TokenSet.create(
             HglTypes.IDENTIFIER, HglTypes.TUPLE_KW, HglTypes.LIST_KW, HglTypes.SET_KW, HglTypes.DICT_KW,
             HglTypes.ROLLING_WINDOW_KW, HglTypes.ATOMIC_KW, HglTypes.ENDPOINT_KW, HglTypes.RESULT_KW, HglTypes.DELTA_KW);
 
-    /** The binary operators of the expression group; each takes a line break on either side (the *_op rules). */
+    /** The binary operators of the expression group and `is`; each takes a line break on either side (the *_op rules, type_test). */
     private static final TokenSet BINARY_OPERATORS = TokenSet.create(
             HglTypes.OROR, HglTypes.ANDAND, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.LT, HglTypes.LE, HglTypes.GE,
             HglTypes.SPACESHIP, HglTypes.PLUS, HglTypes.MINUS, HglTypes.STAR, HglTypes.SLASH, HglTypes.FLOOR_SLASH,
-            HglTypes.PERCENT);
+            HglTypes.PERCENT, HglTypes.IS_KW);
 
     /**
      * LEX-5: inside an angle list a line break after these leaves the argument incomplete: a binary
@@ -648,6 +648,25 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (!HglTokenSets.NAME_TOKENS.contains(cursor.type())) return false;
         cursor.next();
         return cursor.type() == HglTypes.COLON;
+    }
+
+    /**
+     * GEN-16h, LEX-27: a brace after a name in a `requires` opens the requirement's options only where
+     * a `(` directly follows its `}`. Any other opens what follows the `requires`, as the body does in
+     * {@code requires stable { return 1 }}. Consumes nothing.
+     */
+    public static boolean constraintOptionsAhead(PsiBuilder b, int level) {
+        if (b.getTokenType() != HglTypes.LBRACE) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.SKIP);
+        int depth = 1;
+        while (depth > 0) {
+            cursor.next();
+            IElementType token = cursor.type();
+            if (token == null) return false;
+            if (token == HglTypes.LBRACE) depth++;
+            else if (token == HglTypes.RBRACE) depth--;
+        }
+        return cursor.followedBy(HglTypes.LPAREN);
     }
 
     /** CTRL-13: the entry of an `if` option has one name; another is one error, and its value is read. */

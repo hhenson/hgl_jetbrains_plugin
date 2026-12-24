@@ -31,6 +31,7 @@ import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglConstraintCall
 import io.github.hhenson.hgl.psi.HglConstraintEach
 import io.github.hhenson.hgl.psi.HglConstraintOperand
+import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglDeltaExpr
@@ -44,6 +45,7 @@ import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionType
 import io.github.hhenson.hgl.psi.HglGenericArgument
 import io.github.hhenson.hgl.psi.HglInterfaceReference
+import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
@@ -54,6 +56,7 @@ import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglStructBody
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglType
+import io.github.hhenson.hgl.psi.HglTypeTestExpr
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.reference.CompoundArgument
 import io.github.hhenson.hgl.reference.HglGenericKind
@@ -69,6 +72,7 @@ import io.github.hhenson.hgl.reference.declaredType
 import io.github.hhenson.hgl.reference.isCompoundAssignment
 import io.github.hhenson.hgl.reference.isDescriptorType
 import io.github.hhenson.hgl.reference.isFieldTypesDomain
+import io.github.hhenson.hgl.reference.optionLabels
 import io.github.hhenson.hgl.structure.HglPresentation
 
 /**
@@ -136,7 +140,8 @@ class HglCompletionContributor : CompletionContributor() {
             val qualified = position.parentOfType<HglQualifiedName>()?.identList?.getOrNull(1)
             if (qualified != null && PsiTreeUtil.isAncestor(qualified, position, false)) return
 
-            if (addConfigurationLabels(position, result) ||
+            if (addRequirementOptionLabels(position, result) ||
+                addConfigurationLabels(position, result) ||
                 addCompoundAssignmentLabels(parameters, result) ||
                 addCallLabels(position, result)
             ) return
@@ -155,6 +160,17 @@ class HglCompletionContributor : CompletionContributor() {
             if (!PsiTreeUtil.isAncestor(ident, position, false)) return
             if (name.reference !is HglQualifiedNameReference || name.isDescriptorType() || name.isFieldTypesDomain()) return
             HglImportCompletion.addCandidates(name, result)
+        }
+
+        /** GEN-16h. A label in the braces of a named operator requirement. */
+        private fun addRequirementOptionLabels(position: PsiElement, result: CompletionResultSet): Boolean {
+            val option = position.parentOfType<HglConstraintOption>() ?: return false
+            if (!PsiTreeUtil.isAncestor(option.memberName, position, false)) return false
+            val call = option.parent?.parent as? HglConstraintCall ?: return false
+            val used = PsiTreeUtil.getChildrenOfTypeAsList(option.parent, HglConstraintOption::class.java)
+                .filter { it != option }.map { it.memberName.text }.toSet()
+            call.optionLabels(option).filter { it.name !in used }.distinctBy { it.name }.forEach { addLabel(it.parameter, result) }
+            return true
         }
 
         private fun addConfigurationLabels(position: PsiElement, result: CompletionResultSet): Boolean {
@@ -347,8 +363,10 @@ class HglCompletionContributor : CompletionContributor() {
             val identifierEnd = context.offsetMap.getOffset(CompletionInitializationContext.IDENTIFIER_END_OFFSET)
             if (identifierEnd > tail) context.document.deleteString(tail, identifierEnd)
             context.commitDocument()
-            val named = context.file.findElementAt(context.startOffset)?.parentOfType<HglNamedArgument>()
-            val colon = named?.takeIf { it.memberName.textOffset == context.startOffset }?.colon
+            val label = context.file.findElementAt(context.startOffset)?.parentOfType<HglMemberName>()
+                ?.takeIf { it.textOffset == context.startOffset }
+            val colon = label?.parent?.takeIf { it is HglNamedArgument || it is HglConstraintOption }
+                ?.node?.findChildByType(HglTypes.COLON)
             val caret = if (colon != null) {
                 var offset = colon.textRange.endOffset
                 val text = context.document.charsSequence
@@ -402,7 +420,8 @@ class HglCompletionContributor : CompletionContributor() {
                 }
                 null -> Unit
             }
-            if (inRequires && position.parentOfType<HglType>() != null) return typeKeywords
+            val type = position.parentOfType<HglType>()
+            if (type != null && (inRequires || type.parent is HglTypeTestExpr)) return typeKeywords
             val operand = position.parentOfType<HglConstraintOperand>()
             if (operand?.constraintName != null) {
                 val parent = operand.parent
@@ -488,7 +507,7 @@ class HglCompletionContributor : CompletionContributor() {
         )
         val STATEMENT_KEYWORDS = listOf(
             "let", "var", "state", "cache", "inject", "return", "if", "else", "start", "when", "stop",
-            "for", "while", "yield", "in", "assert", "switch", "case", "default",
+            "for", "while", "yield", "in", "is", "assert", "switch", "case", "default",
         )
         private val PRIMARY_KEYWORDS = listOf("fn", "true", "false", "null", "delta", "type")
         private val EXPRESSION_STARTERS = PRIMARY_KEYWORDS + listOf("if", "error")

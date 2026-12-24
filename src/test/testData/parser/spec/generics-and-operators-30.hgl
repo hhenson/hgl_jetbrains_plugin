@@ -1,6 +1,45 @@
-const fn needs<D>(x: D) -> str requires convert(D) -> str => convert<str>(x)
+struct Quote { bid: f64 }
 
-const fn as_change(s: str) -> delta<str?> => s
+abstract struct Base { id: i64 }
 
-const fn atomic_text(change: delta<atomic<list<i64>?>>) -> tuple<str, str> =>
-    (convert<str>(change), needs(change))
+struct Leaf : Base { size: i64 }
+
+const Q: Quote = Quote(bid: 1.0)
+
+const L: Leaf = Leaf(id: 1, size: 2)
+
+operator either<T>(value: T) -> i64
+
+impl fn either(value: Quote) -> i64 {
+    when valid(value.bid) { return 1 }
+}
+
+impl fn either(value: atomic<Quote>) -> i64 {
+    when { return 2 }
+}
+
+operator beside<T>(value: T) -> i64
+
+impl fn beside(value: Base) -> i64 {
+    when valid(value.id) { return 1 }
+}
+
+impl fn beside(value: atomic<Leaf>) -> i64 {
+    when { return 2 }
+}
+
+operator within<T>(value: T) -> i64
+
+impl fn within(value: atomic<Base>) -> i64 {
+    when { return 1 }
+}
+
+impl fn within(value: atomic<Leaf>) -> i64 {
+    when { return 2 }
+}
+
+fn as_it_is() -> i64 => either(Q)
+
+fn widened() -> i64 => beside(L)
+
+fn wired() -> i64 => within(L)

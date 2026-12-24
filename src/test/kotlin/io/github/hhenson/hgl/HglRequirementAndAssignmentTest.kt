@@ -121,6 +121,47 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         }
     }
 
+    /** GEN-16h: the labels in a requirement's braces are the options its operator's candidates declare. */
+    fun testRequirementOptionsCompleteInsertAndNavigate() {
+        val library = """
+            enum Mode { fast, exact }
+            operator paced<T>(x: T, limit: i64 = 1) -> T
+            impl const fn paced<const mode: Mode = .exact>(x: i64, limit: i64 = 1, strict: bool = false) -> i64 => x
+            impl const fn paced(x: f64, limit: i64 = 1, scale: f64 = 1.0) -> f64 => x
+        """.trimIndent() + "\n"
+        fun client(constraint: String) = library + "const fn f<T>(x: T) -> T requires $constraint => x"
+
+        val names = completions(client("paced{<caret>}(T) -> T"))
+        assertContainsElements(names, "limit", "mode", "strict", "scale")
+        assertDoesntContain(names, "x", "T", "i64")
+        val second = completions(client("paced{strict: bool, <caret>}(T) -> T"))
+        assertContainsElements(second, "limit", "mode")
+        assertDoesntContain(second, "strict", "scale")
+        assertDoesntContain(completions(client("paced{strict: <caret>}(T) -> T")), "limit", "mode", "scale")
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("paced{stri<caret>}(T) -> T"))
+        if (myFixture.completeBasic() != null) myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
+        myFixture.checkResult("module sample\n" + client("paced{strict: <caret>}(T) -> T"))
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("paced{mo<caret>de: .fast}(T) -> T"))
+        assertEquals("mode", (myFixture.elementAtCaret as HglGenericParameter).name)
+        myFixture.renameElementAtCaret("pace")
+        myFixture.checkResult("module sample\n" + client("paced{pace: .fast}(T) -> T").replace("const mode:", "const pace:"))
+
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("paced{x<caret>: i64}(T) -> T"))
+        assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset - 1)?.resolve())
+    }
+
+    /** EXPR-34: types, and no other keywords, complete after `is`. */
+    fun testTypeTestCompletesTypes() {
+        val names = completions("""
+            struct Round { radius: f64 }
+            const fn f(shape: Round) -> bool => shape is <caret>
+        """)
+        assertContainsElements(names, "Round", "i64")
+        assertDoesntContain(names, "application", "true", "let")
+    }
+
     fun testCompoundAssignmentOptionsCompleteInsertAndNavigateForAllSixIdentities() {
         val meter = """
             enum Mode { fast, exact }

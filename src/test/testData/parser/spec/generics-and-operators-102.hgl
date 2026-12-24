@@ -1,18 +1,27 @@
-module examples.generic_value_type
+module examples.field_types_repeat
 
-const fn configuration<N>() -> bool requires type(N) in {i64, f64} => true
-
-const fn text() -> bool {
-    # expect-error(constraint, "requires.unmet")
-    return configuration<"a">()
+struct Node {
+    value: i64
+    next: Node?
 }
 
-const fn unvalued() -> bool {
-    # expect-error(type, "generic.unresolved")
-    return configuration()
+struct Odd {
+    flag: bool
+    next: Odd?
 }
 
-test value_type {
-    assert configuration<1>()
-    assert configuration<1.5>()
+operator leaf<T>(value: T) -> str
+
+impl const fn leaf(value: i64) -> str => "i64"
+impl const fn leaf<T>(value: T?) -> str requires leaf(T) -> str => "nullable"
+impl const fn leaf<S>(value: S) -> str
+    requires S in struct && each T in field_types(S) { leaf(T) -> str } => "struct"
+
+test holds_itself {
+    assert leaf(Node(value: 1, next: null)) == "struct"
+}
+
+test other_field_fails {
+    # expect-error(operator, "operator.no_candidate")
+    assert leaf(Odd(flag: true, next: null)) == "struct"
 }

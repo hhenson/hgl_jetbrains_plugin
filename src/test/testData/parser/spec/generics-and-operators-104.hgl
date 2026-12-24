@@ -1,27 +1,41 @@
-module examples.generic_instances
+module examples.generic_references
 
-const fn inner<const N: i64>() -> i64 => N
+struct Quote { bid: f64 }
 
-const fn middle<const N: i64>() -> i64 => inner<N + 1>()
-
-const fn outer<const N: i64>() -> i64 => middle<N + 1>()
-
-const fn turn<const N: i64>(steps: i64) -> i64 {
-    if steps <= 0 { return N }
-    return turn<(N + 1) % 4>(steps - 1)
+fn pick<T>(flag: bool, ref low: T, ref high: T) -> ref T {
+    when modified(flag) {
+        if flag { return high }
+        return low
+    }
 }
 
-const fn grow<const N: i64>(x: i64) -> i64 {
-    if x <= 0 { return N }
-    return grow<N + 1>(x - 1)
+fn follow<T>(value: T) -> T {
+    when { return value }
 }
 
-const fn grown() -> i64 {
-    # expect-error(type, "generic.instance_limit")
-    return grow<0>(3)
+fn picked(flag: bool, bid: f64, ask: f64) -> f64 {
+    let chosen = follow(pick(flag, bid, ask))
+    return chosen
 }
 
-test instances {
-    assert outer<1>() == 3
-    assert turn<0>(6) == 2
+fn first_of<T>(items: list<T, 3>) -> T {
+    let first = items[0]
+    return first
+}
+
+fn best(quote: Quote) -> f64 {
+    let bid = follow(quote.bid)
+    return bid
+}
+
+fn mixed(flag: bool, bid: f64, count: i64) -> f64 {
+    # expect-error(type, "type.mismatch")
+    let chosen = follow(pick(flag, bid, count))
+    return chosen
+}
+
+test generic_references {
+    assert eval picked(flag: [true], bid: [1.0], ask: [2.0]) == [2.0]
+    assert eval first_of(items: [[1.0, 2.0, 3.0]]) == [1.0]
+    assert eval best(quote: [Quote(bid: 3.0)]) == [3.0]
 }

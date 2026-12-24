@@ -1,13 +1,12 @@
-module examples.empty_selection
+module examples.expired_ref
 
-fn told(ref price: f64) -> bool {
-    when modified(price) { return valid(price) }
+fn hold(poke: i64, ref value: f64) -> ref f64 {
+    when modified(poke) { return value }
 }
 
-fn read(price: f64) -> f64 {
-    when { return price }
+fn seen(ref value: f64) -> bool {
+    when modified(value) { return true }
 }
 
-fn followed(book: dict<str, f64>, key: str) -> bool => told(book[key])
-
-fn priced(book: dict<str, f64>, key: str) -> f64 => read(book[key])
+fn watched(d: dict<str, f64>, key: str, poke: i64) -> bool =>
+    seen(hold(poke, d[key]))

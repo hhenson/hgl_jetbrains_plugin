@@ -13,6 +13,7 @@ import com.intellij.psi.tree.IElementType
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.HglBlock
 import io.github.hhenson.hgl.psi.HglConfigurationParameters
+import io.github.hhenson.hgl.psi.HglConstraintOptions
 import io.github.hhenson.hgl.psi.HglEnumDecl
 import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglImportSet
@@ -63,7 +64,7 @@ class HglFoldingBuilder : FoldingBuilderEx(), DumbAware {
                 element is HglBlock || element is HglStructBody || element is HglNativeContractBody ||
                     element is HglNativeTypeBody || element is HglTestContext || element is HglImportSet || element is HglEnumDecl ||
                     element is HglErrorCodesDecl || element is HglSwitchStmt || element is HglConfigurationParameters ||
-                    element is HglOperatorConfiguration -> braceRange(node)
+                    element is HglOperatorConfiguration || element is HglConstraintOptions -> braceRange(node)
                 isDocComment || node.elementType == HglTypes.BLOCK_COMMENT -> node.textRange
                 else -> null
             }

@@ -1,13 +1,23 @@
-module examples.selection_result_reads
+module examples.selection_crossed
 
-operator sum3<A, B, C>(a: A, b: B, c: C) -> str
+operator both<A, B>(a: A, b: B) -> str
 
-impl const fn sum3(a: i64, b: i64, c: result<i64, error>) -> str => "reads two"
-impl const fn sum3(a: result<i64, error>, b: result<i64, error>, c: i64) -> str => "reads one"
+impl const fn both<T>(a: T, b: any) -> str => "first"
+impl const fn both(a: any, b: i64) -> str => "second"
 
-const fn checked(value: i64) -> result<i64, error> => ok(value)
+operator settled<A, B>(a: A, b: B) -> str
 
-test fewer_reads {
-    let r: result<i64, error> = checked(1)
-    assert sum3(r, r, r) == "reads one"
+impl const fn settled<T>(a: T, b: any) -> str => "first"
+impl const fn settled(a: any, b: i64) -> str => "second"
+impl const fn settled(a: i64, b: i64) -> str => "third"
+
+test third_outranks_both {
+    let n: i64 = 1
+    assert settled(n, n) == "third"
+}
+
+test crossed {
+    let n: i64 = 1
+    # expect-error(operator, "operator.ambiguous")
+    assert both(n, n) == "second"
 }

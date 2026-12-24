@@ -1,22 +1,18 @@
-module examples.selection_written_value
+module examples.selection_specificity
 
-struct Sc<const k: i64> {
-    v: f64
-}
+operator sized<T>(value: T) -> str
 
-operator label<T>(x: T) -> str
+impl const fn sized<T>(value: T) -> str => "variable"
+impl const fn sized<T>(value: list<T>) -> str => "list"
+impl const fn sized<T, const N: i64>(value: list<T, N>) -> str => "sized list"
+impl const fn sized(value: list<i64, 2>) -> str => "two i64"
+impl const fn sized<...Ts>(value: tuple<Ts>) -> str => "tuple"
+impl const fn sized<A, B>(value: tuple<A, B>) -> str => "pair"
 
-impl const fn label(x: Sc<1>) -> str => "one"
-impl const fn label<const k: i64>(x: Sc<k>) -> str => "any"
-
-operator shape<T>(xs: T) -> str
-
-impl const fn shape(xs: list<i64, 2>) -> str => "pair"
-impl const fn shape<const n: i64>(xs: list<i64, n>) -> str => "sized"
-
-test written_value {
-    assert label(Sc<1>(v: 0.5)) == "one"
-    assert label(Sc<2>(v: 0.5)) == "any"
-    assert shape([1, 2]) == "pair"
-    assert shape([1, 2, 3]) == "sized"
+test specific {
+    assert sized("a") == "variable"
+    assert sized([1, 2]) == "two i64"
+    assert sized(["a", "b", "c"]) == "sized list"
+    assert sized((1, "a")) == "pair"
+    assert sized((1, "a", true)) == "tuple"
 }

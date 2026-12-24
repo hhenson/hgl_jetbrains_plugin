@@ -1,6 +1,15 @@
-operator scaled<L, R, O>(lhs: L, rhs: R) -> O
+operator pick<T>(value: i64, extra: T) -> str
 
-impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 =>
-    lhs * rhs
+impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
 
-impl const fn scaled(lhs: str, rhs: i64) -> str => lhs * rhs
+impl fn pick(value: i64, extra: str = "x") -> str => "str"
+
+fn picked(value: i64) -> str => pick(value)
+
+operator gather<T>(items: ...T) -> str
+
+impl const fn gather(items: ...i64) -> str => "ints"
+
+impl fn gather(items: ...str) -> str => "strs"
+
+fn gathered() -> str => gather()

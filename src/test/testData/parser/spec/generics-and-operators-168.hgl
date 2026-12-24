@@ -1,35 +1,18 @@
-module examples.field_types
+operator fetch<T, R>(value: T) -> R
 
-abstract struct Tagged {
-    tag: bytes
+impl const fn fetch<T>(value: T) -> i64 => 5
+
+impl const fn fetch(value: i64) -> str => "other"
+
+const fn inferred<T>(value: T) -> i64 {
+    let answer = fetch(value)
+    return answer
 }
 
-struct Row {
-    x: i64
-}
+operator items_of<T, C>(value: T) -> C
 
-struct Raw {
-    x: bytes
-}
+impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
 
-struct Empty {}
+impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
 
-struct Entry : Tagged {
-    count: i64
-}
-
-operator leaf<T>(value: T) -> str
-impl const fn leaf(value: i64) -> str => "an integer"
-
-operator shown<T>(value: T) -> str
-impl const fn shown<S>(value: S) -> str
-    requires S in struct && each T in field_types(S) { leaf(T) -> str }
-    => "a struct"
-
-const fn has_text<T>(value: T) -> bool requires shown(T) -> str => true
-
-test fields {
-    assert shown(Row(x: 7)) == "a struct"
-    assert shown(Empty()) == "a struct"
-    assert has_text(Row(x: 7))
-}
+const fn first_of<T>(value: T) -> i64 => items_of(value)[0]
