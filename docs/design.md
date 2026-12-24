@@ -437,8 +437,11 @@ delimiters (LEX-5).
 A brace after a name in a constraint holds the options of that operator (GEN-16h) where a `(`
 directly follows its `}`; any other brace opens the body. The labels resolve and complete to
 the options that the operator and its candidates declare, and resolve only to candidates whose
-mandatory options are all written. `x is S` in an expression stands at
-the tier of a comparison and ends with its type (EXPR-34). The editor does not follow what the
+mandatory options are all written. A generic value is mandatory unless a type given binds it, or an
+equality or `any` that stands as a positive conjunct of the candidate's `requires` (GEN-2, GEN-3c).
+`x is S` in an expression stands at the tier of a comparison and ends with its type (EXPR-34). To its
+left the grammar of a whole argument list, tried where a `>` stands before an `is`, tells
+`Grid<if a { 1 } else { 2 }> is S` from a comparison. The editor does not follow what the
 test proves: members of `x` stay those of its declared type.
 Constraint membership admits `abstract struct` as well as `struct` and `enum`.
 Constraint-call operands may carry `var` or `const`. Compound assignments may

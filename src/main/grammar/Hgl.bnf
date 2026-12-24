@@ -649,7 +649,8 @@ reference_expr ::= &IDENTIFIER qualified_name
 // look-ahead says so (looks_like_applied_constructor in the compiler).
 applied_constructor_expr ::= <<appliedConstructorAhead>> qualified_name generic_arguments call_suffix {pin=1}
 // EXPR-34: a struct with its generic arguments is an operand only to the left of `is`.
-applied_type_expr ::= <<appliedTypeAhead>> named_type {pin=1}
+applied_type_expr ::= <<appliedTypeAhead applied_type_test>> named_type {pin=1}
+private applied_type_test ::= qualified_name <<adjacent>> LT nls <<list_of generic_argument>> nls GT nls IS_KW
 // GEN-14: after a name the file declares generic, `<` opens generic arguments even where the list
 // never closes. That is generic.invalid_application, a type-phase rejection the compiler reports,
 // so the tree records the open list without a parse error.

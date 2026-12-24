@@ -1622,14 +1622,22 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 return n < 1 && Box<T>
                     is Round
             }
+            struct Grid<const K: i64> { cell: i64 }
+            const fn chosen() -> bool => Grid<if true { 1 } else { 2 }> is Grid<1>
+            const fn chosen_in_header(n: i64) -> i64 {
+                if n<3 && lib::Grid<if n<2 { [1, 2][0] } else { 2 }> is Grid<if true { 1 } else { 2 }> { return 1 }
+                return 2
+            }
+            const fn after_comparisons(n: i64) -> bool => ${(1..24).joinToString(" && ") { "n<$it" }} && Box<n> is Square
         """)
         val tests = PsiTreeUtil.findChildrenOfType(file, HglTypeTestExpr::class.java)
         assertEquals(listOf("Round", "Base<i64>", "Round", "Round", "Round", "lib::Round", "Round", "Round", "Round", "Square",
-            "Box<i64>", "Round", "Round"),
+            "Box<i64>", "Round", "Round", "Grid<1>", "Grid<if true { 1 } else { 2 }>", "Square"),
             tests.map { it.type?.text })
-        assertEquals(listOf("x", "x", "x", "x", "T", "y", "y.is", "Ps[0]", "x", "x", "Box<i64>", "lib::Box<list<T>>", "Box<T>"), tests.map { it.expr.text })
+        assertEquals(listOf("x", "x", "x", "x", "T", "y", "y.is", "Ps[0]", "x", "x", "Box<i64>", "lib::Box<list<T>>", "Box<T>",
+            "Grid<if true { 1 } else { 2 }>", "lib::Grid<if n<2 { [1, 2][0] } else { 2 }>", "Box<n>"), tests.map { it.expr.text })
         for (expression in listOf("x is", "x is 1", "x is Round + 1", "x is Round.radius", "x is Round(1)", "x is Round{mode: 1}()",
-            "is Round", "Box<i64>", "Box<i64> == Round")) {
+            "is Round", "Box<i64>", "Box<i64> == Round", "Grid<if true { 1 } else { 2 }>", "Grid<if true { 1 } else { 2 } is Round")) {
             rejected("const fn f(x: Shape) -> bool => $expression")
         }
     }

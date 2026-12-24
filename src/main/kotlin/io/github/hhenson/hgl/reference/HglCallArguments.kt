@@ -19,11 +19,14 @@ import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglConstraintCall
 import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglConstraintOption
+import io.github.hhenson.hgl.psi.HglConstraintRequirement
+import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglExpressionStmt
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionSignature
+import io.github.hhenson.hgl.psi.HglFunctionType
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglGenericParameters
 import io.github.hhenson.hgl.psi.HglHarnessTarget
@@ -185,7 +188,11 @@ internal fun HglConstraintCall.optionLabels(editing: HglConstraintOption, select
         val generics = candidate.valueGenerics(inferKind = true)
         val signature = CallSignature(candidate, public.slotCount, valueGenerics = generics)
         val declared = labels(signature).filter { it.name !in publicNames }
-        val mandatory = candidate.optionInputs(given) + generics.filter { !candidate.canInfer(it) }
+        val unresolved = if (!selectedCandidates) emptySet<String>() else {
+            val resolved = generics.filter { it.name in supplied || !it.requiresArgument(inheritedDefaults) }
+            candidate.unresolvedGenerics(generics, resolved, candidate.givenTypes(given, supplied, asksResult()))
+        }
+        val mandatory = candidate.optionInputs(given) + generics.filter { it.name in unresolved }
         val answers = (given <= signature.slotCount || signature.takesPositionalPack) &&
             declared.mapNotNull { it.name }.containsAll(others - publicNames) &&
             (!selectedCandidates || mandatory.none { it.name !in supplied && it.requiresArgument(inheritedDefaults) })
@@ -194,13 +201,19 @@ internal fun HglConstraintCall.optionLabels(editing: HglConstraintOption, select
     return shared + own
 }
 
-/** GEN-1c/2: a generic value that the signature or the `requires` names may come from the types given. */
-private fun HglNamedElement.canInfer(generic: HglGenericParameter): Boolean =
-    listOf<Class<out PsiElement>>(HglConfigurationParameters::class.java, HglFunctionSignature::class.java, HglRequiresClause::class.java)
-        .mapNotNull { PsiTreeUtil.getChildOfType(this, it) }
-        .any { part ->
-            PsiTreeUtil.findChildrenOfType(part, HglQualifiedName::class.java).any { it.text == generic.name }
-        }
+/** GEN-2: the types a requirement gives something for: its inputs, its options and, after an arrow, the result. */
+private fun HglNamedElement.givenTypes(positional: Int, supplied: Set<String>, result: Boolean): List<PsiElement> {
+    val given = inputs().take(positional) + optionInputs(positional).filter { it.name in supplied }
+    val signature = PsiTreeUtil.getChildOfType(this, HglFunctionSignature::class.java)
+    return given.flatMap { input ->
+        input.children.filter { it is HglType || it is HglFunctionType || it is HglPack }
+    } + listOfNotNull(PsiTreeUtil.getChildOfType(signature, HglType::class.java).takeIf { result })
+}
+
+/** GEN-16a: `-> R` follows the call or the parentheses around it. */
+private fun HglConstraintCall.asksResult(): Boolean =
+    generateSequence(parent?.parent as? HglConstraintTerm) { it.parent?.parent?.parent as? HglConstraintTerm }
+        .any { PsiTreeUtil.getChildOfType(it, HglConstraintRequirement::class.java) != null }
 
 internal class HglRequirementOptionReference(element: HglConstraintOption, private val call: HglConstraintCall) :
     PsiPolyVariantReferenceBase<HglConstraintOption>(element, element.memberName.textRangeInParent) {

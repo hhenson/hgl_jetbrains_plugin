@@ -10,6 +10,7 @@ import com.intellij.psi.TokenType;
 import com.intellij.psi.tree.IElementType;
 import com.intellij.psi.tree.TokenSet;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -67,6 +68,13 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      */
     private static final TokenSet GROUPED_BREAK_AFTER = TokenSet.orSet(BINARY_OPERATORS,
             TokenSet.create(HglTypes.BANG, HglTypes.COMMA, HglTypes.COLONCOLON));
+
+    private static final TokenSet OPENERS = TokenSet.create(HglTypes.LPAREN, HglTypes.LBRACKET, HglTypes.LBRACE);
+    private static final TokenSet CLOSERS = TokenSet.create(HglTypes.RPAREN, HglTypes.RBRACKET, HglTypes.RBRACE);
+
+    /** Outside a nested group these begin or belong to a statement, so no generic argument list holds one. */
+    private static final TokenSet NOT_IN_GENERIC_ARGUMENTS = TokenSet.create(
+            HglTypes.EQ, HglTypes.LET_KW, HglTypes.RETURN_KW, HglTypes.ASSERT_KW, HglTypes.WHILE_KW, HglTypes.YIELD_KW);
 
     /** LEX-5: inside an angle list these continue the argument or list after a line break. */
     private static final TokenSet GROUPED_BREAK_BEFORE = TokenSet.orSet(BINARY_OPERATORS,
@@ -919,12 +927,59 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return genericAhead(b, level, Application.UNCLOSED);
     }
 
-    /** EXPR-34: {@code Box<i64> is S}, the test of a type written with its generic arguments. */
-    public static boolean appliedTypeAhead(PsiBuilder b, int level) {
-        return genericAhead(b, level, Application.TYPE_TEST);
+    /**
+     * EXPR-34: {@code Box<i64> is S}, the test of a type written with its generic arguments. An argument
+     * may be any constant expression (GEN-14a), so {@code test}, the grammar of a whole list and the
+     * {@code is} after it, decides. Consumes nothing. Each {@code n<1 && ...} before a test probes what
+     * follows it, which holds the later probes, so an answer is kept for its place.
+     */
+    public static boolean appliedTypeAhead(PsiBuilder b, int level, Parser test) {
+        if (!closesBeforeTypeTest(b)) return false;
+        Map<TypeTestProbe, Boolean> answers = b.getUserData(TYPE_TESTS);
+        if (answers == null) {
+            answers = new HashMap<>();
+            b.putUserData(TYPE_TESTS, answers);
+        }
+        TypeTestProbe place = new TypeTestProbe(b.rawTokenIndex(), grouped(b, level), b.getUserData(HEADER_START));
+        Boolean answer = answers.get(place);
+        if (answer == null) {
+            answer = probe(b, level, test);
+            answers.put(place, answer);
+        }
+        return answer;
     }
 
-    private enum Application { CALL, REFERENCE, INTERFACE_REFERENCE, TYPE_TEST, UNCLOSED }
+    /** A place a type test was probed at, with the layout that its reading depends on. */
+    private record TypeTestProbe(int at, boolean grouped, Integer header) {}
+
+    private static final Key<Map<TypeTestProbe, Boolean>> TYPE_TESTS = Key.create("hgl.type.tests");
+
+    /** Whether {@code <} touches the name here and a later {@code >} outside every group stands before {@code is}. */
+    private static boolean closesBeforeTypeTest(PsiBuilder b) {
+        if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
+        while (cursor.type() == HglTypes.IDENTIFIER || cursor.type() == HglTypes.COLONCOLON ||
+                cursor.type() == HglTypes.NEWLINE) cursor.next();
+        if (cursor.type() != HglTypes.LT || cursor.rawPrevious() != HglTypes.IDENTIFIER) return false;
+        int depth = 0;
+        boolean closed = false;
+        for (cursor.next(); cursor.type() != null; cursor.next()) {
+            IElementType kind = cursor.type();
+            if (kind == HglTypes.NEWLINE) continue;
+            if (closed && kind == HglTypes.IS_KW) return true;
+            if (OPENERS.contains(kind)) {
+                depth++;
+            } else if (CLOSERS.contains(kind)) {
+                if (depth-- == 0) return false;
+            } else if (depth == 0 && NOT_IN_GENERIC_ARGUMENTS.contains(kind)) {
+                return false;
+            }
+            closed = depth == 0 && kind == HglTypes.GT;
+        }
+        return false;
+    }
+
+    private enum Application { CALL, REFERENCE, INTERFACE_REFERENCE, UNCLOSED }
 
     private static boolean genericAhead(PsiBuilder b, int level, Application application) {
         if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
@@ -1008,10 +1063,6 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
                         return next == HglTypes.COMMA || next == HglTypes.RPAREN;
                     }
-                    if (application == Application.TYPE_TEST) {
-                        if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
-                        return next == HglTypes.IS_KW;
-                    }
                     return application == Application.CALL && (next == HglTypes.LPAREN || next == HglTypes.LBRACE);
                 }
             }
@@ -1029,22 +1080,37 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      */
     private static boolean indexFills(PsiBuilder b, int level, int open) {
         int inside = b.rawTokenIndex() + open + 1;
+        return probe(b, level, (builder, l) -> {
+            while (builder.getTokenType() != null && builder.rawTokenIndex() < inside) builder.advanceLexer();
+            if (builder.getTokenType() == null) return false;
+            HglParser.nls(builder, l + 1);
+            if (!withLayout(builder, l, (bb, ll) -> HglParser.expr(bb, ll + 1, -1), true, null)) return false;
+            HglParser.nls(builder, l + 1);
+            return builder.getTokenType() == HglTypes.RBRACKET;
+        });
+    }
+
+    /**
+     * Whether {@code parser} accepts what follows; consumes nothing. Its own scope frame keeps a probe's
+     * bindings (an anonymous function's parameters) out, and the enclosing rule does not take over the
+     * errors the probe met, which would silence its own.
+     */
+    private static boolean probe(PsiBuilder b, int level, Parser parser) {
         Boolean speculative = b.getUserData(SPECULATIVE);
+        Frame enclosing = ErrorState.get(b).currentFrame;
+        int errorAt = enclosing == null ? -1 : enclosing.errorReportedAt;
+        int variantAt = enclosing == null ? -1 : enclosing.lastVariantAt;
         b.putUserData(SPECULATIVE, true);
         PsiBuilder.Marker marker = enter_section_(b, level, _AND_);
         boolean result = false;
         try {
-            while (b.getTokenType() != null && b.rawTokenIndex() < inside) b.advanceLexer();
-            if (b.getTokenType() != null) {
-                HglParser.nls(b, level + 1);
-                // Its own scope frame keeps a probe's bindings (an anonymous function's parameters) out.
-                if (scope(b, level + 1, (builder, l) -> withLayout(builder, l, (bb, ll) -> HglParser.expr(bb, ll + 1, -1), true, null))) {
-                    HglParser.nls(b, level + 1);
-                    result = b.getTokenType() == HglTypes.RBRACKET;
-                }
-            }
+            result = scope(b, level + 1, parser);
         } finally {
             exit_section_(b, level, marker, result, false, null);
+            if (enclosing != null) {
+                enclosing.errorReportedAt = errorAt;
+                enclosing.lastVariantAt = variantAt;
+            }
             b.putUserData(SPECULATIVE, speculative);
         }
         return result;

@@ -182,6 +182,45 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertSize(1, targets(client(trailing, "p{mo<caret>de: bool, size: 1}(i64)")))
     }
 
+    /** GEN-2/3c: only a type given or a positive conjunct binds a generic, so any other has to be written. */
+    fun testRequirementOptionResolvesOnlyWhereValueGenericsAreBound() {
+        fun targets(parameters: String, signature: String, requires: String, constraint: String): List<Boolean> {
+            myFixture.configureByText("sample.hgl", "module sample\noperator p(x: i64) -> i64\n" +
+                "impl const fn p{mode: bool}(x: i64) -> i64 => x\n" +
+                "impl const fn p<$parameters>{mode: bool}$signature requires $requires => x\n" +
+                "const fn f() -> i64 requires $constraint => 1")
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+            val candidates = reference.multiResolve(false).map { it.element!!.parentOfType<HglFunctionDecl>()!! }
+            return candidates.map { it.genericParameters != null }.sorted()
+        }
+        val first = listOf(false)
+        val both = listOf(false, true)
+        val plain = "(x: i64) -> i64"
+        val asked = "p{mo<caret>de: bool}(i64)"
+        for (requires in listOf("!flag", "flag", "!(flag == true)", "flag == true || flag == false", "flag != true", "flag in {true}",
+            "flag == flag", "each T in {i64} { flag == true }", "!(any T in {i64} { flag == true })")) {
+            assertEquals(requires, first, targets("const flag: bool", plain, requires, asked))
+            assertEquals(requires, listOf(true),
+                targets("const flag: bool", plain, requires, "p{mo<caret>de: bool, flag: true}(i64)"))
+        }
+        for (requires in listOf("flag == true", "true == flag", "(flag == true) && !flag", "any T in {i64} { flag == true }")) {
+            assertEquals(requires, both, targets("const flag: bool", plain, requires, asked))
+        }
+        for (requires in listOf("any T in {list<i64, 2>} { T == list<i64, n> }", "any T in {list<i64, 2>} { T in {str, list<i64, n>} }",
+            "list<i64, n> == list<i64, 2>")) {
+            assertEquals(requires, both, targets("const n: i64", plain, requires, asked))
+        }
+        // An equality binds one generic, from what is known by then.
+        assertEquals(first, targets("const n: i64, const m: i64", plain, "n == m", asked))
+        assertEquals(both, targets("const n: i64, const m: i64", plain, "n == m && m == 2", asked))
+
+        // The types given bind, and the result only where it is asked for.
+        assertEquals(both, targets("const n: i64", "(x: list<i64, n>) -> i64", "!(n == 2)", "p{mo<caret>de: bool}(list<i64, 3>)"))
+        val result = "(x: i64) -> list<i64, n>"
+        assertEquals(first, targets("const n: i64", result, "!(n == 2)", asked))
+        assertEquals(both, targets("const n: i64", result, "!(n == 2)", "$asked -> list<i64, 3>"))
+    }
+
     /** GEN-13a: a bare generic used as a list's size is a value, so a requirement can name it. */
     fun testRequirementOptionNamesAnInferredValueGeneric() {
         val library = """
