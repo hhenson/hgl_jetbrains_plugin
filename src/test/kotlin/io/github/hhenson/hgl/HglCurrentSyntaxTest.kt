@@ -1637,7 +1637,7 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         assertEquals(listOf("x", "x", "x", "x", "T", "y", "y.is", "Ps[0]", "x", "x", "Box<i64>", "lib::Box<list<T>>", "Box<T>",
             "Grid<if true { 1 } else { 2 }>", "lib::Grid<if n<2 { [1, 2][0] } else { 2 }>", "Box<n>"), tests.map { it.expr.text })
         for (expression in listOf("x is", "x is 1", "x is Round + 1", "x is Round.radius", "x is Round(1)", "x is Round{mode: 1}()",
-            "is Round", "Box<i64>", "Box<i64> == Round", "Grid<if true { 1 } else { 2 }>", "Grid<if true { 1 } else { 2 } is Round")) {
+            "is Round", "Box<i64>", "Box<i64> == Round", "Grid<if true { 1 } else { 2 }>", "Grid<if true { 1 } else { }> is")) {
             rejected("const fn f(x: Shape) -> bool => $expression")
         }
     }
