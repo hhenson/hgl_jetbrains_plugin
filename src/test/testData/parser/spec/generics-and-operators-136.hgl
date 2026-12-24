@@ -1,26 +1,71 @@
-module examples.assignment_into_place
+module examples.law_passed_on
 
-struct Line {
-    qty: i64
-    price: f64
+operator plus<T>(a: T, b: T) -> T properties<i64> { associative }
+
+impl const fn plus(a: i64, b: i64) -> i64 => a + b
+
+const fn add(a: i64, b: i64) -> i64 => a + b
+
+const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
+    requires associative(f) => f(a, f(b, c))
+
+operator fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative => "tree"
+
+impl const fn fold<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires !associative => "chain"
+
+const fn stated<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
+    requires associative(f) => regrouped(f, a, b, c)
+
+const fn stated_fold<V>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative(f) => fold(f, items)
+
+const fn chained_fold<V>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires !associative(f) => fold(f, items)
+
+# expect-error(constraint, "requires.unmet")
+const fn bare<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T => regrouped(f, a, b, c)
+
+# expect-error(operator, "operator.no_candidate")
+const fn bare_fold<V>(f: const fn(V, V) -> V, items: list<V>) -> str => fold(f, items)
+
+const fn either<V, const associative: bool = associative(f)>(f: const fn(V, V) -> V, items: list<V>) -> str
+    requires associative in {true, false} => fold{associative: associative}(f, items)
+
+operator red<T, const law: bool = associative(f)>(f: const fn(T, T) -> T, a: T) -> str
+
+impl const fn red<T, const law: bool = associative(f)>(f: const fn(T, T) -> T, a: T) -> str => "any"
+
+impl const fn red<const law: bool = associative(f)>(f: const fn(i64, i64) -> i64, a: i64) -> str
+    requires law => "law"
+
+# expect-error(operator, "operator.no_candidate")
+const fn bare_red<T>(f: const fn(T, T) -> T, a: T) -> str => red(f, a)
+
+const fn stated_red<T>(f: const fn(T, T) -> T, a: T) -> str requires associative(f) => red(f, a)
+
+const fn told_red<T>(f: const fn(T, T) -> T, a: T) -> str => red{law: false}(f, a)
+
+const fn inner<V, const lawful: bool = associative(f)>(f: const fn(V, V) -> V, a: V) -> V => a
+
+# expect-error(type, "generic.unresolved")
+const fn bare_inner<V>(f: const fn(V, V) -> V, a: V) -> V => inner(f, a)
+
+const fn unlawful() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return stated(add, 1, 2, 3)
 }
 
-struct Book {
-    rows: list<Line>
-}
-
-const fn edited(book: Book) -> Book {
-    var next = book
-    next.rows[0].qty = 1
-    return next
-}
-
-const fn fixed(xs: list<i64>) -> list<i64> {
-    # expect-error(name, "binding.immutable")
-    xs[0] = 7
-    return xs
-}
-
-test nested {
-    assert edited(Book(rows: [Line(qty: 5, price: 1.0)])).rows[0].qty == 1
+test law_passed_on {
+    let xs: list<i64> = [1, 2, 3]
+    assert stated(plus, 1, 2, 3) == 6
+    assert stated_fold(plus, xs) == "tree"
+    assert either(plus, xs) == "tree"
+    assert either(add, xs) == "chain"
+    assert chained_fold(add, xs) == "chain"
+    assert stated_red(plus, 1) == "law"
+    assert told_red(plus, 1) == "any"
 }

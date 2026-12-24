@@ -1,34 +1,53 @@
-module examples.function_pack_members
+module examples.requirement_callable
 
-const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+operator tick<V>(value: V) -> V
 
-const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
-
-const fn every<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(Ps) { As[arg] == Ps[arg] } => true
-
-const fn slots<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 {
-    var n = 0
-    for arg in arg_keys(Ps) {
-        let seen: dict<str, Ps[arg]> = {:}
-        if seen == ({:}) { n += 1 }
-    }
-    return n
+impl fn tick(value: i64) -> i64 {
+    when { return value }
 }
 
-const fn text() -> bool {
+impl const fn tick(value: f64) -> f64 => value
+
+operator pass<T>(a: T) -> T
+
+impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
+
+operator hold<T>(a: T) -> T
+
+impl fn hold<T>(a: T) -> T requires tick(T) -> T {
+    when { return tick(a) }
+}
+
+const fn computed<T>(a: T) -> T requires tick(T) -> T => tick(a)
+
+fn reals(x: f64) -> f64 => pass(x)
+
+fn wholes(n: i64) -> i64 => pass(n)
+
+fn held(x: f64) -> f64 => hold(x)
+
+fn passed_on<T>(a: T) -> T requires tick(T) -> T => hold(a)
+
+fn passed_real(x: f64) -> f64 => passed_on(x)
+
+fn passed_whole(n: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return passed_on(n)
+}
+
+fn held_whole(n: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return hold(n)
+}
+
+fn computed_whole(n: i64) -> i64 {
     # expect-error(constraint, "requires.unmet")
-    return fits(scaled, "a")
+    return computed(n)
 }
 
-const fn short() -> bool {
-    # expect-error(type, "pack.name")
-    return every(scaled, 1.0)
-}
-
-test function_pack_members {
-    assert fits(scaled, 1.0)
-    assert every(scaled, 1.0, 3.0)
-    assert slots(scaled) == 2
+test callable {
+    assert eval reals(x: [1.5]) == [1.5]
+    assert eval wholes(n: [1]) == [1]
+    assert eval held(x: [1.5]) == [1.5]
+    assert eval passed_real(x: [1.5]) == [1.5]
 }

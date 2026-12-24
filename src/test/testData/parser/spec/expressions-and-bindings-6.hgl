@@ -1,9 +1,6 @@
-module examples.bindings
-
-const fn doubled(value: i64) -> i64 {
-    var total: i64 = value
-    total += value
-    return total
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-test arithmetic { assert doubled(3) == 6 }
+fn quoted(key: str, quote: Quote) -> dict<str, Quote> => [key: quote]

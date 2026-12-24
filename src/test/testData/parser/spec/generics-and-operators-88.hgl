@@ -1,13 +1,22 @@
-module examples.pack_quantifiers
+module examples.generic_arguments_written
 
-const fn all_whole<...Ts>(items: ...Ts) -> bool requires each T in types(Ts) { T == i64 } => true
+const fn count<T>(n: i64) -> list<T> => []
 
-const fn some_whole<...Ts>(items: ...Ts) -> bool requires any T in types(Ts) { T == i64 } => true
+operator recast<T, V>(value: V) -> T
 
-const fn held(value: any) -> bool => true
+impl const fn recast(value: i64) -> f64 => 0.0 + value
 
-test quantifiers {
-    assert all_whole(1, 2)
-    assert all_whole()
-    assert some_whole("a", 2)
+impl const fn recast(value: i64) -> str => "n"
+
+const fn unwritten() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let values = count(3)
+    return 1
+}
+
+test written {
+    let values = count<i64>(3)
+    assert values == []
+    assert recast<f64>(2) == 2.0
+    assert recast<str>(2) == "n"
 }

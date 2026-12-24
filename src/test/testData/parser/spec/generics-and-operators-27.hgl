@@ -1,30 +1,29 @@
-module examples.selection_nullable_fits
+module examples.selection_fits
 
-operator told<T>(value: T) -> str
-
-impl const fn told(value: result<i64?, error>) -> str {
-    return if is_ok(value) { "a success" } else { "a failure" }
+abstract struct Shape {
+    name: str
 }
 
-operator strict<T>(value: T) -> str
-
-impl const fn strict(value: result<i64, error>) -> str => "a success"
-
-operator either<T>(value: T) -> str
-
-impl const fn either(value: i64?) -> str => "as it is"
-impl const fn either(value: result<i64?, error>) -> str => "a success"
-
-fn wrapped(price: i64?) -> str => told(price)
-
-fn refused(price: i64?) -> str {
-    # expect-error(operator, "operator.no_candidate")
-    return strict(price)
+struct Round : Shape {
+    radius: f64
 }
 
-fn exact(price: i64?) -> str => either(price)
+operator label<T>(value: T) -> str
+
+impl const fn label(value: i64?) -> str => "nullable"
+impl const fn label(value: Shape) -> str => "shape"
+impl const fn label(value: f64) -> str => "f64"
+impl const fn label<T, const N: i64>(value: list<T, N>) -> str => "sized list"
 
 test fits {
-    assert eval wrapped(price: [5, null]) == ["a success", "a success"]
-    assert eval exact(price: [5, null]) == ["as it is", "as it is"]
+    let n: i64 = 3
+    assert label(n) == "nullable"
+    assert label(Round(name: "r", radius: 1.0)) == "shape"
+    assert label(1.5) == "f64"
+    assert label([1, 2]) == "sized list"
+}
+
+test no_fit {
+    # expect-error(operator, "operator.no_candidate")
+    assert label("a") == "str"
 }

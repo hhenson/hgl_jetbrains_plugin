@@ -1,22 +1,14 @@
-module examples.generic_arguments_written
+module examples.generic_delta
 
-const fn count<T>(n: i64) -> list<T> => []
-
-operator recast<T, V>(value: V) -> T
-
-impl const fn recast(value: i64) -> f64 => 0.0 + value
-
-impl const fn recast(value: i64) -> str => "n"
-
-const fn unwritten() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    let values = count(3)
-    return 1
+fn watch<T>(x: T) -> bool {
+    when modified(x) {
+        let d: result<delta<T>, error> = delta_value(x)
+        return true
+    }
 }
 
-test written {
-    let values = count<i64>(3)
-    assert values == []
-    assert recast<f64>(2) == 2.0
-    assert recast<str>(2) == "n"
+fn counted(count: i64) -> bool => watch(count)
+
+test delta_of_instance {
+    assert eval counted(count: [1, 2]) == [true, true]
 }

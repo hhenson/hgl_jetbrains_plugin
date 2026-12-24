@@ -1,0 +1,6 @@
+module notes.south
+
+/** A listing of the south desk, of the same name. */
+export struct Tag {
+    x: i64
+}

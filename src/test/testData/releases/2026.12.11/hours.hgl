@@ -1,0 +1,8 @@
+module notes.hours
+
+/** When a bond is repaid, by London's clock. */
+const repaid: zoned_datetime = @2050-07-01T12:00[Europe/London]
+
+test a_summer_far_ahead {
+    assert repaid == @2050-07-01T12:00+01:00[Europe/London]
+}

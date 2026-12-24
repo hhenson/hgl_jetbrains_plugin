@@ -1,12 +1,17 @@
 package io.github.hhenson.hgl
 
 import com.intellij.lang.annotation.HighlightSeverity
+import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.PsiPolyVariantReference
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.highlighting.HglColors
+import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
+import io.github.hhenson.hgl.reference.HglGenericKind
+import io.github.hhenson.hgl.reference.kind
 
 class HglDescriptorTypeTest : HglEditorFixture() {
     fun testDescriptorAnnotationsAndOrdinaryValueAndMemberNames() {
@@ -81,6 +86,28 @@ class HglDescriptorTypeTest : HglEditorFixture() {
                 it.forcedTextAttributesKey == HglColors.CONTEXTUAL_KEYWORD }
             assertEquals("at offset ${name.textOffset}", role == "descriptor", keyword)
             if (role == "parameter") assertTrue(target is HglParameter) else assertNull(target)
+        }
+    }
+
+    /** Parentheses do not change what a `requires` says of a parameter, and an entry of a type pack is a type (GEN-17). */
+    fun testKindsFromGroupedAndIndexedOperands() {
+        val kinds = mapOf(
+            "X == i64" to HglGenericKind.TYPE,
+            "(X) == i64" to HglGenericKind.TYPE,
+            "i64 == (X)" to HglGenericKind.TYPE,
+            "X == Ps[0]" to HglGenericKind.TYPE,
+            "Ps[0] == X" to HglGenericKind.TYPE,
+            "X == sizes[0]" to HglGenericKind.VALUE,
+            "X == (1)" to HglGenericKind.VALUE,
+            "X + 1 == 2" to HglGenericKind.VALUE,
+        )
+        for ((constraint, kind) in kinds) {
+            myFixture.configureByText("kinds.hgl", "module kinds\nconst sizes: list<i64, 1> = [1]\n" +
+                "const fn f<X, ...Ps>(args: ...{Ps}) -> bool requires $constraint => true\n")
+            assertEmpty(PsiTreeUtil.findChildrenOfType(myFixture.file, PsiErrorElement::class.java))
+            val function = PsiTreeUtil.findChildOfType(myFixture.file, HglFunctionDecl::class.java)!!
+            val parameter = PsiTreeUtil.findChildrenOfType(function, HglGenericParameter::class.java).single { it.name == "X" }
+            assertEquals(constraint, kind, parameter.kind(function))
         }
     }
 

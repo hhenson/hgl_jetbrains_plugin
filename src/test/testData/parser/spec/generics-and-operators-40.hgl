@@ -1,4 +1,24 @@
-operator k<R, N>(r: R, n: N) -> i64
+module examples.selection_option_condition
 
-impl const fn k<const mode: i64 = 0>(r: i64, n: i64) -> i64 requires mode == 1 => n
-impl const fn k<const mode: i64 = 0>(r: result<i64, error>, n: f64) -> i64 => 0
+operator opt<T>(v: T) -> str
+
+impl const fn opt<const fast: bool = false>(v: i64) -> str requires fast == true => "i64"
+impl const fn opt(v: f64) -> str => "f64"
+
+operator cap<T>(v: T) -> str
+
+impl const fn cap<const strict: bool = false>(v: i64) -> str requires strict == true => "i64"
+impl const fn cap(v: i64?) -> str => "i64?"
+
+test option_given {
+    assert opt{fast: true}(1) == "i64"
+}
+
+test nullable_is_no_f64 {
+    assert cap(1) == "i64?"
+}
+
+test option_left_out {
+    # expect-error(operator, "operator.no_candidate")
+    assert opt(1) == "f64"
+}

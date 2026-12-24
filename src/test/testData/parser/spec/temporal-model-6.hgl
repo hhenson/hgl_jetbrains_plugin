@@ -1,64 +1,17 @@
-module examples.write_after_invalidate
+module examples.empty_deltas
 
-fn cleared(step: i64) -> i64 {
+fn publish_members(step: i64) -> set<i64> {
     inject out
     when {
-        invalidate(out)
-        # expect-error(phase, "out.write_after_invalidate")
-        out = step
-    }
-}
-
-fn cleared_ref(step: i64, ref low: i64) -> ref i64 {
-    inject out
-    when modified(step) {
-        invalidate(out)
-        # expect-error(phase, "out.write_after_invalidate")
-        return low
-    }
-}
-
-fn gated(step: i64, clear: bool) -> i64 {
-    inject out
-    when {
-        if clear { invalidate(out) }
-        out = step
-    }
-}
-
-fn replaced(step: i64) -> dict<str, i64> {
-    inject out
-    when {
-        if step == 1 { return ["a": 9, "b": 9] }
-        return ["a": 1]
-    }
-}
-
-fn churned(step: i64) -> set<i64> {
-    inject out
-    when {
-        if step == 1 { return [1] }
-        out = delta<set<i64>>(added: [2, 3])
-        out = delta<set<i64>>(removed: [1, 2])
-    }
-}
-
-fn regained(step: i64) -> set<i64> {
-    inject out
-    when {
+        if step == 0 { return delta<set<i64>>() }
         if step == 1 { return [] }
-        out = delta<set<i64>>(added: [2])
-        out = delta<set<i64>>(removed: [2])
-        out = delta<set<i64>>(added: [2])
+        if step == 2 { return delta<set<i64>>(added: [1]) }
+        invalidate(out)
     }
 }
 
-test write_after_invalidate {
-    assert eval gated(step: [1, 2], clear: [false, false]) == [1, 2]
-    assert raises("value.write_after_invalidate") {
-        let got = eval gated(step: [1], clear: [true])
-    }
-    assert eval replaced(step: [1, 2]) == [["a": 9, "b": 9], delta<dict<str, i64>>(updated: ["a": 1], removed: ["b"])]
-    assert eval churned(step: [1, 2, 3]) == [[1], delta<set<i64>>(added: [3], removed: [1]), _]
-    assert eval regained(step: [1, 2]) == [[], delta<set<i64>>(added: [2])]
+fn woken(members: set<i64>) -> bool {
+    when valid([]) { return valid(members) }
 }
+
+fn watched(step: i64) -> bool => woken(publish_members(step))

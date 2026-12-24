@@ -1,9 +1,9 @@
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+operator each_slot<R, ...Ps, ...As, const key: str = "key", const index: str = "index">(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key, index},
+) -> list<R>
 
-operator kind_of<V>(value: V) -> i64
-
-impl const fn kind_of(value: i64) -> i64 => 1
-
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
-
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+operator each_given<R, ...Ps, ...As, const given: set<str> = ["key", "index"]>(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without given},
+) -> list<R>

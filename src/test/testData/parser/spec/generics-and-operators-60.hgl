@@ -1,27 +1,24 @@
-module examples.generic_body
+module examples.candidate_function_kind
 
-const fn less<T>(a: T, b: T) -> bool requires T in {i64, f64} => a < b
+operator applied<V>(f: fn(V) -> V, x: V) -> V
 
-# expect-error(type, "type.mismatch")
-const fn keep<T>(a: T) -> i64 => a
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
+impl fn applied(f: fn(i64) -> i64, x: i64) -> i64 => f(x) + 100
 
-operator shown<T, R>(value: T) -> R
+const fn inc(x: i64) -> i64 => x + 1
 
-impl const fn shown<T>(value: T) -> str => "value"
-impl const fn shown(value: i64) -> i64 => value
+fn step(x: i64) -> i64 => x + 2
 
-const fn label<T>(value: T) -> str {
-    let text = shown(value)
-    return text
+fn stepped(count: i64) -> i64 => applied(step, count)
+
+const fn in_value(n: i64) -> i64 => applied(inc, n)
+
+test kinds {
+    assert eval stepped(count: [1]) == [103]
+    assert in_value(1) == 2
 }
 
-test instances {
-    assert less(1, 2)
-    assert less(1.5, 2.0)
-    assert label(true) == "value"
-}
-
-test one_instance_rejects {
-    # expect-error(type, "type.mismatch")
-    assert label(7) == "value"
+test temporal_function_in_value_code {
+    # expect-error(function-kind, "call.role")
+    assert applied(step, 1) == 3
 }

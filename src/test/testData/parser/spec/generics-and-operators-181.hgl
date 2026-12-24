@@ -1,9 +1,12 @@
-operator each_slot<R, ...Ps, ...As, const key: str = "key", const index: str = "index">(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without key, index},
-) -> list<R>
+struct R {
+    x: i64
+}
 
-operator each_given<R, ...Ps, ...As, const given: set<str> = ["key", "index"]>(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without given},
-) -> list<R>
+operator a<A, B>(x: A, y: B) -> str
+operator b<A, B>(x: A, y: B) -> str
+
+impl const fn a<A>(x: A, y: R) -> str
+    requires each T in field_types(R) { b(T, T) -> str } => "a2"
+
+impl const fn b<B>(x: i64, y: B) -> str => "b1"
+impl const fn b<A>(x: A, y: i64) -> str requires a(R, R) -> str => "b2"

@@ -1,39 +1,11 @@
-module examples.generic_whole_read
-
-struct Quote {
-    bid: f64
-    ask: f64
-}
-
-const fn double<V>(x: V) -> V => x
-
-fn twice<T>(a: T) -> T {
-    when valid(a) { return double(a) }
-}
-
-fn complete(a: Quote) -> Quote {
-    when all_valid(a) { return double(a) }
-}
-
-fn pass<T>(a: T) -> T {
-    when valid(a) { return a }
-}
-
-fn counted(count: i64) -> i64 => twice(count)
-
-fn named(name: str) -> str => twice(name)
-
-fn whole(q: Quote) -> Quote => complete(q)
-
-fn passed(q: Quote) -> Quote => pass(q)
-
-fn partial(q: Quote) -> Quote {
-    # expect-error(phase, "payload.unguarded")
-    let half = twice(q)
-    return half
-}
-
-test whole_read_of_instance {
-    assert eval counted(count: [1, 2]) == [1, 2]
-    assert eval named(name: ["a"]) == ["a"]
+const fn matches<...Ps>(key: str, args: ...{Ps}) -> i64 {
+    var found = 0
+    for k in arg_keys(Ps) {
+        switch key {
+            case "all": found += 1
+            case k: found += 1
+            default:
+        }
+    }
+    return found
 }

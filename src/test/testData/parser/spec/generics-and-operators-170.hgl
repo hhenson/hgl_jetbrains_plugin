@@ -1,33 +1,6 @@
-module examples.abstract_field_loop
+const fn same<T>(a: T, b: T) -> T => a
+const fn larger<T>(a: T, b: T) -> T
+    requires T in {i64, f64} => if a < b { b } else { a }
 
-abstract struct Root {
-    id: i64
-}
-
-abstract struct Base : Root {
-    x: i64
-}
-
-struct Child : Base {
-    y: str
-}
-
-operator leaf<T>(value: T) -> str
-impl const fn leaf(value: i64) -> str => "i64"
-
-const fn field_summary<S>(value: S) -> str
-    requires each T in field_types(S) { leaf(T) -> str }
-{
-    var out = ""
-    for name, field in value {
-        out += name + ":" + leaf(field) + ";"
-    }
-    return out
-}
-
-const fn base_summary(value: Base) -> str => field_summary(value)
-
-test abstract_fields {
-    let child = Child(id: 1, x: 2, y: "skip")
-    assert base_summary(child) == "id:i64;x:i64;"
-}
+const fn kept(a: i64, b: i64) -> i64? => same(a, b)
+const fn best(a: i64, b: i64) -> i64? => larger(a, b)

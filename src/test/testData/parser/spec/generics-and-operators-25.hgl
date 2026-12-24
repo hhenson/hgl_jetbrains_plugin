@@ -1,16 +1,45 @@
-module examples.selection_nullable_output
+module examples.selection_output
+
+operator parsed<T>(text: str) -> T
+
+impl const fn parsed(text: str) -> i64 => 7
+impl const fn parsed(text: str) -> str => text
+
+operator checked(value: i64) -> result<i64, error>
+
+impl const fn checked(value: i64) -> result<i64, error> {
+    if value < 0 { return err(error(message: "negative")) }
+    return ok(value)
+}
 
 operator half(value: i64) -> i64?
 
 impl const fn half(value: i64) -> i64? => if value % 2 == 0 { value // 2 } else { null }
 
-fn outcome(count: i64) -> result<i64?, error> => half(count)
+operator scaled(value: i64) -> result<i64, error>
 
-fn required(count: i64) -> result<i64, error> {
-    # expect-error(operator, "operator.no_candidate")
-    return half(count)
-}
+impl const fn scaled(value: i64) -> i64 => value * 2
 
 test output {
-    assert eval outcome(count: [4, 3]) == [ok(2), ok(null)]
+    let n: i64 = parsed("a")
+    let s: str = parsed("a")
+    let written = parsed<i64>("a")
+    assert n == 7
+    assert s == "a"
+    assert written == 7
+    let v: i64 = checked(3)
+    let m: i64? = checked(-3)
+    let r: result<i64, error> = checked(-3)
+    assert v == 3
+    assert m == null
+    assert is_err(r)
+    let h: i64 = half(4)
+    assert h == 2
+    let whole: result<i64, error> = scaled(2)
+    assert is_ok(whole)
+}
+
+test no_output {
+    # expect-error(operator, "operator.no_candidate")
+    let b: bool = parsed("a")
 }

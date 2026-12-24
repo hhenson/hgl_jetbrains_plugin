@@ -1,8 +1,33 @@
-enum Side { buy, sell }
+module examples.requirement_matches_body
 
-impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
+const fn total<T>(a: T, b: T) -> T requires add_(T, T) -> T => a + b
 
-const fn bought(side: Side) -> bool => side.buy         # the candidate above
+const fn twice<T>(a: T, b: T) -> T => total(a, b)
 
-impl const fn getattr_(value: Quote, const name: str) -> f64 => 0.0   # rejects where declared
-impl const fn getattr_(value: date, const name: str) -> i64 => 0      # rejects where declared
+# the warning `requires.unused`, at `add_(T, T) -> T`
+const fn repeated<T>(a: T, b: T) -> T requires add_(T, T) -> T => total(a, b)
+
+# the warning `requires.incomplete`, at the `==`: write `requires eq_{abs: f64}(T, T) -> bool`
+const fn near<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool => a =={abs: 0.1} b
+
+const fn listed<T>(a: T, b: T) -> bool requires T in {i64, f64} => a =={abs: 0.1} b
+
+# the warning `requires.excluded`, at the `bool`
+const fn either<T>(a: T) -> T requires T in {i64, bool} => twice(a, a)
+
+@suppress_warning("requires.unused")
+const fn has_sum<T>(value: T) -> bool requires add_(T, T) -> T => true
+
+operator summed<T>(a: T, b: T) -> T
+
+impl const fn summed<T>(a: T, b: T) -> T requires add_(T, T) -> T => total(a, b)
+
+test matched {
+    assert twice(1, 2) == 3
+    assert repeated(1, 2) == 3
+    assert near(1.0, 1.05)
+    assert listed(1.0, 1.05)
+    assert either(2) == 4
+    assert has_sum(1)
+    assert summed(1, 2) == 3
+}

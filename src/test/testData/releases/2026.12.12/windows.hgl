@@ -1,0 +1,21 @@
+module notes.windows
+
+/** The last two prices of a symbol, under its name. */
+fn recent(symbol: str, price: i64) -> dict<str, rolling_window<i64, 2, 1>> {
+    when { return delta<dict<str, rolling_window<i64, 2, 1>>>(updated: [symbol: price]) }
+}
+
+/** Hands the windows on: what changed, not the whole of them. */
+fn passed_on(held: dict<str, rolling_window<i64, 2, 1>>) -> dict<str, rolling_window<i64, 2, 1>> {
+    when { return delta_value(held) }
+}
+
+fn text(held: dict<str, rolling_window<i64, 2, 1>>) -> str {
+    when { return format("{}", held) }
+}
+
+fn shown(symbol: str, price: i64) -> str => text(passed_on(recent(symbol, price)))
+
+test each_price_is_handed_on {
+    assert eval shown(symbol: ["VOD.L"], price: [70, 71]) == ["{\"VOD.L\": [70]}", "{\"VOD.L\": [70, 71]}"]
+}

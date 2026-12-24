@@ -1,33 +1,70 @@
-module examples.operator_identity
+module examples.requires_parent
 
-operator doubled<T>(value: T) -> T
+abstract struct Shape { name: str }
 
-impl const fn doubled(count: i64) -> i64 => count * 2
+abstract struct Flat : Shape { sides: i64 }
 
-impl fn doubled(price: f64) -> f64 => price * 2.0
+struct Round : Shape { radius: f64 }
 
-const fn twice(value: i64) -> i64 => doubled(value: value)
+struct Square : Flat { side: f64 }
 
-fn priced(price: f64) -> f64 => doubled(price)
+struct Other { size: i64 }
 
-const fn real() -> f64 {
-    # expect-error(operator, "operator.no_candidate")
-    return doubled(1.5)
+const fn name_of(shape: Shape) -> str => shape.name
+
+const fn kept<T>(x: T) -> T requires T is Shape => x
+
+const fn named<T>(x: T) -> str requires T is Shape => name_of(x)
+
+const fn label<T>(x: T) -> str requires T is Shape => x.name
+
+const fn title<T>(x: T) -> str requires T is Flat => named(x)
+
+const fn child<T>(x: T) -> str requires T is Shape && !(T == Shape) => x.name
+
+const fn relay<T>(x: T) -> str requires T is Shape && !(T == Shape) => child(x)
+
+const fn itself(shape: Shape) -> str => named(shape)
+
+operator kind<T>(value: T) -> str
+
+impl const fn kind<T>(value: T) -> str requires T is Shape => "shape"
+
+impl const fn kind<T>(value: T) -> str requires !(T is Shape) => "other"
+
+operator open_kind<T>(value: T) -> str
+
+impl const fn open_kind<T>(value: T) -> str requires T in abstract struct => "abstract"
+
+const fn unrelated() -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return kept(Other(size: 2)).size
 }
 
-test identity {
-    assert twice(21) == 42
-    assert eval priced(price: [1.5]) == [3.0]
+const fn nullable(round: Round?) -> str {
+    # expect-error(constraint, "requires.unmet")
+    return named(round)
 }
 
-test first {
-    operator tagged<T>(value: T) -> str
-    impl const fn tagged(value: i64) -> str => "first"
-    assert tagged(1) == "first"
-}
+# expect-error(type, "type.mismatch")
+const fn bare<T>(x: T) -> str => name_of(x)
 
-test second {
-    operator tagged<T>(value: T) -> str
-    impl const fn tagged(value: i64) -> str => "second"
-    assert tagged(1) == "second"
+# expect-error(type, "type.mismatch")
+const fn beside<T, ...Ts>(x: T, rest: ...Ts) -> str requires each U in types(Ts) { T is Shape } => name_of(x)
+
+# expect-error(operator, "operator.no_candidate")
+const fn parent_only<T>(x: T) -> str requires T is Shape => open_kind(x)
+
+test parent {
+    let round = Round(name: "a", radius: 1.5)
+    let square = Square(name: "b", sides: 4, side: 2.0)
+    assert kept(round).radius == 1.5
+    assert kept(square).side == 2.0
+    assert named(round) == "a"
+    assert label(square) == "b"
+    assert title(square) == "b"
+    assert relay(round) == "a"
+    assert itself(round) == "a"
+    assert kind(round) == "shape"
+    assert kind(1) == "other"
 }

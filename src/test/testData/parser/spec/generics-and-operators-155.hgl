@@ -1,21 +1,28 @@
-module examples.categories
+module examples.composition_reads
 
-struct Point {
-    x: f64
-    y: f64
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-struct Label {
-    text: str
-}
+fn bid_of(quote: Quote) -> f64 => quote.bid
 
-operator shown<T>(value: T) -> str
-impl const fn shown<T>(value: T) -> str requires T in struct => "a struct"
-impl const fn shown(value: Point) -> str => "a point"
-impl const fn shown<...Ts>(value: tuple<...Ts>) -> str => "a tuple"
+fn price_of(prices: dict<str, f64>, symbol: str) -> f64 => prices[symbol]
 
-test selection {
-    assert shown(Label(text: "a")) == "a struct"
-    assert shown(Point(x: 1.0, y: 2.0)) == "a point"
-    assert shown((1, "a")) == "a tuple"
+fn second(xs: list<f64, 3>) -> f64 => xs[1]
+
+fn at(xs: list<f64, 3>, i: i64) -> f64 => xs[i]
+
+fn last(xs: list<f64>) -> f64 => xs[-1]
+
+fn first(pair: tuple<f64, str>) -> f64 => pair[0]
+
+test reads {
+    assert eval bid_of(quote: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+    assert eval price_of(prices: [["a": 1.0, "b": 2.0]], symbol: ["a", "b"]) == [1.0, 2.0]
+    assert eval second(xs: [[1.0, 2.0, 3.0]]) == [2.0]
+    assert eval at(xs: [[1.0, 2.0, 3.0]], i: [0, 2]) == [1.0, 3.0]
+    assert eval at(xs: [[1.0, 2.0, 3.0]], i: [0, -3, 2, 2]) == [1.0, _, 3.0, _]
+    assert eval last(xs: [[1.0, 2.0], delta<list<f64>>(size_modified: 1)]) == [2.0, 1.0]
+    assert eval first(pair: [(1.0, "a")]) == [1.0]
 }

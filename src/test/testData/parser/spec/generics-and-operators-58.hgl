@@ -1,20 +1,13 @@
-module examples.candidate_roles
+module examples.candidates_resolvable
 
-operator doubled<T>(value: T) -> T
+operator amb<A, B>(a: A, b: B) -> i64
 
-impl const fn doubled(value: i64) -> i64 => value * 2
-impl fn doubled(value: i64) -> i64 => value * 3
+impl const fn amb<B>(a: i64, b: B) -> i64 => 1
+impl const fn amb<A>(a: A, b: i64) -> i64 => 2
+impl const fn amb(a: i64, b: i64) -> i64 => 3
 
-operator tripled<T>(value: T) -> T
-
-impl const fn tripled(value: i64) -> i64 => value * 3
-
-fn wired(count: i64) -> i64 => doubled(count)
-
-fn lifted(count: i64) -> i64 => tripled(count)
-
-test roles {
-    assert doubled(2) == 4
-    assert eval wired(count: [2]) == [6]
-    assert eval lifted(count: [2]) == [6]
+test resolvable {
+    assert amb(1, "a") == 1
+    assert amb("a", 1) == 2
+    assert amb(1, 1) == 3
 }

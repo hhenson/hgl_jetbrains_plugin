@@ -1,5 +1,5 @@
-operator doubled<T>(value: T) -> T
+operator maybe<X>(x: X) -> i64?
 
-impl const fn doubled(value: i64) -> i64 => value * 2
+impl const fn maybe(x: i64) -> i64? => x
 
-impl fn doubled(value: f64) -> f64 => value * 2.0
+const fn required(value: i64) -> i64 => maybe(value)

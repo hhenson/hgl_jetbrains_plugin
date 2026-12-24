@@ -41,6 +41,7 @@ import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglStateDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglTestDecl
+import io.github.hhenson.hgl.psi.HglTupleOrGroupExpr
 import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUseDecl
@@ -220,11 +221,18 @@ private fun PsiElement.isInBodyOfAdaptorServing(declaration: HglInterfaceDecl): 
     return adaptor.servesClause?.servedList.orEmpty().any { it.qualifiedName.reference?.resolve() == declaration }
 }
 
+/** The parent of an element, past the parentheses that only group it. */
+internal fun PsiElement.outsideGroups(): PsiElement? =
+    generateSequence(parent) { it.parent }.firstOrNull { it !is HglTupleOrGroupExpr || !it.isGroup() }
+
 /** GEN-10. `field_types(S)` is contextual directly after `in` of `each` or `any` in a `requires`. */
 internal fun HglQualifiedName.isFieldTypesDomain(): Boolean {
     if (identList.size != 1 || identList[0].text != "field_types") return false
-    val call = parent as? HglConstraintCall ?: return false
-    val operand = call.parent as? HglConstraintOperand ?: return false
+    // Inside parentheses the operand is an expression: `each T in (field_types(S)) { ... }`.
+    val call = parent as? HglConstraintCall
+        ?: (parent as? HglReferenceExpr)?.let { name -> (name.parent as? HglCallExpr)?.takeIf { it.expr === name } }
+        ?: return false
+    val operand = call.outsideGroups() as? HglConstraintOperand ?: return false
     return operand.parent is HglConstraintEach
 }
 

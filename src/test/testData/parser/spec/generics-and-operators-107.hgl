@@ -1,33 +1,18 @@
-module examples.generic_argument_type_spelling
+module examples.specificity_components
 
-const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
+operator paired<A, B>(a: A, b: B) -> str
 
-const fn empty<T>() -> list<T> => []
+impl const fn paired<A, B>(a: A, b: B) -> str => "any"
 
-const fn free<X>() -> i64 => 1
+impl const fn paired<B>(a: i64, b: B) -> str => "first i64"
 
-const fn local_value() -> i64 {
-    let Type = 2
-    let kinds: list<Type> = empty<Type>()
-    # expect-error(type, "generic.argument_constant")
-    return free<Type>()
-}
+impl const fn paired<T, const N: i64>(a: i64, b: list<T, N>) -> str => "sized"
 
-const fn no_value() -> f64 {
-    # expect-error(type, "generic.argument_kind")
-    return sized<f64, Type>(1.0)[0]
-}
+impl const fn paired(a: i64, b: list<i64, 2>) -> str => "exact"
 
-test with_constant {
-    const Type: i64 = 2
-    assert sized<f64, Type>(1.0)[1] == 1.0
-    let kinds: list<Type> = empty<Type>()
-    assert kinds == []
-    assert free<Type>() == 1
-}
-
-test without_value {
-    let kinds: list<Type> = empty<Type>()
-    assert kinds == []
-    assert free<Type>() == 1
+test specificity_components {
+    assert paired("a", "b") == "any"
+    assert paired(1, "b") == "first i64"
+    assert paired(1, ["a", "b"]) == "sized"
+    assert paired(1, [1, 2]) == "exact"
 }

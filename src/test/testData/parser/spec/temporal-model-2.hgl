@@ -1,42 +1,40 @@
+module examples.collection_validity
+
 struct Quote {
     bid: f64
     ask: f64
 }
 
-const fn ask_or(quote: Quote?) -> f64 {
-    if quote == null { return -1.0 }
-    return quote.ask
+fn spread(quote: Quote) -> f64 {
+    when all_valid(quote) { return quote.ask - quote.bid }
 }
 
-fn asked(quote: Quote?) -> f64 => ask_or(quote)
-
-fn bid_seen(quote: Quote?) -> bool {
-    when modified(quote) { return valid(quote.bid) }
+fn has_quote(quote: Quote) -> bool {
+    when valid([]) { return valid(quote) }
 }
 
-fn whole(quote: Quote?) -> bool {
-    when modified(quote) { return all_valid(quote) }
-}
-
-fn ask_read(quote: Quote?) -> f64 {
-    when all_valid(quote) { return quote.ask }
-}
-
-fn ask_tested(quote: Quote?) -> f64 {
-    when all_valid(quote) {
-        if quote == null { return -1.0 }
-        return quote.ask
+fn ask_or_zero(quote: Quote) -> f64 {
+    when {
+        if valid(quote.ask) { return quote.ask }
+        return 0.0
     }
 }
 
-fn bid_cleared(bid: f64) -> bool {
-    when valid([]) { return valid(bid) }
+struct Order {
+    price: f64
+    note: str?
 }
 
-fn bid_held(bid: f64) -> f64 {
-    when { return bid }
+const fn label(order: Order) -> str {
+    let note = order.note
+    if note == null { return "plain" }
+    return note
 }
 
-fn watch_bid(quote: Quote?) -> bool => bid_cleared(quote.bid)
+fn labelled(order: Order) -> str {
+    when all_valid(order) { return label(order) }
+}
 
-fn read_bid(quote: Quote?) -> f64 => bid_held(quote.bid)
+fn noted(order: Order) -> bool {
+    when all_valid(order) { return valid(order.note) }
+}

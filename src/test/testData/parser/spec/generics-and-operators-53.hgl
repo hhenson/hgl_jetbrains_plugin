@@ -1,40 +1,26 @@
-module examples.candidate_result
+module examples.candidate_modifiers
 
-operator fixed<T>(value: T) -> T
+operator at(value: i64, const n: i64) -> i64
 
-impl const fn fixed(value: i64) -> i64 => value
+impl const fn at(value: i64, const n: i64) -> i64 => value + n
 
-# expect-error(operator, "impl.result")
-impl const fn fixed(value: f64) -> i64 => 1
+operator bump<T>(value: T) -> i64
 
-# expect-error(operator, "impl.result")
-impl const fn fixed(value: str) -> str? => value
-
-operator parsed(text: str) -> result<i64, error>
-
-impl const fn parsed(text: str) -> i64 => 7
-
-operator made<T, R>(value: T) -> R
-
-impl const fn made(value: i64) -> result<i64, error> => ok(value)
-
-fn record(value: i64) {
+impl const fn bump(var value: i64) -> i64 {
+    value += 1
+    return 1
 }
 
-operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+operator applied<V>(f: fn(V) -> V, x: V) -> V
 
-impl fn visit(f: fn(i64), a: i64) {
-    f(a)
-}
+impl const fn applied(f: const fn(i64) -> i64, x: i64) -> i64 => f(x)
 
-fn recorded(count: i64) {
-    visit(record, count)
-}
+const fn inc(x: i64) -> i64 => x + 1
 
-test results {
-    assert fixed(3) == 3
-    let p: i64 = parsed("a")
-    assert p == 7
-    let m: result<i64, error> = made(1)
-    assert is_ok(m)
+test modifiers {
+    assert at(1, 2) == 3
+    var n = 5
+    bump(n)
+    assert n == 6
+    assert applied(inc, 1) == 2
 }

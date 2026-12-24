@@ -1,9 +1,30 @@
-const fn maybe(xs: list<i64>?) -> i64 => if xs == null { 0 } else { 1 }
+module examples.selection_nullable_fits
 
-const fn open<T>(xs: list<T>?) -> i64 => if xs == null { 0 } else { 1 }
+operator told<T>(value: T) -> str
 
-const fn head(xs: list<i64>) -> i64 => xs[0]
+impl const fn told(value: result<i64?, error>) -> str {
+    return if is_ok(value) { "a success" } else { "a failure" }
+}
 
-const fn given(xs: list<i64, 2>?) -> i64 => maybe(xs) + open(xs)
+operator strict<T>(value: T) -> str
 
-const fn read(xs: list<i64, 2>?) -> i64 => head(xs)
+impl const fn strict(value: result<i64, error>) -> str => "a success"
+
+operator either<T>(value: T) -> str
+
+impl const fn either(value: i64?) -> str => "as it is"
+impl const fn either(value: result<i64?, error>) -> str => "a success"
+
+fn wrapped(price: i64?) -> str => told(price)
+
+fn refused(price: i64?) -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return strict(price)
+}
+
+fn exact(price: i64?) -> str => either(price)
+
+test fits {
+    assert eval wrapped(price: [5, null]) == ["a success", "a success"]
+    assert eval exact(price: [5, null]) == ["as it is", "as it is"]
+}

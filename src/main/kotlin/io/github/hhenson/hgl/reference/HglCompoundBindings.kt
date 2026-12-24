@@ -1,21 +1,27 @@
 package io.github.hhenson.hgl.reference
 
 import com.intellij.psi.PsiElement
+import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.HglAddExpr
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglConstraint
 import io.github.hhenson.hgl.psi.HglConstraintAnd
+import io.github.hhenson.hgl.psi.HglConstraintCall
+import io.github.hhenson.hgl.psi.HglConstraintEach
 import io.github.hhenson.hgl.psi.HglConstraintOperand
+import io.github.hhenson.hgl.psi.HglConstraintSet
 import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglGenericArgument
+import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglImpliedMemberExpr
 import io.github.hhenson.hgl.psi.HglListSize
 import io.github.hhenson.hgl.psi.HglListType
 import io.github.hhenson.hgl.psi.HglLiteralExpr
 import io.github.hhenson.hgl.psi.HglMulExpr
+import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglQualifiedName
@@ -23,6 +29,7 @@ import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglRollingType
 import io.github.hhenson.hgl.psi.HglScalarType
+import io.github.hhenson.hgl.psi.HglStripNullType
 import io.github.hhenson.hgl.psi.HglTupleOrGroupExpr
 import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglTypes
@@ -143,8 +150,7 @@ internal class CompoundBindings(private val parameters: Set<String>, private val
         expectedSize == null || expectedSize == actual
     }
 
-    private fun HglConstraintOperand.parameterName(): String? =
-        constraintName?.qualifiedName?.identList?.singleOrNull()?.text?.takeIf { it in parameters }
+    private fun HglConstraintOperand.parameterName(): String? = bareName()?.takeIf { it in parameters }
 
     private fun HglConstraintOperand.value(): CompoundValue? =
         constraintName?.qualifiedName?.let(::candidateValue) ?: valueExpression()?.knownValue(::candidateValue)
@@ -155,23 +161,88 @@ internal class CompoundBindings(private val parameters: Set<String>, private val
     }
 }
 
-private fun HglConstraint.plainEqualities(): Sequence<Pair<HglConstraintOperand, HglConstraintOperand>> = sequence {
-    val conjunction = PsiTreeUtil.getChildrenOfTypeAsList(this@plainEqualities, HglConstraintAnd::class.java).singleOrNull()
+/**
+ * GEN-2/3c. The value generics of a candidate that no type given and no positive conjunct of its `requires`
+ * decides. What stands under `!` or `||`, and any relation but `==`, binds nothing.
+ */
+internal fun HglNamedElement.unresolvedGenerics(
+    generics: List<HglGenericParameter>, resolved: List<HglGenericParameter>, given: List<PsiElement>,
+): Set<String> {
+    val unresolved = generics.mapNotNullTo(mutableSetOf()) { it.name }
+    resolved.forEach { unresolved -= it.name.orEmpty() }
+    given.forEach { unresolved -= it.bindingNames() }
+    val equalities = PsiTreeUtil.getChildOfType(this, HglRequiresClause::class.java)?.constraint
+        ?.bindingEqualities()?.toList().orEmpty()
+    do {
+        val before = unresolved.size
+        for ((left, right) in equalities) {
+            // An equality binds one generic, from an operand that does not need it (GEN-3c, condition 1).
+            val leftNames = left.names().intersect(unresolved)
+            val rightNames = right.names().intersect(unresolved)
+            val name = (leftNames + rightNames).singleOrNull() ?: continue
+            val decides = if (rightNames.isEmpty()) left.bindingNames(name) else leftNames.isEmpty() && right.bindingNames(name)
+            if (decides) unresolved -= name
+        }
+    } while (unresolved.size != before)
+    return unresolved
+}
+
+private fun HglConstraintOperand.names(): Set<String> =
+    PsiTreeUtil.findChildrenOfType(this, HglQualifiedName::class.java).mapTo(mutableSetOf()) { it.text }
+
+/** The operand is the generic itself or a type that has it at a binding position. */
+private fun HglConstraintOperand.bindingNames(name: String): Boolean = when (children.firstOrNull()) {
+    is HglConstraintSet, is HglConstraintCall, is HglStripNullType -> false
+    else -> bareName() == name || name in bindingNames()
+}
+
+/** Plain equalities, and those a positive `any` offers through its body, each alternative of a set one (GEN-10b). */
+private fun HglConstraint.bindingEqualities(inAny: Boolean = false): Sequence<Pair<HglConstraintOperand, HglConstraintOperand>> =
+    positiveTerms().flatMap { term ->
+        val each = PsiTreeUtil.getChildOfType(term, HglConstraintEach::class.java)
+        val alternatives = if (inAny) term.alternatives() else emptyList()
+        when {
+            each == null -> listOfNotNull(term.equality()).asSequence() + alternatives
+            each.firstChild?.node?.elementType != HglTypes.ANY_KW -> emptySequence()
+            else -> PsiTreeUtil.getChildOfType(each, HglConstraint::class.java)?.bindingEqualities(inAny = true).orEmpty()
+        }
+    }
+
+private fun HglConstraint.plainEqualities(): Sequence<Pair<HglConstraintOperand, HglConstraintOperand>> =
+    positiveTerms().mapNotNull { it.equality() }
+
+/** The conjuncts under no `!` and no `||`, those of a parenthesized constraint included. */
+private fun HglConstraint.positiveTerms(): Sequence<HglConstraintTerm> = sequence {
+    val conjunction = PsiTreeUtil.getChildrenOfTypeAsList(this@positiveTerms, HglConstraintAnd::class.java).singleOrNull()
         ?: return@sequence
     for (term in PsiTreeUtil.getChildrenOfTypeAsList(conjunction, HglConstraintTerm::class.java)) {
-        val relation = term.constraintRelation
-        if (relation == null) {
-            if (term.firstChild?.node?.elementType == HglTypes.LPAREN) {
-                PsiTreeUtil.getChildOfType(term, HglConstraint::class.java)?.let { yieldAll(it.plainEqualities()) }
+        when (term.firstChild?.node?.elementType) {
+            HglTypes.BANG -> continue
+            HglTypes.LPAREN -> if (term.constraintRelation == null) {
+                PsiTreeUtil.getChildOfType(term, HglConstraint::class.java)?.let { yieldAll(it.positiveTerms()) }
             }
-            continue
+            else -> yield(term)
         }
-        if (relation.firstChild?.node?.elementType != HglTypes.EQEQ) continue
-        val left = PsiTreeUtil.getChildOfType(term, HglConstraintOperand::class.java) ?: continue
-        val right = relation.constraintOperand ?: continue
-        yield(left to right)
     }
 }
+
+private fun HglConstraintTerm.equality(): Pair<HglConstraintOperand, HglConstraintOperand>? = operands(HglTypes.EQEQ)
+
+private fun HglConstraintTerm.alternatives(): List<Pair<HglConstraintOperand, HglConstraintOperand>> {
+    val (member, set) = operands(HglTypes.IN_KW) ?: return emptyList()
+    val alternatives = PsiTreeUtil.getChildOfType(set, HglConstraintSet::class.java)
+    return PsiTreeUtil.getChildrenOfTypeAsList(alternatives, HglConstraintOperand::class.java).map { member to it }
+}
+
+private fun HglConstraintTerm.operands(relation: IElementType): Pair<HglConstraintOperand, HglConstraintOperand>? {
+    val written = constraintRelation?.takeIf { it.firstChild?.node?.elementType == relation } ?: return null
+    val left = PsiTreeUtil.getChildOfType(this, HglConstraintOperand::class.java) ?: return null
+    return written.constraintOperand?.let { left to it }
+}
+
+private fun HglConstraintOperand.bareName(): String? =
+    (constraintName?.qualifiedName ?: (valueExpression()?.ungrouped() as? HglReferenceExpr)?.qualifiedName)
+        ?.identList?.singleOrNull()?.text
 
 private fun HglListSize.isFixed(): Boolean = node.findChildByType(HglTypes.UNBOUNDED_KW) == null
 
@@ -187,7 +258,7 @@ private fun PsiElement.typeChildren(): List<PsiElement> = when (this) {
 }
 
 /** A bare value parameter in a size or generic argument can bind from a supplied input. */
-internal fun HglType?.bindingNames(): Set<String> {
+internal fun PsiElement?.bindingNames(): Set<String> {
     if (this == null) return emptySet()
     return PsiTreeUtil.findChildrenOfType(this, HglReferenceExpr::class.java).mapNotNull { reference ->
         val name = reference.bareName() ?: return@mapNotNull null
@@ -203,9 +274,9 @@ internal fun HglType?.bindingNames(): Set<String> {
 
 private fun HglReferenceExpr.bareName(): String? = qualifiedName.identList.singleOrNull()?.text
 
-private fun HglTupleOrGroupExpr.isGroup(): Boolean = node.findChildByType(HglTypes.COMMA) == null
+internal fun HglTupleOrGroupExpr.isGroup(): Boolean = node.findChildByType(HglTypes.COMMA) == null
 
-private tailrec fun HglExpr.ungrouped(): HglExpr {
+internal tailrec fun HglExpr.ungrouped(): HglExpr {
     if (this is HglTupleOrGroupExpr && isGroup()) {
         val inner = PsiTreeUtil.getChildrenOfTypeAsList(this, HglExpr::class.java).singleOrNull()
         if (inner != null) return inner.ungrouped()

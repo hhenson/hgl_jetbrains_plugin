@@ -1,12 +1,35 @@
-struct Row { qty: i64 }
+module examples.function_pack_has_key
 
-impl const fn getitem_(container: list<Row>, key: i64) -> Row => Row(qty: 0)   # rejects where declared
-impl const fn getitem_(container: list<Row>, key: str) -> Row => Row(qty: 0)   # rejects where declared
-impl const fn getitem_<T>(container: list<T>, key: i64) -> T => container[0]   # rejects where declared
+const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
 
-impl const fn getitem_<C>(container: C, key: i64) -> i64 => 0                  # accepted
+const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) {
+        if arg in arg_keys(As) && arg != "price" { out += "g" } else { out += "-" }
+    }
+    return out
+}
 
-const fn first(rows: list<Row>) -> Row => rows[0]                # core's candidate
-const fn named(rows: list<Row>) -> Row => getitem_(rows, 0)      # core's candidate
-const fn count(counts: dict<i64, i64>) -> i64 => counts[0]       # core's candidate, the key 0
-const fn point(track: Track) -> f64 => track[0]                  # the candidate for `Track`
+const fn takes<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
+    if key in arg_keys(Ps) { return true } else { return false }
+}
+
+const fn has_position<...Ps, const key: i64>(items: ...Ps) -> bool {
+    return key in arg_keys(Ps)
+}
+
+const fn binds_key<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
+    let present = key in arg_keys(Ps)
+    return present
+}
+
+test function_pack_has_key {
+    assert given(scaled, 1.0) == "--"
+    assert given(scaled, 1.0, 3.0) == "-g"
+    assert takes{key: "factor"}(scaled)
+    assert !takes(scaled)
+    assert has_position{key: 1}(3, 4)
+    assert !has_position{key: 1}(3)
+    assert binds_key{key: "factor"}(scaled)
+    assert !binds_key(scaled)
+}

@@ -1,28 +1,19 @@
-module examples.candidate_parameter_type
+module examples.candidate_shape
 
-operator pick<T, R>(value: T) -> R
+operator joined(sep: str, values: ...i64) -> str
 
-impl const fn pick(value: any) -> i64 => 1
-impl const fn pick(value: str) -> str => value
+impl const fn joined(sep: str, values: ...i64) -> str => sep
 
-operator fixed(value: i64) -> i64
+operator single(values: ...i64) -> i64
 
-impl const fn fixed(value: any) -> i64 => 2
+impl const fn single(values: ...i64{1}) -> i64 => values[0]
 
-operator choose<T>(value: T, zero: T? = null) -> T
+operator rounded{places: i64 = 2}(value: f64) -> f64
 
-impl const fn choose<T>(value: T, zero: T? = null) -> T => value
-impl const fn choose(value: i64, zero: i64) -> i64 => zero
+impl const fn rounded{places: i64 = 2}(value: f64) -> f64 => value
 
-operator bounded<T>(value: T) -> T requires T in {i64, f64}
-
-impl const fn bounded(value: i64) -> i64 => value
-
-# expect-error(operator, "impl.requires")
-impl const fn bounded(value: str) -> str => value
-
-test types {
-    assert pick("a") == "a"
-    assert choose(1, 5) == 5
-    assert bounded(3) == 3
+test shape {
+    assert joined("-", 1, 2) == "-"
+    assert single(7) == 7
+    assert rounded{places: 3}(1.5) == 1.5
 }
