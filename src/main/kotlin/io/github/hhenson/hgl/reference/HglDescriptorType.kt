@@ -127,7 +127,10 @@ private fun constraintKind(operand: HglConstraintOperand): HglGenericKind? =
     }
 
 private fun HglConstraintOperand.operandKind(): HglGenericKind? {
-    constraintSet?.let { return it.constraintOperandList.map { entry -> entry.operandKind() }.distinct().singleOrNull() }
+    constraintSet?.let { set ->
+        return PsiTreeUtil.getChildrenOfTypeAsList(set, HglConstraintOperand::class.java)
+            .map { entry -> entry.operandKind() }.distinct().singleOrNull()
+    }
     constraintName?.qualifiedName?.let { return it.operandKind() }
     constraintCall?.let { return null }
     return when (val expr = valueExpression()?.ungrouped()) {

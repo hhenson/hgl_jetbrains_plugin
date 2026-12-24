@@ -152,6 +152,51 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset - 1)?.resolve())
     }
 
+    /** GEN-16h: an option resolves to the candidates that answer; completion still offers those one more option would admit. */
+    fun testRequirementOptionResolvesOnlyWhereMandatoryOptionsAreWritten() {
+        fun client(signatures: String, constraint: String) =
+            "module sample\noperator p(x: i64) -> i64\n" + signatures.trimIndent() + "\nconst fn f() -> i64 requires $constraint => 1"
+        fun targets(source: String): List<HglNamedElement> {
+            myFixture.configureByText("sample.hgl", source)
+            val reference = myFixture.file.findReferenceAt(myFixture.caretOffset) as PsiPolyVariantReference
+            return reference.multiResolve(false).map { it.element as HglNamedElement }
+        }
+        val configured = """
+            impl const fn p{mode: bool}(x: i64) -> i64 => x
+            impl const fn p{mode: bool, limit: i64}(x: i64) -> i64 => x
+        """
+        assertEquals(listOf("{mode: bool}"), targets(client(configured, "p{mo<caret>de: bool}(i64)")).map { it.parent.text })
+        assertEquals(listOf("{mode: bool, limit: i64}"),
+            targets(client(configured, "p{mo<caret>de: bool, limit: i64}(i64)")).map { it.parent.text })
+        myFixture.configureByText("sample.hgl", client(configured, "p{mode: bool, <caret>}(i64)"))
+        if (myFixture.completeBasic() != null) assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "limit")
+        else assertTrue(myFixture.file.text.contains("limit: }"))
+
+        // An input past the types given is mandatory too, and so is a value that no type can supply.
+        val trailing = """
+            impl const fn p(x: i64, mode: bool) -> i64 => x
+            impl const fn p(x: i64, mode: bool, limit: i64) -> i64 => x
+            impl const fn p<const size: i64>(x: i64, mode: bool) -> i64 => x
+        """
+        assertSize(1, targets(client(trailing, "p{mo<caret>de: bool}(i64)")))
+        assertSize(1, targets(client(trailing, "p{mo<caret>de: bool, size: 1}(i64)")))
+    }
+
+    /** GEN-13a: a bare generic used as a list's size is a value, so a requirement can name it. */
+    fun testRequirementOptionNamesAnInferredValueGeneric() {
+        val library = """
+            operator width<T>(x: T) -> i64
+            impl const fn width<N>(x: list<i64, N>) -> i64 => N
+        """.trimIndent() + "\n"
+        fun client(options: String) = library + "const fn f() -> i64 requires width{$options}(list<i64, 2>) -> i64 => 1"
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("N<caret>: 2"))
+        val target = myFixture.file.findReferenceAt(myFixture.caretOffset - 1)?.resolve() as HglGenericParameter
+        assertEquals("N", target.name)
+        myFixture.configureByText("sample.hgl", "module sample\n" + client("<caret>"))
+        if (myFixture.completeBasic() != null) assertContainsElements(myFixture.lookupElementStrings.orEmpty(), "N")
+        else myFixture.checkResult("module sample\n" + client("N: <caret>"))
+    }
+
     /** EXPR-34: types, and no other keywords, complete after `is`. */
     fun testTypeTestCompletesTypes() {
         val names = completions("""

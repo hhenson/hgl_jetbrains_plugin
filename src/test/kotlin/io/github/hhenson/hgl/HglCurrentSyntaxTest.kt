@@ -1535,6 +1535,16 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "!(n == 1)",
             "n ==\n    1",
             "n\n    == 1",
+            "(n == 1 || n == 2) == true",
+            "n == 1 && f(Ts[0])",
+            "Ts[0] in {Ts[n]}",
+            // LEX-5: breaks do not count inside a constraint's delimiters.
+            "each T in types(Ts) { T == /*a\n*/ /*b\n*/ i64 }",
+            "each T in types(Ts) { T ==\n\n i64 }",
+            "(n == /*a\n*/ /*b\n*/ 1)",
+            "n in {/*a\n*/ /*b\n*/ 1}",
+            "f(/*a\n*/ /*b\n*/ T)",
+            "f{limit: /*a\n*/ /*b\n*/ n}(T)",
         )
         for (constraint in constraints) {
             val text = "module demo\nconst fn f<...Ts, const n: i64>(args: ...{Ts}) -> bool requires $constraint => true\n" +
@@ -1551,6 +1561,15 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "Ts [0] == i64",
             "Ts[] == i64",
             "n ==",
+            "n == /*a\n*/ /*b\n*/ 1",
+            // GEN-2: only a name, a call and a parenthesized constraint stand without a relation.
+            "Ts[0]",
+            "(Ts[0])",
+            "Ts[n]",
+            "n == 1 && Ts[0]",
+            "n + 1",
+            "(n + 1) * 2",
+            "i64",
         )) rejected("const fn f<...Ts, const n: i64>(args: ...{Ts}) -> bool requires $constraint => true")
     }
 
@@ -1563,16 +1582,18 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             fn summed<T>(a: T, b: T) -> T requires add_{invalid: .identity}(T, T) -> T && !api::less{
                 strict: true
             }(T, T) => a
+            const fn negated<const B: bool>() -> str requires sorted{stable: !B}(list<i64>) -> str => ""
+            const fn chosen<const B: bool>() -> str requires sorted{size: if B { 1 } else { 2 }, of: {1, 2}}(list<i64>) => ""
             const fn stable() -> bool => true
             const fn body() -> i64 requires stable { return 1 }
             const fn next() -> i64 requires stable
             { return 1 }
         """)
         val options = PsiTreeUtil.findChildrenOfType(file, HglConstraintOption::class.java)
-        assertEquals(listOf("abs", "mode", "limit", "invalid", "strict"), options.map { it.memberName.text })
-        assertEquals(listOf("near", "paced_by", "summed", "stable", "body", "next"),
+        assertEquals(listOf("abs", "mode", "limit", "invalid", "strict", "stable", "size", "of"), options.map { it.memberName.text })
+        assertEquals(listOf("near", "paced_by", "summed", "negated", "chosen", "stable", "body", "next"),
             PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java).map { it.name })
-        for (constraint in listOf("eq_{abs}(T, T)", "eq_{abs: }(T, T)", "eq_{}(T, T)", "eq_{abs: f64} (T, T)")) {
+        for (constraint in listOf("eq_{abs}(T, T)", "eq_{abs: }(T, T)", "eq_{}(T, T)", "eq_{abs: f64} (T, T)", "eq_{abs: {i64, f64}}(T, T)")) {
             rejected("const fn f<T>(x: T) -> bool requires $constraint => true")
         }
     }
@@ -1595,12 +1616,20 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
             const fn packed<...Ps>(args: ...{Ps}) -> bool => Ps[0] is Round
             const fn listed(x: Shape) -> list<bool> => [x is Round, x is Square]
+            const fn same() -> bool => Box<i64> is Box<i64>
+            const fn same_of<T>() -> bool {
+                if lib::Box<list<T>> is Round { return true }
+                return n < 1 && Box<T>
+                    is Round
+            }
         """)
         val tests = PsiTreeUtil.findChildrenOfType(file, HglTypeTestExpr::class.java)
-        assertEquals(listOf("Round", "Base<i64>", "Round", "Round", "Round", "lib::Round", "Round", "Round", "Round", "Square"),
+        assertEquals(listOf("Round", "Base<i64>", "Round", "Round", "Round", "lib::Round", "Round", "Round", "Round", "Square",
+            "Box<i64>", "Round", "Round"),
             tests.map { it.type?.text })
-        assertEquals(listOf("x", "x", "x", "x", "T", "y", "y.is", "Ps[0]", "x", "x"), tests.map { it.expr.text })
-        for (expression in listOf("x is", "x is 1", "x is Round + 1", "x is Round.radius", "x is Round(1)", "is Round")) {
+        assertEquals(listOf("x", "x", "x", "x", "T", "y", "y.is", "Ps[0]", "x", "x", "Box<i64>", "lib::Box<list<T>>", "Box<T>"), tests.map { it.expr.text })
+        for (expression in listOf("x is", "x is 1", "x is Round + 1", "x is Round.radius", "x is Round(1)", "x is Round{mode: 1}()",
+            "is Round", "Box<i64>", "Box<i64> == Round")) {
             rejected("const fn f(x: Shape) -> bool => $expression")
         }
     }

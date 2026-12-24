@@ -93,6 +93,7 @@ class HglDescriptorTypeTest : HglEditorFixture() {
     fun testKindsFromGroupedAndIndexedOperands() {
         val kinds = mapOf(
             "X == i64" to HglGenericKind.TYPE,
+            "(X) == i64" to HglGenericKind.TYPE,
             "i64 == (X)" to HglGenericKind.TYPE,
             "X == Ps[0]" to HglGenericKind.TYPE,
             "Ps[0] == X" to HglGenericKind.TYPE,

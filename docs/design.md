@@ -431,9 +431,13 @@ The corpus test expects a parse error exactly on each line a
 An operand of a constraint is a type, a set or an additive expression. The parser takes a type,
 a call or a parenthesized constraint only where no index, member or arithmetic goes on from
 it, and reads the whole as an expression otherwise: `Ps[0]`, `(types(Ts))`, `(n + 1) * 2`.
+Only a name, a call and a parenthesized constraint stand without a relation; another operand
+alone stays in the tree with an error after it. Line breaks do not count inside a constraint's
+delimiters (LEX-5).
 A brace after a name in a constraint holds the options of that operator (GEN-16h) where a `(`
 directly follows its `}`; any other brace opens the body. The labels resolve and complete to
-the options that the operator and its candidates declare. `x is S` in an expression stands at
+the options that the operator and its candidates declare, and resolve only to candidates whose
+mandatory options are all written. `x is S` in an expression stands at
 the tier of a comparison and ends with its type (EXPR-34). The editor does not follow what the
 test proves: members of `x` stay those of its declared type.
 Constraint membership admits `abstract struct` as well as `struct` and `enum`.

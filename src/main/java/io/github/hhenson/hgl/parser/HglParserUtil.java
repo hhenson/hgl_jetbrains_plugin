@@ -669,6 +669,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return cursor.followedBy(HglTypes.LPAREN);
     }
 
+    /**
+     * GEN-2: the operand just read is no constraint without a relation, as {@code Ps[0]} alone. The
+     * operand stays in the tree. A relation that is there but unfinished has its own error.
+     */
+    public static boolean relationExpected(PsiBuilder b, int level) {
+        IElementType token = b.getTokenType();
+        if (token != HglTypes.EQEQ && token != HglTypes.NEQ && token != HglTypes.IS_KW &&
+                !isIdentifierWithText(b, HglTypes.IN_KW)) reportError(b, "'==', '!=', in or is expected");
+        return true;
+    }
+
     /** CTRL-13: the entry of an `if` option has one name; another is one error, and its value is read. */
     public static boolean unknownIfOption(PsiBuilder b, int level) {
         PsiBuilder.Marker error = b.mark();
@@ -908,7 +919,12 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return genericAhead(b, level, Application.UNCLOSED);
     }
 
-    private enum Application { CALL, REFERENCE, INTERFACE_REFERENCE, UNCLOSED }
+    /** EXPR-34: {@code Box<i64> is S}, the test of a type written with its generic arguments. */
+    public static boolean appliedTypeAhead(PsiBuilder b, int level) {
+        return genericAhead(b, level, Application.TYPE_TEST);
+    }
+
+    private enum Application { CALL, REFERENCE, INTERFACE_REFERENCE, TYPE_TEST, UNCLOSED }
 
     private static boolean genericAhead(PsiBuilder b, int level, Application application) {
         if (b.getTokenType() != HglTypes.IDENTIFIER) return false;
@@ -991,6 +1007,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                     if (application == Application.REFERENCE) {
                         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
                         return next == HglTypes.COMMA || next == HglTypes.RPAREN;
+                    }
+                    if (application == Application.TYPE_TEST) {
+                        if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
+                        return next == HglTypes.IS_KW;
                     }
                     return application == Application.CALL && (next == HglTypes.LPAREN || next == HglTypes.LBRACE);
                 }

@@ -391,35 +391,47 @@ private requires_constraint ::= continuation_gap constraint
 private expect_condition ::= continuation_gap !<<nextClauseAfterBreak>> expr
 expect_clause ::= <<kw "EXPECT_KW">> expect_condition (continuation_gap &RAISES_KW)? RAISES_KW (continuation_gap &STRING_LITERAL)? STRING_LITERAL {pin=1}
 
-constraint ::= constraint_and (or_op constraint_and)*
+constraint ::= constraint_body
+private constraint_body ::= constraint_and (or_op constraint_and)*
+// LEX-5: line breaks do not count inside the delimiters of a constraint.
+grouped_constraint ::= <<inGroup constraint_body>> {elementType=constraint name="constraint"}
 constraint_and ::= constraint_term (and_op constraint_term)*
-constraint_term ::= constraint_atom (constraint_requirement | constraint_relation | continuation_gap &(EQEQ | NEQ | IS_KW) constraint_relation)?
-// A parenthesis opens a constraint unless what follows it makes it the start of an operand: `(n + 1) * 2 == 4`.
-private constraint_atom ::= constraint_each
-                          | BANG constraint_term
-                          | LPAREN nls constraint nls RPAREN !operand_goes_on
-                          | constraint_operand
+// A relation comes first: its left operand may begin with a parenthesis, `(n + 1) * 2 == 4`. Only a name, a call
+// and a parenthesized constraint are constraints of their own; any other operand alone is an error after it.
+constraint_term ::= constraint_each
+                  | BANG constraint_term
+                  | constraint_operand constraint_comparison
+                  | LPAREN nls grouped_constraint nls RPAREN !operand_goes_on (constraint_requirement | constraint_comparison)?
+                  | &lone_operand constraint_operand constraint_requirement?
+                  | constraint_operand <<relationExpected>>
+private constraint_comparison ::= constraint_relation | continuation_gap &(EQEQ | NEQ | IS_KW) constraint_relation
+private lone_operand ::= (constraint_call | ident) !(operand_goes_on | <<adjacent>> LT | QUESTION | name_separator)
 constraint_requirement ::= ARROW nls type {pin=1}
 constraint_relation ::= (EQEQ | NEQ | IS_KW) operand_gap constraint_operand
                       | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | operand_gap constraint_operand)
 // LEX-5: the operand may start the next line; a declaration there is no operand, so an unfinished relation leaves it whole.
 private operand_gap ::= continuation_gap !<<namedDeclarationAhead>>
-constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> operand_gap constraint_operand body_gap LBRACE nls constraint nls RBRACE {pin=1}
-constraint_set ::= LBRACE nls <<list_of constraint_operand>> nls RBRACE {pin=1}
+constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> operand_gap constraint_operand body_gap LBRACE nls grouped_constraint nls RBRACE {pin=1}
+constraint_set ::= LBRACE nls <<list_of grouped_operand>> nls RBRACE {pin=1}
 constraint_call ::= &(ident (name_separator ident)? (LPAREN | <<constraintOptionsAhead>>)) qualified_name constraint_options? <<adjacent>> LPAREN nls (!RPAREN <<list_of constraint_argument>>)? nls RPAREN {pin=2}
-private constraint_argument ::= (VAR_KW | <<constraintConst>>)? constraint_operand {pin=1}
+private constraint_argument ::= (VAR_KW | <<constraintConst>>)? grouped_operand {pin=1}
 // GEN-16h: what a named operator requirement gives beside its types.
 constraint_options ::= <<constraintOptionsAhead>> LBRACE nls <<list_of constraint_option>> nls RBRACE {pin=2}
-constraint_option ::= member_name COLON nls !LBRACE constraint_operand {pin=1}
+constraint_option ::= member_name COLON nls constraint_option_value {pin=1}
+// A type or an additive expression, and no set of types.
+constraint_option_value ::= <<inGroup constraint_option_body>> {elementType=constraint_operand name="type or value"}
+private constraint_option_body ::= !LBRACE constraint_operand_body &(nls (COMMA | RBRACE)) | size_expression
 // An operand is a type, a set or an additive expression. A type or a call is one only where no
 // index, member or arithmetic goes on from it; what does go on makes an expression of the whole.
-constraint_operand ::= implied_member_expr | constraint_set
-                     | (strip_null_type | &(IDENTIFIER LBRACKET IDENTIFIER RBRACKET) pack_member | container_type | scalar_type) QUESTION? !operand_goes_on
-                     | constraint_call !operand_goes_on
-                     | &(ident (LT | name_separator | QUESTION)) named_type QUESTION? !operand_goes_on
-                     | &(constraint_value_start | LPAREN) size_expression
-                     | &(ident (name_separator ident)? (LPAREN | operand_goes_on)) size_expression
-                     | constraint_name
+constraint_operand ::= constraint_operand_body
+grouped_operand ::= <<inGroup constraint_operand_body>> {elementType=constraint_operand name="constraint operand"}
+private constraint_operand_body ::= implied_member_expr | constraint_set
+                                  | (strip_null_type | &(IDENTIFIER LBRACKET IDENTIFIER RBRACKET) pack_member | container_type | scalar_type) QUESTION? !operand_goes_on
+                                  | constraint_call !operand_goes_on
+                                  | &(ident (LT | name_separator | QUESTION)) named_type QUESTION? !operand_goes_on
+                                  | &(constraint_value_start | LPAREN) size_expression
+                                  | &(ident (name_separator ident)? (LPAREN | operand_goes_on)) size_expression
+                                  | constraint_name
 private operand_goes_on ::= PLUS | MINUS | STAR | SLASH | FLOOR_SLASH | PERCENT | DOT | <<adjacent>> LBRACKET
 constraint_name ::= qualified_name
 private constraint_value_start ::= INT_LITERAL | FLOAT_LITERAL | STRING_LITERAL | TEMPORAL_LITERAL
@@ -536,6 +548,7 @@ expr ::= or_expr
 private comparison_group ::= comparison_expr | type_test_expr
 private postfix_group ::= call_expr | index_expr | field_expr
 private primary_group ::= applied_constructor_expr
+                        | applied_type_expr
                         | unclosed_application_expr
                         | delta_expr
                         | literal_expr
@@ -560,7 +573,7 @@ equality_expr ::= expr equality_op expr
 comparison_expr ::= expr comparison_op expr
 // EXPR-34: the right side is a type, so nothing that binds tighter goes on from it.
 type_test_expr ::= expr type_test
-private type_test ::= continuation_gap IS_KW continuation_gap type !(nls operand_goes_on | <<adjacent>> LPAREN) {pin=2}
+private type_test ::= continuation_gap IS_KW continuation_gap type !(nls operand_goes_on | call_options? <<adjacent>> LPAREN) {pin=2}
 add_expr ::= expr add_op expr
 mul_expr ::= expr mul_op expr
 unary_expr ::= <<unaryExpression>>
@@ -635,6 +648,8 @@ reference_expr ::= &IDENTIFIER qualified_name
 // `name<...>(...)` is an applied struct constructor only when the token
 // look-ahead says so (looks_like_applied_constructor in the compiler).
 applied_constructor_expr ::= <<appliedConstructorAhead>> qualified_name generic_arguments call_suffix {pin=1}
+// EXPR-34: a struct with its generic arguments is an operand only to the left of `is`.
+applied_type_expr ::= <<appliedTypeAhead>> named_type {pin=1}
 // GEN-14: after a name the file declares generic, `<` opens generic arguments even where the list
 // never closes. That is generic.invalid_application, a type-phase rejection the compiler reports,
 // so the tree records the open list without a parse error.

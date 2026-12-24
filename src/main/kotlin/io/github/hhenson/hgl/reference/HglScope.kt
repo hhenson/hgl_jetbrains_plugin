@@ -17,6 +17,7 @@ import io.github.hhenson.hgl.psi.HglCacheDecl
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglLoopEntries
+import io.github.hhenson.hgl.psi.HglConstraint
 import io.github.hhenson.hgl.psi.HglConstraintEach
 import io.github.hhenson.hgl.psi.HglForStmt
 import io.github.hhenson.hgl.psi.HglFunctionDecl
@@ -66,7 +67,8 @@ object HglScope {
                 is HglBlock -> blockDeclarations(scope, useOffset)
                 is HglForStmt -> if (PsiTreeUtil.isAncestor(scope.block, from, false)) scope.forBindingList else emptyList()
                 is HglLoopEntries -> if (PsiTreeUtil.isAncestor(scope.expr, from, false)) scope.forBindingList else emptyList()
-                is HglConstraintEach -> if (PsiTreeUtil.isAncestor(scope.constraint, from, false)) listOfNotNull(scope.forBinding) else emptyList()
+                is HglConstraintEach -> if (PsiTreeUtil.isAncestor(PsiTreeUtil.getChildOfType(scope, HglConstraint::class.java), from, false))
+                    listOfNotNull(scope.forBinding) else emptyList()
                 is HglFnExpr -> if (child == scope.expr || child == scope.block) scope.anonymousParameterList else emptyList()
                 is HglFunctionDecl -> signatureDeclarations(from, child, scope.functionSignature, scope.genericParameters, scope.configurationParameters)
                 is HglNativeFunctionDecl -> signatureDeclarations(from, child, scope.functionSignature, scope.genericParameters, scope.configurationParameters)
