@@ -1,0 +1,130 @@
+module conformance.runtime part mapped_window_changes
+
+fn slot_count(price: i64) -> rolling_window<i64, 2, 1> {
+    when { return price }
+}
+
+fn order_prices(local: bool, price: i64, market: rolling_window<i64, 2, 1>) -> rolling_window<i64, 2, 1> {
+    if local { slot_count(price) } else { market }
+}
+
+fn held_prices(prices: rolling_window<i64, 2, 1>) -> list<i64> {
+    when all_valid(prices) { return prices }
+}
+
+fn first_order(orders: dict<i64, bool>, price: i64, quote: i64) -> list<i64> =>
+    held_prices(map(order_prices, orders, price, slot_count(quote))[1])
+
+/**
+A key can keep its child while that child starts a fresh window.
+The repeated choice keeps 7 as 8 arrives.
+
+Rules:
+    TYPE-11, CTRL-2, CTRL-7, CTRL-13, MAP-7, MAP-10, END-9
+
+Status:
+    agreed
+*/
+test a_live_key_can_start_a_fresh_window {
+    assert eval first_order([{1: false}, {1: true}, {1: true}], [_, 7, 8], [6]) ==
+        [[6], [7], [7, 8]]
+}
+
+/**
+Only the order changing windows loses its earlier price.
+In the second run order 1 has followed its own window from the start.
+
+Rules:
+    TYPE-11, CTRL-2, CTRL-7, MAP-7, MAP-10, END-9
+
+Status:
+    agreed
+*/
+test switching_windows_for_one_order_preserves_the_other {
+    assert eval first_order([{1: false, 2: true}, {1: true, 2: true}], [6, 7, 8], [6]) ==
+        [[6], [7], [7, 8]]
+    assert eval first_order([{1: true, 2: false}, {1: true, 2: true}], [6, 7, 8], [6]) ==
+        [[6], [6, 7], [7, 8]]
+}
+
+fn order_has_price(prices: rolling_window<i64, 2, 1>, probe: bool) -> bool {
+    when modified(probe) && valid([]) { return valid(prices) }
+}
+
+fn first_order_valid(orders: dict<i64, bool>, price: i64, quote: i64, probe: bool) -> bool =>
+    order_has_price(map(order_prices, orders, price, slot_count(quote))[1], probe)
+
+/**
+A new branch with no price has no valid window. Probe during the gap.
+When 7 arrives, its window holds only 7.
+
+Rules:
+    TYPE-11, CTRL-13, TIME-3, MAP-10, END-4, END-9
+
+Status:
+    agreed
+*/
+test an_order_waiting_for_a_price_has_already_lost_the_old_one {
+    assert eval first_order_valid([{1: false}, {1: true}], [_, _, 7], [6], [true, true, true]) ==
+        [true, false, true]
+    assert eval first_order([{1: false}, {1: true}], [_, _, 7, 8], [6]) ==
+        [[6], _, [7], [7, 8]]
+}
+
+fn slot_time(price: i64) -> rolling_window<i64, 2us, 0s> {
+    when { return price }
+}
+
+fn recent_order_prices(local: bool, price: i64, market: rolling_window<i64, 2us, 0s>) -> rolling_window<i64, 2us, 0s> {
+    if local { slot_time(price) } else { market }
+}
+
+# A sample gives zero. Report a departure alone as negative.
+# For both together, put the departure before the arrival.
+fn order_change(orders: dict<i64, rolling_window<i64, 2us, 0s>>) -> i64 {
+    when modified(orders) && valid(orders[1]) {
+        let arrival: result<i64, error> = delta_value(orders[1])
+        let departure: result<i64, error> = removed_value(orders[1])
+        if is_ok(departure) {
+            if is_ok(arrival) { return 10 * departure.value + arrival.value }
+            return -departure.value
+        }
+        if is_ok(arrival) { return arrival.value }
+        return 0
+    }
+}
+
+fn changes_for_order(orders: dict<i64, bool>, price: i64, quote: i64) -> i64 =>
+    order_change(map(recent_order_prices, orders, price, slot_time(quote)))
+
+/**
+At 3us both windows hold 7. Only the market window reports 6 leaving.
+The order that switches then reports just the arrival.
+
+Rules:
+    TYPE-11, CTRL-2, CTRL-13, MAP-10, END-9, CRUN-3
+
+Status:
+    agreed
+*/
+test only_a_continuing_window_reports_the_departure {
+    assert eval changes_for_order([{1: false}, _, _, {1: false}], [_, _, _, 7], [6, _, _, 7]) ==
+        [0, _, _, 67, _, _, -7]
+    assert eval changes_for_order([{1: false}, _, _, {1: true}], [_, _, _, 7], [6, _, _, 7]) ==
+        [0, _, _, 7, _, _, -7]
+}
+
+/**
+Switching earlier leaves no departure at 3us. At 4us the order
+stays on its own window as 8 arrives and 7 leaves.
+
+Rules:
+    TYPE-11, CTRL-2, CTRL-7, MAP-10, END-9, CRUN-3
+
+Status:
+    agreed
+*/
+test only_the_new_prices_expire_after_an_order_switches {
+    assert eval changes_for_order([{1: false}, {1: true}, _, _, {1: true}], [_, 7, _, _, 8], [6]) ==
+        [0, 7, _, _, 78, _, _, -8]
+}

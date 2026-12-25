@@ -1,0 +1,33 @@
+module conformance.language.rejected part bytes_members
+
+/**
+`is_contiguous` on a `bytes` is read-only: assigning to it rejects with
+`binding.immutable`.
+
+Rules:
+    IDX-9, TYPE-24, GEN-20
+
+Status:
+    agreed
+*/
+const fn assign_bytes_is_contiguous(initial: bytes) -> bytes {
+    var data = initial
+    # expect-error(name, "binding.immutable")
+    data.is_contiguous = true
+    return data
+}
+
+/**
+`is_contiguous` is the only member a `bytes` has: reading another member
+name rejects with `member.unknown`.
+
+Rules:
+    IDX-9, TYPE-24, GEN-19
+
+Status:
+    agreed
+*/
+const fn read_unknown_bytes_member(data: bytes) -> i64 {
+    # expect-error(name, "member.unknown")
+    return data.length
+}

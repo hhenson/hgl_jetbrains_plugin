@@ -1,0 +1,167 @@
+module conformance.language.accepted part mapping
+
+publish map_resultless_audit(price: i64)
+
+fn map_resultless_record(price: i64) {
+    when { debug_print("{}", price) }
+}
+
+fn map_resultless_record_with_key(key: str, price: i64) {
+    when { debug_print("{} {}", key, price) }
+}
+
+fn map_resultless_record_with_named_key(symbol: str, price: i64) {
+    when { debug_print("{} {}", symbol, price) }
+}
+
+fn map_resultless_record_with_position(key: i64, price: i64) {
+    when { debug_print("{} {}", key, price) }
+}
+
+fn map_resultless_record_scaled(price: i64, factor: i64) {
+    when { debug_print("{}", price * factor) }
+}
+
+fn map_resultless_record_pair(first: i64, second: i64) {
+    when { debug_print("{} {}", first, second) }
+}
+
+fn map_resultless_record_optional(first: i64?, second: i64?) {
+    when valid([]) { debug_print("{} {}", valid(first), valid(second)) }
+}
+
+fn map_resultless_record_optional_keyed(key: str, price: i64?, factor: i64?) {
+    when valid(key) { debug_print("{} {} {}", key, valid(price), valid(factor)) }
+}
+
+fn map_resultless_record_optional_positional(key: i64, price: i64?, factor: i64?) {
+    when valid(key) { debug_print("{} {} {}", key, valid(price), valid(factor)) }
+}
+
+/**
+A keyed map of a function that gives no result is accepted with a split
+dictionary, with the default or a renamed `key` parameter, with a whole
+argument, with `join`, and with explicit `keys`.
+
+Rules:
+    MAP-1, MAP-2, MAP-5, MAP-9, MAP-10, GEN-6
+
+Status:
+    agreed
+*/
+test keyed_resultless_map_forms_are_accepted {
+    fn by_key(prices: dict<str, i64>) {
+        map(map_resultless_record, prices)
+    }
+
+    fn with_key_param(prices: dict<str, i64>) {
+        map(map_resultless_record_with_key, prices)
+    }
+
+    fn with_renamed_key_param(prices: dict<str, i64>) {
+        map{key: "symbol"}(map_resultless_record_with_named_key, prices)
+    }
+
+    fn with_whole_arg(prices: dict<str, i64>, factor: i64) {
+        map(map_resultless_record_scaled, prices, factor)
+    }
+
+    fn with_join(first: dict<str, i64>, second: dict<str, i64>) {
+        map{join: .outer}(map_resultless_record_pair, first, second)
+        map{join: .left}(map_resultless_record_pair, first, second)
+    }
+
+    fn with_keys(prices: dict<str, i64>, wanted: set<str>) {
+        map{keys: wanted}(map_resultless_record, prices)
+    }
+}
+
+/**
+A positional map over a growing list of a function that gives no result is
+accepted with a split list, with the `key` parameter, with a whole argument,
+and with `join`.
+
+Rules:
+    MAP-1, MAP-2, MAP-6, MAP-9, MAP-10, GEN-6
+
+Status:
+    agreed
+*/
+test positional_resultless_map_forms_are_accepted {
+    fn by_position(prices: list<i64>) {
+        map(map_resultless_record, prices)
+    }
+
+    fn with_position_key(prices: list<i64>) {
+        map(map_resultless_record_with_position, prices)
+    }
+
+    fn with_whole_arg(prices: list<i64>, factor: i64) {
+        map(map_resultless_record_scaled, prices, factor)
+    }
+
+    fn with_join(first: list<i64>, second: list<i64>) {
+        map{join: .outer}(map_resultless_record_pair, first, second)
+        map{join: .left}(map_resultless_record_pair, first, second)
+    }
+}
+
+/**
+Keyed and positional resultless maps accept a `T` whole or a collection of `T`
+split for a child parameter of `T?`.
+
+Rules:
+    MAP-2, MAP-8, MAP-10, GEN-6
+
+Status:
+    agreed
+*/
+test nullable_parameter_resultless_map_forms_are_accepted {
+    fn keyed_optional(first: dict<str, i64>, second: dict<str, i64>) {
+        map{join: .outer}(map_resultless_record_optional, first, second)
+    }
+
+    fn keyed_optional_whole(prices: dict<str, i64>, factor: i64, wanted: set<str>) {
+        map{keys: wanted}(map_resultless_record_optional_keyed, prices, factor)
+    }
+
+    fn keyed_nullable_split_whole_nonnull(prices: dict<str, i64?>, factor: i64) {
+        map(map_resultless_record_optional_keyed, prices, factor)
+    }
+
+    fn positional_optional(first: list<i64>, second: list<i64>) {
+        map{join: .outer}(map_resultless_record_optional, first, second)
+    }
+
+    fn positional_optional_whole(prices: list<i64>, factor: i64) {
+        map(map_resultless_record_optional_positional, prices, factor)
+    }
+}
+
+/**
+Keyed and positional resultless maps accept an anonymous function with no
+result and a `publish` declaration as `f`.
+
+Rules:
+    MAP-1, MAP-10, FN-17, SVC-51
+
+Status:
+    agreed
+*/
+test anonymous_function_and_publish_resultless_maps_are_accepted {
+    fn anonymous_keyed(prices: dict<str, i64>) {
+        map(fn(price: i64) { map_resultless_record(price) }, prices)
+    }
+
+    fn anonymous_positional(prices: list<i64>) {
+        map(fn(price: i64) { map_resultless_record(price) }, prices)
+    }
+
+    fn publish_keyed(prices: dict<str, i64>) {
+        map(map_resultless_audit, prices)
+    }
+
+    fn publish_positional(prices: list<i64>) {
+        map(map_resultless_audit, prices)
+    }
+}

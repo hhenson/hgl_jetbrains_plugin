@@ -1,0 +1,55 @@
+module conformance.runtime part result_tags
+
+fn price_failed(value: result<i64, error>) -> bool => is_err(value)
+fn price_succeeded(value: result<i64, error>) -> bool => is_ok(value)
+
+/**
+Each tag test lifts over a result connection. Equal outcomes still tick.
+An Err is data, including when the following input is a success.
+
+Rules:
+    ERR-2, ERR-3, FN-6
+
+Status:
+    agreed
+*/
+test the_two_tag_tests_follow_every_outcome {
+    let bad = error(message: "negative price")
+    assert eval price_failed([ok(5), err(bad), err(bad), _, ok(7)]) ==
+        [false, true, true, _, false]
+    assert eval price_succeeded([ok(5), err(bad), err(bad), _, ok(7)]) ==
+        [true, false, false, _, true]
+}
+
+fn price_change(x: i64) -> result<i64, error> {
+    inject out
+    when {
+        if x == 0 { invalidate(out) }
+        else {
+            if x < 0 { return err(error(message: "negative price")) }
+            return ok(x)
+        }
+    }
+}
+
+fn failure_ticks(x: i64) -> bool => is_err(price_change(x))
+
+fn success_ticks(x: i64) -> bool {
+    let held = price_change(x)
+    return is_ok(held)
+}
+
+/**
+A withdrawal leaves the lift without a valid argument. Neither test
+publishes a Boolean then. Both publish when the next outcome arrives.
+
+Rules:
+    ERR-3, FN-11, END-4
+
+Status:
+    agreed
+*/
+test a_missing_outcome_has_no_tag_tick {
+    assert eval failure_ticks([0, 5, 0, -1, 0, 7]) == [_, false, _, true, _, false]
+    assert eval success_ticks([0, 5, 0, -1, 0, 7]) == [_, true, _, false, _, true]
+}

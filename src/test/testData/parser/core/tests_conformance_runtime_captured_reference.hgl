@@ -1,0 +1,101 @@
+module conformance.runtime part captured_reference
+
+fn picked_for_capture(sel: i64, a: i64, b: i64) -> ref i64 {
+    inject out
+    when modified(sel) && valid([]) {
+        if sel == 1 { return a }
+        if sel == 2 { return b }
+        if sel == 3 { invalidate(out) }
+    }
+}
+
+fn capture_presence(probe: i64, ref target: i64) -> bool {
+    when modified(probe) { return valid(target) }
+}
+
+fn presence_in_capture(sel: i64, x: i64, probe: i64) -> bool {
+    let t = picked_for_capture(sel, x, x)
+    let seen = capture(capture_presence, target: t, probe: probe)
+    return seen.value
+}
+
+/**
+The probe wakes the node on every step. The reference is present between
+its first write and its clear, even though x has no value then.
+
+Rules:
+    ERR-7, FN-16, TIME-10, END-10, END-11
+
+Status:
+    agreed
+*/
+test a_captured_probe_sees_the_original_reference {
+    assert eval presence_in_capture(
+        sel:   [0, 1, 3, 3, 1],
+        x:     [_, _, _, _, 7],
+        probe: [1, 2, 3, 4, 5]) == [false, true, false, false, true]
+}
+
+fn capture_change(ref target: i64) -> bool {
+    when valid([]) { return modified(target) }
+}
+
+fn capture_relay(t: i64) -> bool => capture_change(t)
+
+fn changes_in_capture(sel: i64, a: i64, b: i64) -> bool {
+    let seen = capture(capture_relay, picked_for_capture(sel, a, b))
+    return seen.value
+}
+
+/**
+Moving between two endpoints holding 7 wakes the follower. A repeat and
+a publication of the target leave it quiet. The first clear alone wakes
+it with modified false.
+
+Rules:
+    ERR-7, FN-16, TIME-3, TIME-10, END-4, END-10
+
+Status:
+    agreed
+*/
+test a_captured_follower_observes_changes_and_loss {
+    assert eval changes_in_capture(
+        sel: [0, 1, 2, 2, _, 3, 3, 1],
+        a:   [7, _, _, _, _, _, _, _],
+        b:   [7, _, _, _, 8, _, _, _]) == [_, true, true, _, _, false, _, true]
+}
+
+fn fail_on_designation(ref target: i64) {
+    state value: i64 = 0
+    when modified(target) {
+        let failure: result<i64, error> = err(error(message: "designated"))
+        value = failure
+    }
+}
+
+fn observed_designation_errors(sel: i64, x: i64) -> str {
+    let seen = capture(fail_on_designation, picked_for_capture(sel, x, x))
+    return seen.error.message
+}
+
+fn ordinary_designation_error(x: i64) -> str {
+    let seen = capture(fail_on_designation, x)
+    return seen.error.message
+}
+
+/**
+A connection given directly to the sink has a designation from the start.
+A reference result has one only when written. After a clear the sink can
+fail again on the next write even if the target still holds no value.
+
+Rules:
+    ERR-5, ERR-7, ERR-8, FN-16, TIME-3, TIME-10, END-10
+
+Status:
+    agreed
+*/
+test a_captured_sink_fails_only_on_designations {
+    assert eval ordinary_designation_error([_, _, 7]) == ["designated", _, _]
+    assert eval observed_designation_errors([0, 1, 3, 1, _], [_, _, _, _, 7]) ==
+        [_, "designated", _, "designated", _]
+}

@@ -680,6 +680,157 @@ export native type RunConfig {
     length: duration?
 }
 
+/**
+A pool of fixed-size byte buffers: the type of the capability `buffer_pool` and of a pool made by `make_buffer_pool`.
+
+A buffer pool gives native adaptors, and `bytes` written with `+=`, the
+memory of their blocks. It hands memory out in buffers of `buffer_size`
+octets, and a larger value is a chain of them; a value written with `+=`
+may be kept in memory of its own while it is shorter than a buffer. No
+program may rely on where a block ends.
+
+`inject buffer_pool` gives the run's own pool, which has the defaults
+that `make_buffer_pool` declares; what names no pool uses it. A program
+makes pools of its own with `make_buffer_pool`, as the value of a `const`
+of type `BufferPool` or of an adaptor's option of type `BufferPool` or
+`BufferPool?` (in its default or in a `bind`). A constant that is a pool
+is one pool in each run, and one given the name of another is the same
+pool.
+
+A node uses its injected `buffer_pool` or a pool constant in its hooks,
+binds it to a `let`, or gives it to a parameter of type `BufferPool` of a
+`const fn`; it does not retain it. A value function uses only a pool that
+it is given.
+
+A buffer returns to its pool by itself when the last value that uses it
+is gone. A pool never refuses memory and nothing waits for it: above
+`high_water_mark`, buffers come from the operating system and return to
+it when no longer used. A pool lives until its last buffer is back, also
+after the run has ended. In simulation no native adaptor is started, so a
+pool that a program makes takes no memory there.
+
+The properties are read-only and may change between two reads in one
+evaluation, as `Clock.now` may.
+
+Examples:
+    A node injects the run's own buffer pool and passes it to a `const fn`
+    helper.
+
+    ~~~hgl
+    const fn counts_non_negative(pool: BufferPool) -> bool =>
+        pool.used_bytes >= 0 && pool.kept_bytes >= 0
+
+    fn check_run_pool(value: i64) -> bool {
+        inject buffer_pool
+        when { return counts_non_negative(buffer_pool) }
+    }
+    assert eval check_run_pool(value: [1, _, 2]) == [true, _, true]
+    ~~~
+
+Rules:
+    CAP-1, CAP-9, CSVC-8, TIME-8, TIME-13, TYPE-24, UNIT-13, SVC-10
+*/
+export native type BufferPool {
+    /**
+    The total size in octets of all buffers currently in use from the pool.
+
+    This includes buffers allocated above `high_water_mark` as well as
+    kept buffers in use. The property is read-only and may change between
+    two reads in one evaluation, as `Clock.now` may.
+
+    Examples:
+        ~~~hgl
+        fn used_non_negative(value: i64) -> bool {
+            inject buffer_pool
+            when { return buffer_pool.used_bytes >= 0 }
+        }
+        assert eval used_non_negative(value: [1, _, 2]) == [true, _, true]
+        ~~~
+
+    Rules:
+        CAP-1, CAP-9, TIME-8, TIME-13
+    */
+    used_bytes: i64
+    /**
+    The total size in octets of the buffers that the pool keeps, whether in use or not.
+
+    A pool takes `low_water_mark` when it is first used and keeps at most
+    `high_water_mark`. Buffers above `high_water_mark` come from the
+    operating system and go straight back when no longer used, so they
+    are not kept by the pool. The property is read-only and may change
+    between two reads in one evaluation, as `Clock.now` may.
+
+    Examples:
+        ~~~hgl
+        fn kept_non_negative(value: i64) -> bool {
+            inject buffer_pool
+            when { return buffer_pool.kept_bytes >= 0 }
+        }
+        assert eval kept_non_negative(value: [1, _, 2]) == [true, _, true]
+        ~~~
+
+    Rules:
+        CAP-1, CAP-9, TIME-8, TIME-13
+    */
+    kept_bytes: i64
+}
+
+/**
+Create a new buffer pool with the given buffer size and water marks.
+
+Each call makes a new `BufferPool` for each run, whatever options it is
+given. It is the only function that gives a `BufferPool`. A call may
+stand only as the value of a `const` of type `BufferPool` or of an
+adaptor's option of type `BufferPool` or `BufferPool?`, in its default or
+in a `bind`; standing anywhere else rejects with `capability.as_value`.
+
+Args:
+    buffer_size: The size in octets of each buffer the pool hands out; a
+        larger value is a chain of them. Defaults to `8_192`. Must be at
+        least 1.
+    low_water_mark: The memory in octets that the pool takes when it is
+        first used and keeps. Defaults to `2_097_152`. Must be at least 0
+        and no greater than `high_water_mark`.
+    high_water_mark: The most memory in octets that the pool keeps. Above
+        it, buffers come from the operating system and return straight
+        back when no longer used. Defaults to `4_194_304`. Must be at
+        least 0 and no less than `low_water_mark`.
+
+Returns:
+    A new `BufferPool`, one per run.
+
+Raises:
+    - `numeric.out_of_range`: `buffer_size` is below 1, `low_water_mark`
+      or `high_water_mark` is below 0, or `low_water_mark` is above
+      `high_water_mark`. In a constant declaration this fails as a
+      required-constant failure (`constant.failure`).
+
+Examples:
+    A constant buffer pool with explicit size and water marks is read in
+    a node's hook.
+
+    ~~~hgl
+    const FEEDS: BufferPool = make_buffer_pool{
+        buffer_size: 65_536,
+        low_water_mark: 2_097_152,
+        high_water_mark: 67_108_864,
+    }()
+
+    fn check_feeds(value: i64) -> bool {
+        when { return FEEDS.used_bytes >= 0 && FEEDS.kept_bytes >= 0 }
+    }
+    assert eval check_feeds(value: [1, _, 2]) == [true, _, true]
+    ~~~
+
+Rules:
+    CAP-1, CAP-9, TIME-13, UNIT-13, SVC-10, ERR-9
+*/
+export native const fn make_buffer_pool{
+    buffer_size: i64 = 8_192,
+    low_water_mark: i64 = 2_097_152,
+    high_water_mark: i64 = 4_194_304
+}() -> BufferPool
+
 # CAP-2: the native under `log_message` (hgl/core/core.hgl). It is private, so
 # `log` is free for any other module. It keeps this name until the compiler's
 # runtime library defines `log_message` (hgl-compiler#2359).
@@ -792,6 +943,10 @@ native impl const fn schedule(capability: Alarm, at: datetime)
 # `value.missing_key`; the place the call is given to takes the result, the
 # value, or a null for it (ERR-15).
 native impl const fn get<K, T>(store: dict<K, T>, key: K) -> result<T, error>
+# The candidate above under a private name, with its contract. The read with
+# a fallback (hgl/core/core.hgl) calls it, so no program's `get` answers there
+# (CORE-11).
+native const fn _dict_get<K, T>(store: dict<K, T>, key: K) -> result<T, error>
 
 # CAP-6: the global store's candidates. The key is fixed when the graph is
 # built (the language's FN-1). `get` can fail, as a dictionary's does: an
@@ -799,3 +954,7 @@ native impl const fn get<K, T>(store: dict<K, T>, key: K) -> result<T, error>
 native impl const fn get<V>(store: GlobalState, const key: str) -> result<V, error>
 native impl const fn has(store: GlobalState, const key: str) -> bool
 native impl const fn put<V>(store: GlobalState, const key: str, value: V)
+# The store's `put` above under a private name, with its contract. `record`
+# (hgl/core/core.hgl) calls it, so no program's `put` takes a recording
+# (CORE-11).
+native const fn _store_put<V>(store: GlobalState, const key: str, value: V)

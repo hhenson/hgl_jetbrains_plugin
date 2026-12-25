@@ -1,0 +1,38 @@
+module core_conformance.store_put_does_nothing
+
+enum Light { red, green }
+
+# At the module's level: an eval's run wires `record`, and a candidate a
+# test declares does not reach it. The type is this module's own, so the
+# recordings of other modules' tests are none of this candidate's.
+impl const fn put(
+    store: GlobalState, const key: str, value: list<tuple<datetime, delta<Light>>>
+) {}
+
+/**
+A program's `put` on the store that writes nothing, more specific than
+core's for a recording of `Light`, does not lose the recording: `record`
+writes the run's key without `put`.
+
+Rules:
+    CAP-6, CEVAL-4, CRUN-8, CORE-11
+
+Status:
+    proposed
+*/
+test store_put_does_nothing_does_not_affect_recordings {
+    fn unwritten(value: i64) -> bool {
+        inject global_state
+        when {
+            let entries: list<tuple<datetime, delta<Light>>> = []
+            put(global_state, "entries", entries)
+            return !has(global_state, "entries")
+        }
+    }
+    fn light(value: i64) -> Light {
+        when { return if value > 0 { Light.green } else { Light.red } }
+    }
+
+    assert eval unwritten(value: [1]) == [true]
+    assert eval light(value: [1, _, 0]) == [Light.green, _, Light.red]
+}

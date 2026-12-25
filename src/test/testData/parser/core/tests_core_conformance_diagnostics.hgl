@@ -466,10 +466,10 @@ test debug_print_at_start_needs_no_tick {
 /**
 Each new child writes one line at its own start. The two lines give the
 opening time plus 2us and 4us. Both branches return the same connection,
-so changing branches alone gives no tick.
+and each change of branch still gives the reader the held value.
 
 Rules:
-    DBG-2, FMT-9, CTRL-2, TIME-10
+    DBG-2, FMT-9, CTRL-2, CTRL-13
 
 Status:
     agreed
@@ -479,7 +479,7 @@ test debug_print_dates_both_entries {
     assert eval{start: opening} diagnostic_returning(
         enabled: [false, _, true, false, true],
         x: [7, _, _, _, _],
-    ) == [7, _, _, _, _]
+    ) == [7, _, 7, 7, 7]
 }
 
 fn diagnostic_start_rate(x: i64, const every: i64) -> i64 {

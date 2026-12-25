@@ -489,3 +489,73 @@ Status:
 test a_quote_in_a_text_block_needs_an_escape_only_to_avoid_three_in_a_row {
     assert BLOCK_QUOTES == "one: \" two: \"\" and \"\"\""
 }
+
+/**
+A `zoned_datetime` that leaves out its offset takes it from its zone. London is
+at +01:00 on 3 September 2026 and at +00:00 on 15 January, so each literal
+equals the one that writes that offset.
+
+Rules:
+    LEX-11, LEX-12, TYPE-2
+
+Status:
+    agreed
+*/
+test a_zoned_datetime_without_an_offset_takes_its_zones_offset {
+    assert @2026-09-03T09:30[Europe/London] ==
+        @2026-09-03T09:30+01:00[Europe/London]
+    assert @2026-01-15T09:30[Europe/London] ==
+        @2026-01-15T09:30+00:00[Europe/London]
+}
+
+/**
+London's clocks go back at 01:00 UTC on 25 October 2026, so 01:30 occurs
+twice. With no offset written, it is the first of the two, at +01:00.
+
+Rules:
+    LEX-12, TYPE-2
+
+Status:
+    agreed
+*/
+test a_repeated_local_time_without_an_offset_is_the_first {
+    assert @2026-10-25T01:30[Europe/London] ==
+        @2026-10-25T01:30+01:00[Europe/London]
+}
+
+/**
+A local time that does not occur is moved forward by the length of the gap.
+London's gap on 29 March 2026 is an hour. Lord Howe Island's on 4 October 2026
+is 30 minutes, so 02:15 there is 02:45 at +11:00.
+
+Rules:
+    LEX-12, TYPE-2
+
+Status:
+    agreed
+*/
+test a_skipped_local_time_without_an_offset_moves_forward_by_the_gap {
+    assert @2026-03-29T01:30[Europe/London] ==
+        @2026-03-29T02:30+01:00[Europe/London]
+    assert @2026-10-04T02:15[Australia/Lord_Howe] ==
+        @2026-10-04T02:45+11:00[Australia/Lord_Howe]
+}
+
+const fn stamped_opening<const opening: zoned_datetime>() -> zoned_datetime =>
+    opening
+
+/**
+A `zoned_datetime` written with its offset is a compile-time constant, which a
+generic value parameter takes. It is the control for the rejection of one
+written without.
+
+Rules:
+    GEN-8, LEX-12
+
+Status:
+    agreed
+*/
+test a_zoned_datetime_with_an_offset_is_a_generic_value {
+    assert stamped_opening<@2026-09-03T09:30+01:00[Europe/London]>() ==
+        @2026-09-03T09:30+01:00[Europe/London]
+}

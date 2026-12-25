@@ -105,3 +105,175 @@ test same_cycle_move_does_not_restart {
         delta<dict<i64, i64>>(updated: {1: 220}),
     ]
 }
+
+fn pick_keys(flag: bool, ref low: set<i64>, ref high: set<i64>) -> ref set<i64> {
+    when modified(flag) {
+        if flag { return high }
+        return low
+    }
+}
+
+fn count_pulses(key: i64, entry: i64, pulse: i64) -> i64 {
+    state count: i64 = 0
+    when modified(pulse) && valid([]) {
+        count += 1
+        if valid(entry) { return count * 100 + entry }
+        return count * 100
+    }
+}
+
+fn by_set(flag: bool, a: set<i64>, b: set<i64>, x: dict<i64, i64>, pulse: i64) -> dict<i64, i64> =>
+    map{keys: pick_keys(flag, a, b)}(count_pulses, x, pulse)
+
+fn by_dictionary(flag: bool, a: dict<i64, i64>, b: dict<i64, i64>, pulse: i64) -> dict<i64, i64> =>
+    map(count_pulses, pick(flag, a, b), pulse)
+
+/**
+A switch of key set keeps the child for key 2 and starts a new child for 3.
+
+Key 1 leaves and returns. Only its count starts over at 2us.
+
+Rules:
+    MAP-5, MAP-7, TIME-10
+
+Status:
+    agreed
+*/
+test a_key_in_both_selected_sets_keeps_its_child {
+    assert eval by_set(
+        flag: [false, true, false], a: [{1, 2}], b: [{2, 3}],
+        x: [{1: 10, 2: 20, 3: 30}], pulse: [0, 1, 2],
+    ) == [{1: 110, 2: 120}, {2: 220, 3: 130}, {1: 110, 2: 320}]
+}
+
+/**
+A child with an inferred key gets the new value and keeps its count.
+
+Rules:
+    MAP-5, MAP-7, TIME-10
+
+Status:
+    agreed
+*/
+test a_key_in_both_selected_dictionaries_keeps_its_child {
+    assert eval by_dictionary(
+        flag: [false, true, false], a: [{1: 10, 2: 20}], b: [{2: 22, 3: 30}], pulse: [0, 1, 2],
+    ) == [{1: 110, 2: 120}, {2: 222, 3: 130}, {1: 110, 2: 320}]
+}
+
+/**
+Two sets acquire the same members in opposite orders.
+
+Both keys stay present through both changes of selection. The first key
+has counted one more pulse than the second.
+
+Rules:
+    MAP-5, MAP-7, TIME-10
+
+Status:
+    agreed
+*/
+test a_different_insertion_order_keeps_both_children {
+    assert eval by_set(
+        flag: [false, _, true, false], a: [{1,}, {1, 2}], b: [{2,}, {1, 2}],
+        x: [{1: 10, 2: 20}], pulse: [0, 1, 2, 3],
+    ) == [{1: 110}, {1: 210, 2: 120}, {1: 310, 2: 220}, {1: 410, 2: 320}]
+}
+
+fn first_book(flag: bool, a: dict<i64, i64>, b: dict<i64, i64>, other: dict<i64, i64>) -> dict<i64, i64> =>
+    map{join: .left}(count_visit, pick(flag, a, b), other)
+
+/**
+The left join keeps key 2 as the dictionary supplying its keys changes.
+
+The other dictionary has no entries. Each sample of the selected book
+wakes the child at 2 with its current value.
+
+Rules:
+    MAP-5, MAP-7, MAP-8, TIME-10
+
+Status:
+    agreed
+*/
+test the_left_join_keeps_its_common_child {
+    assert eval first_book(
+        flag: [false, true, false], a: [{1: 10, 2: 20}], b: [{2: 22, 3: 30}], other: [{:}],
+    ) == [{1: 110, 2: 120}, {2: 222, 3: 130}, {1: 110, 2: 320}]
+}
+
+fn count_split_ticks(key: i64, data: i64) -> i64 {
+    state visits: i64 = 0
+    when modified(data) {
+        visits += 1
+        return visits * 100 + data
+    }
+}
+
+fn observe_split(flag: bool, a: dict<i64, i64>, b: dict<i64, i64>, members: set<i64>) -> dict<i64, i64> =>
+    map{keys: members}(count_split_ticks, pick(flag, a, b))
+
+/**
+The same child samples a held entry each time its split input switches.
+Selecting the same dictionary again is quiet. A write to the one left
+behind is quiet too.
+
+Rules:
+    MAP-2, MAP-5, MAP-7, TIME-10, END-2
+
+Status:
+    agreed
+*/
+test a_surviving_child_samples_the_new_entry {
+    assert eval observe_split(
+        flag: [false, true, true, false, _],
+        a: [{2: 20}],
+        b: [{2: 22}, _, _, _, {2: 25}],
+        members: [{2,}],
+    ) == [{2: 120}, {2: 222}, _, {2: 320}, _]
+}
+
+/**
+Equal values on distinct entries still give two ticks. The two input
+traces differ so that they are distinct sources.
+
+Rules:
+    MAP-2, MAP-7, TIME-10, END-2
+
+Status:
+    agreed
+*/
+test a_surviving_child_samples_an_equal_entry {
+    assert eval observe_split(
+        flag: [false, true, _, false],
+        a: [{2: 20}],
+        b: [{2: 20}, _, {2: 25}],
+        members: [{2,}],
+    ) == [{2: 120}, {2: 220}, {2: 325}, {2: 420}]
+}
+
+/**
+Only key 1 changes at 1us. Both entries change source at 2us, when
+key 1 also receives a write. The new value counts once. A later write
+to the first key leaves the second quiet.
+
+Rules:
+    MAP-2, MAP-7, TIME-10, END-2, END-5
+
+Status:
+    agreed
+*/
+test only_a_switch_samples_every_held_entry {
+    assert eval observe_split(
+        flag: [false, _, true, _, false],
+        a: [{1: 10, 2: 20}, delta<dict<i64, i64>>(updated: {1: 13})],
+        b: [{1: 11, 2: 22}, _, delta<dict<i64, i64>>(updated: {1: 12}),
+            delta<dict<i64, i64>>(updated: {1: 14})],
+        members: [{1, 2}],
+    ) == [
+        {1: 110, 2: 120},
+        delta<dict<i64, i64>>(updated: {1: 213}),
+        {1: 312, 2: 222},
+        delta<dict<i64, i64>>(updated: {1: 414}),
+        {1: 513, 2: 320},
+    ]
+}

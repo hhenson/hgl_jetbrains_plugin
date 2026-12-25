@@ -1,0 +1,18 @@
+module cold.shared_part part curves
+
+export const FLAT: f64 = 0.0
+
+/**
+The file that shares no part name with a surviving file is accepted: the module
+keeps its part `curves` while the second file, which also names it, owns its own
+rejection.
+
+Rules:
+    UNIT-1, UNIT-5
+
+Status:
+    agreed
+*/
+test the_first_part_of_a_name_survives {
+    assert FLAT == 0.0
+}

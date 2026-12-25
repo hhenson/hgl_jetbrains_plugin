@@ -162,6 +162,11 @@ already is left as it is.
 | `modified_following` | The one on or after it, or where that is in another month the one on or before |
 | `modified_preceding` | The one on or before it, or where that is in another month the one on or after |
 
+Proposed: a modified rule looks its first way only within the date's
+month. Where the month has no business day that way, it asks about no
+date of another month in that direction and gives the business day the
+other way, even where the calendar has none at all the first way.
+
 Examples:
     2026-01-31 is a Saturday, and 2026-02-01 a Sunday.
 
@@ -285,6 +290,40 @@ const fn on_or_before<C>(day: date, calendar: C) -> date
     return at
 }
 
+# True for 9999-12-31, the last date, and for 0001-01-01, the first: the one
+# date of its month that 30 days the other way leaves there.
+const fn last_date(day: date) -> bool =>
+    same_month(day, @9999-12-01) && same_month(moved(day, -30D), day)
+
+const fn first_date(day: date) -> bool =>
+    same_month(day, @0001-01-01) && same_month(moved(day, 30D), day)
+
+# TEN-8: a modified rule's first search. The business day of `calendar` on or
+# after `day` in the month of `day`, and null where the month has none. It
+# asks about no date of another month, and does not step past the last date.
+const fn on_or_after_in_month<C>(day: date, calendar: C) -> date?
+    requires business_day(C, date) -> bool {
+    var at: date = day
+    while !business_day(calendar, at) {
+        if last_date(at) { return null }
+        at = moved(at, 1D)
+        if !same_month(at, day) { return null }
+    }
+    return at
+}
+
+# TEN-8: the same, on or before `day`.
+const fn on_or_before_in_month<C>(day: date, calendar: C) -> date?
+    requires business_day(C, date) -> bool {
+    var at: date = day
+    while !business_day(calendar, at) {
+        if first_date(at) { return null }
+        at = moved(at, -1D)
+        if !same_month(at, day) { return null }
+    }
+    return at
+}
+
 # `value > 0` and `value < 0` of an `i64`. Each reads core's concrete
 # `compare_(i64, f64)` through `cmp_outcome_number` and compares with core's
 # concrete `eq_(i64, i64)`, so no program candidate of `gt_` or `lt_` on two
@@ -322,8 +361,7 @@ const fn business_days_back<C>(day: date, count: i64, calendar: C) -> date
 }
 
 # TEN-4, TEN-6: `day + by`.
-const fn moved_on<C>(day: date, by: tenor, calendar: C) -> date
-    requires business_day(C, date) -> bool {
+const fn moved_on<C>(day: date, by: tenor, calendar: C) -> date {
     let count = business_days(by)
     if count != null {
         if below_zero(count) { return business_days_back(day, -count, calendar) }
@@ -333,8 +371,7 @@ const fn moved_on<C>(day: date, by: tenor, calendar: C) -> date
 }
 
 # TEN-4, TEN-6: `day - by`.
-const fn moved_back<C>(day: date, by: tenor, calendar: C) -> date
-    requires business_day(C, date) -> bool {
+const fn moved_back<C>(day: date, by: tenor, calendar: C) -> date {
     let count = business_days(by)
     if count != null {
         if below_zero(count) { return business_days_on(day, -count, calendar) }
@@ -374,23 +411,26 @@ impl const fn sub_<R, C>(lhs: date, rhs: tenor, rolling_rule: R, calendar: C) ->
 # TEN-2: a tenor scaled, in the other order.
 impl const fn mul_(lhs: i64, rhs: tenor) -> tenor => mul_(rhs, lhs)
 
-# TEN-8: core's rolling rules, on any calendar. Each looks only the way
-# its rule needs: a calendar may have no business day the other way. The
-# member is read by its number, not by a `switch`, so no program candidate
-# of `eq_` on two `Rolling` redirects it (CTRL-6, GEN-5).
+# TEN-8: core's rolling rules, on any calendar. Each looks only the way its
+# rule needs: a calendar may have no business day the other way, and a
+# modified rule's first search ends with the month. `following`, `preceding`
+# and a modified rule's second search have no other end than the `date`
+# range, where they fail with `numeric.out_of_range`. The member is read by
+# its number, not by a `switch`, so no program candidate of `eq_` on two
+# `Rolling` redirects it (CTRL-6, GEN-5).
 impl const fn roll<C>(rolling_rule: Rolling, calendar: C, day: date) -> date
     requires business_day(C, date) -> bool {
     let rule = rolling_number(rolling_rule)
     if rule == rolling_number(Rolling.following) { return on_or_after(day, calendar) }
     if rule == rolling_number(Rolling.preceding) { return on_or_before(day, calendar) }
     if rule == rolling_number(Rolling.modified_following) {
-        let after = on_or_after(day, calendar)
-        if same_month(after, day) { return after }
+        let after = on_or_after_in_month(day, calendar)
+        if after != null { return after }
         return on_or_before(day, calendar)
     }
     # The fourth member, modified_preceding.
-    let before = on_or_before(day, calendar)
-    if same_month(before, day) { return before }
+    let before = on_or_before_in_month(day, calendar)
+    if before != null { return before }
     return on_or_after(day, calendar)
 }
 

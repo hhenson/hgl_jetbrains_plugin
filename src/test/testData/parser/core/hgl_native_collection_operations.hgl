@@ -1,0 +1,194 @@
+module core part collection_operations
+
+# Value operations on collections: `len`, `has` of a dictionary and of a
+# set, and `remove`. Contract: spec/collection-operations.md, COLL-1 to
+# COLL-5.
+
+/**
+The number of entries a collection, text or byte sequence holds.
+
+| `values` | Result |
+| --- | --- |
+| `list<T>` or `list<T, N>` | The number of entries; for a list of a fixed size, `N` |
+| `set<T>` | The number of members |
+| `dict<K, V>` | The number of keys |
+| `str` | The number of Unicode scalar values, as `format` counts them for a width |
+| `bytes` | The number of octets |
+
+Of one that holds nothing it is 0.
+
+Type Args:
+    C: The type of `values`. It is inferred.
+
+Args:
+    values: The list, set, dictionary, `str` or `bytes` to count.
+
+Returns:
+    The count as an `i64`.
+
+Raises:
+    - `numeric.out_of_range`: the count exceeds the largest `i64`.
+    - `value.unset_read`: a lifted whole read of a growing `list<T>`
+      with an unset position whose element type has no unset value, such
+      as a `list<i64>` whose first update sets only position `1`. For
+      `list<f64>`, the gap reads as NaN and the length is `2`.
+
+Ticks:
+    Given a connection in a graph, the call is lifted: a tick of
+    `values` activates it, and each admitted evaluation publishes its
+    answer, one equal to the last included.
+
+Validity:
+    Lifted, the call waits until `values` is valid. For a list of a
+    fixed size, `values` must also be `all_valid`: every required entry
+    must be valid, while an optional (`T?`) entry need not be valid and
+    is supplied as null, so `list<i64?, 2>` with only position `0`
+    published is already `all_valid` and publishes `2`, whereas
+    `list<i64, 2>` with only position `0` published stays silent until
+    position `1` is valid. The same condition holds at every depth:
+    while any child of `values` is a struct, tuple, fixed-size list or
+    window that is valid and not `all_valid`, the call stays silent
+    until that child is `all_valid`.
+
+Examples:
+    ~~~hgl
+    let prices: list<f64> = [1.5, 2.5, 4.0]
+    let fixed: list<i64, 3> = [1, 2, 3]
+    let closed_days: set<str> = {"sat", "sun"}
+    let limits: dict<str, i64> = {"ask": 101, "bid": 100}
+    assert len(prices) == 3
+    assert len(fixed) == 3
+    assert len(closed_days) == 2
+    assert len(limits) == 2
+    assert len("日本") == 2
+    assert len("e\u{301}") == 2
+    assert len("") == 0
+    assert len(convert<bytes>("PING")) == 4
+    ~~~
+
+    Lifted in a graph, each tick publishes the count, an equal answer
+    included.
+
+    ~~~hgl
+    fn entries_held(limits: dict<str, i64>) -> i64 => len(limits)
+    assert eval entries_held(limits: [
+        {"bid": 100},
+        _,
+        delta<dict<str, i64>>(updated: {"bid": 101})
+    ]) == [1, _, 1]
+    ~~~
+
+Rules:
+    COLL-1, COLL-5, FMT-4, TYPE-10, NUM-2, END-7, LIFT-11, TIME-1,
+    TIME-9, FN-6, FN-11, FN-12
+*/
+export operator len<C>(values: C) -> i64
+
+native impl const fn len<T>(values: list<T>) -> i64    # a list<T, N> too (TYPE-10)
+native impl const fn len<T>(values: set<T>) -> i64
+native impl const fn len<K, V>(values: dict<K, V>) -> i64
+native impl const fn len(values: str) -> i64
+native impl const fn len(values: bytes) -> i64
+
+# COLL-2 and COLL-3: value candidates of core's `has` (hgl/core/core.hgl).
+# Parameter names match the operator (GEN-6).
+native impl const fn has<K, V>(store: dict<K, V>, key: K) -> bool
+native impl const fn has<T>(store: set<T>, key: T) -> bool
+
+/**
+Drop an entry from a dictionary or a member from a set, assigning the place.
+
+| `values` | `key` | Effect |
+| --- | --- | --- |
+| `dict<K, V>` | `K` | Gives `values` the dictionary without the entry of `key` |
+| `set<T>` | `T` | Gives `values` the set without the member `key` |
+
+A key or a member the collection does not hold leaves it as it was, and
+is no failure. That is distinct from locating the place `values` itself:
+evaluating the place fails before `remove` runs if a dictionary key
+along the path is missing (such as `remove(groups["desk"], "bid")` for
+an empty `groups: dict<str, set<str>>`), a list index is out of range,
+or traversal passes through a `null`. `values` is a place, a `var`, a
+`state` or a `cache`, or a place inside one, and the call assigns it; a
+value taken from the place before the call is as it was. A collection
+that is no place, a literal or what a call gives, is rejected
+(`argument.place`), and so is one that is read-only, such as a `let`
+(`binding.immutable`). `append` and `extend` assign a list place in the
+same way.
+
+It has value candidates alone and marks `values` as `var`, so it is not
+lifted: a call stands in a value function, in a hook of a node, in a
+source's statements, in a test's value code, or in composition where the
+place holds an ordinary value. Giving it a connection is rejected
+(`connection.as_constant`). A key leaves a temporal dictionary, and a
+member a temporal set, by its `delta`.
+
+Type Args:
+    C: The type of the collection in `values`. It is inferred.
+    K: The type of `key`. It is inferred.
+
+Args:
+    values: The place that holds the dictionary or set.
+    key: The key or member to drop.
+
+Returns:
+    Nothing: the call assigns `values`.
+
+Raises:
+    - `value.missing_key`: locating `values` indexes a dictionary at a
+      key it does not hold, such as `remove(groups["desk"], "bid")` for
+      an empty `groups: dict<str, set<str>>`.
+    - `value.index_out_of_range`: locating `values` indexes a list
+      outside its range.
+    - `value.null`: locating `values` traverses a nullable place holding
+      `null`.
+
+Examples:
+    ~~~hgl
+    var limits: dict<str, i64> = {"ask": 101, "bid": 100}
+    let before = limits
+    remove(limits, "bid")
+    remove(limits, "mid")
+    let expected: dict<str, i64> = {"ask": 101}
+    assert limits == expected
+    assert len(before) == 2
+    ~~~
+
+    The same for a set.
+
+    ~~~hgl
+    var days: set<str> = {"sat", "sun"}
+    let before = days
+    remove(days, "sat")
+    remove(days, "mon")
+    let sun: set<str> = {"sun",}
+    let both_days: set<str> = {"sat", "sun"}
+    assert days == sun
+    assert before == both_days
+    ~~~
+
+    In a node, `remove` updates a `state`.
+
+    ~~~hgl
+    fn open_days(drop: str) -> set<str> {
+        state open: set<str> = {"sat", "sun"}
+        when {
+            remove(open, drop)
+            return open
+        }
+    }
+    assert eval open_days(drop: ["sat", "mon"]) == [
+        delta<set<str>>(added: {"sun",}),
+        _
+    ]
+    ~~~
+
+Rules:
+    COLL-4, COLL-5, LIST-3, FN-15, TYPE-16, SOURCE-1, TST-3
+*/
+export operator remove<C, K>(values: C, key: K)
+
+# The operator above omits `var` until hgl-compiler#1052 and hgl_core#187;
+# GEN-6 admits each value candidate marking `var` over a plain parameter.
+native impl const fn remove<K, V>(var values: dict<K, V>, key: K)
+native impl const fn remove<T>(var values: set<T>, key: T)

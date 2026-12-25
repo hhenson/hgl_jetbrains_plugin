@@ -1,0 +1,11 @@
+const fn total(sizes: dict<str, i64>) -> i64 => reduce(add_, sizes, 0)
+
+const fn appended(accumulated: i64, digit: i64) -> i64 => accumulated * 10 + digit
+
+const fn number(digits: list<i64>) -> i64 => reduce(appended, digits, 0)
+
+test reduced_in_value_code {
+    assert total({"a": 1, "b": 2}) == 3
+    assert total({:}) == 0
+    assert number([4, 0, 2]) == 402                 # in order (RED-5)
+}

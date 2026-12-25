@@ -13,7 +13,15 @@ fn quote(x: i64) -> result<i64, error> {
 
 fn whole_price(x: i64) -> result<i64, error> => quote(x)
 fn possible_price(x: i64) -> i64? => quote(x)
-fn require_price(x: i64) -> i64 => quote(x)
+
+fn unwrap_price(r: result<i64, error>) -> i64 {
+    inject out
+    when valid([]) {
+        if valid(r) { return r }
+        invalidate(out)
+    }
+}
+fn require_price(x: i64) -> i64 => unwrap_price(quote(x))
 
 fn read_both(a: result<i64, error>, b: i64?) -> i64 {
     when valid([]) {
@@ -91,7 +99,7 @@ fn required_first(x: i64) -> i64 {
 }
 
 /**
-All three forms publish each success. All lose validity when the check
+The whole result, nullable price and explicit reader publish each success. All lose validity when the check
 withdraws its output. A second withdrawal is silent.
 
 Rules:
@@ -106,7 +114,7 @@ test a_withdrawal_clears_all_three_forms_of_a_price {
 }
 
 /**
-A required price fails the run on the negative input. Neither the presence
+The reader raises on the negative input. Neither the presence
 nor the position of the two other uses hides that failure.
 
 Rules:
@@ -120,7 +128,7 @@ test a_required_price_raises_even_beside_the_two_data_forms {
     assert raises("convert.invalid") { eval required_first([5, -1, 7]) }
 }
 
-fn take_price(price: i64) -> i64 { when { return price } }
+fn take_price(price: result<i64, error>) -> i64 { when { return price } }
 fn required_outside(x: i64) -> i64 {
     let seen = capture(quote, x)
     let held = seen.value
@@ -142,8 +150,9 @@ test a_capture_of_the_producer_does_not_protect_a_strict_reader {
     assert raises("convert.invalid") { eval required_outside([5, -1, 7]) }
 }
 
-fn guard_price(price: i64) -> i64 {
+fn guard_price(r: result<i64, error>) -> i64 {
     when {
+        let price: i64 = r
         if price == 9 { return 1 // (price - 9) }
         return price
     }

@@ -1,0 +1,404 @@
+module core_conformance part collection_operations
+
+fn coll_listed(limits: dict<str, i64>, name: str) -> bool => has(limits, name)
+
+fn coll_set_has(members: set<str>, key: str) -> bool => has(members, key)
+
+fn coll_dict_len(limits: dict<str, i64>) -> i64 => len(limits)
+
+fn coll_bytes_len(data: bytes) -> i64 => len(data)
+
+fn coll_fixed_nullable_len(values: list<i64?, 2>) -> i64 => len(values)
+
+fn coll_fixed_required_len(values: list<i64, 2>) -> i64 => len(values)
+
+fn coll_growing_i64_len(values: list<i64>) -> i64 => len(values)
+
+fn coll_growing_f64_len(values: list<f64>) -> i64 => len(values)
+
+struct CollQuote {
+    bid: i64
+    ask: i64
+}
+
+fn coll_tuple_set_has(members: set<tuple<str, i64>>, key: tuple<str, i64>) -> bool =>
+    has(members, key)
+
+fn coll_struct_dict_has(book: dict<str, CollQuote>, name: str) -> bool => has(book, name)
+
+fn coll_state_remove_dict(drop: str) -> dict<str, i64> {
+    state limits: dict<str, i64> = {"ask": 101, "bid": 100}
+    when {
+        remove(limits, drop)
+        return limits
+    }
+}
+
+fn coll_state_remove_set(drop: str) -> set<str> {
+    state days: set<str> = {"sat", "sun"}
+    when {
+        remove(days, drop)
+        return days
+    }
+}
+
+/**
+`len` returns the number of entries of a growing list and of a list of a
+fixed size, as an `i64`, and 0 for an empty list.
+
+Rules:
+    COLL-1, TYPE-10
+
+Status:
+    agreed
+*/
+test len_of_lists_and_fixed_lists {
+    let three: list<i64> = [10, 20, 30]
+    let empty: list<i64> = []
+    let fixed: list<i64, 3> = [1, 2, 3]
+    let fixed_empty: list<i64, 0> = []
+    let count: i64 = len(three)
+    assert count == 3
+    assert len(empty) == 0
+    assert len(fixed) == 3
+    assert len(fixed_empty) == 0
+}
+
+/**
+`len` returns the number of members of a set and the number of keys of a
+dictionary, and 0 for an empty one.
+
+A key holding null in a dictionary of nullable values is counted as a key.
+
+Rules:
+    COLL-1
+
+Status:
+    agreed
+*/
+test len_of_sets_and_dictionaries {
+    let closed_days: set<str> = {"sat", "sun"}
+    let no_days: set<str> = {,}
+    let limits: dict<str, i64> = {"ask": 101, "bid": 100}
+    let no_limits: dict<str, i64> = {:}
+    let unset: dict<str, i64?> = {"ask": null}
+    assert len(closed_days) == 2
+    assert len(no_days) == 0
+    assert len(limits) == 2
+    assert len(no_limits) == 0
+    assert len(unset) == 1
+}
+
+/**
+`len` of a `str` counts Unicode scalar values as `format` counts them for a
+width, and is 0 for the empty string.
+
+A base letter followed by a combining mark is two scalar values.
+
+Rules:
+    COLL-1, FMT-4
+
+Status:
+    agreed
+*/
+test len_of_strings_counts_scalar_values {
+    assert len("") == 0
+    assert len("abc") == 3
+    assert len("日本") == 2
+    assert len("e\u{301}") == 2
+}
+
+/**
+`len` of a `bytes` counts its octets, including empty and multi-block
+`bytes`, and is 0 for an empty sequence.
+
+Rules:
+    COLL-1, TYPE-24
+
+Status:
+    agreed
+*/
+test len_of_bytes_counts_octets {
+    let empty = convert<bytes>("")
+    let ping = convert<bytes>("PING")
+    let utf8 = convert<bytes>("日本")
+    let multi = convert<bytes>("a" * 600) + convert<bytes>("b" * 600) + convert<bytes>("c" * 600)
+    assert len(empty) == 0
+    assert len(ping) == 4
+    assert len(utf8) == 6
+    assert len(multi) == 1800
+}
+
+/**
+`has` of a dictionary is true exactly where `get` succeeds, including a key
+that holds null in a dictionary of nullable values.
+
+Rules:
+    COLL-2, ERR-6
+
+Status:
+    agreed
+*/
+test has_of_a_dictionary {
+    let limits: dict<str, i64> = {"ask": 101, "bid": 100}
+    let empty: dict<str, i64> = {:}
+    let unset: dict<str, i64?> = {"ask": null}
+
+    assert has(limits, "bid")
+    assert is_ok(get(limits, "bid"))
+    assert !has(limits, "mid")
+    assert is_err(get(limits, "mid"))
+    assert !has(empty, "bid")
+
+    assert has(unset, "ask")
+    assert is_ok(get(unset, "ask"))
+    assert !has(unset, "bid")
+    assert is_err(get(unset, "bid"))
+}
+
+/**
+`has` of a set is true where the set holds the member and false otherwise.
+
+Rules:
+    COLL-3
+
+Status:
+    agreed
+*/
+test has_of_a_set {
+    let holidays: set<date> = {@2026-12-25,}
+    let empty: set<date> = {,}
+    assert has(holidays, @2026-12-25)
+    assert !has(holidays, @2026-12-26)
+    assert !has(empty, @2026-12-25)
+}
+
+/**
+`remove` drops a present key from a dictionary place, leaves it unchanged
+without failure for an absent key, and leaves a value copied before the call
+unchanged.
+
+Rules:
+    COLL-4, LIST-3, FN-15
+
+Status:
+    agreed
+*/
+test remove_from_a_dictionary_place {
+    var limits: dict<str, i64> = {"ask": 101, "bid": 100}
+    let before = limits
+    let only_ask: dict<str, i64> = {"ask": 101}
+    let original: dict<str, i64> = {"ask": 101, "bid": 100}
+
+    remove(limits, "mid")
+    assert limits == original
+
+    remove(limits, "bid")
+    assert limits == only_ask
+    assert before == original
+
+    var unset: dict<str, i64?> = {"ask": null}
+    let none: dict<str, i64?> = {:}
+    remove(unset, "ask")
+    assert unset == none
+}
+
+/**
+`remove` drops a present member from a set place, leaves it unchanged without
+failure for an absent member, and leaves a value copied before the call
+unchanged.
+
+Rules:
+    COLL-4, LIST-3, FN-15
+
+Status:
+    agreed
+*/
+test remove_from_a_set_place {
+    var days: set<str> = {"sat", "sun"}
+    let before = days
+    let sun: set<str> = {"sun",}
+    let both_days: set<str> = {"sat", "sun"}
+
+    remove(days, "mon")
+    assert days == both_days
+
+    remove(days, "sat")
+    assert days == sun
+    assert before == both_days
+}
+
+/**
+`remove` updates a dictionary or set held in a node's `state` across cycles.
+
+Rules:
+    COLL-4, LIST-3, FN-15
+
+Status:
+    agreed
+*/
+test remove_on_node_state {
+    let only_ask: dict<str, i64> = {"ask": 101}
+    let empty_dict: dict<str, i64> = {:}
+    assert eval coll_state_remove_dict(drop: ["bid", "mid", "ask"]) == [
+        only_ask,
+        only_ask,
+        empty_dict
+    ]
+
+    assert eval coll_state_remove_set(drop: ["sat", "mon", "sun"]) == [
+        delta<set<str>>(added: {"sun",}),
+        _,
+        delta<set<str>>(removed: {"sun",})
+    ]
+}
+
+/**
+Lifted `has` publishes on each admitted evaluation, including a repeated
+answer, and publishes nothing while its key is not valid.
+
+Rules:
+    COLL-5, FN-6, FN-11
+
+Status:
+    agreed
+*/
+test lifted_has_on_dictionary_and_set {
+    assert eval coll_listed(
+        limits: [{"bid": 100}, _, delta<dict<str, i64>>(removed: {"bid",})],
+        name: ["bid", "ask", _],
+    ) == [true, false, false]
+    assert eval coll_listed(limits: [{"bid": 100}, _], name: [_, "bid"]) == [_, true]
+
+    assert eval coll_set_has(
+        members: [{"sat", "sun"}, _, delta<set<str>>(removed: {"sat",})],
+        key: ["sat", "mon", _],
+    ) == [true, false, false]
+    assert eval coll_set_has(members: [{"sat",}, _], key: [_, "sat"]) == [_, true]
+}
+
+/**
+Lifted `len` of a dictionary publishes an equal answer when an entry's value
+updates, and updates when a key is removed by delta.
+
+Rules:
+    COLL-5, COLL-1, FN-6
+
+Status:
+    agreed
+*/
+test lifted_len_of_a_dictionary_publishes_equal_answers {
+    assert eval coll_dict_len(limits: [
+        {"bid": 100},
+        _,
+        delta<dict<str, i64>>(updated: {"bid": 101}),
+        delta<dict<str, i64>>(removed: {"bid",})
+    ]) == [1, _, 1, 0]
+}
+
+/**
+Lifted `len` of a `bytes` publishes on each tick, an equal count included,
+for empty, single-block and multi-block values.
+
+Rules:
+    COLL-5, COLL-1, FN-6
+
+Status:
+    agreed
+*/
+test lifted_len_of_bytes_publishes_each_tick {
+    let empty = convert<bytes>("")
+    let ping = convert<bytes>("PING")
+    let pong = convert<bytes>("PONG")
+    let multi = convert<bytes>("a" * 600) + convert<bytes>("b" * 600)
+    assert eval coll_bytes_len(data: [empty, _, ping, pong, multi]) == [0, _, 4, 4, 1200]
+}
+
+/**
+Lifted `len` of a fixed-size list waits for `all_valid`: an optional (`T?`)
+position need not be valid, whereas a required position holds the call back.
+
+Rules:
+    COLL-5, END-7, FN-11
+
+Status:
+    agreed
+*/
+test lifted_len_of_fixed_lists_respects_all_valid {
+    assert eval coll_fixed_nullable_len(values: [
+        delta<list<i64?, 2>>(updated: {0: 10}),
+        delta<list<i64?, 2>>(updated: {1: 20})
+    ]) == [2, 2]
+    assert eval coll_fixed_required_len(values: [
+        delta<list<i64, 2>>(updated: {0: 10}),
+        delta<list<i64, 2>>(updated: {1: 20})
+    ]) == [_, 2]
+}
+
+/**
+Lifted `len` of a growing list with an unset position fails with
+`value.unset_read` for `list<i64>`, and reads the gap as NaN for `list<f64>`.
+
+Rules:
+    COLL-5, FN-12, TIME-1
+
+Status:
+    agreed
+*/
+test lifted_len_of_growing_list_with_a_gap {
+    assert raises("value.unset_read") {
+        eval coll_growing_i64_len(values: [delta<list<i64>>(updated: {1: 10})])
+    }
+    assert eval coll_growing_f64_len(values: [delta<list<f64>>(updated: {1: 1.5})]) == [2]
+}
+
+/**
+Locating `remove`'s collection place fails before membership is tested when
+a dictionary key is missing or a list index is out of range.
+
+Rules:
+    COLL-4, FN-15
+
+Status:
+    agreed
+*/
+test remove_place_lookup_failure_is_distinct_from_absent_key {
+    var groups: dict<str, set<str>> = {:}
+    assert raises("value.missing_key") { remove(groups["desk"], "bid") }
+
+    var buckets: list<set<str>> = []
+    assert raises("value.index_out_of_range") { remove(buckets[0], "bid") }
+}
+
+/**
+Lifted `has` stays silent while a tuple key or a struct entry of the
+dictionary is valid and not `all_valid`, even when looking up another key.
+
+Rules:
+    COLL-5, FN-11, LIFT-11
+
+Status:
+    agreed
+*/
+test lifted_has_waits_for_partial_aggregates {
+    let pair_set: set<tuple<str, i64>> = {("a", 1),}
+    let partial_key: delta<tuple<str, i64>> = ("a", null)
+    let finish_key: delta<tuple<str, i64>> = (null, 1)
+    assert eval coll_tuple_set_has(
+        members: [pair_set, _],
+        key: [partial_key, finish_key]
+    ) == [_, true]
+
+    assert eval coll_struct_dict_has(
+        book: [
+            delta<dict<str, CollQuote>>(updated: {
+                "bid": delta<CollQuote>(bid: 100, ask: 101),
+                "other": delta<CollQuote>(bid: 50)
+            }),
+            delta<dict<str, CollQuote>>(updated: {
+                "other": delta<CollQuote>(ask: 51)
+            })
+        ],
+        name: ["bid", _]
+    ) == [_, true]
+}

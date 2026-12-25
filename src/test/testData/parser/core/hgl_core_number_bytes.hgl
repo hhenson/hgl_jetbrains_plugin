@@ -1,0 +1,23 @@
+module core part number_bytes
+
+# A whole number and its octets (OPS-4, OPS-6 to OPS-8).
+
+impl const fn convert<const invalid: InvalidPolicy = .error>{order: ByteOrder = .big, signed: bool = false}(value: bytes) -> result<i64, error>
+    requires invalid == .error
+    => int_in_bytes(value, order, signed)
+
+impl const fn convert<const invalid: InvalidPolicy>{order: ByteOrder = .big, signed: bool = false}(value: bytes) -> i64
+    requires invalid == .fail {
+    let number: i64 = int_in_bytes(value, order, signed)
+    return number
+}
+
+impl const fn convert<const invalid: InvalidPolicy = .error>{size: i64, order: ByteOrder = .big, signed: bool = false}(value: i64) -> result<bytes, error>
+    requires invalid == .error
+    => bytes_of_int(value, size, order, signed)
+
+impl const fn convert<const invalid: InvalidPolicy>{size: i64, order: ByteOrder = .big, signed: bool = false}(value: i64) -> bytes
+    requires invalid == .fail {
+    let data: bytes = bytes_of_int(value, size, order, signed)
+    return data
+}

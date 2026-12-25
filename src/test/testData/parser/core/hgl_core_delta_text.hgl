@@ -57,8 +57,7 @@ const fn delta_text_has_members<T>(values: set<T>) -> bool {
     return false
 }
 
-const fn delta_text_changes<K, V>(prefix: str, updated: dict<K, V>, removed: set<K>, size_modified: i64?) -> str
-    requires delta_text_member(K) -> str && delta_text_member(V) -> str {
+const fn delta_text_changes<K, V>(prefix: str, updated: dict<K, V>, removed: set<K>, size_modified: i64?) -> str {
     var fields: list<str> = []
     if delta_text_has_updates(updated) {
         append(fields, "updated: " + delta_text_dict(updated))
@@ -196,4 +195,67 @@ impl const fn convert<T>(value: delta<set<T>>) -> str
         append(fields, "removed: " + delta_text_set(value.removed))
     }
     return prefix + "(" + join{separator: ", "}(fields) + ")"
+}
+
+# TYPE-16c: a position of a tuple delta's `updated` is null where the position
+# has no update.
+const fn delta_text_position<T>(value: T?) -> str
+    requires delta_text_member(T) -> str {
+    if value != null { return delta_text_member(value) }
+    return "null"
+}
+
+# EXPR-8: a tuple of one position keeps the comma of its literal.
+const fn delta_text_positions(parts: list<str>) -> str {
+    let text = "(" + join{separator: ", "}(parts)
+    var seen = false
+    for piece in parts {
+        if seen { return text + ")" }
+        seen = true
+    }
+    return text + ",)"
+}
+
+/**
+Write the delta of a tuple with positions as its TYPE-16 constructor.
+
+`updated` is written as a tuple with a place for every position, `null`
+where a position has no update, and is omitted where every one is null. An
+empty `removed` is omitted. Members use their FMT-5 text, with strings
+quoted and escaped.
+
+Type Args:
+    Ts: The types of the tuple's positions, inferred from the value.
+
+Args:
+    value: The positions' changes and the positions that lost their value.
+
+Returns:
+    Constructor text with only the properties that name a change.
+
+Examples:
+    ~~~hgl
+    assert convert<str>(delta<tuple<f64, i64>>(updated: (1.0, null), removed: {1,})) == "delta<tuple<f64, i64>>(updated: (1.0, null), removed: {1,})"
+    assert convert<str>(delta<tuple<f64, i64>>()) == "delta<tuple<f64, i64>>()"
+    ~~~
+
+Rules:
+    FMT-5, FMT-8, TYPE-16, TYPE-18
+*/
+impl const fn convert<...Ts{1:*}>(value: delta<tuple<...Ts>>) -> str
+    requires each T in types(Ts) { delta_text_member(delta<T>) -> str } {
+    var positions: list<str> = []
+    var changed = false
+    for index in arg_keys(Ts) {
+        if value.updated[index] != null { changed = true }
+        append(positions, delta_text_position(value.updated[index]))
+    }
+    var fields: list<str> = []
+    if changed {
+        append(fields, "updated: " + delta_text_positions(positions))
+    }
+    if delta_text_has_members(value.removed) {
+        append(fields, "removed: " + delta_text_set(value.removed))
+    }
+    return convert<str>(type(value)) + "(" + join{separator: ", "}(fields) + ")"
 }

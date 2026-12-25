@@ -10,11 +10,14 @@ const fn whole_lots(quantity: i64) -> result<i64, error> {
     return ok(quantity // 100)
 }
 
-fn lots(quantity: i64) -> i64 => whole_lots(quantity)
+fn lots(quantity: i64) -> i64 {
+    when { return whole_lots(quantity) }
+}
 
 /**
 A code of the module's `errors` block is an accepted code: `error(...)` writes it and `assert raises` names it.
-`lots` lifts `whole_lots`, whose failure for 250, no whole number of lots, stops the run with that code.
+The handler in `lots` reads the result of `whole_lots`. For 250 that read
+stops the run with the code declared here.
 
 Rules:
     ERR-16, ERR-4, TST-10

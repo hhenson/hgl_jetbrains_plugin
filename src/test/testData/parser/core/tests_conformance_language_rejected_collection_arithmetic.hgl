@@ -1,0 +1,288 @@
+module conformance.language.rejected part collection_arithmetic
+
+/**
+A list and an entry are added with the list on the left.
+
+An entry has no `+` that takes a list on its right.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+const fn entry_on_the_left(xs: list<i64>) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return 3 + xs
+}
+
+/**
+Two lists have no `-`.
+
+Rules:
+    COLL-9
+
+Status:
+    agreed
+*/
+const fn lists_have_no_difference(xs: list<i64>, ys: list<i64>) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return xs - ys
+}
+
+/**
+A dictionary and one key-value pair have no `+`.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+const fn dictionary_and_a_pair(limits: dict<str, i64>) -> dict<str, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return limits + ("a", 1)
+}
+
+/**
+A dictionary and a key have no `-`: it goes by the keys of a dictionary.
+
+Rules:
+    COLL-9
+
+Status:
+    agreed
+*/
+const fn dictionary_less_a_key(limits: dict<str, i64>) -> dict<str, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return limits - "a"
+}
+
+/**
+Two lists are joined where they are of one type.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+const fn lists_of_two_types(sizes: list<i64>, names: list<str>) {
+    # expect-error(operator, "operator.no_candidate")
+    let both = sizes + names
+}
+
+/**
+Two dictionaries are joined where they are of one type.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+const fn dictionaries_of_two_types(sizes: dict<str, i64>, prices: dict<str, f64>) {
+    # expect-error(operator, "operator.no_candidate")
+    let both = sizes + prices
+}
+
+/**
+An empty literal added to a list of lists is ambiguous: it is a list to join
+and an entry to add, and neither reading is ranked first.
+
+Rules:
+    COLL-8, GEN-5, GEN-12
+
+Status:
+    agreed
+*/
+const fn empty_literal_and_rows(rows: list<list<i64>>) -> list<list<i64>> {
+    # expect-error(operator, "operator.ambiguous")
+    return rows + []
+}
+
+/**
+Where no type is asked of the sum, a literal added to a list of lists has the
+type it has alone, so rows of integers are not joined to rows of `f64`.
+
+The sentence of COLL-8 on such a literal is proposed.
+
+Rules:
+    COLL-8
+
+Status:
+    proposed
+*/
+const fn integer_rows_and_float_rows(grid: list<list<f64>>) {
+    # expect-error(operator, "operator.no_candidate")
+    let more = grid + [[2]]
+}
+
+/**
+A list and an entry are of two types, so their sum has no `.identity` form.
+
+Rules:
+    COLL-10, OPS-9
+
+Status:
+    agreed
+*/
+fn identity_of_a_list_and_an_entry(xs: list<i64>, x: i64) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return xs +{invalid: .identity} x
+}
+
+/**
+The sum of two lists of a fixed size is of another type than theirs, so it has
+no `.identity` form.
+
+Rules:
+    COLL-10, COLL-8, OPS-9
+
+Status:
+    agreed
+*/
+fn identity_of_fixed_lists(xs: list<i64, 2>, ys: list<i64, 2>) -> list<i64, 2> {
+    # expect-error(operator, "operator.no_candidate")
+    return xs +{invalid: .identity} ys
+}
+
+/**
+A dictionary has no unary `-`, so a difference of two has no `.identity` form.
+
+Rules:
+    COLL-10, TADD-2, OPS-9
+
+Status:
+    agreed
+*/
+fn identity_difference_of_dictionaries(
+    left: dict<str, i64>, right: dict<str, i64>) -> dict<str, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return left -{invalid: .identity} right
+}
+
+/**
+A list of a fixed size does not grow: the sum is no list of its size.
+
+Rules:
+    COLL-10, COLL-8
+
+Status:
+    agreed
+*/
+const fn fixed_list_grows() {
+    var pair: list<i64, 2> = [1, 2]
+    # expect-error(operator, "operator.no_candidate")
+    pair += [3]
+}
+
+/**
+A reduction of rows with `[]` as its zero needs a type asked for.
+
+The zero alone does not say whether a row is joined or is an entry.
+
+Rules:
+    RED-7, COLL-8, EXPR-9
+
+Status:
+    agreed
+*/
+fn reduction_with_an_untyped_zero(rows: list<list<i64>>) {
+    # expect-error(operator, "operator.no_candidate")
+    let whole = reduce(add_, rows, [])
+}
+
+# The tree form needs no zero, where the call says that `+` is associative. This
+# fixture checks, in contrast to the rejection below.
+fn row_reduction_as_a_tree(rows: list<list<i64>>) -> list<i64> =>
+    reduce{associative: true}(add_, rows)
+
+/**
+Core declares no law for `+` of two lists, so a reduction of rows takes the
+ordered form, which needs a zero.
+
+Rules:
+    RED-7, RED-3, RED-5
+
+Status:
+    agreed
+*/
+fn row_reduction_without_a_zero(rows: list<list<i64>>) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce(add_, rows)
+}
+
+/**
+The size of a sum of two lists of a fixed size is the two sizes together.
+
+Rules:
+    COLL-8
+
+Status:
+    proposed
+*/
+const fn fixed_sum_of_another_size(xs: list<i64, 2>, ys: list<i64, 2>) {
+    # expect-error(operator, "operator.no_candidate")
+    let both: list<i64, 2> = xs + ys
+}
+
+/**
+An empty literal added to a list of a fixed size whose entries are lists is a
+list to join and an entry to add, so it is ambiguous.
+
+Rules:
+    COLL-8, GEN-12
+
+Status:
+    proposed
+*/
+const fn empty_literal_after_fixed_rows(rows: list<list<i64>, 2>) {
+    # expect-error(operator, "operator.ambiguous")
+    let more = rows + []
+}
+
+/**
+Two lists of a fixed size have no `+=`: the sum is of another size.
+
+Rules:
+    COLL-10, COLL-8, ASG-3
+
+Status:
+    agreed
+*/
+const fn fixed_list_grows_by_a_fixed_list() {
+    var pair: list<i64, 2> = [1, 2]
+    let more: list<i64, 2> = [3, 4]
+    # expect-error(operator, "operator.no_candidate")
+    pair += more
+}
+
+/**
+An empty literal is as ambiguous where the sum of fixed rows is asked to grow.
+
+Rules:
+    COLL-8, GEN-12
+
+Status:
+    proposed
+*/
+const fn empty_literal_after_fixed_rows_asked_to_grow(rows: list<list<i64>, 2>) {
+    # expect-error(operator, "operator.ambiguous")
+    let more: list<list<i64>> = rows + []
+}
+
+/**
+Rows written out are a list of a fixed size, and an empty literal added to them
+is ambiguous where the sum is asked to grow.
+
+Rules:
+    COLL-8, GEN-12
+
+Status:
+    proposed
+*/
+const fn empty_literal_after_written_rows() {
+    # expect-error(operator, "operator.ambiguous")
+    let more: list<list<i64>> = [[1], [2]] + []
+}

@@ -1,0 +1,29 @@
+module core_conformance.keys_always_empty
+
+/**
+A program's `keys` of a `dict<i64, bool>` that gives the empty set does
+not empty a set of `i64`: `make_set_` reads its members without `keys`,
+by name and lifted. The candidate is declared inside this test in its own
+module so TST-1 isolates it from the rest of `core_conformance`.
+
+Rules:
+    COLL-7, SET-1, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test keys_always_empty_does_not_affect_make_set {
+    impl const fn keys(dictionary: dict<i64, bool>) -> set<i64> => {,}
+
+    fn both(bid: i64, ask: i64) -> set<i64> => make_set_(bid, ask)
+
+    let flags: dict<i64, bool> = {1: true}
+    let none: set<i64> = {,}
+    let wanted: set<i64> = {1, 2}
+    assert keys(flags) == none
+    assert make_set_(1, 2) == wanted
+    assert eval both(bid: [1, 3], ask: [2, _]) == [
+        delta<set<i64>>(added: {1, 2}),
+        delta<set<i64>>(added: {3,}, removed: {1,})
+    ]
+}

@@ -3,9 +3,12 @@ module core part diagnostics
 /**
 Write a formatted diagnostic line to the process's standard output.
 
-In composition, `debug_print("open")` writes during wiring. That line
-remains visible if construction later fails. For a line at graph start,
-give a graph option, as in `debug_print{sample: 1}("open")`.
+In composition, a plain call, one with no trigger and no option, writes
+during wiring where its arguments are all scalars, as in
+`debug_print("plain {}", 3)`, and where it has none, as in
+`debug_print("open")`. That line remains visible if construction later
+fails. For a line at graph start, give a graph option, as in
+`debug_print{sample: 1}("open")`.
 
 In a value function or a node's handler the line is written and flushed
 where the call is executed. The text has a newline and goes to the
@@ -90,7 +93,10 @@ impl fn debug_print<...As, ...Ks>{
           && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
           && (any k in arg_keys(As) { k == k } || any k in arg_keys(Ks) { k == k })
 {
-    write(_format_on_inputs{sample: sample, require_valid: require_valid}(fmt_str + "\n", ...args, ...kwargs), flush: true)
+    write(
+        _format_on_inputs{sample: sample, require_valid: require_valid}(
+            fmt_str + "\n", ...args, ...kwargs),
+        flush: true)
 }
 
 /**
@@ -138,7 +144,10 @@ impl fn debug_print<...As, ...Ks>{
     requires each k in arg_keys(As) { As[k] in {i64, f64, bool, str} }
           && each k in arg_keys(Ks) { Ks[k] in {i64, f64, bool, str} }
 {
-    write(_format_on_trigger{trigger: trigger, sample: sample, require_valid: require_valid}(fmt_str + "\n", ...args, ...kwargs), flush: true)
+    write(
+        _format_on_trigger{trigger: trigger, sample: sample, require_valid: require_valid}(
+            fmt_str + "\n", ...args, ...kwargs),
+        flush: true)
 }
 
 /**
@@ -155,7 +164,7 @@ Rules:
 impl const fn debug_print<...As, ...Ks>(
     const fmt_str: str, args: ...As, kwargs: ...{Ks})
 {
-    write(format(fmt_str, ...args, ...kwargs) + "\n", flush: true)
+    write(_format_value(fmt_str, ...args, ...kwargs) + "\n", flush: true)
 }
 
 /**

@@ -214,11 +214,14 @@ fn outer_in_map(members: dict<i64, i64>, w: rolling_window<i64, 3>) -> i64? =>
 /**
 The first cycle follows the same rule. A new child samples a valid
 outer window. A child present before its outer window's first value
-sees the arrival. A child producing its own window also gives the
-dictionary an arrival. First selection by key still samples.
+has an entry and no value. With no entry valid the dictionary is
+invalid, so its reader does not run and the first cycle is silent; the
+reader sees the arrival in the next. A child producing its own window
+also gives the dictionary an arrival. First selection by key still
+samples.
 
 Rules:
-    CTRL-2, TYPE-11, END-9
+    CTRL-2, TYPE-11, END-9, MAP-10, TIME-9
 
 Status:
     agreed

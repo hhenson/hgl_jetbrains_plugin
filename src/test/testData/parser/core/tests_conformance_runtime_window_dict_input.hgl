@@ -1,0 +1,39 @@
+module conformance.runtime part window_dict_input
+
+fn replay_book(book: dict<i64, rolling_window<i64, 2us, 0s>>) ->
+    dict<i64, rolling_window<i64, 2us, 0s>> => book
+
+/**
+The empty update at 1us leaves a valid dictionary alone.
+The window's exit at 3us causes a tick with an empty delta.
+
+Rules:
+    TST-5, TST-6, CEVAL-2, CEVAL-3, TYPE-11
+
+Status:
+    agreed
+*/
+test a_written_empty_change_and_a_recorded_empty_change {
+    let first = delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 7})
+    let empty = delta<dict<i64, rolling_window<i64, 2us, 0s>>>()
+    assert eval replay_book(book: [first, empty]) == [first, _, _, empty]
+    assert eval replay_book(book: [first, _, _, empty]) == [first, _, _, empty]
+}
+
+/**
+The timing of each arrival fixes its exit. The first exit coincides
+with another arrival, so the dictionary records just that update.
+
+Rules:
+    TST-7, CEVAL-2, TYPE-11, TYPE-16
+
+Status:
+    agreed
+*/
+test the_second_written_arrival_and_the_first_exit_share_a_cycle {
+    let first = delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 7})
+    let next = delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 8})
+    let empty = delta<dict<i64, rolling_window<i64, 2us, 0s>>>()
+    assert eval replay_book(book: [2us: first, 5us: next]) ==
+        [2us: first, 5us: next, 8us: empty]
+}

@@ -1,0 +1,54 @@
+module conformance.runtime part branch_samples
+
+fn branch_bid(side: bool, bid: i64) -> i64 => if side { bid } else { bid }
+fn branch_price(side: bool, bid: i64, ask: i64) -> i64 => if side { bid } else { ask }
+
+/**
+Both arms return one connection. A changed selector samples the held bid
+once. An equal selector does nothing. A real publication on entry gives
+one price.
+
+Rules:
+    CTRL-2, CTRL-13, TIME-3
+
+Status:
+    agreed
+*/
+test a_new_arm_samples_a_shared_bid {
+    assert eval branch_bid([true, false, false, true], [7, _, _, 8]) == [7, 7, _, 8]
+    assert eval branch_bid([true, true, false], [7, _, 8]) == [7, _, 8]
+}
+
+/**
+A price at the exclusive end cannot change an earlier sample. Equal
+input traces and a pair differing only at the end give the same two bids.
+
+Rules:
+    CTRL-2, CTRL-13, CRUN-2
+
+Status:
+    agreed
+*/
+test a_later_price_cannot_change_an_earlier_sample {
+    assert eval{length: 2us} branch_price([true, false], [7], [7]) == [7, 7]
+    assert eval{length: 2us} branch_price([true, false], [7], [7, _, 9]) == [7, 7]
+    assert eval branch_price([true, false], [7], [8]) == [7, 8]
+}
+
+fn branch_designation(side: bool, ref bid: i64) -> ref i64 {
+    when modified(side) { return bid }
+}
+
+/**
+Giving the same reference again has no branch entry. The reader sees
+only the two publications of the bid.
+
+Rules:
+    TIME-10, END-10
+
+Status:
+    agreed
+*/
+test a_repeated_designation_does_not_sample_the_bid {
+    assert eval branch_designation([true, false, true], [7, _, 8]) == [7, _, 8]
+}

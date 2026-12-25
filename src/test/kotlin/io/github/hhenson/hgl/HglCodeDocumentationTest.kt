@@ -408,4 +408,58 @@ class HglCodeDocumentationTest : HglEditorFixture() {
         assertTrue(html, "<h4>Options:</h4>" in html)
         assertTrue(html, "Defaults to <code>true</code>" in html)
     }
+
+    fun testCoreLenHasAndRemoveHoverAndQuickDoc() {
+        myFixture.addFileToProject("core/core.hgl", File("src/test/testData/parser/core/hgl_core_core.hgl").readText())
+        myFixture.addFileToProject(
+            "core/collection_operations.hgl",
+            File("src/test/testData/parser/core/hgl_native_collection_operations.hgl").readText(),
+        )
+        val source = """
+            module collections
+            const fn check(var limits: dict<str, i64>, holidays: set<date>, day: date) -> bool {
+                let count = len(limits)
+                let present = has(limits, "bid")
+                let holiday = has(holidays, day)
+                remove(limits, "bid")
+                remove(values: limits, key: "ask")
+                return count >= 0 && present && holiday
+            }
+        """.trimIndent()
+        fun docsAt(snippet: String, marked: String): Pair<String, String> {
+            val target = targets(source.replace(snippet, marked)).single()
+            val brief = target.computeDocumentationHint()!!
+            val full = (target.computeDocumentation() as com.intellij.platform.backend.documentation.DocumentationData).html
+            return brief to full
+        }
+
+        val (lenBrief, lenFull) = docsAt("len(limits)", "le<caret>n(limits)")
+        assertTrue(lenBrief, "export operator len&lt;C&gt;(values: C) -&gt; i64" in lenBrief)
+        assertTrue(lenBrief, "The number of entries a collection, text or byte sequence holds." in lenBrief)
+        for (part in listOf("<table>", "<h4>Args:</h4>", "<h4>Raises:</h4>", "<h4>Ticks:</h4>", "<h4>Validity:</h4>", "COLL-1")) {
+            assertTrue("len doc missing $part:\n$lenFull", part in lenFull)
+        }
+
+        for ((call, marked) in listOf(
+            """has(limits, "bid")""" to """ha<caret>s(limits, "bid")""",
+            "has(holidays, day)" to "ha<caret>s(holidays, day)",
+        )) {
+            val (hasBrief, hasFull) = docsAt(call, marked)
+            assertTrue(hasBrief, "export operator has&lt;S, K&gt;(store: S, key: K) -&gt; bool" in hasBrief)
+            for (part in listOf("<h4>Args:</h4>", "<h4>Ticks:</h4>", "<h4>Validity:</h4>", "COLL-2", "COLL-3")) {
+                assertTrue("has doc missing $part:\n$hasFull", part in hasFull)
+            }
+        }
+
+        val (removeBrief, removeFull) = docsAt("""remove(limits, "bid")""", """re<caret>move(limits, "bid")""")
+        assertTrue(removeBrief, "export operator remove&lt;C, K&gt;(values: C, key: K)" in removeBrief)
+        assertTrue(removeBrief, "Drop an entry from a dictionary or a member from a set, assigning the place." in removeBrief)
+        for (part in listOf("<table>", "<code>var</code>", "<h4>Args:</h4>", "<h4>Raises:</h4>", "<h4>Rules:</h4>", "COLL-4")) {
+            assertTrue("remove doc missing $part:\n$removeFull", part in removeFull)
+        }
+
+        val (argBrief, _) = docsAt("remove(values: limits", "remove(val<caret>ues: limits")
+        assertTrue(argBrief, "values: C" in argBrief)
+        assertTrue(argBrief, "The place that holds the dictionary or set." in argBrief)
+    }
 }

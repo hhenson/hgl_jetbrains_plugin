@@ -1,0 +1,252 @@
+module core_conformance.tuple_arithmetic
+
+# A program's own operators here are for these types alone, since a candidate
+# declared in a test is one for every test of the module (TST-1).
+struct Money {
+    cents: i64
+}
+
+struct Lot {
+    size: i64
+}
+
+/**
+Two tuples of one type are added, subtracted, multiplied, divided and negated
+part by part, each part by the operator of its own type.
+
+Neither operand changes, and `tuple<>` gives itself.
+
+Rules:
+    OPS-15
+
+Status:
+    agreed
+*/
+test tuples_are_taken_part_by_part {
+    let count: tuple<i64, str> = (1, "a")
+    let price: tuple<f64, f64> = (3.0, 5.0)
+    let step: tuple<f64, f64> = (2.0, 4.0)
+    let whole: tuple<i64, i64> = (7, -7)
+    let three: tuple<i64, i64> = (3, 3)
+    let none: tuple<> = ()
+    assert count + count == (2, "aa")
+    assert price + step == (5.0, 9.0)
+    assert price - step == (1.0, 1.0)
+    assert price * step == (6.0, 20.0)
+    assert price / step == (1.5, 1.25)
+    assert whole // three == (2, -3)
+    assert whole % three == (1, 2)
+    assert -whole == (-7, 7)
+    assert (1,) + (2,) == (3,)
+    assert none + none == ()
+    assert -none == ()
+    assert count == (1, "a")
+}
+
+/**
+One other value, on either side, is given to every part.
+
+An integer literal is an `f64` beside an `f64`, alone and in a tuple.
+
+Rules:
+    OPS-15, EXPR-5
+
+Status:
+    agreed
+*/
+test one_value_is_given_to_every_part {
+    let price: tuple<f64, f64> = (1.0, 2.0)
+    let mixed: tuple<i64, str> = (2, "ab")
+    let seen: tuple<datetime, civil_datetime> = (@2026-09-03T09:30Z, @2026-09-03T09:30)
+    assert price * 2.0 == (2.0, 4.0)
+    assert 2.0 * price == (2.0, 4.0)
+    assert price * 2 == (2.0, 4.0)
+    assert price + (1, 2) == (2.0, 4.0)
+    assert 1.0 - price == (0.0, -1.0)
+    assert price - 1.0 == (0.0, 1.0)
+    assert price / 2 == (0.5, 1.0)
+    assert 2.0 / price == (2.0, 1.0)
+    assert (7, 8) // 2 == (3, 4)
+    assert 7 // (2, 3) == (3, 2)
+    assert (7, 8) % 3 == (1, 2)
+    assert 7 % (2, 4) == (1, 3)
+    assert mixed * 2 == (4, "abab")
+    assert 2 * mixed == (4, "abab")
+    assert seen + 5m == (@2026-09-03T09:35Z, @2026-09-03T09:35)
+    assert 5m + seen == (@2026-09-03T09:35Z, @2026-09-03T09:35)
+}
+
+/**
+A part that is a tuple is taken part by part, and one that is a list or a
+dictionary is joined whole.
+
+One value beside a tuple of tuples goes to each of those, and one beside a
+tuple of lists is an entry or a list to join.
+
+Rules:
+    OPS-15, COLL-8
+
+Status:
+    agreed
+*/
+test a_part_may_be_a_tuple_or_a_collection {
+    let nested: tuple<i64, tuple<i64, str>> = (1, (2, "a"))
+    let pairs: tuple<tuple<f64, f64>, tuple<f64, f64>> = ((1.0, 2.0), (3.0, 4.0))
+    let move: tuple<f64, f64> = (0.5, 1.0)
+    let held: tuple<list<i64>, dict<str, i64>> = ([1], ["a": 1])
+    let more: tuple<list<i64>, dict<str, i64>> = ([2], ["b": 2])
+    let lists: tuple<list<i64>, list<i64>> = ([1], [2])
+    assert nested + nested == (2, (4, "aa"))
+    assert -pairs == ((-1.0, -2.0), (-3.0, -4.0))
+    assert pairs + move == ((1.5, 3.0), (3.5, 5.0))
+    assert pairs * 2.0 == ((2.0, 4.0), (6.0, 8.0))
+    assert held + more == ([1, 2], ["a": 1, "b": 2])
+    assert lists + 3 == ([1, 3], [2, 3])
+    assert lists + [3, 4] == ([1, 3, 4], [2, 3, 4])
+}
+
+/**
+A tuple added to a list of tuples is its entry, and `()` one of a `list<tuple<>>`.
+
+Rules:
+    OPS-15, COLL-8
+
+Status:
+    agreed
+*/
+test a_tuple_beside_a_list_of_tuples_is_an_entry {
+    let rows: list<tuple<f64, f64>> = [(1.0, 2.0)]
+    let units: list<tuple<>> = [()]
+    assert rows + (3, 4) == [(1.0, 2.0), (3.0, 4.0)]
+    assert units + () == [(), ()]
+}
+
+/**
+A part of type `T?` takes the operator of `T`, and is null where it is null in
+either operand.
+
+Rules:
+    OPS-15
+
+Status:
+    agreed
+*/
+test a_null_part_gives_null {
+    let sized: tuple<f64, i64?> = (1.0, 2)
+    let unsized: tuple<f64, i64?> = (1.0, null)
+    assert sized + sized == (2.0, 4)
+    assert sized + unsized == (2.0, null)
+    assert unsized + sized == (2.0, null)
+    assert unsized + unsized == (2.0, null)
+    assert sized * 2 == (2.0, 4)
+    assert unsized * 2 == (2.0, null)
+    assert 2 - sized == (1.0, 0)
+    assert 2 - unsized == (1.0, null)
+    assert -sized == (-1.0, -2)
+    assert -unsized == (-1.0, null)
+}
+
+/**
+A `+` that the program declares for a part's `T?` is not called.
+
+The one for the `T` is. The one for `Money?` here gives null.
+
+Rules:
+    OPS-15, TST-1
+
+Status:
+    proposed
+*/
+test a_part_takes_no_operator_of_its_nullable {
+    impl const fn add_(lhs: Money, rhs: Money) -> Money => Money(cents: lhs.cents + rhs.cents)
+    impl const fn add_(lhs: Money?, rhs: Money?) -> Money? => null
+
+    let paid: tuple<i64, Money?> = (1, Money(cents: 5))
+    let owed: tuple<i64, Money?> = (1, null)
+    assert paid + paid == (2, Money(cents: 10))
+    assert paid + owed == (2, null)
+}
+
+/**
+An operator that the program declares for the whole tuple is selected before
+core's, and core's is still the one for the others.
+
+Rules:
+    OPS-15, GEN-5, TST-1
+
+Status:
+    agreed
+*/
+test a_programs_operator_for_the_whole_tuple_is_selected {
+    impl const fn add_(lhs: Lot, rhs: Lot) -> Lot => Lot(size: lhs.size + rhs.size)
+    impl const fn add_(lhs: tuple<Lot, Lot>, rhs: tuple<Lot, Lot>) -> tuple<Lot, Lot> => lhs
+    impl const fn mul_(lhs: tuple<Lot, Lot>, rhs: i64) -> tuple<Lot, Lot> => lhs
+
+    let lot = Lot(size: 1)
+    let two: tuple<Lot, Lot> = (lot, lot)
+    let three: tuple<Lot, Lot, Lot> = (lot, lot, lot)
+    let more = Lot(size: 2)
+    assert two + two == (lot, lot)
+    assert two * 3 == (lot, lot)
+    assert three + three == (more, more, more)
+    let maybe: tuple<i64, Lot?> = (1, lot)
+    assert maybe + maybe == (2, more)
+}
+
+/**
+A part fails as its operator does alone, with that operator's defaults.
+
+Rules:
+    OPS-15, NUM-2, NUM-3
+
+Status:
+    agreed
+*/
+test a_part_fails_as_its_operator_does {
+    let largest: tuple<i64, i64> = (0, 9223372036854775807)
+    let zero: tuple<i64, i64> = (1, 0)
+    let real: tuple<f64, f64> = (1.0, 2.0)
+    assert raises("numeric.out_of_range") { largest + 1 }
+    assert raises("numeric.division_by_zero") { largest // zero }
+    assert convert<str>(real / 0.0) == "(inf, inf)"
+}
+
+/**
+A compound assignment of a tuple gives what its operator gives.
+
+Rules:
+    OPS-15, EXPR-10
+
+Status:
+    agreed
+*/
+test a_compound_assignment_takes_each_part {
+    let price: tuple<f64, f64> = (1.0, 2.0)
+    var total = price
+    total += price
+    total *= 2
+    total -= 1.0
+    assert total == (3.0, 7.0)
+    assert price == (1.0, 2.0)
+}
+
+/**
+In a graph the call is lifted. It waits until each operand is whole, and gives
+the whole tuple each time one ticks.
+
+Rules:
+    OPS-15, FN-6, FN-12
+
+Status:
+    agreed
+*/
+test tuples_in_a_graph_wait_for_each_part {
+    fn total(left: tuple<i64, i64>, right: tuple<i64, i64>) -> tuple<i64, i64> => left + right
+    fn scaled(pair: tuple<i64, i64>, factor: i64) -> tuple<i64, i64> => pair * factor
+    fn opposite(pair: tuple<i64, i64>) -> tuple<i64, i64> => -pair
+
+    assert eval total(left: [(1, null), (null, 2), _, (5, null)], right: [_, _, (3, 4), _]) ==
+        [_, _, (4, 6), (8, 6)]
+    assert eval scaled(pair: [(1, 2), _], factor: [2, 3]) == [(2, 4), (3, 6)]
+    assert eval opposite(pair: [(1, 2)]) == [(-1, -2)]
+}

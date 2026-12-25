@@ -48,6 +48,23 @@ const fn stray_form_feed() -> i64 {
 }
 
 /**
+Only the first character of a source is a byte order mark that is ignored.
+U+FEFF elsewhere outside strings and comments begins no token. Here it
+follows the `1`, where an editor may show nothing.
+
+Rules:
+    LEX-16
+
+Status:
+    agreed
+*/
+const fn stray_byte_order_mark() -> i64 {
+    # expect-error(parse, "syntax.unexpected_character")
+    let value = 1 ﻿
+    return value
+}
+
+/**
 A `\` that ends no line is no continuation and begins no token, a comment
 after it included. The statement ends at its line, so `+ 2` continues it.
 

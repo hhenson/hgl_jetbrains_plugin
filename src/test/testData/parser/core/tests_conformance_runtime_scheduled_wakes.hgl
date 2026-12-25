@@ -293,7 +293,7 @@ fn wake_after(delay: duration) -> bool {
     }
 }
 
-fn wake_failures(delay: duration) -> str {
+fn wake_failures(delay: duration) -> str? {
     let boundary = capture(wake_after, delay)
     return boundary.error.code
 }

@@ -198,6 +198,34 @@ test a_rule_rolls_to_a_business_day {
 }
 
 /**
+A modified rule looks its first way only within the date's month. Each
+calendar here has no business day at all that way, so a search past the
+month would run to the end of the `date` range and fail. The last two dates
+are the first and last of the range.
+
+Rules:
+    TEN-8
+
+Status:
+    proposed
+*/
+test a_modified_rule_stops_at_the_end_of_its_month {
+    # A calendar with one business day.
+    struct Sole {
+        day: date
+    }
+    impl const fn business_day(calendar: Sole, day: date) -> bool => day == calendar.day
+    let early = Sole(day: @2026-01-20)
+    let late = Sole(day: @2026-03-10)
+    assert @2026-01-31 +{rolling_rule: Rolling.modified_following, calendar: early} 0D == @2026-01-20
+    assert @2026-03-01 +{rolling_rule: Rolling.modified_preceding, calendar: late} 0D == @2026-03-10
+    let next_to_last = Sole(day: @9999-12-30)
+    let second = Sole(day: @0001-01-02)
+    assert roll(Rolling.modified_following, next_to_last, @9999-12-31) == @9999-12-30
+    assert roll(Rolling.modified_preceding, second, @0001-01-01) == @0001-01-02
+}
+
+/**
 A tenor's text has its largest units.
 
 Rules:

@@ -1,6 +1,6 @@
 module core part mapping
 
-# Fixed-size mapping and reduction (spec/mapping.md).
+# Fixed-size mapping and reduction, and both in value code (spec/mapping.md).
 
 /**
 Choose which keys or positions a map takes from its split inputs.
@@ -76,6 +76,10 @@ a member is never narrowed from `T?` to `T`.
 | Lists of one fixed size | A list of that size |
 | Lists whose sizes can change | A list whose size can change |
 
+In value code it maps ordinary collections by the same forms, and `f` is a value
+function that gives a result. A split argument that lacks a key or a position
+gives null to a parameter of `T?`, and fails the call at any other.
+
 Type Args:
     R: The child's result type.
     C: The mapped result's collection type.
@@ -94,8 +98,7 @@ Options:
 
 Returns:
     One entry for each child from the cycle it starts. A failure leaving a
-    child leaves the map. A fixed-size map gives no result when its child
-    gives none.
+    child leaves the map. A map gives no result when its child gives none.
 
 Ticks:
     An entry ticks when its child publishes. Its key belongs to `keys` of
@@ -122,6 +125,7 @@ Validity:
 
 Raises:
     - `operator.no_candidate`: No argument splits, or the split arguments have incompatible collection types.
+    - `value.missing_key`, `value.index_out_of_range`: Proposed (MAP-11): in value code, or in a graph call with no connection, a split argument lacks a key, or a position, and its parameter takes no null.
 
 Examples:
     ~~~hgl
@@ -183,8 +187,29 @@ Examples:
     assert eval double_items(items: [[2, 3]]) == [[4, 6]]
     ~~~
 
+    A map of a function that gives no result gives none itself. The
+    hgraph target does not yet write the native resultless map.
+
+    ~~~hgl no-run
+    fn noted(key: str, price: i64) { when { debug_print("{} {}", key, price) } }
+    fn note_all(prices: dict<str, i64>) { map(noted, prices) }
+    ~~~
+
+    A value function maps ordinary collections.
+
+    ~~~hgl
+    const fn or_zero(item: i64?) -> i64 => if item == null { 0 } else { item }
+    const fn sum(first: i64, second: i64) -> i64 => first + second
+    const fn sum_or_zero(first: i64?, second: i64?) -> i64 => or_zero(first) + or_zero(second)
+    const fn raised(prices: list<i64>, by: i64) -> list<i64> => map(sum, prices, by)
+    const fn every_sum(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+        map{join: .outer}(sum_or_zero, first, second)
+    assert raised([2, 3], 10) == [12, 13]
+    assert every_sum({"x": 1, "y": 2}, {"y": 10}) == {"x": 1, "y": 12}
+    ~~~
+
 Rules:
-    MAP-1, MAP-2, MAP-3, MAP-4, MAP-5, MAP-6, MAP-7, MAP-8, MAP-9, MAP-10, SET-1
+    MAP-1, MAP-2, MAP-3, MAP-4, MAP-5, MAP-6, MAP-7, MAP-8, MAP-9, MAP-10, MAP-11, SET-1
 */
 export operator map<R, C, ...Ps, ...As, const key: str = "key">{
     const join: Join = .inner,
@@ -286,6 +311,9 @@ list from `zero`, in position order, and can accumulate a different type.
 | List, including one of fixed size | Tree and ordered |
 | Set or dictionary | Tree, when the function is commutative as well |
 
+In value code it reduces ordinary collections by the same forms. Every
+member is there, so nothing is passed over, and `f` is a value function.
+
 Type Args:
     L: The accumulator and result type.
     R: The member type.
@@ -305,8 +333,8 @@ Options:
 
 Returns:
     The reduction. With no members to combine, it gives `zero` when supplied
-    and otherwise has no valid value. The fixed-size tree form rejects a
-    list of size zero.
+    and otherwise has no valid value; in value code the call then fails. The
+    tree form with a nullable combiner rejects a list of size zero.
 
 Ticks:
     The result follows the publications of the inputs the reduction reads.
@@ -336,11 +364,20 @@ Validity:
 
 Raises:
     - `operator.no_candidate`: An ordered reduction omits its zero or a set or dictionary lacks the required tree laws.
+    - `value.index_out_of_range`: Proposed (RED-8): in value code, the tree form has no member, and its `zero` is left out or null.
 
 Examples:
     ~~~hgl
     fn pair_sum(items: list<i64, 2>) -> i64 => reduce(add_, items)
     assert eval pair_sum(items: [[2, 3], [4, 5]]) == [5, 9]
+    ~~~
+
+    A list of size zero has no member. The result is `zero`, before the
+    list ticks too.
+
+    ~~~hgl
+    fn none_sum(items: list<i64, 0>, zero: i64) -> i64 => reduce(add_, items, zero)
+    assert eval none_sum(items: [_], zero: [4]) == [4]
     ~~~
 
     An ordered fold starts from its seed. Here the seed supplies the
@@ -451,6 +488,18 @@ Examples:
     ]) == [1, 127, 1247, 127]
     ~~~
 
+    A value function reduces an ordinary collection.
+
+    ~~~hgl
+    const fn total(sizes: dict<str, i64>) -> i64 => reduce(add_, sizes, 0)
+    const fn largest(sizes: list<i64>) -> i64 =>
+        reduce{associative: true}(fn(a, b) => if a < b { b } else { a }, sizes)
+    assert total({"a": 1, "b": 2}) == 3
+    assert total({:}) == 0
+    assert largest([2, 7, 4]) == 7
+    assert raises("value.index_out_of_range") { largest([]) }
+    ~~~
+
     The tree candidate over a growing list is a native obligation.
 
     ~~~hgl no-run
@@ -475,7 +524,7 @@ Examples:
     ~~~
 
 Rules:
-    RED-1, RED-2, RED-3, RED-4, RED-5, RED-6, RED-7
+    RED-1, RED-2, RED-3, RED-4, RED-5, RED-6, RED-7, RED-8
 */
 export operator reduce<L, R, C,
     const associative: bool = associative(f),
@@ -492,10 +541,11 @@ fn reduction_has_member<V>(before: bool, member: V) -> bool {
     when valid([]) { return valid(before) && before || valid(member) }
 }
 
-# Whether the pair waits, and whether it is combined.
-fn reduction_pair_state<V>(waits: bool, left: V, right: V) -> tuple<bool, bool> {
+# Whether the pair waits, whether it is combined, and whether the left side has
+# a value.
+fn reduction_pair_state<V>(waits: bool, left: V, right: V) -> tuple<bool, bool, bool> {
     when valid([]) {
-        return (valid(waits) && waits, valid(left) && valid(right))
+        return (valid(waits) && waits, valid(left) && valid(right), valid(left))
     }
 }
 
@@ -505,7 +555,7 @@ fn reduce_tree_pair<V>(f: fn(V, V) -> V, waits: bool, left: V, right: V) -> V {
     let pair = reduction_pair_state(waits, left, right)
     return if pair[0] { left }
     else if pair[1] { f(left, right) }
-    else if reduction_is_valid(left) { left }
+    else if pair[2] { left }
     else { right }
 }
 
@@ -576,6 +626,12 @@ impl fn reduce<V, N, const associative: bool = associative(f)>(
         accumulated
     } else { tree_reduction_zero(zero) }
 }
+
+# A list of no positions has no member: its `zero`, where given (RED-2).
+impl fn reduce<V, N, const associative: bool = associative(f)>(
+    f: fn(V, V) -> V, items: list<V, N>, zero: V? = null) -> V
+    requires associative && N == 0
+=> tree_reduction_zero(zero)
 
 fn ordered_reduction_ready<L, R>(accumulated: L, member: R) -> bool {
     when valid([]) { return valid(accumulated) && valid(member) }
@@ -683,4 +739,306 @@ impl fn reduce<V, N, const associative: bool = associative(f)>(
         accumulated = reduce_tree_nullable_pair(f, accumulated, nullable_reduction_member(items[i], items))
     }
     return accumulated
+}
+
+# The value forms, one beside each form above and in `mapping_natives` (RED-8).
+# Every member of an ordinary collection is there, so nothing is passed over.
+
+# With no member and no `zero` the read of the first entry fails.
+const fn reduce_values<V>(f: const fn(V, V) -> V, members: list<V>, zero: V?) -> V {
+    var has_member = false
+    for member in members { has_member = true }
+    if !has_member && zero != null { return zero }
+    var accumulated = members[0]
+    var first = true
+    for member in members {
+        if !first { accumulated = f(accumulated, member) }
+        first = false
+    }
+    return accumulated
+}
+
+impl const fn reduce<V, const associative: bool = associative(f)>(
+    f: const fn(V, V) -> V, items: list<V>, zero: V? = null) -> V
+    requires associative
+=> reduce_values(f, items, zero)
+
+impl const fn reduce<V, N, const associative: bool = associative(f)>(
+    f: const fn(V, V) -> V, items: list<V, N>, zero: V? = null) -> V
+    requires associative
+=> reduce_values(f, items, zero)
+
+impl const fn reduce<V,
+    const associative: bool = associative(f),
+    const commutative: bool = commutative(f),
+>(f: const fn(V, V) -> V, items: set<V>, zero: V? = null) -> V
+    requires associative && commutative
+{
+    let members: list<V> = [for member in items: member]
+    return reduce_values(f, members, zero)
+}
+
+impl const fn reduce<K, V,
+    const associative: bool = associative(f),
+    const commutative: bool = commutative(f),
+>(f: const fn(V, V) -> V, items: dict<K, V>, zero: V? = null) -> V
+    requires associative && commutative
+{
+    let members: list<V> = [for key, member in items: member]
+    return reduce_values(f, members, zero)
+}
+
+impl const fn reduce<L, R, const associative: bool = associative(f)>(
+    f: const fn(L, R) -> L, items: list<R>, zero: L) -> L
+    requires !associative
+{
+    var accumulated = zero
+    for member in items { accumulated = f(accumulated, member) }
+    return accumulated
+}
+
+impl const fn reduce<L, R, N, const associative: bool = associative(f)>(
+    f: const fn(L, R) -> L, items: list<R, N>, zero: L) -> L
+    requires !associative
+{
+    var accumulated = zero
+    for member in items { accumulated = f(accumulated, member) }
+    return accumulated
+}
+
+# A nullable combiner over nonnullable members (RED-2).
+impl const fn reduce<L, R, N, const associative: bool = associative(f)>(
+    f: const fn(L, R?) -> L, items: list<R, N>, zero: L) -> L
+    requires !associative
+{
+    var accumulated = zero
+    for member in items { accumulated = f(accumulated, member) }
+    return accumulated
+}
+
+impl const fn reduce<V, N, const associative: bool = associative(f)>(
+    f: const fn(V?, V?) -> V?, items: list<V, N>, zero: V? = null
+) -> V?
+    requires associative && N != 0
+{
+    var accumulated: V? = items[0]
+    for i in 1..<N { accumulated = f(accumulated, items[i]) }
+    return accumulated
+}
+
+# The value forms of `map`, one beside each form that gives a result (MAP-11).
+#
+# `join` and `keys` are read as the value they are. Where the keys, or the
+# positions, that they give are more than a split argument has, the read of the
+# missing entry is null for a parameter of `T?` and fails for one of `T`.
+# hgl_core#804 has what this leaves out, a function given whole.
+
+# An empty list of a parameter's type. An argument is whole where it has that
+# type, and split where it is a collection of it, so the readers below take one.
+const fn none_like<P>() -> list<P> => []
+
+# The length of a split list, and null for a whole argument.
+operator split_length<P, A>(arg: A, like: list<P>) -> i64?
+impl const fn split_length<P>(arg: P, like: list<P>) -> i64? => null
+impl const fn split_length<T>(arg: T, like: list<T?>) -> i64? => null
+impl const fn split_length<P>(arg: list<P>, like: list<P>) -> i64? => list_length(arg)
+impl const fn split_length<T>(arg: list<T>, like: list<T?>) -> i64? => list_length(arg)
+
+const fn list_length<T>(items: list<T>) -> i64 {
+    var length = 0
+    for item in items { length += 1 }
+    return length
+}
+
+# A join's number, read under its key, so that no program's `==` or `convert` of
+# a `Join` changes a map (GEN-5).
+const fn join_number(join: Join) -> i64 {
+    let numbers: dict<Join, i64> = {Join.inner: 0, Join.outer: 1, Join.left: 2}
+    return numbers[join]
+}
+
+# MAP-6: the length of the split lists so far, joined with the next one's.
+const fn joined_length(join: Join, length: i64?, next: i64?) -> i64? {
+    if length == null { return next }
+    if next == null { return length }
+    let first: i64 = length
+    let second: i64 = next
+    let rule = join_number(join)
+    if rule == join_number(Join.left) { return first }
+    let shorter = below_zero(second - first)
+    if rule == join_number(Join.inner) { return if shorter { second } else { first } }
+    return if shorter { first } else { second }
+}
+
+# An argument as the children read it: whole, or split with an entry at every
+# position, null where the list has none.
+operator with_positions<P, A, C>(arg: A, length: i64, like: list<P>) -> C
+impl const fn with_positions<P>(arg: P, length: i64, like: list<P>) -> P => arg
+impl const fn with_positions<T>(arg: T, length: i64, like: list<T?>) -> T? => arg
+impl const fn with_positions<P>(arg: list<P>, length: i64, like: list<P>) -> list<P> => arg
+impl const fn with_positions<T>(arg: list<T?>, length: i64, like: list<T?>) -> list<T?> {
+    var filled = arg
+    for i in list_length(arg)..<length { append(filled, null) }
+    return filled
+}
+impl const fn with_positions<T>(arg: list<T>, length: i64, like: list<T?>) -> list<T?> {
+    var filled: list<T?> = [for item in arg: item]
+    for i in list_length(arg)..<length { append(filled, null) }
+    return filled
+}
+
+operator value_at_position<P, A>(arg: A, at: i64, like: list<P>) -> P
+impl const fn value_at_position<P>(arg: P, at: i64, like: list<P>) -> P => arg
+impl const fn value_at_position<P>(arg: list<P>, at: i64, like: list<P>) -> P => arg[at]
+
+const fn map_positions<R, ...Ps, ...As, const key: str>(
+    join: Join, f: const fn(...{Ps}) -> R, args: ...{As for f without key}) -> list<R>
+{
+    var joined: i64? = null
+    for arg in arg_keys(Ps) {
+        if arg in arg_keys(As) {
+            joined = joined_length(join, joined, split_length(args[arg], none_like<Ps[arg]>()))
+        }
+    }
+    let length = if joined == null { 0 } else { joined }
+    let ready = {for arg in arg_keys(As): with_positions(args[arg], length, none_like<Ps[arg]>())}
+    return [for i in 0..<length:
+        f(...{for arg in arg_keys(Ps):
+            if arg == key { i }
+            else if arg in arg_keys(As) {
+                value_at_position(ready[arg], i, none_like<Ps[arg]>())
+            }})]
+}
+
+# By position. A position that the join takes and a list lacks is null for a
+# parameter of `T?`, and a failed read for one of `T`.
+impl const fn map<R, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: const fn(...{Ps}) -> R, args: ...{As for f without key}) -> list<R>
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg]>, list<strip_null(Ps[arg])>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg]>, list<strip_null(Ps[arg])>} }
+          && (!(key in arg_keys(Ps)) || Ps[key] == i64)
+=> map_positions{key: key}(join, f, ...args)
+
+# By position, over lists of one fixed size: every join takes every position.
+impl const fn map<R, N, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: const fn(...{Ps}) -> R, args: ...{As for f without key}) -> list<R, N>
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg], N>, list<strip_null(Ps[arg]), N>} }
+          && (!(key in arg_keys(Ps)) || Ps[key] == i64)
+{
+    let ready = {for arg in arg_keys(As): with_positions(args[arg], N, none_like<Ps[arg]>())}
+    return [for i in 0..<N:
+        f(...{for arg in arg_keys(Ps):
+            if arg == key { i }
+            else if arg in arg_keys(As) {
+                value_at_position(ready[arg], i, none_like<Ps[arg]>())
+            }})]
+}
+
+# The keys of a split dictionary, and null for a whole argument. `none` says the
+# type of a key.
+operator split_keys<K, P, A>(arg: A, like: list<P>, none: list<K>) -> dict<K, bool>?
+impl const fn split_keys<K, P>(arg: P, like: list<P>, none: list<K>) -> dict<K, bool>? => null
+impl const fn split_keys<K, T>(arg: T, like: list<T?>, none: list<K>) -> dict<K, bool>? => null
+impl const fn split_keys<K, P>(arg: dict<K, P>, like: list<P>, none: list<K>) -> dict<K, bool>? =>
+    dictionary_keys(arg)
+impl const fn split_keys<K, T>(arg: dict<K, T>, like: list<T?>, none: list<K>) -> dict<K, bool>? =>
+    dictionary_keys(arg)
+
+const fn dictionary_keys<K, V>(dictionary: dict<K, V>) -> dict<K, bool> {
+    var found: dict<K, bool> = {:}
+    for key, value in dictionary { found[key] = true }
+    return found
+}
+
+# MAP-5: the keys of the split dictionaries so far, joined with the next one's.
+const fn joined_keys<K>(join: Join, keys: dict<K, bool>?, next: dict<K, bool>?) -> dict<K, bool>? {
+    if keys == null { return next }
+    if next == null { return keys }
+    let rule = join_number(join)
+    if rule == join_number(Join.left) { return keys }
+    var joined: dict<K, bool> = {:}
+    # Whether `next` has the key. Every key of either is there to be read.
+    var shared: dict<K, bool> = {:}
+    for key, held in keys { shared[key] = false }
+    for key, held in next { shared[key] = true }
+    if rule == join_number(Join.outer) { return shared }
+    for key, held in keys {
+        if shared[key] { joined[key] = true }
+    }
+    return joined
+}
+
+# An argument as the children read it: whole, or split with an entry under every
+# key, null where the dictionary has none.
+operator with_keys<K, P, A, C>(arg: A, keys: dict<K, bool>, like: list<P>) -> C
+impl const fn with_keys<K, P>(arg: P, keys: dict<K, bool>, like: list<P>) -> P => arg
+impl const fn with_keys<K, T>(arg: T, keys: dict<K, bool>, like: list<T?>) -> T? => arg
+impl const fn with_keys<K, P>(arg: dict<K, P>, keys: dict<K, bool>, like: list<P>) -> dict<K, P> => arg
+impl const fn with_keys<K, T>(arg: dict<K, T?>, keys: dict<K, bool>, like: list<T?>) -> dict<K, T?> {
+    var filled: dict<K, T?> = {:}
+    for key, held in keys { filled[key] = null }
+    for key, value in arg { filled[key] = value }
+    return filled
+}
+impl const fn with_keys<K, T>(arg: dict<K, T>, keys: dict<K, bool>, like: list<T?>) -> dict<K, T?> {
+    var filled: dict<K, T?> = {:}
+    for key, held in keys { filled[key] = null }
+    for key, value in arg { filled[key] = value }
+    return filled
+}
+
+operator value_under_key<K, P, A>(arg: A, key: K, like: list<P>) -> P
+impl const fn value_under_key<K, P>(arg: P, key: K, like: list<P>) -> P => arg
+impl const fn value_under_key<K, P>(arg: dict<K, P>, key: K, like: list<P>) -> P => arg[key]
+
+const fn map_joined_keys<K, R, ...Ps, ...As, const key: str>(
+    join: Join, none: list<K>, f: const fn(...{Ps}) -> R, args: ...{As for f without key}
+) -> dict<K, bool> {
+    var joined: dict<K, bool>? = null
+    for arg in arg_keys(Ps) {
+        if arg in arg_keys(As) {
+            joined = joined_keys(join, joined, split_keys(args[arg], none_like<Ps[arg]>(), none))
+        }
+    }
+    return if joined == null { {:} } else { joined }
+}
+
+const fn map_under<K, R, ...Ps, ...As, const key: str>(
+    keys: dict<K, bool>, f: const fn(...{Ps}) -> R, args: ...{As for f without key}
+) -> dict<K, R> {
+    let ready = {for arg in arg_keys(As): with_keys(args[arg], keys, none_like<Ps[arg]>())}
+    var out: dict<K, R> = {:}
+    for member, held in keys {
+        out[member] = f(...{for arg in arg_keys(Ps):
+            if arg == key { member }
+            else if arg in arg_keys(As) {
+                value_under_key(ready[arg], member, none_like<Ps[arg]>())
+            }})
+    }
+    return out
+}
+
+# Keyed. The keys are the set given, or else those of the join. A key that a
+# dictionary lacks is null for a parameter of `T?`, and a failed read for `T`.
+impl const fn map<K, R, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+    keys: set<K>? = null,
+}(f: const fn(...{Ps}) -> R, args: ...{As for f without key}) -> dict<K, R>
+    requires any arg in arg_keys(As) { As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+          && (!(key in arg_keys(Ps)) || Ps[key] == K)
+{
+    if keys == null {
+        return map_under{key: key}(
+            map_joined_keys{key: key}(join, none_like<K>(), f, ...args), f, ...args)
+    }
+    var chosen: dict<K, bool> = {:}
+    for member in keys { chosen[member] = true }
+    return map_under{key: key}(chosen, f, ...args)
 }

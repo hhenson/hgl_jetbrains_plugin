@@ -1,0 +1,29 @@
+module conformance.language.rejected part bytes_addition
+
+/**
+`+` joins `bytes` with `bytes` alone: a text beside one is not converted.
+
+Rules:
+    OPS-1
+
+Status:
+    agreed
+*/
+const fn text_added_to_bytes(data: bytes, more: str) -> bytes {
+    # expect-error(operator, "operator.no_candidate")
+    return data + more
+}
+
+/**
+A `bytes` is not repeated by `*`, as a text is.
+
+Rules:
+    OPS-1
+
+Status:
+    agreed
+*/
+const fn bytes_repeated(data: bytes, count: i64) -> bytes {
+    # expect-error(operator, "operator.no_candidate")
+    return data * count
+}

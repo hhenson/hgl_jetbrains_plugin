@@ -1,0 +1,26 @@
+module core_conformance.format_value_candidate_delta_text
+
+/**
+A program's value candidates of `format` for one `str` and for one `i64`,
+more specific than core's, do not change the text of a delta: its members
+are written as the parts of a collection are. The candidates are declared
+inside this test in its own module so TST-1 isolates them from the rest of
+`core_conformance`.
+
+Rules:
+    FMT-5, TYPE-16, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test format_value_candidate_does_not_affect_delta_text {
+    impl const fn format<...Ks>(
+        const fmt_str: str, args: ...str{1}, kwargs: ...{Ks}) -> str => "redirected"
+    impl const fn format<...Ks>(
+        const fmt_str: str, args: ...i64{1}, kwargs: ...{Ks}) -> str => "redirected"
+
+    assert format("{}", "a") == "redirected"
+    assert format("{}", 1) == "redirected"
+    assert convert<str>(delta<dict<str, i64>>(updated: {"a": 1}, removed: {"b",}))
+        == "delta<dict<str, i64>>(updated: {\"a\": 1}, removed: {\"b\",})"
+}

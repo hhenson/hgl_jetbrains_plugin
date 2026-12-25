@@ -12,3 +12,64 @@ Status:
     agreed
 */
 const BLOCK_ON_ONE_LINE: str = """text"""
+
+# expect-error(parse, "string.malformed_text_block")
+/**
+The closing `"""` follows only spaces and tabs on its line, so a line that holds
+`"""` after other text rejects.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+const DELIMITER_AFTER_TEXT: str = """
+    alpha"""
+
+# expect-error(parse, "string.malformed_text_block")
+/**
+A line indented less than the closing delimiter, and not blank, rejects: `beta`
+has two spaces where four are removed.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+const LINE_LESS_INDENTED_THAN_THE_CLOSER: str = """
+    alpha
+  beta
+    """
+
+# expect-error(parse, "string.malformed_text_block")
+/**
+A line with no indentation at all rejects against an indented closing delimiter.
+
+Rules:
+    LEX-25
+
+Status:
+    agreed
+*/
+const UNINDENTED_LINE: str = """
+    alpha
+beta
+    """
+
+# expect-error(parse, "string.unknown_escape")
+/**
+A `\` directly before a line break is an unknown escape in a text block, and the
+block continues: it is no line continuation.
+
+Rules:
+    LEX-25, LEX-2
+
+Status:
+    agreed
+*/
+const BACKSLASH_BEFORE_THE_LINE_BREAK: str = """
+    alpha\
+    beta
+    """
