@@ -100,6 +100,7 @@ class HglDescriptorTypeTest : HglEditorFixture() {
         """.trimIndent())
         val kinds = mapOf(
             "X in {1, N::by}" to HglGenericKind.VALUE,
+            "X in {1, N::by, M}" to HglGenericKind.VALUE,
             "X in {i64, N::Price}" to HglGenericKind.TYPE,
             "X == i64" to HglGenericKind.TYPE,
             "(X) == i64" to HglGenericKind.TYPE,
@@ -112,11 +113,29 @@ class HglDescriptorTypeTest : HglEditorFixture() {
         )
         for ((constraint, kind) in kinds) {
             myFixture.configureByText("kinds.hgl", "module kinds\nuse library as N\nconst sizes: list<i64, 1> = [1]\n" +
-                "const fn f<X, ...Ps>(args: ...{Ps}) -> bool requires $constraint => true\n")
+                "const fn f<X, const M: i64, ...Ps>(args: ...{Ps}) -> bool requires $constraint => true\n")
             assertEmpty(PsiTreeUtil.findChildrenOfType(myFixture.file, PsiErrorElement::class.java))
             val function = PsiTreeUtil.findChildOfType(myFixture.file, HglFunctionDecl::class.java)!!
             val parameter = PsiTreeUtil.findChildrenOfType(function, HglGenericParameter::class.java).single { it.name == "X" }
             assertEquals(constraint, kind, parameter.kind(function))
+        }
+    }
+
+    fun testGenericAndOrdinaryValueDefaultsDetermineKindInEitherOrder() {
+        val file = myFixture.configureByText("defaults.hgl", """
+            module defaults
+            fn earlier<K, const M: i64 = K>() => M
+            fn later<const M: i64 = K, K>() => M
+            fn ordinary<K>(by: i64 = K) => by
+            fn unused<K, const M: i64 = 1>() => M
+        """.trimIndent())
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
+        val functions = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java)
+        assertEquals(4, functions.size)
+        for (function in functions) {
+            val parameter = function.genericParameters!!.genericParameterList.single { it.name == "K" }
+            val expected = if (function.name == "unused") HglGenericKind.CALL else HglGenericKind.VALUE
+            assertEquals(function.name, expected, parameter.kind(function))
         }
     }
 

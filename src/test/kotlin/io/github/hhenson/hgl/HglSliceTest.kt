@@ -97,6 +97,10 @@ class HglSliceTest : HglEditorFixture() {
             fn take<N>(xs: list<i64>, by: i64) requires N in {1, 2} => xs[N::by]
             fn sized<N>(xs: list<i64>, by: i64, s: Sized<N>) => xs[N::by]
             fn constrained<K>(xs: list<i64>, by: i64) requires K in {1, N::by} => xs[K::by]
+            fn with_const<K, const M: i64>(xs: list<i64>, by: i64) requires K in {1, N::by, M} => xs[K::by]
+            fn default_generic<K, const M: i64 = K>(xs: list<i64>, by: i64) => xs[K::by]
+            fn default_input<K>(xs: list<i64>, by: i64 = K) => xs[K::by]
+            fn unused<U, const M: i64 = 1>(xs: list<i64>, by: i64) => xs[U::by]
             fn type_set<T>(xs: list<i64>, by: i64) requires T in {i64, N::Price} => xs[T::by]
             fn imported<K>(xs: list<i64>, by: i64, s: N::Count<K>) => xs[K::by]
             fn types<T>(xs: list<i64>, by: i64) requires T in {i64, f64} => xs[T::by]
@@ -105,7 +109,7 @@ class HglSliceTest : HglEditorFixture() {
         myFixture.checkHighlighting()
         assertInstanceOf(file.findReferenceAt(file.text.indexOf("N::by"))!!.resolve(), HglUseAlias::class.java)
         val tails = PsiTreeUtil.findChildrenOfType(file, HglSliceTail::class.java)
-        assertEquals(listOf("xs[N::by]", "xs[N::by]", "xs[K::by]", "xs[K::by]"), tails.map { it.parent.text })
+        assertEquals(List(2) { "xs[N::by]" } + List(5) { "xs[K::by]" }, tails.map { it.parent.text })
         for (tail in tails) {
             val parameter = file.findReferenceAt(tail.textOffset - 1)!!.resolve()!!
             assertInstanceOf(parameter, HglGenericParameter::class.java)
@@ -123,10 +127,13 @@ class HglSliceTest : HglEditorFixture() {
             fn take<N>(var xs: list<i64>, by: i64) requires N in {1, 2} { xs[N::by] = xs }
             fn sized<N>(var xs: list<i64>, by: i64, s: Sized<N>) { xs[N::by] = xs }
             fn constrained<K>(var xs: list<i64>, by: i64) requires K in {1, N::by} { xs[K::by] = xs }
+            fn with_const<K, const M: i64>(var xs: list<i64>, by: i64) requires K in {1, N::by, M} { xs[K::by] = xs }
+            fn default_generic<K, const M: i64 = K>(var xs: list<i64>, by: i64) { xs[K::by] = xs }
+            fn default_input<K>(var xs: list<i64>, by: i64 = K) { xs[K::by] = xs }
         """)
         val errors = PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java)
         val assignments = Regex("::by] = xs").findAll(file.text).map { it.range.first }.toList()
-        assertEquals(3, assignments.size)
+        assertEquals(6, assignments.size)
         assertEquals(assignments, errors.map { it.textOffset })
     }
 
