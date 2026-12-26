@@ -1,9 +1,46 @@
-module examples.branch_delta
+module examples.branch_window
 
-fn changes(values: list<i64>) -> list<i64> {
-    when modified(values) { return delta_value(values) }
+struct Quote {
+    bid: i64
+    prices: rolling_window<i64, 3, 1>
 }
 
-fn changes_while(open: bool, values: list<i64>) -> list<i64> {
-    if open { changes(values) }
+fn keep(price: i64) -> rolling_window<i64, 3, 1> {
+    when { return price }
+}
+
+fn quote(side: bool, a: Quote, b: Quote) -> Quote {
+    if side { a } else { b }
+}
+
+fn read_quote(step: i64, quote: Quote) -> tuple<i64, list<i64>> {
+    when modified(step) && valid(quote.bid) && all_valid(quote.prices) {
+        return (quote.bid, quote.prices)
+    }
+}
+
+fn change(quote: Quote) -> tuple<i64?, i64?> {
+    when modified(quote) {
+        return (delta_value(quote).bid, delta_value(quote).prices)
+    }
+}
+
+fn quote_changes(side: bool, bid_a: i64, price_a: i64, bid_b: i64, price_b: i64) -> tuple<i64?, i64?> {
+    let a = Quote(bid: bid_a, prices: keep(price_a))
+    let b = Quote(bid: bid_b, prices: keep(price_b))
+    return change(quote(side, a, b))
+}
+
+fn arrival(prices: rolling_window<i64, 3, 1>) -> i64? {
+    when modified(prices) { return delta_value(prices) }
+}
+
+fn sampled(side: bool, x: i64, y: i64) -> i64? {
+    let a = keep(x)
+    let b = keep(y)
+    return arrival(if side { a } else { b })
+}
+
+fn made_inside(side: bool, x: i64, y: i64) -> i64? {
+    return arrival(if side { keep(x) } else { keep(y) })
 }

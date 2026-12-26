@@ -1,9 +1,7 @@
-module examples.generic_instance_limit
+const fn share<const I: i64>() -> f64 requires I in {0, 1} => 0.5
 
-const fn climb<const N: i64>(x: i64) -> i64 {
-    if x <= 0 { return N }
-    return climb<N + 1>(x - 1)
+fn summed<const N: i64>(price: f64) -> f64 {
+    var sum = price
+    for i in 0..<N { sum = sum + share<i>() }
+    return sum
 }
-
-# expect-error(type, "generic.instance_limit")
-const fn climbed() -> i64 => climb<0>(3)

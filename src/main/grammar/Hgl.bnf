@@ -268,7 +268,7 @@ private scalar_type_keyword ::= TENOR_KW | BYTES_KW | ANY_KW | BOOL_KW | I64_KW 
                               | DURATION_KW | CIVIL_DATETIME_KW | ZONED_DATETIME_KW | ZONED_TIME_KW
                               | TIMEZONE_KW
 
-qualified_name ::= ident (name_separator ident)?
+qualified_name ::= ident (!<<sliceSeparator>> name_separator ident)?
 // Try the separator on this line before looking past newlines. This also keeps
 // '::' in the expected tokens at the end of an incomplete qualified name.
 private name_separator ::= (<<continuesLine>> COLONCOLON | NEWLINE continuation_gap COLONCOLON) continuation_gap
@@ -398,7 +398,7 @@ grouped_constraint ::= <<inGroup constraint_body>> {elementType=constraint name=
 constraint_and ::= constraint_term (and_op constraint_term)*
 // A relation comes first: its left operand may begin with a parenthesis, `(n + 1) * 2 == 4`. Only a name, a call
 // and a parenthesized constraint are constraints of their own; any other operand alone is an error after it.
-constraint_term ::= constraint_each
+constraint_term ::= <<scope constraint_each>>
                   | BANG constraint_term
                   | constraint_operand constraint_comparison
                   | LPAREN nls grouped_constraint nls RPAREN !operand_goes_on (constraint_requirement | constraint_comparison)?
@@ -411,7 +411,7 @@ constraint_relation ::= (EQEQ | NEQ | IS_KW) operand_gap constraint_operand
                       | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | operand_gap constraint_operand)
 // LEX-5: the operand may start the next line; a declaration there is no operand, so an unfinished relation leaves it whole.
 private operand_gap ::= continuation_gap !<<namedDeclarationAhead>>
-constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> operand_gap constraint_operand body_gap LBRACE nls grouped_constraint nls RBRACE {pin=1}
+constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> operand_gap constraint_operand body_gap LBRACE <<bindParameters>> nls grouped_constraint nls RBRACE {pin=1}
 constraint_set ::= LBRACE nls <<list_of grouped_operand>> nls RBRACE {pin=1}
 constraint_call ::= &(ident (name_separator ident)? (LPAREN | <<constraintOptionsAhead>>)) qualified_name constraint_options? <<adjacent>> LPAREN nls (!RPAREN <<list_of constraint_argument>>)? nls RPAREN {pin=2}
 private constraint_argument ::= (VAR_KW | <<constraintConst>>)? grouped_operand {pin=1}
@@ -500,7 +500,7 @@ private statement ::= local_decl
             | inject_decl
             | lifecycle_stmt
             | when_stmt
-            | for_stmt
+            | <<scope for_stmt>>
             | while_stmt
             | yield_stmt
             | switch_stmt
@@ -517,8 +517,8 @@ inject_decl ::= INJECT_KW nls inject_item (&(nls COMMA nls IDENTIFIER) nls COMMA
 inject_item ::= ident <<localName>> operator_configuration? <<bindLocal>>
 lifecycle_stmt ::= (START_KW | STOP_KW) body_gap block {pin=1}
 when_stmt ::= WHEN_KW (!LBRACE <<header expr>>)? body_gap block {pin=1}
-for_stmt ::= FOR_KW for_binding (COMMA for_binding)? <<kw "IN_KW">> <<header iterable>> body_gap block {pin=1}
-for_binding ::= ident <<bound>>
+for_stmt ::= FOR_KW for_binding (COMMA for_binding)? <<kw "IN_KW">> <<header iterable>> <<bindParameters>> body_gap block {pin=1}
+for_binding ::= ident <<parameterName>>
 iterable ::= (<<sizeExpr>> RANGE nls <<sizeExpr>>) | expr
 // SOURCE-1: an omitted condition is an unbounded loop; yield schedules a value.
 while_stmt ::= WHILE_KW (!LBRACE <<header expr>>)? body_gap block {pin=1}
@@ -599,7 +599,10 @@ private call_suffix ::= call_options? arguments
 // CTRL-9: only a symbol operator may take a configuration brace at header depth zero.
 private call_options ::= &LBRACE <<braceInsideExpression>> operator_configuration
 index_expr ::= expr index_suffix
-private index_suffix ::= <<adjacent>> LBRACKET nls <<inGroup expr>> nls RBRACKET {pin=2}
+private index_suffix ::= <<adjacent>> LBRACKET nls <<inIndex index_content>> nls RBRACKET {pin=2}
+// EXPR-35: share the first expression with an ordinary index. Only the suffix can be a slice.
+private index_content ::= expr (nls slice_tail)? | slice_tail
+slice_tail ::= <<checkSlicePlace>> (COLONCOLON nls expr? | COLON nls expr? (nls COLON nls expr?)?)
 field_expr ::= expr field_suffix
 private field_suffix ::= nls DOT member_name {pin=2}
 implied_member_expr ::= DOT member_name {pin=1}
@@ -622,12 +625,12 @@ private keyed_tail ::= nls COLON nls expr (comma_sep keyed_entry)* trailing_comm
 private keyed_entry ::= brace_key_or_value nls COLON nls expr
 private brace_key_or_value ::= &(member_name nls COLON) member_name | expr
 sequence_expr ::= LBRACKET nls <<inGroup sequence_content>>? nls RBRACKET {pin=1}
-private sequence_content ::= loop_entries | sequence_entries
+private sequence_content ::= <<scope loop_entries>> | sequence_entries
 private sequence_entries ::= expr (COLON nls expr (comma_sep sequence_pair)* | (comma_sep expr)*) trailing_comma?
 sequence_pair ::= expr COLON nls expr {pin=2}
-loop_entries ::= FOR_KW for_binding (comma_sep for_binding)? <<kw "IN_KW">> iterable COLON nls expr {pin=6}
-pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup pack_loop_entries>> nls RBRACE
-pack_loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON nls expr {pin=5 elementType=loop_entries}
+loop_entries ::= FOR_KW for_binding (comma_sep for_binding)? <<kw "IN_KW">> iterable COLON <<bindParameters>> nls expr {pin=6}
+pack_loop_expr ::= &LBRACE <<braceInsideExpression>> LBRACE nls <<inGroup <<scope pack_loop_entries>>>> nls RBRACE
+pack_loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON <<bindParameters>> nls expr {pin=5 elementType=loop_entries}
 // FN-14: the parameters bind only within the anonymous function.
 fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
 anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?

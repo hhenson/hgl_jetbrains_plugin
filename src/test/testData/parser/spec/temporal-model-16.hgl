@@ -1,25 +1,10 @@
-module examples.store_order
+application examples.pools.live
 
-fn change(value: i64) -> i64 {
-    inject global_state
-    when {
-        put(global_state, "seen", value)
-        return 0
-    }
-}
+use examples.pools::{FEEDS, link, reader, watch}
 
-fn observe(value: i64) -> i64 {
-    inject global_state
-    when {
-        if has(global_state, "seen") { return get<i64>(global_state, "seen") }
-        return 0
-    }
-}
+bind reader at "a"
+bind reader at "b"
+bind link{host: "a.example", pool: FEEDS} at "a"
+bind link{host: "b.example", pool: FEEDS} at "b"
 
-fn ranked(value: i64) -> i64 => observe(change(value))
-
-fn level(value: i64) -> i64 {
-    let changed = change(value)
-    let observed = observe(value)
-    return changed + observed
-}
+run watch()

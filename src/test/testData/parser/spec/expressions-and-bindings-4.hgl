@@ -1,2 +1,47 @@
-operator make_set_<T>(members: ...T) -> set<T>
-operator make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V>
+module examples.slices
+
+const fn head(text: str, n: i64) -> str => text[:n]
+
+const fn every(xs: list<i64>, first: i64, by: i64) -> list<i64> => xs[first::by]
+
+const fn rest(row: tuple<i64, str, f64>) -> tuple<str, f64> => row[1:]
+
+const fn turned(row: tuple<i64, str>) -> tuple<str, i64> => row[::-1]
+
+const fn two(xs: list<i64, 3>) -> list<i64, 2> => xs[:2]
+
+const fn total(values: ...i64) -> i64 {
+    var sum = 0
+    for value in values { sum += value }
+    return sum
+}
+
+const fn after_first(values: ...i64) -> i64 => total(...values[1:])
+
+const fn still(row: tuple<i64, str>) -> tuple<> {
+    # expect-error(type, "slice.step")
+    return row[::0]
+}
+
+const fn upto(row: tuple<i64, str>, n: i64) -> tuple<i64> {
+    # expect-error(type, "tuple.index")
+    return row[:n]
+}
+
+test slices {
+    let row = [0, 1, 2, 3, 4, 5]
+    assert row[1:3] == [1, 2]
+    assert row[-2:] == [4, 5]
+    assert row[4:99] == [4, 5]
+    assert row[3:1] == []
+    assert row[::-1] == [5, 4, 3, 2, 1, 0]
+    assert row[10::-2] == [5, 3, 1]
+    assert every(row, 1, 2) == [1, 3, 5]
+    assert head("née", 2) == "né"
+    assert convert<bytes>("PING")[1:3] == convert<bytes>("IN")
+    assert rest((1, "a", 2.0)) == ("a", 2.0)
+    assert turned((1, "a")) == ("a", 1)
+    assert two([1, 2, 3]) == [1, 2]
+    assert after_first(1, 2, 3) == 5
+    assert raises("numeric.out_of_range") { let lost = every(row, 0, 0) }
+}

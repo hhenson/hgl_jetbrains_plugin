@@ -1,16 +1,25 @@
-module examples.pack_types_written
+module examples.instantiate_requests
 
-const fn f<...Ts>(items: ...Ts) -> i64 => 1
+operator recast<T, V>(value: V) -> T
 
-const fn g<...Ts, ...Fields>(items: ...Ts, named: ...{Fields}) -> i64 => 2
+impl const fn recast<V>(value: V) -> str => "n"
 
-const fn second() -> i64 {
-    # expect-error(type, "pack.cardinality")
-    return f<i64>(1, true)
-}
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
 
-test pack_types {
-    assert f(1, true) == 1
-    assert f<i64>(1) == 1
-    assert g<i64, bool>(1, true, label: "a") == 2
+impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
+
+const fn id<T>(x: T) -> T requires T in {i64, f64} => x
+
+instantiate recast<str, i64>, window<f64, _>
+
+instantiate id<i64>, id<_>, recast<str>
+
+# expect-error(constraint, "requires.unmet")
+instantiate id<str>
+
+# expect-error(operator, "operator.no_candidate")
+instantiate recast<i64, str>
+
+test requests {
+    assert recast<str>(2) == "n"
 }

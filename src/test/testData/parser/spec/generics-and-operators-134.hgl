@@ -1,55 +1,35 @@
-module examples.law_predicates
+module examples.function_pack_has_key
 
-operator plus<T>(a: T, b: T) -> T properties<i64> { associative, commutative }
+const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
 
-impl const fn plus(a: i64, b: i64) -> i64 => a + b
-
-impl const fn plus(a: f64, b: f64) -> f64 => a + b
-
-operator joined<T>(a: T, b: T) -> T properties<str> { associative }
-
-impl const fn joined(a: str, b: str) -> str => a + b
-
-const fn add(a: i64, b: i64) -> i64 => a + b
-
-const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
-    requires associative(f) => f(a, f(b, c))
-
-const fn swapped<T>(f: const fn(T, T) -> T, a: T, b: T) -> T
-    requires commutative(f) => f(b, a)
-
-operator paired<T>(f: const fn(T, T) -> T, a: T) -> T
-
-impl const fn paired<T>(f: const fn(T, T) -> T, a: T) -> T requires associative(f) => f(a, a)
-
-const fn plain() -> i64 {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(add, 1, 2, 3)
+const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) {
+        if arg in arg_keys(As) && arg != "price" { out += "g" } else { out += "-" }
+    }
+    return out
 }
 
-const fn anonymous() -> i64 {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(fn(a, b) => a + b, 1, 2, 3)
+const fn takes<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
+    if key in arg_keys(Ps) { return true } else { return false }
 }
 
-const fn real() -> f64 {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(plus, 1.0, 2.0, 3.0)
+const fn has_position<...Ps, const key: i64>(items: ...Ps) -> bool {
+    return key in arg_keys(Ps)
 }
 
-const fn text() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return swapped(joined, "a", "b")
+const fn binds_key<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
+    let present = key in arg_keys(Ps)
+    return present
 }
 
-const fn unadmitted() -> i64 {
-    # expect-error(operator, "operator.no_candidate")
-    return paired(add, 1)
-}
-
-test law_predicates {
-    assert regrouped(plus, 1, 2, 3) == 6
-    assert swapped(plus, 1, 2) == 3
-    assert regrouped(joined, "a", "b", "c") == "abc"
-    assert paired(plus, 2) == 4
+test function_pack_has_key {
+    assert given(scaled, 1.0) == "--"
+    assert given(scaled, 1.0, 3.0) == "-g"
+    assert takes{key: "factor"}(scaled)
+    assert !takes(scaled)
+    assert has_position{key: 1}(3, 4)
+    assert !has_position{key: 1}(3)
+    assert binds_key{key: "factor"}(scaled)
+    assert !binds_key(scaled)
 }

@@ -1,43 +1,75 @@
-module examples.choice
+module examples.changed_endpoint
 
-fn heard(tick: signal) -> bool {
-    when modified(tick) { return true }
+struct Quote {
+    bid: i64
+    ask: i64
 }
 
-fn choose(side: bool, a: signal, b: signal) -> bool =>
-    heard(if side { a } else { b })
+fn copied(quote: Quote) -> Quote {
+    when modified(quote) { return delta_value(quote) }
+}
 
-fn quiet_choose(side: bool, a: signal, b: signal) -> bool =>
-    heard(if{tick_on_change: false} side { a } else { b })
+fn copied_book(book: dict<str, Quote>) -> dict<str, Quote> {
+    when modified(book) { return delta_value(book) }
+}
 
-fn observed(side: bool, a: i64, b: i64) -> bool => choose(side, a, b)
+fn copied_sizes(sizes: list<i64>) -> list<i64> {
+    when modified(sizes) { return delta_value(sizes) }
+}
 
-fn quiet_observed(side: bool, a: i64, b: i64) -> bool =>
-    quiet_choose(side, a, b)
+fn copied_ids(ids: set<i64>) -> set<i64> {
+    when modified(ids) { return delta_value(ids) }
+}
 
-fn while_open(open: bool, a: signal) -> bool => heard(if open { a })
+fn by_branch(side: bool, a: Quote, b: Quote) -> Quote => copied(if side { a } else { b })
 
-fn quiet_while_open(open: bool, a: signal) -> bool =>
-    heard(if{tick_on_change: false} open { a })
+fn pick(side: bool, ref a: Quote, ref b: Quote) -> ref Quote {
+    when {
+        if side { return a }
+        return b
+    }
+}
 
-fn observed_open(open: bool, a: i64) -> bool => while_open(open, a)
+fn by_reference(side: bool, a: Quote, b: Quote) -> Quote => copied(pick(side, a, b))
 
-fn quiet_observed_open(open: bool, a: i64) -> bool => quiet_while_open(open, a)
+fn by_key(key: str, book: dict<str, Quote>) -> Quote => copied(book[key])
 
-fn either(x: bool, y: bool, a: signal, b: signal) -> bool =>
-    heard(if x { a } else if y { b })
+fn book(side: bool, a: dict<str, Quote>, b: dict<str, Quote>) -> dict<str, Quote> =>
+    copied_book(if side { a } else { b })
 
-fn observed_either(x: bool, y: bool, a: i64, b: i64) -> bool =>
-    either(x, y, a, b)
+fn sizes(side: bool, a: list<i64>, b: list<i64>) -> list<i64> =>
+    copied_sizes(if side { a } else { b })
 
-fn outer_quiet(x: bool, y: bool, a: signal, b: signal) -> bool =>
-    heard(if{tick_on_change: false} x { a } else if y { b })
+fn ids(side: bool, a: set<i64>, b: set<i64>) -> set<i64> =>
+    copied_ids(if side { a } else { b })
 
-fn observed_outer_quiet(x: bool, y: bool, a: i64, b: i64) -> bool =>
-    outer_quiet(x, y, a, b)
+test a_lost_field_is_removed {
+    let both = Quote(bid: 1, ask: 9)
+    let bid_alone = delta<Quote>(bid: 2)
+    let moved = delta<Quote>(bid: 2, removed: ["ask"])
+    assert eval by_branch(side: [true, false], a: [both], b: [bid_alone]) == [both, moved]
+    assert eval by_reference(side: [true, false], a: [both], b: [bid_alone]) == [both, moved]
+    assert eval by_key(
+        key: ["a", "b"], book: [delta<dict<str, Quote>>(updated: ["a": delta<Quote>(bid: 1, ask: 9), "b": bid_alone])],
+    ) == [both, moved]
+    assert eval book(
+        side: [true, false], a: [["x": both, "y": both]],
+        b: [delta<dict<str, Quote>>(updated: ["x": bid_alone])],
+    ) == [["x": both, "y": both], delta<dict<str, Quote>>(updated: ["x": moved], removed: ["y"])]
+}
 
-fn inner_quiet(x: bool, y: bool, a: signal, b: signal) -> bool =>
-    heard(if x { a } else if{tick_on_change: false} y { b })
+test a_lost_position_or_member_is_removed {
+    assert eval sizes(side: [true, false], a: [[1, 9, 8]], b: [[2]]) == [
+        [1, 9, 8], delta<list<i64>>(updated: [0: 2], removed: [1, 2], size_modified: 1),
+    ]
+    assert eval ids(side: [true, false], a: [[1, 2]], b: [[2, 3]]) == [
+        [1, 2], delta<set<i64>>(added: [3], removed: [1]),
+    ]
+}
 
-fn observed_inner_quiet(x: bool, y: bool, a: i64, b: i64) -> bool =>
-    inner_quiet(x, y, a, b)
+test what_was_never_held_is_not_removed {
+    assert eval by_branch(
+        side: [true, false], a: [delta<Quote>(bid: 1)],
+        b: [Quote(bid: 2, ask: 9), delta<Quote>(removed: ["ask"])],
+    ) == [delta<Quote>(bid: 1), delta<Quote>(bid: 2)]
+}

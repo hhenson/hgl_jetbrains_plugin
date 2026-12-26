@@ -1,22 +1,5 @@
-module examples.generic_instance_report
+module examples.generic_signal
 
-operator shown<T, R>(value: T) -> R
+fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]
 
-impl const fn shown<T>(value: T) -> str => "value"
-impl const fn shown(value: i64) -> i64 => value
-
-const fn label<T>(value: T) -> str {
-    let text = shown(value)
-    return text
-}
-
-const fn relabel<T>(value: T) -> str => label(value)
-
-test through_two {
-    assert relabel(true) == "value"
-}
-
-test rejects_outside {
-    # expect-error(type, "type.mismatch")
-    assert relabel(7) == "value"
-}
+fn priced(bid: f64) -> f64 => second_of(bid, bid)

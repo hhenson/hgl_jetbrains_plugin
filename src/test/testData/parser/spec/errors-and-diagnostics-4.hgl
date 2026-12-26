@@ -1,47 +1,24 @@
-module examples.proof_paths
+module examples.held_index
 
-enum Side { buy, sell }
-
-const fn price(quote: result<i64, str>, retail: bool) -> i64 {
-    if retail {
-        if is_err(quote) { return 0 }
-    } else {
-        if is_err(quote) { return -1 }
+fn held(parts: list<i64>, i: i64) -> i64 {
+    when valid(parts) && valid(i) {
+        var at = i
+        let entry = parts[at]
+        at = 0
+        if valid(entry) { return entry }
     }
-    return quote.value
 }
 
-const fn sided(quote: result<i64, str>, side: Side) -> i64 {
-    switch side {
-        case .buy: if is_err(quote) { return 0 }
-        case .sell: if is_err(quote) { return -1 }
+fn bad_index(parts: list<i64>, z: i64) -> i64 {
+    when valid(parts) && valid(z) {
+        let entry = parts[1 // z]
+        return 0
     }
-    return quote.value
 }
 
-const fn waited(quote: result<i64, str>) -> i64 {
-    while is_err(quote) { return 0 }
-    return quote.value
-}
-
-const fn present(retail: bool, size: i64?) -> i64 {
-    if retail {
-        if size == null { return 0 }
-    } else {
-        if size == null { return -1 }
+test held_index {
+    assert eval held(parts: [[10, 20]], i: [1]) == [20]
+    assert raises("numeric.division_by_zero") {
+        eval bad_index(parts: [[10, 20]], z: [0])
     }
-    return size
-}
-
-test proof_paths {
-    let good: result<i64, str> = ok(5)
-    let bad: result<i64, str> = err("none")
-    assert price(good, true) == 5
-    assert price(bad, true) == 0
-    assert price(bad, false) == -1
-    assert sided(good, .sell) == 5
-    assert sided(bad, .sell) == -1
-    assert waited(bad) == 0
-    assert present(true, 5) == 5
-    assert present(false, null) == -1
 }

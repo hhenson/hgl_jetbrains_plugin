@@ -1,20 +1,40 @@
-module examples.generic_membership_conversion
+module examples.generic_requires_of_callee
 
-abstract struct Base<A> { value: A }
+const fn bounded<T>(a: T) -> T requires T in {i64, f64} => a
 
-struct Child<T>: Base<T> { label: str }
+const fn relay<U>(a: U) -> U requires U in {i64, f64} => bounded(a)
 
-# expect-error(type, "type.mismatch")
-const fn bare_parent<T>(x: Child<T>) -> Base<i64> => x
+const fn narrow<U>(a: U) -> U requires U == i64 => bounded(a)
 
-# expect-error(type, "type.mismatch")
-const fn str_parent<T>(x: Child<T>) -> Base<i64> requires T in {str} => x
+# expect-error(constraint, "requires.unmet")
+const fn bare_relay<U>(a: U) -> U => bounded(a)
 
-struct Stamp<A> { a: A }
+const fn one_only<const X: f64>(v: f64) -> f64 requires X == 1.0 => v
 
-const fn stamp_of(s: Stamp<i64>) -> i64 => s.a
+const fn outer<const Y: f64>(v: f64) -> f64 requires Y == 1.0 => one_only<Y>(v)
 
-const fn apply_stamp<U>(s: Stamp<U>, f: const fn(Stamp<U>) -> i64) -> i64 => f(s)
+# expect-error(constraint, "requires.unmet")
+const fn bare_outer<const Y: f64>(v: f64) -> f64 => one_only<Y>(v)
 
-# expect-error(type, "type.mismatch")
-const fn bare_go<T>(s: Stamp<T>) -> i64 => apply_stamp(s, stamp_of)
+const fn total<T>(a: T, b: T) -> T requires add_(T, T) -> T => a + b
+
+const fn twice<T>(a: T) -> T => total(a, a)
+
+const fn add(a: i64, b: i64) -> i64 => a + b
+
+const fn need<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each k in arg_keys(As) { As[k] == Ps[k] } => f(...args)
+
+const fn given_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each k in arg_keys(As) { As[k] == Ps[k] } => need(f, ...args)
+
+# expect-error(constraint, "requires.unmet")
+const fn bare_given_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R => need(f, ...args)
+
+test stated {
+    assert relay(1) == 1
+    assert narrow(2) == 2
+    assert outer<1.0>(2.5) == 2.5
+    assert twice(2) == 4
+    assert given_on(add, 2, 3) == 5
+}

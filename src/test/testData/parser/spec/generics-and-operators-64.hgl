@@ -1,44 +1,13 @@
-module examples.generic_operator_option
+module examples.generic_operator_or
 
-const fn near<T>(a: T, b: T) -> bool requires eq_{abs: f64}(T, T) -> bool => a =={abs: 0.1} b
+struct Tag { text: str }
 
-# accepted, with the warning `requires.incomplete` at the `==`
-const fn loose<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool => a =={abs: 0.1} b
+const fn less<T>(a: T, b: T) -> bool requires T in {i64} || lt_(T, T) -> bool => a < b
 
-const fn misspelt<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool {
-    # expect-error(name, "argument.unknown")
-    return a =={abz: 0.1} b
-}
+# expect-error(operator, "operator.no_candidate")
+const fn half_less<T>(a: T, b: T) -> bool requires T in {i64} || T in {Tag} => a < b
 
-enum Mode { fast, slow }
-
-operator paced<T, R>(value: T) -> R
-
-impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
-
-impl const fn paced<const mode: Mode>(value: i64) -> str requires mode == .slow => "slow"
-
-const fn label<T>(value: T) -> str
-    requires paced{mode: .fast}(T) -> i64 && paced{mode: .slow}(T) -> str {
-    let count = paced{mode: .fast}(value)
-    let text = paced{mode: .slow}(value)
-    if count > 1 { return text }
-    return "none"
-}
-
-const fn near_text() -> bool {
-    # expect-error(constraint, "requires.unmet")
-    return near("a", "b")
-}
-
-const fn loose_text() -> bool {
-    # expect-error(operator, "operator.no_candidate")
-    return loose("a", "b")
-}
-
-test option {
-    assert near(1.0, 1.05)
-    assert loose(1.0, 1.05)
-    assert label(1) == "slow"
-    assert label(0) == "none"
+test known_under_or {
+    assert less(1, 2)
+    assert less(1.5, 2.5)
 }

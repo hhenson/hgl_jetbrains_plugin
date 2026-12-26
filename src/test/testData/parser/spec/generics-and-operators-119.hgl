@@ -1,19 +1,32 @@
-module examples.requirement_order
+module examples.constraint_bindings
 
-operator left<T>(value: T) -> str
-operator right<T>(value: T) -> str
-operator both<T>(value: T) -> str
+const fn bound<T>() -> T requires T == i64 && T in {i64, f64} => 7
 
-impl const fn left<T>(value: T) -> str requires !left(T) || T == i64 => "left"
-impl const fn right<T>(value: T) -> str requires T == i64 || !right(T) => "right"
-impl const fn both<T>(value: T) -> str requires !both(T) && T == i64 => "both"
+const fn loose<T>() -> i64 requires T == i64 || T == f64 && T == f64 => 7
 
-test other_side_holds {
-    assert left(1) == "left"
-    assert right(1) == "right"
+const fn doubled<T>() -> i64 requires !!(T == i64) => 7
+
+const fn sized<const n: i64 = 3>() -> i64 requires n == 3 || n == 4 => n
+
+const fn unbound() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return loose()
 }
 
-test other_side_does_not_hold {
-    # expect-error(operator, "operator.no_candidate")
-    assert both(1.5) == "both"
+const fn negated() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    return doubled()
+}
+
+const fn written() -> f64 {
+    # expect-error(constraint, "requires.unmet")
+    return bound<f64>()
+}
+
+test constraint_bindings {
+    let seven = bound()
+    assert seven == 7
+    assert loose<i64>() == 7
+    assert doubled<i64>() == 7
+    assert sized() == 3
 }

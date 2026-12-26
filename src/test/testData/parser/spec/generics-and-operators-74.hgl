@@ -1,34 +1,5 @@
-module examples.generic_unrolled
-
-fn tagged<R, ...Ps, ...As, const key: str = "key">(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f without key},
-) -> R {
-    let given = {for arg in arg_keys(Ps):
-        if arg == key { "fixed" } else if arg in arg_keys(As) { args[arg] }}
-    return f(...given)
-}
-
-fn labelled(key: str, price: f64) -> str => key
-
-fn numbered(key: i64, price: f64) -> f64 => price
-
-fn two(price: f64) -> str => tagged(labelled, price)
-
-fn three(price: f64) -> f64 {
-    # expect-error(type, "type.mismatch")
-    return tagged(numbered, price)
-}
-
-fn stairs<const N: i64>(x: i64) -> i64 {
-    var sum = x
-    for i in 0..<N {
-        for j in 0..<i { sum = sum + j }
-    }
+fn total<const N: i64>(xs: list<f64, 2>) -> f64 {
+    var sum = xs[0]
+    for i in 1..<N { sum = sum + xs[i] }
     return sum
-}
-
-test passes {
-    assert eval two(price: [1.5]) == ["fixed"]
-    assert eval stairs<4>(x: [1]) == [5]
 }

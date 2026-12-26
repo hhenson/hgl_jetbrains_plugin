@@ -1,36 +1,73 @@
-module examples.source
+module examples.field_loops
 
-export fn two_values() -> i64 {
-    yield 1s: 7
-    yield 1s: 9
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-export fn greeting(const every: duration = 1s) -> str {
-    inject logger
-    start { log_info(logger, "greeting starts") }
-    {
-        yield every: "hello"
-        yield every: "world"
-    }
-    stop { log_info(logger, "greeting ends") }
+const fn field_names(quote: Quote) -> list<str> {
+    return [for name in quote: name]
 }
 
-export fn counter(const every: duration = 1s, const limit: i64 = 3) -> i64 {
-    inject logger
-    cache count: i64 = 0
-    while count < limit {
-        count += 1
-        yield every: count
-    }
-    stop { log_info(logger, convert<str>(count)) }
+const fn legs(quote: Quote) -> list<f64, 2> {
+    return [for name, value in quote: value]
 }
 
-export fn replay(const values: list<f64>, const every: duration = 1s) -> f64 {
-    inject logger
-    start { log_info(logger, "replay starts") }
-    for value in values {
-        let doubled = value * 2.0
-        yield every: doubled
+fn both(quote: Quote) -> list<f64, 2> {
+    return [for name in quote: getattr_(quote, name)]
+}
+
+fn sum_valid(quote: Quote) -> f64 {
+    when valid(quote) {
+        var sum = 0.0
+        for name in quote {
+            if valid(getattr_(quote, name)) { sum += getattr_(quote, name) }
+        }
+        return sum
     }
-    stop { log_info(logger, "replay ends") }
+}
+
+fn sum_whole(quote: Quote) -> f64 {
+    when all_valid(quote) {
+        var sum = 0.0
+        for name, value in quote { sum += value }
+        return sum
+    }
+}
+
+fn sum_atomic(quote: atomic<Quote>) -> f64 {
+    when valid(quote) {
+        var sum = 0.0
+        for name, value in quote { sum += value }
+        return sum
+    }
+}
+
+fn unguarded_field(quote: Quote) -> f64 {
+    when valid(quote.bid) {
+        var sum = 0.0
+        for name in quote {
+            # expect-error(phase, "payload.unguarded")
+            sum += getattr_(quote, name)
+        }
+        return sum
+    }
+}
+
+fn unguarded_whole(quote: Quote) -> f64 {
+    when valid(quote) {
+        var sum = 0.0
+        # expect-error(phase, "payload.unguarded")
+        for name, value in quote { sum += value }
+        return sum
+    }
+}
+
+test field_loops {
+    assert field_names(Quote(bid: 1.0, ask: 2.0)) == ["bid", "ask"]
+    assert legs(Quote(bid: 1.0, ask: 2.0)) == [1.0, 2.0]
+    assert eval both(quote: [Quote(bid: 1.0, ask: 2.0)]) == [[1.0, 2.0]]
+    assert eval sum_valid(quote: [delta<Quote>(bid: 1.0), delta<Quote>(ask: 2.0)]) == [1.0, 3.0]
+    assert eval sum_whole(quote: [delta<Quote>(bid: 1.0), delta<Quote>(ask: 2.0)]) == [_, 3.0]
+    assert eval sum_atomic(quote: [Quote(bid: 1.0, ask: 2.0)]) == [3.0]
 }

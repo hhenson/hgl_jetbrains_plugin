@@ -1,22 +1,27 @@
-module examples.generic_arguments_written
+module examples.generic_callee_operator
 
-const fn count<T>(n: i64) -> list<T> => []
+const fn total<T>(a: T, b: T) -> T requires add_(T, T) -> T => a + b
 
-operator recast<T, V>(value: V) -> T
+const fn twice<T>(a: T) -> T => total(a, a)
 
-impl const fn recast(value: i64) -> f64 => 0.0 + value
+const fn four_times<T>(a: T) -> T => twice(twice(a))
 
-impl const fn recast(value: i64) -> str => "n"
+operator doubled<T>(a: T) -> T
 
-const fn unwritten() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    let values = count(3)
-    return 1
+impl const fn doubled<T>(a: T) -> T requires add_(T, T) -> T => a + a
+
+const fn stated<T>(a: T) -> T requires doubled(T) -> T => doubled(a)
+
+# expect-error(operator, "operator.no_candidate")
+const fn unstated<T>(a: T) -> T => doubled(a)
+
+test operator_of_the_callee {
+    assert twice(2) == 4
+    assert four_times(1.5) == 6.0
+    assert stated(2) == 4
 }
 
-test written {
-    let values = count<i64>(3)
-    assert values == []
-    assert recast<f64>(2) == 2.0
-    assert recast<str>(2) == "n"
+test no_such_operator {
+    # expect-error(constraint, "requires.unmet")
+    assert four_times(true)
 }

@@ -1,35 +1,34 @@
-module examples.function_pack_has_key
+module examples.function_pack_members
 
 const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
 
-const fn given<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
-    var out = ""
+const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
+
+const fn every<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires each arg in arg_keys(Ps) { As[arg] == Ps[arg] } => true
+
+const fn slots<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 {
+    var n = 0
     for arg in arg_keys(Ps) {
-        if arg in arg_keys(As) && arg != "price" { out += "g" } else { out += "-" }
+        let seen: dict<str, Ps[arg]> = {:}
+        if seen == ({:}) { n += 1 }
     }
-    return out
+    return n
 }
 
-const fn takes<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
-    if key in arg_keys(Ps) { return true } else { return false }
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return fits(scaled, "a")
 }
 
-const fn has_position<...Ps, const key: i64>(items: ...Ps) -> bool {
-    return key in arg_keys(Ps)
+const fn short() -> bool {
+    # expect-error(type, "pack.name")
+    return every(scaled, 1.0)
 }
 
-const fn binds_key<R, ...Ps, const key: str = "key">(f: const fn(...{Ps}) -> R) -> bool {
-    let present = key in arg_keys(Ps)
-    return present
-}
-
-test function_pack_has_key {
-    assert given(scaled, 1.0) == "--"
-    assert given(scaled, 1.0, 3.0) == "-g"
-    assert takes{key: "factor"}(scaled)
-    assert !takes(scaled)
-    assert has_position{key: 1}(3, 4)
-    assert !has_position{key: 1}(3)
-    assert binds_key{key: "factor"}(scaled)
-    assert !binds_key(scaled)
+test function_pack_members {
+    assert fits(scaled, 1.0)
+    assert every(scaled, 1.0, 3.0)
+    assert slots(scaled) == 2
 }
