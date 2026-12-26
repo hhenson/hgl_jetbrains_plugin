@@ -212,46 +212,50 @@ class HglGenericResolutionTest : HglEditorFixture() {
         PlatformTestUtil.dispatchAllInvocationEventsInIdeEventQueue()
     }
 
-    /** Edits only the declaring file, from generic to numeric and back, under an open generic call. */
-    private fun assertCallerFollows(declaring: PsiFile, header: String, block: () -> HglBlock) {
-        val text = myFixture.editor.document.text
-        assertCall(block())
+    /** Change only the declaring file, then restore it. The caller must follow both edits. */
+    private fun assertCallerFollows(
+        declaring: PsiFile, original: String, replacement: String, checkCaller: (String) -> Unit,
+    ) {
+        val callerText = myFixture.editor.document.text
         val manager = PsiDocumentManager.getInstance(project)
         val doc = manager.getDocument(declaring)!!
-        for (declaration in listOf("const f: i64 = 1", generic)) {
-            WriteCommandAction.runWriteCommandAction(project) { doc.setText("$header$declaration") }
+        assertEquals(original, doc.text)
+        checkCaller(original)
+        for (declaration in listOf(replacement, original)) {
+            WriteCommandAction.runWriteCommandAction(project) { doc.setText(declaration) }
             manager.commitDocument(doc)
             drainReparses()
-            if (declaration == generic) assertCall(block()) else assertComparisons(block())
-            assertEquals(text, myFixture.editor.document.text)
+            checkCaller(declaration)
+            assertEquals(callerText, myFixture.editor.document.text)
+        }
+    }
+
+    private fun assertGenericCallFollows(declaring: PsiFile, header: String, block: () -> HglBlock) {
+        val original = "$header$generic"
+        assertCallerFollows(declaring, original, "${header}const f: i64 = 1") {
+            if (it == original) assertCall(block()) else assertComparisons(block())
         }
     }
 
     fun testChangingImportedDeclarationUpdatesAnOpenCaller() {
         val lib = myFixture.addFileToProject("lib.hgl", "module lib\nexport $generic")
         val caller = myFixture.addFileToProject("caller.hgl", source("module caller\nuse lib::{f}"))
-        assertCallerFollows(lib, "module lib\nexport ", openCaller(caller.virtualFile))
+        assertGenericCallFollows(lib, "module lib\nexport ", openCaller(caller.virtualFile))
     }
 
     fun testChangingImportedParameterKindReparsesAnOpenSlice() {
         val header = "module lib\nexport struct Size<N> { item: "
-        val lib = myFixture.addFileToProject("lib.hgl", header + "list<i64, N> }")
+        val original = header + "list<i64, N> }"
+        val lib = myFixture.addFileToProject("lib.hgl", original)
         val text = """
             module caller
             use lib::{Size}
             fn take<N>(s: Size<N>, xs: list<i64>, by: i64) { let result_row = xs[N::by] }
         """.trimIndent()
         val block = openCaller(myFixture.addFileToProject("caller.hgl", text).virtualFile)
-        fun slice() = PsiTreeUtil.findChildOfType(block(), HglSliceTail::class.java)
-        assertNotNull(slice())
-        val manager = PsiDocumentManager.getInstance(project)
-        val doc = manager.getDocument(lib)!!
-        for (type in listOf("N", "list<i64, N>")) {
-            WriteCommandAction.runWriteCommandAction(project) { doc.setText("$header$type }") }
-            manager.commitDocument(doc)
-            drainReparses()
-            assertEquals(type, type != "N", slice() != null)
-            assertEquals(text, myFixture.editor.document.text)
+        assertCallerFollows(lib, original, header + "N }") { declaration ->
+            val slice = PsiTreeUtil.findChildOfType(block(), HglSliceTail::class.java)
+            assertEquals(declaration, declaration == original, slice != null)
         }
     }
 
@@ -259,7 +263,7 @@ class HglGenericResolutionTest : HglEditorFixture() {
         val header = "module caller part funcs\n"
         val part = myFixture.addFileToProject("part.hgl", "$header$generic")
         val caller = myFixture.addFileToProject("caller.hgl", source("module caller"))
-        assertCallerFollows(part, header, openCaller(caller.virtualFile))
+        assertGenericCallFollows(part, header, openCaller(caller.virtualFile))
     }
 
     fun testCallerOpenedWithoutIndexesReparsesWhenTheyReturn() {

@@ -202,7 +202,7 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
         val parameters = binding.functionSignature?.parameterList.orEmpty()
         return if (parameters.isNotEmpty() && member.isInBodyOfAdaptorServing(binding)) HglFieldMemberReference(member, parameters) else null
     }
-    val written = (binding as? HglType) ?: binding.declaredType()
+    val written = ((binding as? HglType) ?: binding.declaredType())?.withoutAtomic()
     val owner = if (binding is HglInjectItem) {
         val type = binding.capabilityType ?: return null
         HglModuleIndex.findFiles(member.project, "core").flatMap { HglScope.exportedDeclarations(it, type) }.singleOrNull()

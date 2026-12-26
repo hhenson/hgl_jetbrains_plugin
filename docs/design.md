@@ -357,8 +357,10 @@ have ordinary references. An alias keeps its qualified name. Loop names
 bind only in the body. Constants use the same declaration headers and
 reparse checks as generic names. For a bare generic the parser shares
 the descriptor's kind rules (GEN-13a). It follows constraints and forwarded
-arguments through detached declarations, including imports. Changes to a
-target's parameter kind trigger the same reparse checks.
+arguments through detached declarations, including imports. A qualified
+constraint operand can name a constant or a type. Each lookup reuses
+completed parameter kinds across branches and tracks the active path
+separately to break cycles. A changed kind triggers the same reparse checks.
 Only a qualified name limits completion after `::` to module members.
 Assignment through a slice reports a syntax error at its separator,
 including across a continued field selection.
@@ -366,7 +368,7 @@ including across a continued field selection.
 Field navigation and compound assignment lookup use written row types
 (EXPR-7), including fields, function results and the success type of
 `result`. A dot after an index also reads through a result, except
-for the result's own `.value` and `.error` (GEN-19e). A slice keeps
+for the result's own `.value` and `.error` even inside `atomic` (GEN-19e). A slice keeps
 the row kind, with windows yielding lists.
 List slices preserve the element type and whether a fixed extent is
 possible. Constant tuple walks distinguish null ends from unknown bounds.

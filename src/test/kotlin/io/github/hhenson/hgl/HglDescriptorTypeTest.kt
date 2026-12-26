@@ -10,6 +10,8 @@ import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
+import io.github.hhenson.hgl.psi.HglSliceTail
+import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.reference.HglGenericKind
 import io.github.hhenson.hgl.reference.kind
 
@@ -91,7 +93,14 @@ class HglDescriptorTypeTest : HglEditorFixture() {
 
     /** Parentheses do not change what a `requires` says of a parameter, and an entry of a type pack is a type (GEN-17). */
     fun testKindsFromGroupedAndIndexedOperands() {
+        myFixture.addFileToProject("library.hgl", """
+            module library
+            export const by: i64 = 2
+            export struct Price { amount: i64 }
+        """.trimIndent())
         val kinds = mapOf(
+            "X in {1, N::by}" to HglGenericKind.VALUE,
+            "X in {i64, N::Price}" to HglGenericKind.TYPE,
             "X == i64" to HglGenericKind.TYPE,
             "(X) == i64" to HglGenericKind.TYPE,
             "i64 == (X)" to HglGenericKind.TYPE,
@@ -102,13 +111,59 @@ class HglDescriptorTypeTest : HglEditorFixture() {
             "X + 1 == 2" to HglGenericKind.VALUE,
         )
         for ((constraint, kind) in kinds) {
-            myFixture.configureByText("kinds.hgl", "module kinds\nconst sizes: list<i64, 1> = [1]\n" +
+            myFixture.configureByText("kinds.hgl", "module kinds\nuse library as N\nconst sizes: list<i64, 1> = [1]\n" +
                 "const fn f<X, ...Ps>(args: ...{Ps}) -> bool requires $constraint => true\n")
             assertEmpty(PsiTreeUtil.findChildrenOfType(myFixture.file, PsiErrorElement::class.java))
             val function = PsiTreeUtil.findChildOfType(myFixture.file, HglFunctionDecl::class.java)!!
             val parameter = PsiTreeUtil.findChildrenOfType(function, HglGenericParameter::class.java).single { it.name == "X" }
             assertEquals(constraint, kind, parameter.kind(function))
         }
+    }
+
+    fun testBranchingGenericKindLookupVisitsEachForwardingEdgeOnce() {
+        val depth = 20
+        val source = buildString {
+            appendLine("module sample")
+            appendLine("struct S0<N> { items: list<i64, N> }")
+            for (i in 1..depth) {
+                val child = "S${i - 1}<N>"
+                appendLine("struct S$i<N> { left: $child\nright: $child }")
+            }
+            appendLine("fn take<N>(s: S$depth<N>, xs: list<i64>, by: i64) => xs[0]")
+        }
+        val file = myFixture.configureByText("sample.hgl", source)
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
+        val structs = PsiTreeUtil.findChildrenOfType(file, HglStructDecl::class.java).associateBy { it.name }
+        val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+        val parameter = function.genericParameters!!.genericParameterList.single()
+        val counts = mutableMapOf<String, Int>()
+        val kind = parameter.kind(function) { name ->
+            val count = counts.getOrDefault(name.text, 0) + 1
+            assertTrue("Repeated lookup of ${name.text}", count <= 2)
+            counts[name.text] = count
+            listOf(structs.getValue(name.text))
+        }
+        assertEquals(HglGenericKind.VALUE, kind)
+        assertEquals(1 + 2 * depth, counts.values.sum())
+
+        val caller = myFixture.configureByText("sample.hgl", source.replace("xs[0]", "xs[N::by]"))
+        assertNotNull(PsiTreeUtil.findChildOfType(caller, HglSliceTail::class.java))
+    }
+
+    fun testCyclicForwardingStillUsesIndependentKindEvidence() {
+        val file = myFixture.configureByText("cycle.hgl", """
+            module cycle
+            struct Recursive<N> {
+                child: Recursive<N>
+                items: list<i64, N>
+            }
+            struct Unknown<N> { child: Unknown<N> }
+            fn take<N>(s: Recursive<N>, xs: list<i64>, by: i64) => xs[N::by]
+            fn other<K>(s: Unknown<K>, xs: list<i64>, by: i64) => xs[K::by]
+        """.trimIndent())
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
+        val slices = PsiTreeUtil.findChildrenOfType(file, HglSliceTail::class.java)
+        assertEquals(listOf("xs[N::by]"), slices.map { it.parent.text })
     }
 
     fun testGenericDescriptorCompletionInExpressionBody() {
