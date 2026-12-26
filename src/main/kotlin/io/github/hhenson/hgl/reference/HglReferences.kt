@@ -35,12 +35,14 @@ import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglModulePath
 import io.github.hhenson.hgl.psi.HglNamedElement
+import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglStateDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
+import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglTupleOrGroupExpr
 import io.github.hhenson.hgl.psi.HglType
@@ -176,6 +178,8 @@ internal fun PsiElement.declaredType(): HglType? = when (this) {
     is HglConstantDecl -> type
     is HglStateDecl -> type
     is HglCacheDecl -> type
+    is HglStructMember -> type
+    is HglNativeProperty -> type
     else -> null
 }
 

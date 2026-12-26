@@ -611,7 +611,9 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertCompoundOptionTargets(body("N: 2, mo<caret>de: true"), listOf(nested))
         val generic = compoundTargets(body("<caret>N: 2")).single() as HglGenericParameter
         assertEquals("N", generic.name)
-        for (argument in listOf("data: unsized", "data: unsized, N: 2", "data: fixed, N: 3")) {
+        assertCompoundOptionTargets(body("data: fixed[:], mo<caret>de: true"), listOf(nested))
+        for (argument in listOf("data: unsized", "data: unsized, N: 2", "data: fixed, N: 3",
+            "data: unsized[:]", "data: fixed[:], N: 3")) {
             assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), emptyList())
             assertDoesntContain(completions(body("$argument, <caret>")), "mode")
         }
@@ -813,6 +815,13 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         val unsized = names("unsized")
         assertContainsElements(unsized, "wrap")
         assertDoesntContain(unsized, "trace", "N")
+        assertDoesntContain(names("unsized[:]"), "trace", "N")
+        assertContainsElements(names("fixed[:]"), "wrap", "trace")
+        assertEmpty(compoundTargets("""
+            const fn f(var total: Meter, unsized: list<i64>) {
+                total +={tra<caret>ce: true} unsized[:]
+            }
+        """))
         assertContainsElements(names("fixed"), "wrap", "trace")
         assertContainsElements(names("make()"), "wrap", "trace")
         assertDoesntContain(names("unsized", "-="), "if", "const", "trace", "N")

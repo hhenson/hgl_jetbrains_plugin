@@ -55,6 +55,8 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         }.groupBy({ it.first }, { it.second })
     }
 
+    // Keep the detached tree only for this parse. Retained observations need just the headers.
+    private var syntax: ASTNode? = null
     private var observed: Observations? = null
     // One module lookup per grammar pass. Detached passes have no source file.
     private val modules = mutableMapOf<String, List<Headers>>()
@@ -117,10 +119,50 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         private val importItems = TokenSet.create(IMPORT_ITEM)
         private val segments = TokenSet.create(MEMBER_NAME)
 
+        private val signatures = TokenSet.create(FUNCTION_SIGNATURE, CONFIGURATION_PARAMETERS, STRUCT_BODY,
+            STRUCT_PARENTS, REQUIRES_CLAUSE, SERVES_CLAUSE)
+        private val parameters = TokenSet.create(GENERIC_PARAMETER)
+
+        private fun resolver(builder: PsiBuilder) =
+            builder.getUserData(lookup) ?: forParse(builder).also { builder.putUserData(lookup, it) }
+
+        /** GEN-13a. A bare generic can be a value by its signature, even before the body is parsed. */
+        @JvmStatic
+        fun inferredValue(builder: PsiBuilder, name: String): Boolean {
+            if (builder.getUserData(detached) == true) return false
+            val leaf = resolver(builder).syntax?.findLeafElementAt(builder.currentOffset) ?: return false
+            val owner = generateSequence(leaf) { it.treeParent }.firstOrNull { it.elementType in kinds } ?: return false
+            val parameter = owner.findChildByType(GENERIC_PARAMETERS)?.getChildren(parameters)
+                ?.firstOrNull { it.name() == name } ?: return false
+            if (parameter.findChildByType(ELLIPSIS) != null) return false
+            return owner.getChildren(signatures).any { it.usesValue(name) }
+        }
+
+        private fun ASTNode.usesValue(name: String): Boolean {
+            // A lone angle argument depends on the declared parameter of another type.
+            if (elementType == REFERENCE_EXPR) return treeParent.elementType != GENERIC_ARGUMENT && text == name
+            if (elementType == CONSTRAINT_NAME && text == name) {
+                val parent = treeParent.treeParent
+                val other = when (parent.elementType) {
+                    CONSTRAINT_TERM -> parent.findChildByType(CONSTRAINT_RELATION)?.findChildByType(CONSTRAINT_OPERAND)
+                    CONSTRAINT_RELATION -> parent.treeParent.findChildByType(CONSTRAINT_OPERAND)
+                    CONSTRAINT_CALL -> return parent.findChildByType(QUALIFIED_NAME)?.text == "type"
+                    else -> null
+                }
+                return other?.findChildByType(LITERAL_EXPR) != null
+            }
+            var child = firstChildNode
+            while (child != null) {
+                if (child.usesValue(name)) return true
+                child = child.treeNext
+            }
+            return false
+        }
+
         @JvmStatic
         fun known(builder: PsiBuilder, qualifier: String?, name: String, constant: Boolean): Boolean {
             if (builder.getUserData(detached) == true) return false
-            val resolver = builder.getUserData(lookup) ?: forParse(builder).also { builder.putUserData(lookup, it) }
+            val resolver = resolver(builder)
             val use = Use(qualifier, name, builder.currentOffset, constant)
             return resolver.observed?.decisions?.computeIfAbsent(use, resolver::matches) ?: resolver.matches(use)
         }
@@ -128,8 +170,9 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         private fun forParse(builder: PsiBuilder): HglGenericDeclarations {
             val parsed = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY)
             val file = parsed?.originalFile as? HglFile
-            val headers = read(builder.originalText)
-            val resolver = HglGenericDeclarations(headers, file)
+            val syntax = parse(builder.originalText)
+            val headers = Headers(syntax)
+            val resolver = HglGenericDeclarations(headers, file).also { it.syntax = syntax }
             val vf = file?.virtualFile ?: return resolver
             // Reparse copies belong to the live editor buffer. Completion and other synthetic
             // copies may contain different text; their choices must not replace the editor's.
@@ -162,10 +205,12 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
             }
         }
 
-        private fun read(text: CharSequence): Headers {
+        private fun read(text: CharSequence) = Headers(parse(text))
+
+        private fun parse(text: CharSequence): ASTNode {
             val probe = PsiBuilderFactory.getInstance().createBuilder(HglParserDefinition(), HglLexerAdapter(), text)
             probe.putUserData(detached, true)
-            return Headers(HglParser().parse(HglFileElementType, probe))
+            return HglParser().parse(HglFileElementType, probe)
         }
 
         private fun ASTNode.name() = findChildByType(IDENT)?.text

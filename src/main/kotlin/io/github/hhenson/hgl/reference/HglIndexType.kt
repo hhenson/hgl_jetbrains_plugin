@@ -3,7 +3,8 @@ package io.github.hhenson.hgl.reference
 import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglExpr
-import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglFieldExpr
+import io.github.hhenson.hgl.psi.HglFunctionSignature
 import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglLiteralExpr
 import io.github.hhenson.hgl.psi.HglParameter
@@ -16,7 +17,7 @@ import io.github.hhenson.hgl.psi.HglTypes
 /** EXPR-7/35. Keep the original type PSI for names, including those selected through another slice. */
 internal sealed interface IndexType {
     data class Written(val type: HglType) : IndexType
-    data class ListOf(val element: HglType) : IndexType
+    data class ListOf(val element: HglType, val mayBeFixed: Boolean) : IndexType
     data class Pack(val element: HglType) : IndexType
     data class Tuple(val members: List<IndexType?>) : IndexType
     data object Text : IndexType
@@ -31,13 +32,20 @@ private fun HglExpr.rowType(): IndexType? = when (val value = ungrouped()) {
         if (pack != null) pack.type?.takeIf { pack.lbrace == null }?.let(IndexType::Pack)
         else binding?.declaredType()?.let(IndexType::Written)
     }
+    is HglFieldExpr -> value.memberName?.reference?.resolve()?.declaredType()?.let(IndexType::Written)
     is HglCallExpr -> {
         val target = (value.expr as? HglReferenceExpr)?.qualifiedName?.reference?.resolve()
-        (target as? HglFunctionDecl)?.functionSignature?.type?.let(IndexType::Written)
+        PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)?.type?.let(IndexType::Written)
     }
     is HglTupleOrGroupExpr -> IndexType.Tuple(PsiTreeUtil.getChildrenOfTypeAsList(value, HglExpr::class.java).map { it.rowType() })
     is HglLiteralExpr -> if (value.firstChild.node.elementType == HglTypes.STRING_LITERAL) IndexType.Text else null
     else -> null
+}
+
+/** GEN-19e/f: index or slice the success value, including a nullable one. */
+private tailrec fun HglType.rowPayload(): HglType {
+    val inner = atomicType?.type ?: resultType?.typeList?.firstOrNull() ?: return this
+    return inner.rowPayload()
 }
 
 internal fun HglIndexExpr.indexType(): IndexType? {
@@ -46,12 +54,17 @@ internal fun HglIndexExpr.indexType(): IndexType? {
     val first = PsiTreeUtil.getChildrenOfTypeAsList(this, HglExpr::class.java).getOrNull(1)
     if (slice == null && first == null) return null
     val type = (row as? IndexType.Written)?.type
-    val payload = type?.atomicType?.type ?: type
+    val payload = type?.rowPayload()
     if (row == IndexType.Text || payload?.scalarType?.strKw != null) return IndexType.Text
-    if (payload?.scalarType?.bytesKw != null) return if (slice == null) IndexType.Octet else row
+    if (payload?.scalarType?.bytesKw != null) return if (slice == null) IndexType.Octet else IndexType.Written(payload)
     if (slice == null) payload?.dictType?.typeList?.getOrNull(1)?.let { return IndexType.Written(it) }
     val element = (row as? IndexType.ListOf)?.element ?: payload?.listType?.type ?: payload?.rollingType?.type
-    if (element != null) return if (slice == null) IndexType.Written(element) else IndexType.ListOf(element)
+    if (element != null) {
+        if (slice == null) return IndexType.Written(element)
+        // EXPR-35.5: only a fixed list can supply a contextual fixed-size slice.
+        val fixed = (row as? IndexType.ListOf)?.mayBeFixed ?: (payload?.listType?.listSize?.isFixed() == true)
+        return IndexType.ListOf(element, fixed)
+    }
 
     val constants = CompoundConstants()
     fun HglExpr.integer() = knownValue(constants::value)?.integer
@@ -78,8 +91,10 @@ internal fun HglIndexExpr.indexType(): IndexType? {
     if (stride == 0L) return null
     val low = if (stride < 0) -1L else 0L
     fun bound(expr: HglExpr?, default: Long): Long? {
-        if (expr == null || expr.ungrouped().textMatches("null")) return default
-        return expr.integer()?.let { position(it).coerceIn(low, size + low) }
+        if (expr == null) return default
+        val value = expr.knownValue(constants::value) ?: return null
+        if (value.isNull) return default
+        return value.integer?.let { position(it).coerceIn(low, size + low) }
     }
     var i = bound(first, if (stride < 0) size - 1 else 0) ?: return null
     val end = bound(stop, if (stride < 0) -1 else size) ?: return null

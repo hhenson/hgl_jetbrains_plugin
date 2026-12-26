@@ -392,7 +392,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         Integer start = b.getUserData(INDEX_START);
         if (start == null || name == null || insideGroup(b, start)) return false;
         Boolean binding = frames(b).valueBinding(name);
-        return binding != null ? binding : HglGenericDeclarations.known(b, null, name, true);
+        if (binding == null) return HglGenericDeclarations.known(b, null, name, true);
+        return binding || HglGenericDeclarations.inferredValue(b, name);
     }
 
     private static final TokenSet ASSIGNMENTS = TokenSet.create(HglTypes.EQ, HglTypes.PLUS_EQ, HglTypes.MINUS_EQ,
@@ -413,7 +414,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             }
             if (cursor.type() != HglTypes.RBRACKET) return true;
             cursor.next();
-            while (cursor.type() == HglTypes.DOT) {
+            // field_suffix allows newlines before its dot, but an index must touch its receiver.
+            while (cursor.type() == HglTypes.DOT ||
+                    (cursor.type() == HglTypes.NEWLINE && cursor.peekPastNewlines() == HglTypes.DOT)) {
+                while (cursor.type() == HglTypes.NEWLINE) cursor.next();
                 cursor.next();
                 cursor.next();
             }
@@ -1091,7 +1095,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (touching == HglTypes.LBRACKET && !indexFills(b, level, nextAt + 1)) continue;
                 return false;
             }
-            if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
+            if (!GENERIC_ARGUMENT_TOKENS.contains(kind) && !(brackets > 0 && kind == HglTypes.COLON) &&
                     !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) break;
             if (kind == HglTypes.LBRACKET) {
                 brackets++;

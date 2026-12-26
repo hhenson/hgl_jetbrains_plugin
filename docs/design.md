@@ -355,12 +355,17 @@ An index and a slice share the first expression, when present. A
 zero a value binding leaves `::` for that separator, so both operands
 have ordinary references. An alias keeps its qualified name. Loop names
 bind only in the body. Constants use the same declaration headers and
-reparse checks as generic names. Assignment through a slice reports a
-syntax error at its separator.
+reparse checks as generic names. For a bare generic, the parser checks
+its enclosing signature in that detached parse for value uses (GEN-13a).
+Only a qualified name limits completion after `::` to module members.
+Assignment through a slice reports a syntax error at its separator,
+including across a continued field selection.
 
 Field navigation and compound assignment lookup use written row types
-(EXPR-7). A slice keeps the row kind, with windows yielding lists.
-Constant tuple positions and walks use the editor's integer evaluator.
+(EXPR-7), including fields, function results and the success type of
+`result`. A slice keeps the row kind, with windows yielding lists.
+List slices preserve the element type and whether a fixed extent is
+possible. Constant tuple walks distinguish null ends from unknown bounds.
 The compiler decides contextual list sizes, generic instances and user
 overloads.
 

@@ -50,6 +50,7 @@ class HglQualifiedCompletionTest : HglEditorFixture() {
             "const fn f() -> f64 {\n    return m::<caret>\n}",
             "const fn f() -> f64 {\n    m::<caret>\n}",
             "const fn f() -> f64 => g(m::<caret>)",
+            "fn f(xs: list<i64>) => xs[m::<caret>]",
             "fn f(value: m::<caret>) -> f64 => 1.0",
             "fn f(value: list<m::<caret>>) -> f64 => 1.0",
             "struct Row { quote: m::<caret> }",
