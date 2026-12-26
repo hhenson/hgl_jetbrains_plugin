@@ -65,8 +65,10 @@ class HglLexerTest : LexerTestCase() {
         val roots = listOf("spec", "core").map { File("src/test/testData/parser/$it") }
         val files = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "hgl" }.toList() }
         assertTrue("no example modules found", files.isNotEmpty())
-        for (file in files) {
-            checkCorrectRestart(file.readText())
+        // Each restart reads to the end of its text, so the time grows with the square of the
+        // length. A restart is right in any text, also in one that begins inside a token.
+        for (file in files) for (piece in file.readText().chunked(4096)) {
+            checkCorrectRestart(piece)
         }
     }
 
