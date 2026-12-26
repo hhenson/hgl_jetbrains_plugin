@@ -1,0 +1,16 @@
+module cold.second_unnamed
+
+export const FLAT: f64 = 0.0
+
+/**
+One unnamed file of a module is accepted.
+
+Rules:
+    UNIT-1
+
+Status:
+    agreed
+*/
+test the_first_unnamed_file_survives {
+    assert FLAT == 0.0
+}

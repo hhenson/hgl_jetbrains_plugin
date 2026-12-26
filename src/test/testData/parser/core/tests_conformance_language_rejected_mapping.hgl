@@ -80,6 +80,75 @@ fn map_without_a_split(price: f64, factor: f64) -> list<f64, 2> {
     return map(mapping_rejection_scale, factor: factor, price: price)
 }
 
+const fn mapping_rejection_sum(left: i64, right: i64) -> i64 => left + right
+
+# In a graph a child waits where its list has no such position (MAP-8). In value
+# code the same call fails there (core_conformance::value_map_reads_a_missing_entry).
+fn outer_map_in_a_graph(xs: list<i64>, ys: list<i64>) -> list<i64> =>
+    map{join: .outer}(mapping_rejection_sum, xs, ys)
+
+const fn mapping_rejection_same(member: i64) -> i64 => member
+
+/**
+The injected key of a list is its position, an `i64`, in a value function too.
+
+Rules:
+    MAP-11, MAP-9
+
+Status:
+    agreed
+*/
+const fn value_list_map_with_a_text_key(xs: list<i64>) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(keyed_callback_with_text_key, xs)
+}
+
+/**
+The same holds of a list of a fixed size.
+
+Rules:
+    MAP-11, MAP-9
+
+Status:
+    agreed
+*/
+const fn value_fixed_map_with_a_text_key(xs: list<i64, 2>) -> list<i64, 2> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(keyed_callback_with_text_key, xs)
+}
+
+const fn mapping_rejection_ignored(member: i64) { }
+
+/**
+Value code writes a loop where the function gives no result.
+
+The sentence of MAP-11 on such a function is proposed.
+
+Rules:
+    MAP-11, GEN-5
+
+Status:
+    proposed
+*/
+const fn resultless_map_in_a_value_function(xs: list<i64>) {
+    # expect-error(operator, "operator.no_candidate")
+    map(mapping_rejection_ignored, xs)
+}
+
+/**
+In a value function too a map needs an argument that splits.
+
+Rules:
+    MAP-11, MAP-3
+
+Status:
+    agreed
+*/
+const fn value_map_without_a_split(x: i64) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(mapping_rejection_same, x)
+}
+
 /**
 A map rejects when its split arguments mix a dictionary and a list.
 
@@ -110,6 +179,10 @@ fn map_positional_with_keys(prices: list<f64, 2>, factor: f64, selected: set<str
 
 fn mapping_rejection_record(value: i64) { when {} }
 
+fn mapping_rejection_record_pair(first: i64, second: i64) { when {} }
+
+fn mapping_rejection_record_text_key(key: str, value: i64) { when {} }
+
 /**
 A fixed-size map of a callback with no result cannot supply a value.
 
@@ -125,6 +198,64 @@ fn map_resultless_as_value(values: list<i64, 2>) -> list<i64, 2> {
 }
 
 /**
+A keyed map of a callback with no result cannot supply a dictionary result.
+
+Rules:
+    MAP-10, GEN-1
+
+Status:
+    agreed
+*/
+fn map_resultless_keyed_as_value(prices: dict<str, i64>) -> dict<str, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(mapping_rejection_record, prices)
+}
+
+/**
+A positional map over a growing list of a callback with no result cannot
+supply a list result.
+
+Rules:
+    MAP-10, GEN-1
+
+Status:
+    agreed
+*/
+fn map_resultless_positional_as_value(items: list<i64>) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return map(mapping_rejection_record, items)
+}
+
+/**
+A keyed map of a callback with no result gives no value to bind.
+
+Rules:
+    MAP-10
+
+Status:
+    agreed
+*/
+fn map_resultless_keyed_bound_to_let(prices: dict<str, i64>) {
+    # expect-error(type, "type.mismatch")
+    let x = map(mapping_rejection_record_text_key, prices)
+}
+
+/**
+A resultless map never narrows a member: a function of `i64` takes no
+`dict<str, i64?>`.
+
+Rules:
+    MAP-2, MAP-10
+
+Status:
+    agreed
+*/
+fn map_resultless_narrowing_nullable_members(prices: dict<str, i64?>) {
+    # expect-error(operator, "operator.no_candidate")
+    map(mapping_rejection_record, prices)
+}
+
+/**
 A resultless map still requires an argument that splits.
 
 Rules:
@@ -136,6 +267,63 @@ Status:
 fn map_resultless_without_a_split(value: i64) {
     # expect-error(operator, "operator.no_candidate")
     map(mapping_rejection_record, value)
+}
+
+/**
+A resultless map with explicit `keys` still requires an argument that splits.
+
+Rules:
+    MAP-3, MAP-10
+
+Status:
+    agreed
+*/
+fn map_resultless_with_keys_without_a_split(value: i64, selected: set<str>) {
+    # expect-error(operator, "operator.no_candidate")
+    map{keys: selected}(mapping_rejection_record, value)
+}
+
+/**
+A resultless map rejects when its split arguments mix a dictionary and a list.
+
+Rules:
+    MAP-1, MAP-10
+
+Status:
+    agreed
+*/
+fn map_resultless_mixed_split_shapes(prices: dict<str, i64>, items: list<i64>) {
+    # expect-error(operator, "operator.no_candidate")
+    map(mapping_rejection_record_pair, prices, items)
+}
+
+/**
+A resultless positional map does not accept an explicit set of keys.
+
+Rules:
+    MAP-1, MAP-5, MAP-10
+
+Status:
+    agreed
+*/
+fn map_resultless_positional_with_keys(items: list<i64>, selected: set<str>) {
+    # expect-error(operator, "operator.no_candidate")
+    map{keys: selected}(mapping_rejection_record, items)
+}
+
+/**
+A resultless keyed map requires the injected `key` parameter to match the
+dictionary's key type.
+
+Rules:
+    MAP-4, MAP-9, MAP-10
+
+Status:
+    agreed
+*/
+fn map_resultless_keyed_with_a_wrong_key_type(items: dict<i64, i64>) {
+    # expect-error(operator, "operator.no_candidate")
+    map(mapping_rejection_record_text_key, items)
 }
 
 /**
@@ -166,18 +354,22 @@ fn growing_ordered_without_a_zero(values: list<i64>) -> i64 {
     return reduce(reduction_rejection_step, values)
 }
 
+const fn reduction_rejection_later(first: i64?, second: i64?) -> i64? =>
+    if second == null { first } else { second }
+
 /**
-A fixed-size tree reduction needs a first position even with a given identity.
+A tree reduction with a nullable combiner needs a first position, even with a
+`zero`.
 
 Rules:
-    RED-3, RED-6
+    RED-3, RED-2
 
 Status:
     agreed
 */
-fn tree_without_a_position(values: list<i64, 0>, supplied_zero: i64) -> i64 {
+fn nullable_tree_without_a_position(values: list<i64, 0>, supplied_zero: i64) -> i64? {
     # expect-error(operator, "operator.no_candidate")
-    return reduce(add_, values, supplied_zero)
+    return reduce{associative: true}(reduction_rejection_later, values, supplied_zero)
 }
 
 fn dictionary_with_both_laws(values: dict<str, i64>, supplied_zero: i64) -> i64 =>
@@ -254,6 +446,77 @@ Status:
 fn unordered_without_laws(values: dict<str, i64>, supplied_zero: i64) -> i64 {
     # expect-error(operator, "operator.no_candidate")
     return reduce(reduction_rejection_step, values, supplied_zero)
+}
+
+/**
+An ordered reduction in a value function requires its starting value too.
+
+Rules:
+    RED-8, RED-5
+
+Status:
+    agreed
+*/
+const fn value_ordered_without_a_zero(values: list<i64>) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce(reduction_rejection_step, values)
+}
+
+/**
+In a value function too a tree reduction with a nullable combiner needs a first
+position.
+
+Rules:
+    RED-8, RED-3
+
+Status:
+    agreed
+*/
+const fn value_nullable_tree_without_a_position(values: list<i64, 0>) -> i64? {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce{associative: true}(reduction_rejection_later, values, 0)
+}
+
+/**
+In a value function a dictionary reduction needs both laws.
+
+Rules:
+    RED-8, RED-4
+
+Status:
+    agreed
+*/
+const fn value_dictionary_without_laws(values: dict<str, i64>) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce(reduction_rejection_step, values, 0)
+}
+
+/**
+In a value function a set reduction needs a commutative callback.
+
+Rules:
+    RED-8, RED-4
+
+Status:
+    agreed
+*/
+const fn value_set_without_commutative(values: set<i64>) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce{commutative: false}(add_, values, 0)
+}
+
+/**
+Core declares no law for `+` of two lists, so rows need a `zero`.
+
+Rules:
+    RED-7, RED-8, RED-5
+
+Status:
+    agreed
+*/
+const fn value_rows_without_a_zero(rows: list<list<i64>>) -> list<i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return reduce(add_, rows)
 }
 
 const fn mapping_rejection_or_zero(member: i64?) -> i64 {

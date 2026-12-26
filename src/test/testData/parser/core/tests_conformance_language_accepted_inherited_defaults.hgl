@@ -1,22 +1,21 @@
 module conformance.language.accepted part inherited_defaults
 
-abstract struct Priced { rate: f64 = 1 }
-abstract struct Quoted { rate: f64 = 1.0 }
+abstract struct Priced { rate: f64 = 1.5 }
+abstract struct Quoted { rate: f64 = 2.5 }
 struct Bond : Priced, Quoted { coupon: f64 }
 
 /**
-Inherited defaults compare by bound expression and canonical type, not by how a
-literal is written: `= 1` and `= 1.0` of an `f64` field are one default, so
-`Bond` needs no override and its `rate` is 1.0.
+Inherited defaults are not compared: `Priced` and `Quoted` give `rate` two
+different defaults, `Bond` needs no override, and the last parent's is taken.
 
 Rules:
-    UNIT-9, UNIT-13
+    UNIT-9
 
 Status:
     agreed
 */
-test one_default_written_two_ways_needs_no_override {
-    assert Bond(coupon: 0.5).rate == 1.0
+test inherited_defaults_are_not_compared {
+    assert Bond(coupon: 0.5).rate == 2.5
 }
 
 abstract struct Fast { speed: i64 = 2 }
@@ -24,15 +23,234 @@ abstract struct Slow { speed: i64 = 1 }
 struct Cruise : Fast, Slow { speed = 3 }
 
 /**
-Parents that give one field two defaults need an explicit child override:
-`Cruise` writes `speed = 3`, which its construction takes.
+The struct's own body is read after its parents, so `speed = 3` is the last
+default given and `Cruise` takes it.
 
 Rules:
-    UNIT-9, TYPE-4
+    UNIT-9
 
 Status:
     agreed
 */
-test conflicting_inherited_defaults_take_the_child_override {
+test the_child_override_is_the_last_default {
     assert Cruise().speed == 3
+}
+
+struct Plain : Fast, Slow {}
+struct Reversed : Slow, Fast {}
+
+/**
+Parents are read as the list writes them, so the last parent gives the default:
+reversing the list changes it.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test the_last_parent_gives_the_default {
+    assert Plain().speed == 1
+    assert Reversed().speed == 2
+}
+
+abstract struct Given { x: i64 = 1 }
+abstract struct Bare { x: i64 }
+abstract struct GivenAgain { x: i64 = 2 }
+struct GivenBare : Given, Bare {}
+struct BareGiven : Bare, Given {}
+struct RedeclaredBare : Given { x: i64 }
+struct TwoGivenBare : Given, GivenAgain, Bare {}
+struct RedeclaredTwice : Given, GivenAgain { x: i64 }
+
+/**
+A later parent that has no default for the field removes none.
+
+Rules:
+    UNIT-9, TYPE-5
+
+Status:
+    agreed
+*/
+test a_later_parent_without_a_default_removes_none {
+    assert GivenBare().x == 1
+}
+
+/**
+An earlier parent that has no default for the field gives none, and the later
+parent's is taken.
+
+Rules:
+    UNIT-9, TYPE-5
+
+Status:
+    agreed
+*/
+test an_earlier_parent_without_a_default_gives_none {
+    assert BareGiven().x == 1
+}
+
+/**
+The struct's own declaration of the field, with no default written, removes the
+parent's none.
+
+Rules:
+    UNIT-9, TYPE-5
+
+Status:
+    agreed
+*/
+test a_child_declaration_without_a_default_removes_none {
+    assert RedeclaredBare().x == 1
+}
+
+/**
+Of three parents the last that has a default gives it, though a parent without
+one follows.
+
+Rules:
+    UNIT-9, TYPE-5
+
+Status:
+    agreed
+*/
+test the_last_default_outlasts_a_bare_parent {
+    assert TwoGivenBare().x == 2
+}
+
+/**
+A redeclaration with no default keeps the default the last parent gave.
+
+Rules:
+    UNIT-9, TYPE-5
+
+Status:
+    agreed
+*/
+test a_bare_redeclaration_keeps_the_last_parent_default {
+    assert RedeclaredTwice().x == 2
+}
+
+abstract struct Root { d: i64 = 0 }
+abstract struct Left : Root { d = 1 }
+abstract struct Right : Root {}
+abstract struct RightThree : Root { d = 3 }
+abstract struct LeftRedeclared : Root { d: i64 = 1 }
+abstract struct Mid : Left {}
+struct LeftRight : Left, Right {}
+struct RightLeft : Right, Left {}
+struct LeftRightThree : Left, RightThree {}
+struct RightThreeLeft : RightThree, Left {}
+struct RedeclaredRight : LeftRedeclared, Right {}
+struct RightRedeclared : Right, LeftRedeclared {}
+struct MidRight : Mid, Right {}
+struct RightMid : Right, Mid {}
+
+/**
+A parent is read whole, with the default it constructs with: `Right` writes none
+and gives `Root`'s, which is read after `Left`'s.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test a_later_parent_gives_the_default_it_inherits {
+    assert LeftRight().d == 0
+}
+
+/**
+`Left`'s override is read after the default `Right` has from `Root`, so it is the
+last.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test an_override_read_after_an_inherited_default_wins {
+    assert RightLeft().d == 1
+}
+
+/**
+Two parents override one field of a shared ancestor, and the later one's
+override is taken.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test the_second_of_two_overrides_wins {
+    assert LeftRightThree().d == 3
+}
+
+/**
+With the two overriding parents listed the other way round, the other override
+is taken.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test the_second_of_two_overrides_wins_reversed {
+    assert RightThreeLeft().d == 1
+}
+
+/**
+A later parent's inherited default is read after an earlier parent's
+redeclaration with its own, and is taken.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test a_later_parent_outweighs_an_earlier_redeclaration {
+    assert RedeclaredRight().d == 0
+}
+
+/**
+A later parent that declares the field again with a default gives it.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test a_later_redeclaration_gives_the_default {
+    assert RightRedeclared().d == 1
+}
+
+/**
+`Mid` has `Left`'s default, and the later `Right` has `Root`'s, which is taken.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test a_grandparent_override_is_read_at_its_parent {
+    assert MidRight().d == 0
+}
+
+/**
+Read after `Right`, `Mid` gives the default it has from `Left`.
+
+Rules:
+    UNIT-9
+
+Status:
+    agreed
+*/
+test an_override_inherited_by_a_later_parent_wins {
+    assert RightMid().d == 1
 }

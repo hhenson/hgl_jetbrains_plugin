@@ -129,6 +129,30 @@ test delta_text_uses_property_iteration_order {
     assert convert<str>(entries) == "delta<dict<str, str>>(updated: {" + parts + "})"
 }
 
+/**
+The delta of a tuple with positions is written as its constructor: `updated`
+with a place for every position, null where it has no update, and each property
+that names no change left out. A collection's delta of tuples writes it as a
+member. `delta<tuple<>>` is `tuple<>` itself, written `()`.
+
+Rules:
+    FMT-5, TYPE-16, TYPE-18
+
+Status:
+    agreed
+*/
+test delta_tuple_constructor_text {
+    assert convert<str>(delta<tuple<f64, i64>>()) == "delta<tuple<f64, i64>>()"
+    assert convert<str>(delta<tuple<f64, i64>>(updated: (1.0, null), removed: {1,})) == "delta<tuple<f64, i64>>(updated: (1.0, null), removed: {1,})"
+    assert convert<str>(delta<tuple<f64, i64>>(removed: {0,})) == "delta<tuple<f64, i64>>(removed: {0,})"
+    assert convert<str>(delta<tuple<str>>(updated: ("a\"b",))) == "delta<tuple<str>>(updated: (\"a\\\"b\",))"
+    assert convert<str>(delta<tuple<i64?, i64>>(updated: (delta<i64?>(), null))) == "delta<tuple<i64?, i64>>(updated: (delta<i64?>(), null))"
+    assert convert<str>(delta<list<tuple<i64, i64>>>()) == "delta<list<tuple<i64, i64>>>()"
+    assert convert<str>(delta<list<tuple<i64, str>>>(updated: {0: (1, null)})) == "delta<list<tuple<i64, str>>>(updated: {0: delta<tuple<i64, str>>(updated: (1, null))})"
+    let empty: delta<tuple<>> = ()
+    assert convert<str>(empty) == "()"
+}
+
 fn delta_text_fixed_source(slot: i64, reading: i64) -> list<i64, 2> {
     when { return delta<list<i64, 2>>(updated: {slot: reading}) }
 }

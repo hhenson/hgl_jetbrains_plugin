@@ -1,0 +1,113 @@
+module conformance.language.rejected part tuple_arithmetic
+
+struct Lamp {
+    on: bool
+}
+
+impl const fn add_(lhs: Lamp?, rhs: Lamp?) -> Lamp? => lhs
+
+/**
+`/` of a tuple with an `i64` part rejects, since it gives an `f64`.
+
+Rules:
+    OPS-15
+
+Status:
+    agreed
+*/
+const fn tuple_quotient_of_integers(sizes: tuple<i64, i64>) -> tuple<i64, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return sizes / 2
+}
+
+/**
+`-` of a tuple with a `str` part rejects, since two `str` have none.
+
+Rules:
+    OPS-15
+
+Status:
+    agreed
+*/
+const fn tuple_difference_with_text(count: tuple<i64, str>) -> tuple<i64, str> {
+    # expect-error(operator, "operator.no_candidate")
+    return count - count
+}
+
+/**
+`*` of a tuple with a list part rejects.
+
+Rules:
+    OPS-15
+
+Status:
+    agreed
+*/
+const fn tuple_product_with_a_list(
+    held: tuple<i64, list<i64>>,
+) -> tuple<i64, list<i64>> {
+    # expect-error(operator, "operator.no_candidate")
+    return held * held
+}
+
+/**
+A part of type `T?` needs the operator of `T`: one declared for the `T?` alone
+does not serve.
+
+Rules:
+    OPS-15, GEN-16
+
+Status:
+    agreed
+*/
+const fn tuple_sum_with_an_operator_of_the_nullable(
+    lamps: tuple<i64, Lamp?>,
+) -> tuple<i64, Lamp?> {
+    # expect-error(operator, "operator.no_candidate")
+    return lamps + lamps
+}
+
+/**
+Two tuples of different types have no `+` part by part.
+
+Rules:
+    OPS-15
+
+Status:
+    agreed
+*/
+const fn tuple_sum_of_two_lengths(
+    two: tuple<i64, i64>,
+    three: tuple<i64, i64, i64>,
+) -> tuple<i64, i64> {
+    # expect-error(operator, "operator.no_candidate")
+    return two + three
+}
+
+/**
+`tuple<>` has no part to take another value, so it has no `*` with one.
+
+Rules:
+    OPS-15
+
+Status:
+    proposed
+*/
+const fn empty_tuple_with_another_value(none: tuple<>) -> tuple<> {
+    # expect-error(operator, "operator.no_candidate")
+    return none * 2
+}
+
+/**
+An operator of two tuples takes no option.
+
+Rules:
+    OPS-15
+
+Status:
+    proposed
+*/
+const fn tuple_quotient_with_an_option(price: tuple<f64, f64>) -> tuple<f64, f64> {
+    # expect-error(operator, "operator.no_candidate")
+    return price /{zero: .nan} price
+}

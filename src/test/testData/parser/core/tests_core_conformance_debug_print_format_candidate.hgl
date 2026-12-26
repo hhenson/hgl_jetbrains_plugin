@@ -69,3 +69,33 @@ test debug_print_format_candidate_does_not_affect_trigger_lines {
 
     assert eval on_beat(value: [1, 2, 3], beat: [_, true, true]) == [1, 2, 3]
 }
+
+/**
+A program's value candidate of `format`, more specific than core's and
+failing the run, does not change `debug_print` in value code: its value
+candidate calls the private function with the contract of `format`'s value
+candidate. The candidate is declared inside this test in its own module so
+TST-1 isolates it from the rest of `core_conformance`.
+
+Rules:
+    DBG-3, DBG-9, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test debug_print_format_candidate_does_not_affect_value_lines {
+    impl const fn format<...Ks>(
+        const fmt_str: str, args: ...i64{3}, kwargs: ...{Ks}) -> str {
+        let divisor: i64 = 0
+        return convert<str>(1 /{zero: .fail} divisor)
+    }
+
+    fn printed(value: i64) -> i64 {
+        when {
+            debug_print("value {} {} {}", value, value, value)
+            return value
+        }
+    }
+
+    assert eval printed(value: [1, 2]) == [1, 2]
+}

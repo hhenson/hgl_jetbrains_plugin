@@ -1,0 +1,121 @@
+module conformance.language.rejected part number_bytes_conversion
+
+/**
+Converting an `i64` to `bytes` requires the `size` configuration parameter:
+leaving it out leaves no matching candidate.
+
+Rules:
+    OPS-4, OPS-8
+
+Status:
+    agreed
+*/
+const fn bytes_from_int_without_size() -> bytes {
+    # expect-error(operator, "operator.no_candidate")
+    return convert<bytes>(258)
+}
+
+/**
+`order` is a configuration parameter written in braces only: giving it in
+parentheses rejects with `argument.unknown`.
+
+Rules:
+    OPS-8, FN-18
+
+Status:
+    agreed
+*/
+const fn int_from_bytes_order_in_parentheses(data: bytes) -> i64 {
+    # expect-error(name, "argument.unknown")
+    return convert<i64>(data, order: .little)
+}
+
+/**
+`signed` is a configuration parameter written in braces only: giving it in
+parentheses rejects with `argument.unknown`.
+
+Rules:
+    OPS-8, FN-18
+
+Status:
+    agreed
+*/
+const fn int_from_bytes_signed_in_parentheses(data: bytes) -> i64 {
+    # expect-error(name, "argument.unknown")
+    return convert<i64>(data, signed: true)
+}
+
+/**
+`order` on `i64` to `bytes` is written in braces only: giving it in
+parentheses beside `{size: 4}` rejects with `argument.unknown`.
+
+Rules:
+    OPS-8, FN-18
+
+Status:
+    agreed
+*/
+const fn bytes_from_int_order_in_parentheses(value: i64) -> bytes {
+    # expect-error(name, "argument.unknown")
+    return convert<bytes>{size: 4}(value, order: .little)
+}
+
+/**
+`signed` on `i64` to `bytes` is written in braces only: giving it in
+parentheses beside `{size: 4}` rejects with `argument.unknown`.
+
+Rules:
+    OPS-8, FN-18
+
+Status:
+    agreed
+*/
+const fn bytes_from_int_signed_in_parentheses(value: i64) -> bytes {
+    # expect-error(name, "argument.unknown")
+    return convert<bytes>{size: 4}(value, signed: true)
+}
+
+/**
+`size` is a configuration parameter and never takes a connection: passing a
+graph input rejects with `connection.as_constant`.
+
+Rules:
+    OPS-8, FN-18, EXPR-14
+
+Status:
+    agreed
+*/
+fn bytes_from_int_connection_size(count: i64, size: i64) -> bytes {
+    # expect-error(phase, "connection.as_constant")
+    return convert<bytes>{size: size, invalid: .fail}(count)
+}
+
+/**
+`order` is a configuration parameter and never takes a connection: passing a
+graph input rejects with `connection.as_constant`.
+
+Rules:
+    OPS-8, FN-18, EXPR-14
+
+Status:
+    agreed
+*/
+fn int_from_bytes_connection_order(data: bytes, order: ByteOrder) -> i64 {
+    # expect-error(phase, "connection.as_constant")
+    return convert<i64>{order: order, invalid: .fail}(data)
+}
+
+/**
+`signed` is a configuration parameter and never takes a connection: passing a
+graph input rejects with `connection.as_constant`.
+
+Rules:
+    OPS-8, FN-18, EXPR-14
+
+Status:
+    agreed
+*/
+fn int_from_bytes_connection_signed(data: bytes, signed: bool) -> i64 {
+    # expect-error(phase, "connection.as_constant")
+    return convert<i64>{signed: signed, invalid: .fail}(data)
+}

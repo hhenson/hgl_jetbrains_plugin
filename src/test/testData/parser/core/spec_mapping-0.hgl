@@ -43,6 +43,43 @@ native impl fn map<R, ...Ps, ...As, const key: str = "key">{
                                                    list<Ps[arg]>, list<strip_null(Ps[arg])>} }
           && !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg]>} }
 
+# Keyed, for a function that gives no result: a child for each key, and no
+# result of the map (MAP-10).
+native impl fn map<K, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+    keys: set<K>? = null,
+}(f: fn(...{Ps}), args: ...{As for f without key})
+    requires any arg in arg_keys(As) { As[arg] == dict<K, Ps[arg]> }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], dict<K, Ps[arg]>} }
+          && (!(key in arg_keys(Ps)) || Ps[key] == K)
+
+# The same, for a parameter of `T?` given a `T` or a dictionary of `T`.
+native impl fn map<K, ...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+    keys: set<K>? = null,
+}(f: fn(...{Ps}), args: ...{As for f without key})
+    requires any arg in arg_keys(As) { As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], dict<K, Ps[arg]>} }
+          && (!(key in arg_keys(Ps)) || Ps[key] == K)
+
+# By position, for a function that gives no result (MAP-10).
+native impl fn map<...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: fn(...{Ps}), args: ...{As for f without key})
+    requires any arg in arg_keys(As) { As[arg] == list<Ps[arg]> }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg]>} }
+
+# The same, for a parameter of `T?` given a `T` or a list of `T`.
+native impl fn map<...Ps, ...As, const key: str = "key">{
+    const join: Join = .inner,
+}(f: fn(...{Ps}), args: ...{As for f without key})
+    requires any arg in arg_keys(As) { As[arg] in {list<Ps[arg]>, list<strip_null(Ps[arg])>} }
+          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
+                                                   list<Ps[arg]>, list<strip_null(Ps[arg])>} }
+          && !each arg in arg_keys(As) { As[arg] in {Ps[arg], list<Ps[arg]>} }
+
 # By position, over lists of one fixed size: written in HGL. One call of
 # `f` for each position, each given a pack made from `f`'s own parameters.
 impl fn map<R, N, ...Ps, ...As, const key: str = "key">{
@@ -168,6 +205,12 @@ impl fn reduce<V, N, const associative: bool = associative(f)>(
     } else { tree_reduction_zero(zero) }
 }
 
+# A list of no positions has no member: its `zero`, where given (RED-2).
+impl fn reduce<V, N, const associative: bool = associative(f)>(
+    f: fn(V, V) -> V, items: list<V, N>, zero: V? = null) -> V
+    requires associative && N == 0
+=> tree_reduction_zero(zero)
+
 fn ordered_reduction_ready<L, R>(accumulated: L, member: R) -> bool {
     when valid([]) { return valid(accumulated) && valid(member) }
 }
@@ -205,20 +248,10 @@ impl fn reduce<L, R, N, const associative: bool = associative(f)>(
     return accumulated
 }
 
-fn nullable_reduction_member<V>(member: V, wake: signal) -> V? {
-    state was_valid: bool = false
-    inject out
-    when valid([]) {
-        let present = valid(member)
-        # The other input can wake a position for its first publication.
-        # A later tick of that input alone leaves the member idle.
-        if !valid(out) || present != was_valid || (present && modified(member)) {
-            was_valid = present
-            if valid(member) { return member }
-            return null
-        }
-    }
-}
+# The member, or null while it is not valid. `wake` is another input that can
+# wake the position for its first publication. Not exported: core's HGL has
+# its candidates, in hgl/core/mapping.hgl.
+operator nullable_reduction_member<V>(member: V, wake: signal) -> V?
 
 fn reduce_tree_nullable_pair<V>(f: fn(V?, V?) -> V?, left: V?, right: V?) -> V? {
     # The next pair waits for the preceding pair to publish, including null.

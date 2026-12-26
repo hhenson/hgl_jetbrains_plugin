@@ -258,3 +258,67 @@ fn identity_difference_rejects_a_struct_beside_its_abstract_struct(left: Identit
     # expect-error(operator, "operator.no_candidate")
     let combined = left -{invalid: .identity} right
 }
+
+/**
+Identity addition takes two operands of one type. The abstract struct that the
+place expects does not widen the struct on the left to it.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_with_a_result_type_rejects_a_struct_beside_its_abstract_struct(
+    left: IdentityFill, right: IdentityLot) -> IdentityLot {
+    # expect-error(operator, "operator.no_candidate")
+    return left +{invalid: .identity} right
+}
+
+/**
+Identity addition takes two operands of one type. The `atomic` that the place
+expects does not widen the `atomic` of a struct on the left to it.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_sum_with_a_result_type_rejects_an_atomic_beside_its_abstract_struct(
+    left: atomic<IdentityFill>, right: atomic<IdentityLot>) -> atomic<IdentityLot> {
+    # expect-error(operator, "operator.no_candidate")
+    return left +{invalid: .identity} right
+}
+
+/**
+Identity subtraction takes two operands of one type. The abstract struct that the
+place expects does not widen the struct on the left to it.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_difference_with_a_result_type_rejects_a_struct_beside_its_abstract_struct(
+    left: IdentityFill, right: IdentityLot) -> IdentityLot {
+    # expect-error(operator, "operator.no_candidate")
+    return left -{invalid: .identity} right
+}
+
+/**
+Identity subtraction takes two operands of one type. The `atomic` that the place
+expects does not widen the `atomic` of a struct on the left to it.
+
+Rules:
+    OPS-9, TADD-2
+
+Status:
+    agreed
+*/
+fn identity_difference_with_a_result_type_rejects_an_atomic_beside_its_abstract_struct(
+    left: atomic<IdentityFill>, right: atomic<IdentityLot>) -> atomic<IdentityLot> {
+    # expect-error(operator, "operator.no_candidate")
+    return left -{invalid: .identity} right
+}

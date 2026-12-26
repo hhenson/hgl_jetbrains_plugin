@@ -1,10 +1,12 @@
 const fn doubled(prices: list<f64>) -> list<f64> => map(mul_, prices, 2.0)
 
-const fn total(sizes: dict<str, i64>) -> i64 => reduce(add_, sizes, 0)
+const fn scaled(price: f64, factor: f64) -> f64 => price * factor
+
+const fn halved(prices: dict<str, f64>) -> dict<str, f64> => map(scaled, prices, 0.5)
 
 test in_value_code {
     assert doubled([1.0, 2.0]) == [2.0, 4.0]
-    assert total({"a": 1, "b": 2}) == 3
+    assert halved({"a": 3.0}) == {"a": 1.5}
     let left: list<i64> = [1, 2, 3]
     let right: list<i64> = [10, 20]
     assert map(add_, left, right) == [11, 22]       # the shorter (MAP-6)

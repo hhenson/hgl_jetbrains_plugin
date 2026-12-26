@@ -7,8 +7,8 @@ const fn _at_least_one(count: i64) -> result<i64, error> {
     return ok(count)
 }
 
-# The graph candidate of `format`, under a name no program declares, so
-# that core's bodies select it whatever candidates a program adds (CORE-11).
+# The graph candidate of `format` as a function. A function has no
+# candidates, so no program's `format` answers core's calls of it (CORE-11).
 fn _format_on_inputs<...As, ...Ks>{
     const require_valid: bool = true,
     const not_valid: str = "<not valid>",
@@ -34,8 +34,8 @@ fn _format_on_inputs<...As, ...Ks>{
     }
 }
 
-# The trigger candidate of `format`, under a name no program declares, so
-# that core's bodies select it whatever candidates a program adds (CORE-11).
+# The trigger candidate of `format` as a function. A function has no
+# candidates, so no program's `format` answers core's calls of it (CORE-11).
 fn _format_on_trigger<...As, ...Ks>{
     trigger: signal,
     const require_valid: bool = true,

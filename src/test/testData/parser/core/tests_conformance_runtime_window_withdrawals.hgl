@@ -1,0 +1,65 @@
+module conformance.runtime part window_withdrawals
+
+fn recent_bids(x: i64) -> rolling_window<i64, 2, 1> {
+    inject out
+    when {
+        if x == 0 { invalidate(out) } else { return x }
+    }
+}
+
+fn bids_held(w: rolling_window<i64, 2, 1>) -> list<i64> {
+    when all_valid(w) { return w }
+}
+
+fn bids_by_key(xs: dict<i64, i64>) -> list<i64> => bids_held(map(recent_bids, xs)[1])
+fn bids_by_position(xs: list<i64>) -> list<i64> => bids_held(map(recent_bids, xs)[0])
+
+/**
+The child clears its result on zero. Its first new price starts a fresh
+window, whether the child stays alive or its key leaves and returns.
+
+Rules:
+    END-4, TYPE-11, MAP-7
+
+Status:
+    agreed
+*/
+test a_cleared_mapped_window_forgets_the_price {
+    assert eval bids_by_key(xs: [{1: 10}, {1: 0}, {1: 30}]) == [[10], _, [30]]
+    assert eval bids_by_key(xs: [{1: 10}, {1: 20}, {1: 0}, {1: 0}, {1: 30}, {1: 40}, {1: 50}]) ==
+        [[10], [10, 20], _, _, [30], [30, 40], [40, 50]]
+    assert eval bids_by_key(xs: [{1: 10}, {:}, {1: 30}]) == [[10], _, [30]]
+    assert eval bids_by_position(xs: [[10], [0], [30]]) == [[10], _, [30]]
+}
+
+fn timed_bids(x: i64) -> rolling_window<i64, 2us, 0us> {
+    inject out
+    when {
+        if x == 0 { invalidate(out) } else { return x }
+    }
+}
+
+fn timed_bids_held(w: rolling_window<i64, 2us, 0us>) -> list<i64> {
+    when modified(w) {
+        if all_valid(w) { return w }
+        return []
+    }
+}
+
+fn timed_bids_by_key(xs: dict<i64, i64>) -> list<i64> => timed_bids_held(map(timed_bids, xs)[1])
+
+/**
+The price at 0us would leave at 3us. Clearing at 1us cancels that
+exit. The price at 2us leaves at 5us, leaving a valid empty window.
+
+Rules:
+    END-4, END-9, TYPE-11, MAP-7
+
+Status:
+    agreed
+*/
+test a_cleared_mapped_window_forgets_the_deadline {
+    assert eval timed_bids_by_key(xs: [{1: 10}, {1: 0}]) == [[10], _, _, _]
+    assert eval timed_bids_by_key(xs: [{1: 10}, {1: 0}, {1: 30}]) == [[10], _, [30], _, _, []]
+    assert eval timed_bids_by_key(xs: [{1: 10}, {:}, {1: 30}]) == [[10], _, [30], _, _, []]
+}

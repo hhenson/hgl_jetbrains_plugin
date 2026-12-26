@@ -520,7 +520,7 @@ class HglCompletionContributor : CompletionContributor() {
         private val CONSTRAINT_OPERAND_KEYWORDS = (TYPE_KEYWORDS - "unbounded") + listOf("strip_null", "true", "false", "null")
         private val CONSTRAINT_PREDICATES = setOf(
             "associative", "commutative", "has_fields", "fields", "field_type", "field_types",
-            "schemas", "arg_keys", "types", "type_at", "len", "type", "strip_null",
+            "schemas", "arg_keys", "types", "type_at", "type", "strip_null",
         )
     }
 }

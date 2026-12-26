@@ -1,0 +1,143 @@
+module conformance.runtime part capture_progress
+
+fn publish_before_dividing(const d: i64, const move_wake: bool) -> i64 {
+    inject scheduler, out
+    start {
+        schedule(scheduler, 1us, tag: "first")
+        schedule(scheduler, 3us, tag: "next")
+    }
+    when scheduled() {
+        if scheduler.is_scheduled {
+            if move_wake { schedule(scheduler, 4us, tag: "next") }
+            out = 6
+            out = 7
+            return 12 // d
+        }
+        return 8
+    }
+}
+
+fn describe_pass(x: i64, failure: error) -> str {
+    when valid([]) {
+        if modified(failure) {
+            if failure.code == "numeric.division_by_zero" && modified(x) && x == 7 {
+                return "7 and failure"
+            }
+            return "unexpected failure"
+        }
+        if modified(x) {
+            if valid(failure) && x == 8 { return "8 after failure" }
+            return convert<str>(x)
+        }
+        return "no change"
+    }
+}
+
+fn watch_pass(const d: i64, const move_wake: bool) -> str {
+    let c = capture(publish_before_dividing, d, move_wake)
+    return describe_pass(c.value, c.error)
+}
+
+/**
+A captured failure leaves both the last write and a pending wake in place.
+The first wake publishes 4 on success. On failure the reader gets 7 and
+the error together. Moving the second wake at 1us puts it at 5us.
+
+Rules:
+    ERR-7, ERR-8, TIME-7, CAP-4
+
+Status:
+    agreed
+*/
+test a_failed_pass_keeps_its_last_write_and_its_next_wake {
+    assert eval watch_pass(d: 3, move_wake: false) == [_, "4", _, "8"]
+    assert eval watch_pass(d: 0, move_wake: false) == [_, "7 and failure", _, "8 after failure"]
+    assert eval watch_pass(d: 0, move_wake: true) == [_, "7 and failure", _, _, _, "8 after failure"]
+}
+
+fn yield_then_divide(const at: datetime, const d: i64) -> rolling_window<i64, 2us, 0s> {
+    yield at: 7
+    let quotient = 12 // d
+}
+
+fn read_after_yield(items: rolling_window<i64, 2us, 0s>, failure: error) -> str {
+    when valid([]) {
+        if modified(items) {
+            let arrival: result<i64, error> = delta_value(items)
+            let leaving: result<i64, error> = removed_value(items)
+            if is_ok(arrival) && arrival.value == 7 && is_err(leaving) {
+                if modified(failure) && failure.code == "numeric.division_by_zero" {
+                    return "7 and failure"
+                }
+                if !valid(failure) { return "7" }
+            }
+            if is_ok(leaving) && leaving.value == 7 && is_err(arrival) && !modified(failure) {
+                if valid(failure) { return "exit after failure" }
+                return "exit"
+            }
+        }
+        return "unexpected change"
+    }
+}
+
+fn watch_yield(const at: datetime, const d: i64) -> str {
+    let c = capture(yield_then_divide, at, d)
+    return read_after_yield(c.value, c.error)
+}
+
+/**
+A source that fails on resuming has already published the value due.
+The window holds 7 through age 2us. Its exit one step later wakes the
+reader without another arrival or error. No other input can wake it.
+
+Rules:
+    SOURCE-3, ERR-7, ERR-8, TYPE-11, END-9
+
+Status:
+    agreed
+*/
+test an_arrival_before_a_captured_failure_still_leaves_by_age {
+    let t = @2026-01-05T09:30:00Z
+    assert eval{start: t} watch_yield(at: t + 1us, d: 3) == [_, "7", _, _, "exit"]
+    assert eval{start: t} watch_yield(at: t + 1us, d: 0) ==
+        [_, "7 and failure", _, _, "exit after failure"]
+}
+
+fn mark_source_stage(const at: datetime, const fail_at: i64) -> i64 {
+    state stage: i64 = 0
+    start { stage = 1 }
+    {
+        stage = 2
+        yield at: 7
+        stage = 3
+    }
+    stop { let quotient = 12 // (stage - fail_at) }
+}
+
+/**
+A source runs its stop hook even when its body never began.
+With no cycle it stops at stage 1. With the target at the exclusive
+end it stops suspended at stage 2. With one more cycle it reaches 3.
+
+Rules:
+    SOURCE-1, SOURCE-3, CRUN-1, CRUN-2, CRUN-6
+
+Status:
+    agreed
+*/
+test stop_runs_in_all_three_source_states {
+    let t = @2026-01-05T09:30:00Z
+    let due = t + 1us
+    assert eval{start: t, length: 0us} mark_source_stage(at: due, fail_at: 2) == []
+    assert raises("numeric.division_by_zero") {
+        eval{start: t, length: 0us} mark_source_stage(at: due, fail_at: 1)
+    }
+    assert eval{start: t, length: 1us} mark_source_stage(at: due, fail_at: 3) == []
+    assert raises("numeric.division_by_zero") {
+        eval{start: t, length: 1us} mark_source_stage(at: due, fail_at: 2)
+    }
+    assert eval{start: t, length: 2us} mark_source_stage(at: due, fail_at: 2) == [_, 7]
+    assert raises("numeric.division_by_zero") {
+        eval{start: t, length: 2us} mark_source_stage(at: due, fail_at: 3)
+    }
+}

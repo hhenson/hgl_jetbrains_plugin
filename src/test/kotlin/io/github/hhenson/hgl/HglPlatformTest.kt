@@ -735,6 +735,71 @@ class HglPlatformTest : HglEditorFixture() {
         assertEquals("key_sets.hgl", operator.containingFile.name)
     }
 
+    fun testCollectionLenHasAndRemoveResolveCompleteHighlightAndHaveNoErrors() {
+        // Without core sources, unresolved `len` is not highlighted as an intrinsic; neither are removed legacy names.
+        val unresolved = """
+            module unresolved
+            const fn check(limits: dict<str, i64>) -> i64 {
+                let n = len
+                let legacy = (key_set, elements, values, type_at, fields, has_fields, field_type)
+                return len(limits)
+            }
+        """.trimIndent()
+        myFixture.configureByText("unresolved.hgl", unresolved)
+        val unresolvedHighlights = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+        fun unresolvedColours(name: String, start: Int) = unresolvedHighlights
+            .filter { it.startOffset == start && it.endOffset == start + name.length }
+            .map { it.forcedTextAttributesKey }
+        assertFalse(HglColors.INTRINSIC in unresolvedColours("len", unresolved.indexOf("= len") + 2))
+        val bareCallColours = unresolvedColours("len", unresolved.indexOf("len(limits)"))
+        assertContainsElements(bareCallColours, HglColors.FUNCTION_CALL)
+        assertFalse(HglColors.INTRINSIC in bareCallColours)
+        for (name in listOf("key_set", "elements", "values", "type_at", "fields", "has_fields", "field_type")) {
+            assertFalse("$name should not get intrinsic colour", HglColors.INTRINSIC in unresolvedColours(name, unresolved.indexOf(name)))
+        }
+
+        // With pinned core sources, `len`, `has` (dict and set) and `remove` resolve, complete, highlight as
+        // core operators and report no errors.
+        myFixture.addFileToProject("core/core.hgl", java.io.File("src/test/testData/parser/core/hgl_core_core.hgl").readText())
+        myFixture.addFileToProject(
+            "core/collection_operations.hgl",
+            java.io.File("src/test/testData/parser/core/hgl_native_collection_operations.hgl").readText(),
+        )
+        val body = """
+            module collections
+            const fn check(var limits: dict<str, i64>, holidays: set<date>, day: date) -> bool {
+                let count = len(limits)
+                let present = has(limits, "bid")
+                let holiday = has(holidays, day)
+                remove(limits, "bid")
+                return count >= 0 && present && holiday
+            }
+        """.trimIndent()
+        myFixture.configureByText("collections.hgl", body)
+        val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
+        assertTrue("unexpected errors: $errors", errors.isEmpty())
+        val lenStart = body.indexOf("len(limits)")
+        val lenColours = myFixture.doHighlighting(HighlightSeverity.INFORMATION)
+            .filter { it.startOffset == lenStart && it.endOffset == lenStart + "len".length }
+            .map { it.forcedTextAttributesKey }
+        assertContainsElements(lenColours, HglColors.FUNCTION_CALL)
+        assertFalse(HglColors.INTRINSIC in lenColours)
+
+        for ((call, marked, fileName) in listOf(
+            Triple("len(limits)", "le<caret>n(limits)", "collection_operations.hgl"),
+            Triple("""has(limits, "bid")""", """ha<caret>s(limits, "bid")""", "core.hgl"),
+            Triple("has(holidays, day)", "ha<caret>s(holidays, day)", "core.hgl"),
+            Triple("""remove(limits, "bid")""", """re<caret>move(limits, "bid")""", "collection_operations.hgl"),
+        )) {
+            myFixture.configureByText("collections.hgl", body.replace(call, marked))
+            val target = resolveAtCaret().filterIsInstance<HglOperatorDecl>().single()
+            assertEquals(call, fileName, target.containingFile.name)
+        }
+
+        val completed = completionsInModule("const fn check(var limits: dict<str, i64>) {\n    <caret>\n}")
+        assertContainsElements(completed, "len", "has", "remove")
+    }
+
     fun testPreludeIntrinsicFallbackAppliesToUnqualifiedCalls() {
         myFixture.addFileToProject("other.hgl", "module other\nexport const fn identity(x: i64) -> i64 => x")
         val source = """

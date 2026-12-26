@@ -1,0 +1,93 @@
+module conformance.runtime part buffer_pool
+
+const BP_RUN_DEFAULT: BufferPool = make_buffer_pool()
+const BP_RUN_FEEDS: BufferPool = make_buffer_pool{
+    buffer_size: 65_536,
+    low_water_mark: 131_072,
+    high_water_mark: 262_144,
+}()
+const BP_RUN_OTHER: BufferPool = BP_RUN_FEEDS
+const BP_RUN_MINIMUM: BufferPool = make_buffer_pool{
+    buffer_size: 1,
+    low_water_mark: 0,
+    high_water_mark: 0,
+}()
+
+const fn bp_pool_non_negative(pool: BufferPool) -> bool =>
+    pool.used_bytes >= 0 && pool.kept_bytes >= 0
+
+const fn bp_both_pools_non_negative(first: BufferPool, second: BufferPool) -> bool =>
+    bp_pool_non_negative(first) && bp_pool_non_negative(second)
+
+fn bp_observe_injected_and_const(value: i64) -> bool {
+    inject buffer_pool
+    cache at_start: bool = false
+    start {
+        at_start = bp_both_pools_non_negative(buffer_pool, BP_RUN_FEEDS)
+    }
+    when {
+        let injected = buffer_pool
+        let named = BP_RUN_DEFAULT
+        return at_start
+            && bp_both_pools_non_negative(injected, BP_RUN_FEEDS)
+            && bp_pool_non_negative(named)
+    }
+}
+
+/**
+A node injects the run's own `buffer_pool`, reads its properties and a
+constant pool's properties, binds either to a `let`, and passes both pools
+to a `const fn`. Only non-negativity of `used_bytes` and `kept_bytes` is
+asserted, since exact counts depend on the host and run.
+
+Rules:
+    CAP-1, CAP-9, TIME-8, TIME-13
+
+Status:
+    agreed
+*/
+test injected_and_constant_buffer_pools_report_non_negative_counts {
+    assert eval bp_observe_injected_and_const(value: [1, _, 2]) == [true, _, true]
+}
+
+fn bp_observe_alias_pool(value: i64) -> bool {
+    when {
+        return bp_both_pools_non_negative(BP_RUN_FEEDS, BP_RUN_OTHER)
+    }
+}
+
+/**
+A constant pool given the name of another (`const BP_RUN_OTHER: BufferPool =
+BP_RUN_FEEDS`) refers to the same pool in each run; both names pass to a
+`const fn` and report non-negative counts.
+
+Rules:
+    CAP-9, TIME-13, UNIT-13
+
+Status:
+    agreed
+*/
+test alias_constant_pool_is_same_pool_as_original {
+    assert eval bp_observe_alias_pool(value: [1, _, 2]) == [true, _, true]
+}
+
+fn bp_observe_minimum_pool(value: i64) -> bool {
+    when {
+        return bp_pool_non_negative(BP_RUN_MINIMUM)
+    }
+}
+
+/**
+The inclusive minimum options (`buffer_size: 1`, `low_water_mark: 0`,
+`high_water_mark: 0`) construct a valid buffer pool whose properties are
+not below zero.
+
+Rules:
+    CAP-9, TIME-13
+
+Status:
+    agreed
+*/
+test minimum_valid_buffer_pool_options_report_non_negative_counts {
+    assert eval bp_observe_minimum_pool(value: [1]) == [true]
+}

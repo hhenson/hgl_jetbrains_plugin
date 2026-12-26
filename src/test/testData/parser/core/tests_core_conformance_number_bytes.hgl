@@ -1,0 +1,341 @@
+module core_conformance part number_bytes
+
+const fn encode_int_bytes(value: i64, size: i64, order: ByteOrder, signed: bool) -> bytes =>
+    convert<bytes>{size: size, order: order, signed: signed, invalid: .fail}(value)
+
+const fn decode_bytes_int(data: bytes, order: ByteOrder, signed: bool) -> i64 =>
+    convert<i64>{order: order, signed: signed, invalid: .fail}(data)
+
+const fn encode_int_outcome(value: i64, size: i64, order: ByteOrder, signed: bool) -> str {
+    let data = convert<bytes>{size: size, order: order, signed: signed}(value)
+    if is_err(data) {
+        return data.error.code + ": " + data.error.message
+    }
+    return "ok"
+}
+
+const fn decode_bytes_outcome(data: bytes, order: ByteOrder, signed: bool) -> str {
+    let number = convert<i64>{order: order, signed: signed}(data)
+    if is_err(number) {
+        return number.error.code + ": " + number.error.message
+    }
+    return "ok"
+}
+
+# Of the `available` octets that have come, `header` holds the first four, or
+# all of them where there are fewer.
+const fn frame_header_end(header: bytes, available: i64) -> i64? {
+    if available < 4 { return null }
+    let end = 4 + convert<i64>(header)
+    return if end <= available { end } else { null }
+}
+
+fn lifted_decode_bytes_int(data: bytes) -> i64 => convert<i64>{invalid: .fail}(data)
+fn lifted_encode_int_bytes(value: i64) -> bytes =>
+    convert<bytes>{size: 2, order: .little, invalid: .fail}(value)
+fn lifted_checked_encode_int_bytes(value: i64) -> result<bytes, error> =>
+    convert<bytes>{size: 1}(value)
+fn lifted_checked_decode_bytes_int(data: bytes) -> result<i64, error> =>
+    convert<i64>(data)
+
+const fn checked_int_tag(value: result<i64, error>) -> str {
+    if is_err(value) { return value.error.code }
+    return convert<str>(value.value)
+}
+
+fn lifted_checked_decode_tag(data: bytes) -> str =>
+    checked_int_tag(lifted_checked_decode_bytes_int(data))
+
+enum NumberBytesSide {
+    buy = 1,
+    sell = 2,
+}
+
+/**
+`convert` writes an `i64` into its octets in big or little order, reads
+those octets back, accepts `invalid` in braces or parentheses, and treats
+`bytes` as raw octets rather than decimal digits.
+
+Rules:
+    OPS-4, OPS-6, OPS-7, OPS-8
+
+Status:
+    agreed
+*/
+test integer_and_bytes_octets_and_defaults {
+    assert convert<bytes>{size: 4, invalid: .fail}(258) == convert<bytes>("\u{0}\u{0}\u{1}\u{2}")
+    assert convert<bytes>{size: 4, order: .big, invalid: .fail}(258) == convert<bytes>("\u{0}\u{0}\u{1}\u{2}")
+    assert convert<bytes>{size: 4, order: .little, invalid: .fail}(258) == convert<bytes>("\u{2}\u{1}\u{0}\u{0}")
+    assert convert<bytes>{size: 4}(258, invalid: .fail) == convert<bytes>("\u{0}\u{0}\u{1}\u{2}")
+
+    let decoded_default: i64 = convert<i64>(convert<bytes>("\u{0}\u{0}\u{1}\u{2}"))
+    assert decoded_default == 258
+    assert convert<i64>{order: .little}(convert<bytes>("\u{2}\u{1}\u{0}\u{0}"), invalid: .fail) == 258
+    assert convert<i64>{order: .little, invalid: .fail}(convert<bytes>("\u{2}\u{1}\u{0}\u{0}")) == 258
+
+    # Octets, not decimal digits.
+    assert convert<i64>(convert<bytes>("42"), invalid: .fail) == 13362
+    assert convert<i64>(convert<str>(convert<bytes>("42"), invalid: .fail), invalid: .fail) == 42
+}
+
+/**
+Every `size` from 1 to 8 converts there and back in both byte orders,
+signed and unsigned, at both ends of each range, including the lowest
+`i64` in 8 octets signed and -1 in 1 octet signed.
+
+Rules:
+    OPS-6, OPS-8
+
+Status:
+    agreed
+*/
+test integer_and_bytes_there_and_back_for_every_size {
+    var half_top: i64 = 64
+    for size in [1, 2, 3, 4, 5, 6, 7, 8] {
+        let signed_max: i64 = half_top - 1 + half_top
+        let signed_min: i64 = -signed_max - 1
+        for order in [ByteOrder.big, ByteOrder.little] {
+            for value in [0, 1, half_top, signed_max] {
+                assert decode_bytes_int(encode_int_bytes(value, size, order, false), order, false) == value
+                assert decode_bytes_int(encode_int_bytes(value, size, order, true), order, true) == value
+            }
+            for value in [-1, -half_top, signed_min] {
+                assert decode_bytes_int(encode_int_bytes(value, size, order, true), order, true) == value
+            }
+            if size < 8 {
+                let unsigned_max: i64 = signed_max + signed_max + 1
+                for value in [signed_max + 1, unsigned_max] {
+                    assert decode_bytes_int(encode_int_bytes(value, size, order, false), order, false) == value
+                }
+            }
+        }
+        if size < 8 { half_top = half_top * 256 }
+    }
+
+    # -1 in 1 octet signed is the single octet 255.
+    let neg_one_byte = encode_int_bytes(-1, 1, .big, true)
+    assert neg_one_byte == encode_int_bytes(255, 1, .big, false)
+    assert decode_bytes_int(neg_one_byte, .big, false) == 255
+    assert decode_bytes_int(neg_one_byte, .little, true) == -1
+}
+
+/**
+Too few octets do not fail: three octets convert to the number they hold,
+so a caller reading a fixed-width header checks the length first.
+
+Rules:
+    OPS-6, OPS-7
+
+Status:
+    agreed
+*/
+test three_octets_hold_their_number_and_header_checks_length {
+    assert decode_bytes_int(convert<bytes>("\u{0}\u{1}\u{2}"), .big, false) == 258
+    assert decode_bytes_int(convert<bytes>("\u{2}\u{1}\u{0}"), .little, false) == 258
+    let header = encode_int_bytes(3, 4, .big, false)
+    assert frame_header_end(convert<bytes>(""), 0) == null
+    assert frame_header_end(convert<bytes>("\u{0}\u{0}\u{3}"), 3) == null
+    assert frame_header_end(header, 4) == null
+    assert frame_header_end(header, 7) == 7
+}
+
+/**
+`bytes` joined from several pieces, with cuts inside the number and with
+empty pieces, convert identically in both orders, signed and unsigned; a
+multi-block value longer than 8 octets fails with its total octet count.
+
+Rules:
+    OPS-1, OPS-6, OPS-7, OPS-8
+
+Status:
+    agreed
+*/
+test bytes_in_several_pieces_with_cut_inside_number {
+    let split_big = convert<bytes>("\u{0}\u{0}") + convert<bytes>("\u{1}\u{2}")
+    assert decode_bytes_int(split_big, .big, false) == 258
+
+    let split_little = convert<bytes>("\u{2}") + convert<bytes>("\u{1}\u{0}") + convert<bytes>("\u{0}")
+    assert decode_bytes_int(split_little, .little, false) == 258
+
+    let with_empties =
+        convert<bytes>("") + convert<bytes>("\u{0}\u{1}") + convert<bytes>("") + convert<bytes>("\u{2}") + convert<bytes>("")
+    assert decode_bytes_int(with_empties, .big, false) == 258
+
+    # 8-octet value 0x0102030405060708 = 72623859790382856 split 2 + 3 + 3.
+    let sample: i64 = 72623859790382856
+    let sample_big =
+        encode_int_bytes(258, 2, .big, false) +
+        encode_int_bytes(197637, 3, .big, false) +
+        encode_int_bytes(395016, 3, .big, false)
+    assert decode_bytes_int(sample_big, .big, false) == sample
+
+    let sample_little =
+        encode_int_bytes(395016, 3, .little, false) +
+        encode_int_bytes(197637, 3, .little, false) +
+        encode_int_bytes(258, 2, .little, false)
+    assert decode_bytes_int(sample_little, .little, false) == sample
+
+    # 8-octet lowest i64 and -1 assembled across pieces via `+=`.
+    let low: i64 = -9223372036854775807 - 1
+    var low_big = encode_int_bytes(128, 1, .big, false)
+    low_big += encode_int_bytes(0, 3, .big, false)
+    low_big += encode_int_bytes(0, 4, .big, false)
+    assert decode_bytes_int(low_big, .big, true) == low
+    assert is_err(convert<i64>(low_big))
+
+    var low_little = encode_int_bytes(0, 4, .little, false)
+    low_little += encode_int_bytes(0, 3, .little, false)
+    low_little += encode_int_bytes(128, 1, .little, false)
+    assert decode_bytes_int(low_little, .little, true) == low
+    assert is_err(convert<i64>{order: .little}(low_little))
+
+    var neg_one = encode_int_bytes(-1, 3, .big, true)
+    neg_one += encode_int_bytes(-1, 5, .big, true)
+    assert decode_bytes_int(neg_one, .big, true) == -1
+    assert decode_bytes_int(neg_one, .little, true) == -1
+
+    # Multi-block bytes exceeding 8 octets fails with total count.
+    let long_multi = convert<bytes>("a" * 600) + convert<bytes>("b" * 600)
+    assert decode_bytes_outcome(long_multi, .big, false) ==
+        "convert.invalid: an `i64` is read from 1 to 8 octets, and these bytes hold 1200"
+    assert raises("convert.invalid") { decode_bytes_int(long_multi, .big, false) }
+}
+
+/**
+Every failure of `bytes` to `i64` and `i64` to `bytes` yields an Err with
+code `convert.invalid` and a message naming what is wrong under
+`.error`, becomes null where a nullable is expected, and escapes with
+`convert.invalid` under `.fail`.
+
+Rules:
+    OPS-7, OPS-8
+
+Status:
+    agreed
+*/
+test integer_and_bytes_failures_in_both_policies {
+    let low: i64 = -9223372036854775807 - 1
+    let high: i64 = 9223372036854775807
+
+    # 0 octets and >8 octets.
+    assert decode_bytes_outcome(convert<bytes>(""), .big, false) ==
+        "convert.invalid: an `i64` is read from 1 to 8 octets, and these bytes hold 0"
+    assert decode_bytes_outcome(convert<bytes>("123456789"), .big, false) ==
+        "convert.invalid: an `i64` is read from 1 to 8 octets, and these bytes hold 9"
+    assert raises("convert.invalid") { decode_bytes_int(convert<bytes>(""), .big, false) }
+    assert raises("convert.invalid") { decode_bytes_int(convert<bytes>("123456789"), .little, true) }
+
+    # 8 octets unsigned with top bit set.
+    let top_bit_big = encode_int_bytes(low, 8, .big, true)
+    let top_bit_little = encode_int_bytes(low, 8, .little, true)
+    let all_ones = encode_int_bytes(-1, 8, .big, true)
+    assert decode_bytes_outcome(top_bit_big, .big, false) ==
+        "convert.invalid: the number in these 8 octets is outside `i64`"
+    assert decode_bytes_outcome(top_bit_little, .little, false) ==
+        "convert.invalid: the number in these 8 octets is outside `i64`"
+    assert decode_bytes_outcome(all_ones, .big, false) ==
+        "convert.invalid: the number in these 8 octets is outside `i64`"
+    assert raises("convert.invalid") { decode_bytes_int(top_bit_big, .big, false) }
+    assert raises("convert.invalid") { decode_bytes_int(top_bit_little, .little, false) }
+    assert raises("convert.invalid") { decode_bytes_int(all_ones, .big, false) }
+
+    # `size` outside 1 to 8.
+    assert encode_int_outcome(258, 0, .big, false) ==
+        "convert.invalid: `size` is 0, and a number is written in 1 to 8 octets"
+    assert encode_int_outcome(258, -1, .big, true) ==
+        "convert.invalid: `size` is -1, and a number is written in 1 to 8 octets"
+    assert encode_int_outcome(258, 9, .little, false) ==
+        "convert.invalid: `size` is 9, and a number is written in 1 to 8 octets"
+    assert encode_int_outcome(0, high, .big, false) ==
+        "convert.invalid: `size` is 9223372036854775807, and a number is written in 1 to 8 octets"
+    assert raises("convert.invalid") { encode_int_bytes(258, 0, .big, false) }
+    assert raises("convert.invalid") { encode_int_bytes(258, -1, .big, true) }
+    assert raises("convert.invalid") { encode_int_bytes(258, 9, .little, false) }
+
+    # Negative number without `signed`.
+    assert encode_int_outcome(-1, 1, .big, false) ==
+        "convert.invalid: -1 is below zero, which takes `signed: true`"
+    assert encode_int_outcome(low, 8, .little, false) ==
+        "convert.invalid: -9223372036854775808 is below zero, which takes `signed: true`"
+    assert raises("convert.invalid") { encode_int_bytes(-1, 1, .big, false) }
+    assert raises("convert.invalid") { encode_int_bytes(low, 8, .little, false) }
+
+    # Out of range for `size`, unsigned and signed.
+    assert encode_int_outcome(256, 1, .big, false) ==
+        "convert.invalid: 256 does not fit in a `size` of 1"
+    assert encode_int_outcome(65536, 2, .little, false) ==
+        "convert.invalid: 65536 does not fit in a `size` of 2"
+    assert encode_int_outcome(128, 1, .big, true) ==
+        "convert.invalid: 128 does not fit in a `size` of 1, signed"
+    assert encode_int_outcome(-129, 1, .little, true) ==
+        "convert.invalid: -129 does not fit in a `size` of 1, signed"
+    assert raises("convert.invalid") { encode_int_bytes(256, 1, .big, false) }
+    assert raises("convert.invalid") { encode_int_bytes(128, 1, .big, true) }
+    assert raises("convert.invalid") { encode_int_bytes(-129, 1, .little, true) }
+
+    # Nullable expectation turns a failure into null.
+    let no_int: i64? = convert<i64>(convert<bytes>(""))
+    let no_bytes: bytes? = convert<bytes>{size: 1}(256)
+    assert no_int == null && no_bytes == null
+}
+
+/**
+Lifted `i64` and `bytes` conversions tick with their input, publish
+ordinary `result` values under `.error`, and escape with `convert.invalid`
+under `.fail`.
+
+Rules:
+    OPS-6, OPS-7, OPS-8, FN-6
+
+Status:
+    agreed
+*/
+test lifted_integer_and_bytes_conversions {
+    let seven = encode_int_bytes(7, 2, .big, false)
+    let nine = encode_int_bytes(9, 1, .big, false)
+    let empty = convert<bytes>("")
+    assert eval lifted_decode_bytes_int(data: [seven, _, nine]) == [7, _, 9]
+    assert eval lifted_encode_int_bytes(value: [258]) == [convert<bytes>("\u{2}\u{1}")]
+    let expected_five: result<bytes, error> = ok(convert<bytes>("\u{5}"))
+    assert eval lifted_checked_encode_int_bytes(value: [5]) == [expected_five]
+    assert eval lifted_checked_decode_tag(data: [seven, _, empty, nine]) ==
+        ["7", _, "convert.invalid", "9"]
+    assert raises("convert.invalid") { eval lifted_decode_bytes_int(data: [seven, empty]) }
+}
+
+/**
+`ByteOrder` converts to its member names and numbers, and existing
+`convert` candidates continue to bind beside the new `i64` and `bytes`
+candidates.
+
+Rules:
+    TYPE-7, OPS-4, OPS-6
+
+Status:
+    agreed
+*/
+test byte_order_and_existing_conversions_bind {
+    assert convert<str>(ByteOrder.big) == "big" && convert<str>(ByteOrder.little) == "little"
+    assert convert<i64>(ByteOrder.big) == 0 && convert<i64>(ByteOrder.little) == 1
+    assert convert<str>(NumberBytesSide.sell) == "sell" && convert<i64>(NumberBytesSide.sell) == 2
+    assert convert<str>(258) == "258"
+    assert convert<str>(convert<bytes>("b"), invalid: .fail) == "b"
+    assert convert<f64>(3) == 3.0
+}
+
+/**
+`ByteOrder` converts from its member numbers and rejects unknown numbers
+under the proposed OPS-7 integer-to-enum failure profile.
+
+Rules:
+    TYPE-7, OPS-4, OPS-6, OPS-7, OPS-8
+
+Status:
+    proposed
+*/
+test byte_order_enum_numbers_use_conversion_policy {
+    assert convert<ByteOrder>(0, invalid: .fail) == .big
+    assert convert<ByteOrder>(1, invalid: .fail) == .little
+    assert is_err(convert<ByteOrder>(2))
+    assert raises("convert.invalid") { convert<ByteOrder>(2, invalid: .fail) }
+}

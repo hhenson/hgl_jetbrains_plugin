@@ -1,0 +1,210 @@
+module core_conformance part bytes_in_blocks
+
+const JOINED_PING_BYTES: bytes = convert<bytes>("PI") + convert<bytes>("NG")
+const JOINED_LARGE_BYTES: bytes = convert<bytes>("a" * 600) + convert<bytes>("b" * 600)
+const JOINED_CONST_IS_CONTIGUOUS: bool =
+    (JOINED_LARGE_BYTES + convert<bytes>("c" * 600)).is_contiguous
+
+fn bytes_is_contiguous_lifted(data: bytes) -> bool => data.is_contiguous
+
+fn accumulate_bytes_state(piece: bytes) -> tuple<bytes, bytes> {
+    state held: bytes = convert<bytes>("")
+    when {
+        let before = held
+        held += piece
+        return (before, held)
+    }
+}
+
+fn double_bytes_state(trigger: bool) -> bytes {
+    state held: bytes = convert<bytes>("ab")
+    when {
+        held += held
+        return held
+    }
+}
+
+/**
+`contiguous` of an empty `bytes`, of one piece, and of three pieces joined
+equals its argument, and each result has `is_contiguous` true.
+
+Rules:
+    OPS-16, TYPE-24
+
+Status:
+    agreed
+*/
+test contiguous_returns_equal_octets_in_one_block {
+    let empty = convert<bytes>("")
+    let flat_empty = contiguous(empty)
+    assert flat_empty == empty
+    assert flat_empty.is_contiguous
+
+    let single = convert<bytes>("PING")
+    let flat_single = contiguous(single)
+    assert flat_single == single
+    assert flat_single.is_contiguous
+
+    let three_short = convert<bytes>("head-") + convert<bytes>("mid-") + convert<bytes>("tail")
+    let flat_short = contiguous(three_short)
+    assert flat_short == three_short
+    assert flat_short == convert<bytes>("head-mid-tail")
+    assert flat_short.is_contiguous
+
+    let part_a = convert<bytes>("a" * 600)
+    let part_b = convert<bytes>("b" * 600)
+    let part_c = convert<bytes>("c" * 600)
+    let three_large = part_a + part_b + part_c
+    let flat_large = contiguous(three_large)
+    assert flat_large == three_large
+    assert flat_large == convert<bytes>("a" * 600 + "b" * 600 + "c" * 600)
+    assert flat_large.is_contiguous
+}
+
+/**
+`is_contiguous` is true of `convert<bytes>("")` and of a constant made with
+`+`, whether read by dot or by `getattr_`.
+
+Rules:
+    IDX-9, TYPE-24
+
+Status:
+    agreed
+*/
+test is_contiguous_holds_for_empty_and_constant_bytes {
+    assert convert<bytes>("").is_contiguous
+    assert getattr_(convert<bytes>(""), "is_contiguous")
+    assert JOINED_PING_BYTES == convert<bytes>("PING")
+    assert JOINED_PING_BYTES.is_contiguous
+    assert getattr_(JOINED_PING_BYTES, "is_contiguous")
+    assert JOINED_LARGE_BYTES.is_contiguous
+    assert JOINED_CONST_IS_CONTIGUOUS
+}
+
+/**
+Reading `is_contiguous` of a `bytes` connection lifts the value candidate
+and ticks each time the input ticks, including repeated equal values.
+
+Rules:
+    IDX-9, IDX-6, TYPE-24, FN-6
+
+Status:
+    agreed
+*/
+test lifted_is_contiguous_ticks_with_input {
+    let empty = convert<bytes>("")
+    let single = contiguous(convert<bytes>("PI") + convert<bytes>("NG"))
+    assert eval bytes_is_contiguous_lifted(data: [_, empty, _, single, single]) ==
+        [_, true, _, true, true]
+}
+
+/**
+`+=` grows a `bytes` `var`, keeps a value taken before unchanged, and
+supports `data += data`.
+
+Rules:
+    ASG-6, TYPE-1, EXPR-18
+
+Status:
+    agreed
+*/
+test bytes_compound_assignment_grows_var_and_preserves_snapshots {
+    var data = convert<bytes>("PI")
+    let first = data
+    data += convert<bytes>("NG")
+    assert data == convert<bytes>("PING")
+    assert first == convert<bytes>("PI")
+
+    let second = data
+    data += data
+    assert data == convert<bytes>("PINGPING")
+    assert second == convert<bytes>("PING")
+
+    var large = convert<bytes>("a" * 600)
+    let before_large = large
+    large += convert<bytes>("b" * 600)
+    large += convert<bytes>("c" * 600)
+    assert large == convert<bytes>("a" * 600 + "b" * 600 + "c" * 600)
+    assert before_large == convert<bytes>("a" * 600)
+
+    let before_double = large
+    large += large
+    assert large == before_double + before_double
+    assert before_double == convert<bytes>("a" * 600 + "b" * 600 + "c" * 600)
+}
+
+/**
+`+=` grows a `bytes` `state` across cycles, leaves a value taken before it
+unchanged, and supports `state += state`.
+
+Rules:
+    ASG-6, TYPE-1, EXPR-18
+
+Status:
+    agreed
+*/
+test bytes_compound_assignment_grows_state_and_preserves_snapshots {
+    let empty = convert<bytes>("")
+    let pi = convert<bytes>("PI")
+    let ng = convert<bytes>("NG")
+    let bang = convert<bytes>("!")
+    let ping = convert<bytes>("PING")
+    let ping_bang = convert<bytes>("PING!")
+    assert eval accumulate_bytes_state(piece: [pi, _, ng, bang]) ==
+        [(empty, pi), _, (pi, ping), (ping, ping_bang)]
+    assert eval double_bytes_state(trigger: [true, _, true]) ==
+        [convert<bytes>("abab"), _, convert<bytes>("abababab")]
+}
+
+/**
+Equality, ordering, dictionary keys and set membership compare `bytes` by
+their octets alone, regardless of where pieces were joined.
+
+Rules:
+    OPS-2, TYPE-1, TYPE-24
+
+Status:
+    agreed
+*/
+test multi_piece_bytes_compare_and_hash_by_octets_alone {
+    let combined = convert<bytes>("a" * 600 + "b" * 600 + "c" * 600)
+    let cut_left = convert<bytes>("a" * 600) + convert<bytes>("b" * 600 + "c" * 600)
+    let cut_right = convert<bytes>("a" * 600 + "b" * 600) + convert<bytes>("c" * 600)
+    var grown = convert<bytes>("")
+    grown += convert<bytes>("a" * 600)
+    grown += convert<bytes>("b" * 600)
+    grown += convert<bytes>("c" * 600)
+
+    assert cut_left == combined && cut_right == combined && grown == combined
+    assert cut_left == cut_right && cut_right == grown
+    assert !(cut_left != cut_right)
+    assert !(cut_left < cut_right) && !(cut_right < cut_left)
+    assert cut_left <= cut_right && cut_right >= cut_left
+    assert (cut_left <=> cut_right) == .equivalent
+
+    let shorter = convert<bytes>("a" * 600) + convert<bytes>("b" * 599)
+    assert shorter < cut_left && cut_right > shorter
+    assert (shorter <=> grown) == .less
+
+    let low_split = convert<bytes>("a" * 600) + convert<bytes>("\u{7f}" + "z" * 600)
+    let high_split = convert<bytes>("a" * 600 + "\u{80}") + convert<bytes>("a" * 600)
+    assert low_split < high_split && high_split > low_split
+    assert !(high_split < low_split)
+    assert (low_split <=> high_split) == .less
+
+    var table: dict<bytes, i64> = {cut_left: 1}
+    assert table[cut_right] == 1
+    assert table[grown] == 1
+    assert table[combined] == 1
+    table[cut_right] = 2
+    assert table[cut_left] == 2
+    let expected_table: dict<bytes, i64> = {combined: 2}
+    assert table == expected_table
+
+    let joined_set: set<bytes> = {cut_left, cut_right, grown}
+    let combined_set: set<bytes> = {combined,}
+    assert joined_set == combined_set
+    let pair_a: set<bytes> = {cut_left, low_split}
+    let pair_b: set<bytes> = {grown, contiguous(low_split)}
+    assert pair_a == pair_b
+}

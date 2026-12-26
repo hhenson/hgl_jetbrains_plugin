@@ -563,6 +563,37 @@ test keyed_map_starts_a_downstream_child_before_the_first_tick {
     ], pulse: [1, 2, 3, 4, 5]) == [-1, 2, _, -1, 2]
 }
 
+fn count_pair_visits(bid: i64, ask: i64, pulse: i64) -> i64 {
+    state visits: i64 = 0
+    when modified(pulse) && valid([]) {
+        visits += 1
+        if valid(bid) && valid(ask) { return visits }
+        return -visits
+    }
+}
+
+fn visit_joined_result(bids: dict<i64, i64>, asks: dict<i64, i64>, pulse: i64) -> i64 =>
+    map{join: .inner}(count_pair_visits, map(publish_positive_member, bids), asks, pulse)[1]
+
+/**
+Under `.inner` a key that both dictionaries hold has a child, though one of its
+entries has no value. A negative count marks a visit with an invalid input. The
+child keeps its count as the bid arrives and is cleared, stops when the key
+leaves the asks, and starts afresh when the key returns.
+
+Rules:
+    MAP-5, MAP-7, MAP-8, MAP-10
+
+Status:
+    agreed
+*/
+test keyed_map_joins_a_key_whose_entry_has_no_value {
+    assert eval visit_joined_result(
+        bids: [{1: 0}, {1: 7}, {1: -1}, _, _],
+        asks: [{1: 5}, _, _, delta<dict<i64, i64>>(removed: {1,}), {1: 6}],
+        pulse: [1, 2, 3, 4, 5]) == [-1, 2, -3, _, -1]
+}
+
 fn delayed_map_window(member: i64) -> rolling_window<i64, 3> {
     when { if member != 0 { return member } }
 }
@@ -797,6 +828,8 @@ fn shelf(member: i64) -> dict<str, i64> {
 
 fn shelves(items: dict<i64, i64>) -> dict<i64, dict<str, i64>> => map(shelf, items)
 
+fn shelf_keys(items: dict<i64, i64>) -> set<i64> => keys(shelves(items))
+
 /**
 An empty dictionary publication is a valid mapped entry.
 
@@ -818,7 +851,7 @@ While its only child has no value the parent is invalid and gives no
 delta. The key stays, and the empty dictionary makes the entry valid.
 
 Rules:
-    MAP-10, TIME-7, TIME-9, END-4
+    MAP-10, SET-1, TIME-7, TIME-9, END-4
 
 Status:
     agreed
@@ -829,6 +862,7 @@ test keyed_map_republishes_an_empty_child_dictionary {
         _,
         delta<dict<i64, dict<str, i64>>>(updated: {5: delta<dict<str, i64>>(updated: {:})}),
     ]
+    assert eval shelf_keys(items: [{5: 0}, {5: -1}, {5: 0}]) == [{5,}, _, _]
 }
 
 fn echo_member(member: i64) -> i64 => member
@@ -861,6 +895,87 @@ test keyed_map_withdraws_a_pass_through_entry {
         {1: 5, 2: 6}, delta<dict<i64, i64>>(removed: {2,}),
         delta<dict<i64, i64>>(updated: {2: 8}),
     ]) == [{1, 2}, _, _]
+}
+
+fn pick_mapped_ref(first: bool, ref a: f64, ref b: f64) -> ref f64 {
+    when {
+        if first { return a }
+        return b
+    }
+}
+
+fn mapped_ref_by_key(key: str, n: i64, a: f64, b: f64) -> f64 =>
+    pick_mapped_ref(key == "a", a, b)
+
+fn mapped_ref_by_value(n: i64, a: f64, b: f64) -> f64 =>
+    pick_mapped_ref(n > 0, a, b)
+
+fn map_ref_by_key(ks: dict<str, i64>, a: f64, b: f64) -> dict<str, f64> =>
+    map(mapped_ref_by_key, ks, a, b)
+
+fn map_ref_by_value(ks: dict<str, i64>, a: f64, b: f64) -> dict<str, f64> =>
+    map(mapped_ref_by_value, ks, a, b)
+
+/**
+A child that returns a reference publishes its key whenever the designated
+endpoint publishes.
+
+Key `"a"` designates `a` while keys `"x"` and `"y"` both designate `b`.
+When `a` ticks only `"a"` appears in `updated`; when `b` ticks both `"x"`
+and `"y"` appear in `updated`, though none of the children run in those
+cycles.
+
+Rules:
+    MAP-10, END-10, FN-7, FN-16
+
+Status:
+    agreed
+*/
+test keyed_map_ticks_each_key_with_its_designated_reference {
+    assert eval map_ref_by_key(
+        ks: [{"a": 1, "x": 1, "y": 1}],
+        a: [10.0, 11.0],
+        b: [20.0, _, 21.0],
+    ) == [
+        {"a": 10.0, "x": 20.0, "y": 20.0},
+        delta<dict<str, f64>>(updated: {"a": 11.0}),
+        delta<dict<str, f64>>(updated: {"x": 21.0, "y": 21.0}),
+    ]
+}
+
+/**
+A child that changes its designated reference updates or removes its key to
+match the new endpoint.
+
+In cycle 1 key `"x"` switches to `a`, which holds `10.0`, so `"x"` is
+published even though `a` did not tick. In cycle 2 key `"a"` switches to
+`b`, which holds nothing, so `"a"` is removed until `b` first publishes in
+cycle 3. In cycle 4 `"x"` repeats its designation of `a` and publishes
+nothing.
+
+Rules:
+    MAP-10, END-10, FN-7, FN-16
+
+Status:
+    agreed
+*/
+test keyed_map_follows_a_child_reference_designation {
+    assert eval map_ref_by_value(
+        ks: [
+            {"a": 1, "x": 0},
+            delta<dict<str, i64>>(updated: {"x": 1}),
+            delta<dict<str, i64>>(updated: {"a": 0}),
+            _,
+            delta<dict<str, i64>>(updated: {"x": 2}),
+        ],
+        a: [10.0],
+        b: [_, _, _, 20.0],
+    ) == [
+        {"a": 10.0},
+        delta<dict<str, f64>>(updated: {"x": 10.0}),
+        delta<dict<str, f64>>(removed: {"a",}),
+        delta<dict<str, f64>>(updated: {"a": 20.0}),
+    ]
 }
 
 fn join_label(key: i64, first: i64, second: str, third: bool) -> i64 => key
@@ -1106,6 +1221,29 @@ fn observe_reduction_validity(value: i64, tick: i64) -> bool {
 
 fn fixed_sparse_tree_validity(items: list<i64, 3>, tick: i64) -> bool =>
     observe_reduction_validity(fixed_sparse_tree(items), tick)
+
+fn no_position_tree(items: list<i64, 0>, zero: i64) -> i64 => reduce(add_, items, zero)
+
+fn no_position_tree_validity(items: list<i64, 0>, tick: i64) -> bool =>
+    observe_reduction_validity(reduce(add_, items), tick)
+
+/**
+The tree form over a list of no positions gives its `zero`, and has no valid
+value without one.
+
+The list never ticks: the result follows `zero` alone.
+
+Rules:
+    RED-2, RED-3
+
+Status:
+    agreed
+*/
+test tree_of_no_positions_is_its_zero {
+    assert eval no_position_tree(items: [_, _, _], zero: [4, _, 6]) == [4, _, 6]
+    assert eval no_position_tree(items: [_, _], zero: [_, 5]) == [_, 5]
+    assert eval no_position_tree_validity(items: [_, _], tick: [1, 2]) == [false, false]
+}
 
 /**
 Fixed-size reductions skip invalid positions and recompute when a member is withdrawn.

@@ -270,3 +270,42 @@ test a_cleared_position_still_receives_a_whole_input {
         [1], [1, null], delta<list<i64?>>(removed: {1,}), _, [2, 3], [4], [4, null],
     ], pulse: [10, 11, 12, 13, 14, 15, 16]) == [_, -11, 0, 0, 17, _, -16]
 }
+
+# Zero publishes nothing, and a number below zero invalidates the result.
+fn publish_positive(x: i64) -> i64 {
+    inject out
+    when {
+        if x < 0 { invalidate(out) }
+        if x > 0 { return x }
+    }
+}
+
+fn positives(values: list<i64>) -> list<i64> => map(publish_positive, values)
+
+fn second_is_valid(step: i64, items: list<i64>) -> bool {
+    when valid([]) { return valid(items[1]) }
+}
+
+fn watch_second(step: i64, values: list<i64>) -> bool => second_is_valid(step, positives(values))
+
+/**
+A position belongs to the result from its child's start.
+The second child has yet to publish, publishes 5, and then loses its value. The
+first change gives the result two positions and no later one changes its size,
+though the second position is invalid at first and again at the end.
+
+Rules:
+    MAP-6, MAP-10
+
+Status:
+    agreed
+*/
+test a_silent_child_has_a_position_in_the_result {
+    assert eval positives(values: [[1, 0], [1, 5], [1, -1]]) == [
+        delta<list<i64>>(updated: {0: 1}, size_modified: 2),
+        delta<list<i64>>(updated: {0: 1, 1: 5}),
+        delta<list<i64>>(updated: {0: 1}, removed: {1,}),
+    ]
+    assert eval watch_second(step: [0, 1, 2], values: [[1, 0], [1, 5], [1, -1]]) ==
+        [false, true, false]
+}

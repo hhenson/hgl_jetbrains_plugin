@@ -1,0 +1,74 @@
+module conformance.runtime part window_positions
+
+fn replay_row(row: list<rolling_window<i64, 2us, 0s>, 2>) ->
+    list<rolling_window<i64, 2us, 0s>, 2> => row
+
+fn replay_line(line: list<rolling_window<i64, 2us, 0s>>) ->
+    list<rolling_window<i64, 2us, 0s>> => line
+
+fn replay_pair(pair: tuple<rolling_window<i64, 2us, 0s>, i64>) ->
+    tuple<rolling_window<i64, 2us, 0s>, i64> => pair
+
+const fn pair_changes(
+    items: list<tuple<datetime, delta<tuple<rolling_window<i64, 2us, 0s>, i64>>>>,
+) -> bool {
+    let arrival: delta<tuple<rolling_window<i64, 2us, 0s>, i64>> = (7, null)
+    let exit: delta<tuple<rolling_window<i64, 2us, 0s>, i64>> = (null, null)
+    var count = 0
+    for item in items { count += 1 }
+    return count == 2 && items[0] == (earliest_start, arrival) &&
+        items[1] == (earliest_start + 3us, exit)
+}
+
+/**
+Only the first position receives 7. Its expiry leaves both positions
+out of the list's update.
+
+Rules:
+    TST-5, TYPE-11, TYPE-16, CEVAL-4
+
+Status:
+    agreed
+*/
+test a_window_arrival_in_a_fixed_list {
+    let first = delta<list<rolling_window<i64, 2us, 0s>, 2>>(updated: {0: 7})
+    let exit = delta<list<rolling_window<i64, 2us, 0s>, 2>>()
+    let seen = eval replay_row(row: [first])
+    assert seen == [first, _, _, exit]
+    assert eval replay_row(row: seen) == seen
+}
+
+/**
+The window gains an element and the list gains a position. The list
+keeps that position when the window loses the element.
+
+Rules:
+    TST-7, TYPE-11, TYPE-16, CEVAL-4
+
+Status:
+    agreed
+*/
+test a_window_arrival_and_a_length_change_in_a_growing_list {
+    let first = delta<list<rolling_window<i64, 2us, 0s>>>(updated: {0: 7}, size_modified: 1)
+    let exit = delta<list<rolling_window<i64, 2us, 0s>>>()
+    assert eval replay_line(line: [2us: first]) == [2us: first, 5us: exit]
+    assert eval replay_line(line: []) == []
+}
+
+/**
+The tuple records 7 at the first position, then a delta with no
+updates at 3us. The other position never receives a value.
+
+Rules:
+    TST-16, TYPE-11, TYPE-16, CEVAL-4
+
+Status:
+    agreed
+*/
+test a_tuple_records_an_arrival_and_an_empty_change {
+    let first: delta<tuple<rolling_window<i64, 2us, 0s>, i64>> = (7, null)
+    let exit: delta<tuple<rolling_window<i64, 2us, 0s>, i64>> = (null, null)
+    let seen = eval replay_pair(pair: [first])
+    assert seen == [first, _, _, exit]
+    assert pair_changes(seen)
+}

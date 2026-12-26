@@ -1,0 +1,13 @@
+# Two files of one module name the part `curves`, so the second rejects. The
+# annotation stands before the `module` line, which makes this whole file the
+# rejection case.
+#
+# Rules:
+#     UNIT-1, UNIT-5
+#
+# Status:
+#     agreed
+# expect-error(module, "module.duplicate_part")
+module cold.shared_part part curves
+
+export const STEEP: f64 = 1.0

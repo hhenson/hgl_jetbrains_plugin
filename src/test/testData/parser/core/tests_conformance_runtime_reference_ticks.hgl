@@ -688,3 +688,221 @@ test an_ordinary_reader_is_invalid_for_absent_and_empty_references {
     assert eval held_reader_valid(sel: [0, 1, 2, 1, 0], a: [1.0, _, _, _, _]) ==
         [false, true, false, true, true]
 }
+
+fn select_quotes(go: bool, ref a: list<i64, 2>, ref b: list<i64, 2>) -> ref list<i64, 2> {
+    when modified(go) {
+        if go { return b }
+        return a
+    }
+}
+
+fn quote_changes(q: list<i64, 2>) -> tuple<bool, bool> {
+    when modified(q) {
+        let change = delta_value(q)
+        let bid: dict<i64, i64> = {0: 8}
+        let ask: set<i64> = {1,}
+        return (change.updated == bid, change.removed == ask)
+    }
+}
+
+fn quote_probe(step: bool, q: list<i64, 2>) -> tuple<bool, bool> {
+    when modified(step) && valid(q) {
+        let change = delta_value(q)
+        let bid: dict<i64, i64> = {0: 8}
+        let ask: set<i64> = {1,}
+        return (change.updated == bid, change.removed == ask)
+    }
+}
+
+fn probe_selection(step: bool, go: bool, a: list<i64, 2>, b: list<i64, 2>) -> tuple<bool, bool> =>
+    quote_probe(step, select_quotes(go, a, b))
+
+/**
+A selection made as the ask disappears sees the bid alone.
+The reader has never held an ask. Once the ask returns, its next loss
+does reach the reader.
+
+Rules:
+    TIME-10, TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test a_first_selection_gets_the_bid_without_an_ask_removal {
+    assert eval select_quotes(
+        go: [_, true, _, true],
+        a: [_],
+        b: [[8, 9], delta<list<i64, 2>>(removed: {1,}), [8, 9], delta<list<i64, 2>>(removed: {1,})],
+    ) == [_, delta<list<i64, 2>>(updated: {0: 8}), [8, 9], delta<list<i64, 2>>(removed: {1,})]
+}
+
+/**
+Both probes read for the first time when the ask disappears.
+One switches from a book with only a bid. The other stays on the book
+that lost the ask. The columns report an update of bid 8 and a loss of ask.
+
+Rules:
+    TIME-3, TIME-10, END-3, END-10
+
+Status:
+    agreed
+*/
+test a_passive_reader_can_lose_an_ask_before_its_first_read {
+    assert eval probe_selection(
+        step: [_, true], go: [false, true],
+        a: [delta<list<i64, 2>>(updated: {0: 7})],
+        b: [[8, 9], delta<list<i64, 2>>(removed: {1,})],
+    ) == [_, (true, false)]
+    assert eval probe_selection(
+        step: [_, true], go: [true, true],
+        a: [delta<list<i64, 2>>(updated: {0: 7})],
+        b: [[8, 9], delta<list<i64, 2>>(removed: {1,})],
+    ) == [_, (false, true)]
+}
+
+fn branch_quotes(go: bool, a: list<i64, 2>, b: list<i64, 2>) -> tuple<bool, bool> {
+    let q = if go { b } else { a }
+    return quote_changes(q)
+}
+
+/**
+A reader outside the branch takes the newly selected book.
+The old book held no ask. The new book updates its bid as it loses its ask.
+
+Rules:
+    CTRL-2, TIME-10, TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test switching_whole_books_does_not_remove_an_ask_never_held {
+    assert eval branch_quotes(
+        go: [false, true],
+        a: [delta<list<i64, 2>>(updated: {0: 7})],
+        b: [[5, 9], delta<list<i64, 2>>(updated: {0: 8}, removed: {1,})],
+    ) == [(false, false), (true, false)]
+}
+
+fn offer_until_zero(x: i64) -> i64 {
+    inject out
+    when {
+        if x == 0 { invalidate(out) } else { return x }
+    }
+}
+
+fn separate_quotes(go: bool, a: i64, b: i64, ask: i64) -> tuple<bool, bool> {
+    let q: list<i64, 2> = [pick_reference(go, a, b), offer_until_zero(ask)]
+    return quote_changes(q)
+}
+
+/**
+Switching only the bid keeps the reader on the same list.
+Here the ask belongs to that list and its loss must be reported.
+
+Rules:
+    EXPR-9, TIME-10, TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test switching_only_the_bid_keeps_the_ask_removal {
+    assert eval separate_quotes(go: [false, true], a: [7], b: [8], ask: [9, 0]) ==
+        [(false, false), (true, true)]
+}
+
+fn last_quote(rows: list<list<i64, 2>>) -> list<i64, 2> => rows[-1]
+
+fn first_quote(rows: list<list<i64, 2>>) -> list<i64, 2> => rows[0]
+
+/**
+The last quote moves to row zero as its ask disappears. A reader of
+the last quote sees just the bid. A reader that stayed on row zero
+reports the loss.
+
+Rules:
+    TIME-10, TYPE-16, IDX-6
+
+Status:
+    agreed
+*/
+test a_shorter_list_can_select_another_quote_without_an_index_tick {
+    assert eval last_quote(rows: [
+        delta<list<list<i64, 2>>>(updated: {
+            0: delta<list<i64, 2>>(updated: {0: 8, 1: 9}),
+            1: delta<list<i64, 2>>(updated: {0: 7}),
+        }, size_modified: 2),
+        delta<list<list<i64, 2>>>(updated: {0: delta<list<i64, 2>>(removed: {1,})}, size_modified: 1),
+    ]) == [delta<list<i64, 2>>(updated: {0: 7}), delta<list<i64, 2>>(updated: {0: 8})]
+    assert eval first_quote(rows: [
+        delta<list<list<i64, 2>>>(updated: {
+            0: delta<list<i64, 2>>(updated: {0: 8, 1: 9}),
+            1: delta<list<i64, 2>>(updated: {0: 7}),
+        }, size_modified: 2),
+        delta<list<list<i64, 2>>>(updated: {0: delta<list<i64, 2>>(removed: {1,})}, size_modified: 1),
+    ]) == [[8, 9], delta<list<i64, 2>>(removed: {1,})]
+}
+
+fn routed_price(prices: dict<i64, i64>, route: dict<i64, i64>) -> i64 =>
+    prices[route[1]]
+
+fn routed_activity(prices: dict<i64, i64>, route: dict<i64, i64>) -> i64 =>
+    read_reference_activity(prices[route[1]])
+
+/**
+The route disappears as the price changes. The old price cannot reach
+the reader while it has no key. Reinstating the key samples 9.
+
+Rules:
+    IDX-6, TIME-10, END-10
+
+Status:
+    agreed
+*/
+test losing_the_key_disconnects_the_selected_price {
+    assert eval routed_price(
+        prices: [{0: 7}, {0: 8}, {0: 9}, _],
+        route: [{1: 0}, {:}, _, {1: 0}],
+    ) == [7, _, _, 9]
+}
+
+/**
+The price stays at 7. Losing the key wakes the reader once, invalid
+and unmodified. Reinstating the key samples 7 again.
+
+Rules:
+    TIME-3, TIME-10, END-4
+
+Status:
+    agreed
+*/
+test losing_the_key_wakes_a_reader_of_a_quiet_price {
+    assert eval routed_activity(
+        prices: [{0: 7}],
+        route: [{1: 0}, {:}, _, {1: 0}],
+    ) == [7, -1, _, 7]
+}
+
+fn inspect_route(step: i64, ref quote: i64) -> tuple<bool, bool> {
+    when modified(step) && valid(step) { return (valid(quote), modified(quote)) }
+}
+
+fn route_status(step: i64, prices: dict<i64, i64>, route: dict<i64, i64>) -> tuple<bool, bool> =>
+    inspect_route(step, prices[route[1]])
+
+/**
+An absent key input and a key with no matching price give the same
+empty designation. The reference stays valid. Only the changes tick.
+
+Rules:
+    TIME-10, END-10, IDX-6
+
+Status:
+    agreed
+*/
+test an_invalid_key_and_an_unmatched_key_designate_nothing {
+    assert eval route_status(
+        step: [0, 1, 2, 3, 4],
+        prices: [{0: 7}],
+        route: [{:}, {1: 0}, {:}, {1: 2}, {1: 0}],
+    ) == [(true, true), (true, true), (true, true), (true, false), (true, true)]
+}

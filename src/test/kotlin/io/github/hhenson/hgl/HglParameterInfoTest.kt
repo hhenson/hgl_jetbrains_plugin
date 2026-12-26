@@ -264,4 +264,24 @@ class HglParameterInfoTest : HglEditorFixture() {
         assertNull(popup(add + "fn caller() {\n    let add = 1\n    add(<caret>)\n}"))
         assertNull(popup("fn caller(x: i64) => x(<caret>)"))
     }
+
+    fun testCoreRemoveParameterInfoShowsOperatorAndVarCandidates() {
+        myFixture.addFileToProject(
+            "core/collection_operations.hgl",
+            java.io.File("src/test/testData/parser/core/hgl_native_collection_operations.hgl").readText(),
+        )
+        val first = listOf(
+            "<C, K>(«values: C», key: K)",
+            "<K, V>(«var values: dict<K, V>», key: K)",
+            "<T>(«var values: set<T>», key: T)",
+        )
+        val second = listOf(
+            "<C, K>(values: C, «key: K»)",
+            "<K, V>(var values: dict<K, V>, «key: K»)",
+            "<T>(var values: set<T>, «key: T»)",
+        )
+        assertEquals(first, popup("""const fn drop(var limits: dict<str, i64>) { remove(<caret>limits, "bid") }"""))
+        assertEquals(second, popup("""const fn drop(var limits: dict<str, i64>) { remove(limits, <caret>"bid") }"""))
+        assertEquals(first, popup("""const fn drop(var limits: dict<str, i64>) { remove(values: <caret>limits, key: "bid") }"""))
+    }
 }

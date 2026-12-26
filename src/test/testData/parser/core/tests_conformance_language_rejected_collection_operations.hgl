@@ -1,0 +1,62 @@
+module conformance.language.rejected part collection_operations
+
+/**
+A list has no candidate of `has`: `has` does not search one.
+
+Rules:
+    COLL-3
+
+Status:
+    agreed
+*/
+const fn has_rejects_a_list(values: list<i64>) -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return has(values, 1)
+}
+
+/**
+`remove` requires a writable place, so a dictionary bound with `let` is
+rejected with `binding.immutable`.
+
+Rules:
+    COLL-4, FN-15
+
+Status:
+    agreed
+*/
+const fn remove_rejects_immutable_let() {
+    let fixed: dict<str, i64> = {"a": 1}
+    # expect-error(name, "binding.immutable")
+    remove(fixed, "a")
+}
+
+/**
+`remove` requires a place, so a dictionary literal is rejected with
+`argument.place`.
+
+Rules:
+    COLL-4, FN-15
+
+Status:
+    agreed
+*/
+const fn remove_rejects_non_place_literal() {
+    # expect-error(type, "argument.place")
+    remove({"a": 1}, "a")
+}
+
+/**
+`remove` marks a `var` parameter and is not lifted, so giving it a
+connection in a graph is rejected with `connection.as_constant`.
+
+Rules:
+    COLL-5, FN-15
+
+Status:
+    agreed
+*/
+fn remove_rejects_graph_connection(limits: dict<str, i64>, const name: str) -> dict<str, i64> {
+    # expect-error(phase, "connection.as_constant")
+    remove(limits, name)
+    return limits
+}
