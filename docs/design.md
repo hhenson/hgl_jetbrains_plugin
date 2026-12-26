@@ -356,9 +356,10 @@ zero a value binding leaves `::` for that separator, so both operands
 have ordinary references. An alias keeps its qualified name. Loop names
 bind only in the body. Constants use the same declaration headers and
 reparse checks as generic names. For a bare generic the parser shares
-the descriptor's kind rules (GEN-13a). It follows constraints and forwarded
-arguments through detached declarations, including imports. A qualified
-constraint operand can name a constant or a type. Each lookup reuses
+the descriptor's kind rules (GEN-13a). It checks generic and ordinary
+defaults and follows constraints and forwarded arguments through detached
+declarations, including imports. Constraint sets distinguish types from
+constants and explicit value parameters. Each lookup reuses
 completed parameter kinds across branches and tracks the active path
 separately to break cycles. A changed kind triggers the same reparse checks.
 Only a qualified name limits completion after `::` to module members.

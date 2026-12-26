@@ -98,7 +98,7 @@ private fun HglGenericParameter.inferKind(declaration: PsiElement, inference: Ki
     val parameterName = ident.text
     val kinds = mutableSetOf<HglGenericKind?>()
     val signatureParts = declaration.children.filter {
-        it is HglFunctionSignature || it is HglStructBody || it is HglStructParents ||
+        it is HglGenericParameters || it is HglFunctionSignature || it is HglStructBody || it is HglStructParents ||
             it is HglConfigurationParameters || it is HglRequiresClause || it is HglServesClause
     }
     for (part in signatureParts) {
@@ -172,9 +172,10 @@ private fun HglConstraintOperand.operandKind(lookup: KindLookup): HglGenericKind
     }
 }
 
-private fun HglQualifiedName.operandKind(lookup: KindLookup): HglGenericKind? = when (lookup(this).singleOrNull()) {
+private fun HglQualifiedName.operandKind(lookup: KindLookup): HglGenericKind? = when (val target = lookup(this).singleOrNull()) {
     is HglStructDecl, is HglEnumDecl, is HglNativeTypeDecl -> HglGenericKind.TYPE
     is HglConstantDecl -> HglGenericKind.VALUE
+    is HglGenericParameter -> if (target.type != null) HglGenericKind.VALUE else null
     null -> if (textMatches("Type")) HglGenericKind.TYPE else null
     else -> null
 }
