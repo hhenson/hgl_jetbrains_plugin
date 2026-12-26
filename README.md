@@ -8,7 +8,8 @@ The editor highlights and completes all five service interface kinds, including
 Use **Go to Declaration** on fields such as `quotes[-1].bid` and **Rename**
 on the bounds of a slice such as `x[a:b:c]`. Compiler 2026.12.15 reports
 `slice.unsupported` for slices. Completion offers `is_contiguous` on byte
-buffers and `used_bytes` and `kept_bytes` after `inject buffer_pool`.
+buffers and, with the Core source in the project, `used_bytes` and
+`kept_bytes` after `inject buffer_pool`.
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
