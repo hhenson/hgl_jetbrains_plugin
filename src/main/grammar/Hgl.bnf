@@ -427,7 +427,7 @@ private constraint_option_body ::= !LBRACE constraint_operand_body &(nls (COMMA 
 constraint_operand ::= constraint_operand_body
 grouped_operand ::= <<inGroup constraint_operand_body>> {elementType=constraint_operand name="constraint operand"}
 private constraint_operand_body ::= implied_member_expr | constraint_set
-                                  | (strip_null_type | &(IDENTIFIER LBRACKET nls IDENTIFIER nls RBRACKET) pack_member | container_type | scalar_type) QUESTION? !(continuation_gap operand_goes_on)
+                                  | (strip_null_type | &pack_member_shape pack_member | container_type | scalar_type) QUESTION? !(continuation_gap operand_goes_on)
                                   | constraint_call !operand_goes_on
                                   | &(ident (LT | name_separator | QUESTION)) named_type QUESTION? !operand_goes_on
                                   | &(constraint_value_start | LPAREN) size_expression
@@ -461,6 +461,7 @@ dict_type ::= DICT_KW <<adjacent>> LT nls grouped_type comma_sep grouped_type nl
 rolling_type ::= ROLLING_WINDOW_KW <<adjacent>> LT nls grouped_type comma_sep <<inGroup size_expression>> (comma_sep <<inGroup size_expression>>)? nls GT {pin=1}
 atomic_type ::= ATOMIC_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
 endpoint_type ::= ENDPOINT_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
+private pack_member_shape ::= IDENTIFIER LBRACKET nls IDENTIFIER nls RBRACKET
 pack_member ::= simple_name <<adjacent>> LBRACKET nls simple_name nls RBRACKET {pin=3}
 signal_type ::= SIGNAL_KW
 result_type ::= RESULT_KW <<adjacent>> LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
@@ -470,8 +471,8 @@ named_type ::= qualified_name generic_arguments?
 
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
 generic_argument ::= type_expansion | generic_argument_type | <<genericValue>>
-// A type prefix can also start a value expression. Keep the type only at an argument boundary.
-private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | nls COLONCOLON | QUESTION)) grouped_type
+// GEN-14a: keep a bare Ps[arg] as an index until its binding is known. A trailing '?' makes it a type.
+private generic_argument_type ::= (&(IDENTIFIER (LT | nls COLONCOLON | QUESTION) | pack_member_shape QUESTION) grouped_type
                                   | strip_null_type QUESTION? | container_type QUESTION? | scalar_type QUESTION?)
                                   &(nls (COMMA | GT))
 
@@ -589,8 +590,8 @@ private comparison_op ::= ordering_op | membership_op
 private ordering_op ::= nls (LT | LE | <<gtCompares>> GT | GE | SPACESHIP) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
 // EXPR-21, LEX-5/21: `in` continues across a logical break only inside a group.
 private membership_op ::= (<<grouped>> nls)? <<membershipIn>> (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
-private add_op ::= nls (PLUS | MINUS) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
-private mul_op ::= nls (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private add_op ::= continuation_gap (PLUS | MINUS) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private mul_op ::= continuation_gap (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
 
 // The index suffix is a private rule so
 // Grammar-Kit sees one operand and classifies the rule as postfix; written

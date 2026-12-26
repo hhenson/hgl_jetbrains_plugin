@@ -97,16 +97,39 @@ class HglGroupedLayoutTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
         rejected("fn slots<...Ps>(args: ...{Ps}) { let seen: dict<str, Ps[]> = {:} }")
     }
 
+    fun testBareIndexInAngleArgument() {
+        for (gap in gaps) {
+            val index = "TABLE[${gap}N$gap]"
+            val file = accepted("fn f<N>(s: Sized<$index>) {}")
+            assertEquals(index, file.only<HglIndexExpr>().text)
+            val member = "Ps[${gap}arg$gap]"
+            val typed = accepted("fn f<...Ps>(s: Box<$member?>) {}")
+            assertEquals(member, typed.only<HglPackMember>().text)
+        }
+    }
+
+    private fun indexedConstraint(term: String) = "const TABLE: list<i64> = [1, 2]\nconst i: i64 = 0\n" +
+        "const fn f() -> bool requires $term => true"
+
     fun testContinuedSumAfterSplitIndex() {
-        fun declaration(term: String) = "const TABLE: list<i64> = [1, 2]\nconst i: i64 = 0\n" +
-            "const fn f() -> bool requires $term => true"
         for (index in listOf("TABLE[i]", "TABLE[\ni]")) {
             for (term in listOf("$index\n+ 1 == 2", "($index\n\n+ 1 == 2)")) {
-                val file = accepted(declaration(term))
+                val file = accepted(indexedConstraint(term))
                 assertEquals(index, file.only<HglAddExpr>().only<HglIndexExpr>().text)
             }
-            rejected(declaration("$index\n\n+ 1 == 2"))
+            rejected(indexedConstraint("$index\n\n+ 1 == 2"))
         }
+    }
+
+    fun testSecondAdditiveOperatorGap() = checkSecondGap("+ 1 == 3")
+
+    fun testSecondMultiplicativeOperatorGap() = checkSecondGap("* 2 == 3")
+
+    private fun checkSecondGap(rest: String) {
+        val start = "TABLE[i]\n+ 1"
+        accepted(indexedConstraint("$start\n$rest"))
+        accepted(indexedConstraint("($start\n\n$rest)"))
+        rejected(indexedConstraint("$start\n\n$rest"))
     }
 
     fun testNamedCallLabelAndValue() {

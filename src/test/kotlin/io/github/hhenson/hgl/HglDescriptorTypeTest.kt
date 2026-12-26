@@ -131,15 +131,24 @@ class HglDescriptorTypeTest : HglEditorFixture() {
             module bounds
             const TABLE: list<i64> = [1, 2]
             const i: i64 = 0
+            struct Sized<const K: i64> { items: list<i64, K> }
             const fn take<N>(xs: list<i64>, by: i64) -> list<i64>
                 requires N == TABLE[
                     i] => xs[N::by]
+            const fn sized<N>(s: Sized<TABLE[N
+                ]>, xs: list<i64>, by: i64) -> list<i64> => xs[N::by]
         """.trimIndent())
         assertEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
-        val tail = PsiTreeUtil.findChildrenOfType(file, HglSliceTail::class.java).single()
-        assertEquals("::by", tail.text)
-        assertInstanceOf(file.findReferenceAt(tail.textOffset - 1)!!.resolve(), HglGenericParameter::class.java)
-        assertInstanceOf(file.findReferenceAt(tail.textOffset + 2)!!.resolve(), HglParameter::class.java)
+        val functions = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java)
+        assertEquals(2, functions.size)
+        for (function in functions) {
+            val parameter = function.genericParameters!!.genericParameterList.single()
+            assertEquals(function.name, HglGenericKind.VALUE, parameter.kind(function))
+            val tail = PsiTreeUtil.findChildrenOfType(function, HglSliceTail::class.java).single()
+            assertEquals("::by", tail.text)
+            assertSame(parameter, file.findReferenceAt(tail.textOffset - 1)!!.resolve())
+            assertInstanceOf(file.findReferenceAt(tail.textOffset + 2)!!.resolve(), HglParameter::class.java)
+        }
     }
 
     fun testGenericAndOrdinaryValueDefaultsDetermineKindInEitherOrder() {
