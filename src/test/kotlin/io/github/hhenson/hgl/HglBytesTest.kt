@@ -55,9 +55,24 @@ class HglBytesTest : HglEditorFixture() {
         for (type in listOf("bytes", "result<bytes, error>", "atomic<bytes>")) {
             val prefix = "const fn check(data: $type) -> bool => data"
             checkContiguity("$prefix.")
-            assertDoesntContain(complete("$prefix[0].<caret>"), "is_contiguous")
-            myFixture.checkResult("module sample\n$prefix[0].")
+            checkOctet(prefix)
         }
+    }
+
+    private fun checkOctet(prefix: String) {
+        assertDoesntContain(complete("$prefix[0].<caret>"), "is_contiguous")
+        myFixture.checkResult("module sample\n$prefix[0].")
+    }
+
+    fun testContiguityOfOperatorWithLocalImplementation() {
+        val call = """
+            operator repack(data: bytes) -> bytes
+            impl const fn repack(data: bytes) -> bytes => data
+            const fn check(data: bytes) -> bool => repack(data)
+        """.trimIndent()
+        checkContiguity("$call.")
+        checkContiguity("$call[1:].")
+        checkOctet(call)
     }
 
     fun testContiguityOfGenericAndCallbackResults() {

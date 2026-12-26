@@ -43,7 +43,7 @@ internal fun HglExpr.rowType(): IndexType? = when (val value = ungrouped()) {
 }
 
 private fun HglArguments.writtenResult(): IndexType.Written? {
-    val target = calleeReference()?.resolve() ?: return null
+    val target = calleeReference()?.declarations(includeImplementations = false)?.singleOrNull() ?: return null
     val result = if (target is HglParameter) target.functionType?.type
         else PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)?.type
     return result?.let(IndexType::Written)

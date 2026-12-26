@@ -380,7 +380,9 @@ possible. Constant tuple walks distinguish null ends from unknown bounds.
 Completion offers `is_contiguous` on `bytes` values and slices, including
 through `atomic` and the success type of `result` (TYPE-9/24, GEN-19e).
 Calls use the written result of a function or callback, including calls
-with explicit generic arguments. The built-in property has no source declaration.
+with explicit generic arguments. For an operator, the public signature
+supplies the result even when implementations are in scope (GEN-4/6d).
+The built-in property has no source declaration.
 The compiler decides contextual list sizes, generic instances and user
 overloads.
 
