@@ -9,6 +9,36 @@ val once = listOf(
     "HglSourceChecksTest", "HglFormatterTest", "ScopeFramesTest", "HglProcessWatchTest",
     "HglDebugPlanTest", "HglDapTranslatorTest", "HglHoverTest",
 )
+// Product-independent checks in classes that also exercise editor or platform APIs.
+val onceMethods = listOf(
+    "HglBuildSettingsTest.testExistingBuildFileKeepsInlineTestsAndRejectsMalformedTestRoots",
+    "HglCompilerFeedbackTest.testWindowsLookupAddsExecutableExtensions",
+    "HglCompilerFeedbackTest.testOlderNewerAndUnknownVersionsNameThePartsAndCore",
+    "HglCompilerFeedbackTest.testCoreRevisionsNameThePinsAndNeverAttributeThemToTheConfiguredCompiler",
+    "HglCompilerFeedbackTest.testCoreSkewIsAboutTheTestedBuildAndIndependentOfTheRelease",
+    "HglCompilerFeedbackTest.testShippedPinsAreKnown",
+    "HglCompilerFeedbackTest.testVersionParsing",
+    "HglConsoleLinksTest.testPathRunsToTheLastTwoNumbers",
+    "HglDiagnosticReportTest.testUnsupportedVersionIsRejected",
+    "HglDocModelTest.testOperatorKeepsItsOwnDocumentationAndAllCandidateOrigins",
+    "HglDocModelTest.testSourceAndExportLabelExecutableDocumentationExamples",
+    "HglDocModelTest.testOptionsRulesAndStatusAreRecognized",
+    "HglDocModelTest.testLiteralSectionHeadingInsideFenceStaysInProse",
+    "HglEditorFixtureTest.testNoLightPlatformTestExtendsThePlatformBaseDirectly",
+    "HglExpectErrorTest.testTokenIsColouredAsAnnotationAndOtherCommentsAsComments",
+    "HglExpectErrorTest.testCatalogueCoversTheCategoriesInUse",
+    "HglExpectErrorTest.testCatalogueIsThePinnedSpecCatalog",
+    "HglExpectErrorTest.testEveryAnnotationOfThePinnedExamplesIsACatalogueRowAndOneToken",
+)
+
+// These checks read source text directly. A source edit can leave the bytecode unchanged.
+tasks.named<Test>("test") {
+    val parser = "src/main/java/io/github/hhenson/hgl/parser"
+    inputs.files("$parser/HglSourceChecks.java", "$parser/HglParserUtil.java")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(fileTree("src/test") { include("**/*.kt", "**/*.java") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
 
 // Budget for the Gradle JVM and two IDEs, including native builds in integration.
 // Only opt into concurrent IDEs with a known step budget. One worker still works.
@@ -37,13 +67,7 @@ tasks.withType<Test>().configureEach {
         exclude(processTests.map { "**/$it.class" })
         if (name == "testRustRover") {
             exclude(once.map { "**/$it.class" })
-            // Source and catalogue checks in otherwise IDE-dependent classes.
-            filter {
-                excludeTestsMatching("HglEditorFixtureTest.testNoLightPlatformTestExtendsThePlatformBaseDirectly")
-                excludeTestsMatching("HglExpectErrorTest.testCatalogueCoversTheCategoriesInUse")
-                excludeTestsMatching("HglExpectErrorTest.testCatalogueIsThePinnedSpecCatalog")
-                excludeTestsMatching("HglExpectErrorTest.testEveryAnnotationOfThePinnedExamplesIsACatalogueRowAndOneToken")
-            }
+            onceMethods.forEach { filter.excludeTestsMatching(it) }
         }
     }
     timeout = java.time.Duration.ofMinutes(if (runsCompiler) 30 else 15)
