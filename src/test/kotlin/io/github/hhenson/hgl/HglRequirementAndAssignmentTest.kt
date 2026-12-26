@@ -70,6 +70,13 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             "bump(<caret>) -> T",
             "api::bump(<caret>)",
             "getattr_(T, <caret>)",
+            "has_fields(<caret>)",
+            "has_fields(<caret>) -> T",
+            "fields(<caret>)",
+            "field_type(<caret>)",
+            "type_at(<caret>)",
+            "associative(<caret>) -> T",
+            "field_types(<caret>) -> T",
         )) {
             val names = completions(header + "const fn f<T>(var x: T) -> T requires $constraint => x")
             assertContainsElements(names, "var", "const")
@@ -80,7 +87,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             "bump(const <caret>)",
             "associative(<caret>)",
             "commutative(<caret>)",
-            "has_fields(<caret>)",
+            "field_types(<caret>)",
             "type(<caret>) in {i64, f64}",
             "each U in field_types(<caret>) { bump(U) }",
             "T == field_type(<caret>)",

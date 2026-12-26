@@ -33,6 +33,7 @@ import io.github.hhenson.hgl.psi.HglConstraintEach
 import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglConstraintRelation
+import io.github.hhenson.hgl.psi.HglConstraintRequirement
 import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglErrorCodesDecl
@@ -490,6 +491,7 @@ class HglCompletionContributor : CompletionContributor() {
             val operand = call.parent as? HglConstraintOperand ?: return false
             val term = operand.parent as? HglConstraintTerm ?: return false
             if (term.constraintRelation != null) return false
+            if (PsiTreeUtil.getChildOfType(term, HglConstraintRequirement::class.java) != null) return true
             val name = call.qualifiedName
             if (name.identList.size == 1 && name.text in CONSTRAINT_PREDICATES) {
                 val resolved = (name.reference as? HglQualifiedNameReference)?.declarations(includeImplementations = false)
@@ -519,8 +521,8 @@ class HglCompletionContributor : CompletionContributor() {
         )
         private val CONSTRAINT_OPERAND_KEYWORDS = (TYPE_KEYWORDS - "unbounded") + listOf("strip_null", "true", "false", "null")
         private val CONSTRAINT_PREDICATES = setOf(
-            "associative", "commutative", "has_fields", "fields", "field_type", "field_types",
-            "schemas", "arg_keys", "types", "type_at", "type", "strip_null",
+            "associative", "commutative", "field_types",
+            "schemas", "arg_keys", "types", "type", "strip_null",
         )
     }
 }

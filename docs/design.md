@@ -643,9 +643,9 @@ which includes Core's conformance cases. A `# expect-error(parse, "code")`
 annotation requires a parse error on its line, and no other line may have one.
 `COMPILER_OWNED_PARSE_CODES` names any code the editor leaves to the compiler's
 save-time diagnostics. It is empty: the editor makes every parse rejection of
-the corpus, and the compiler rejects each of them (`hgl test --rejections-only`
-over Core's `hgl/` and `tests/conformance/language/rejected` passes all 625
-rejection cases at the pinned hgl_core). A code is listed only while a case
+the corpus (the compiler's `hgl test --rejections-only` over Core's `hgl/` and
+`tests/conformance/language/rejected` passed all 625 rejection cases when the
+list was emptied at `hgl_core` `2189c22`). A code is listed only while a case
 needs it and the reason names what the text cannot show.
 
 `PENDING_FIXTURE_LINES` names fixture lines by their text, where the pinned
