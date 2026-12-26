@@ -1,0 +1,251 @@
+module core_conformance part value_reduction
+
+# `reduce` called in a value function, over ordinary collections (RED-8).
+
+struct ReducedTrade { size: i64 }
+
+const fn reduced_digit(accumulated: i64, digit: i64) -> i64 => accumulated * 10 + digit
+
+const fn reduced_trade(position: i64, trade: ReducedTrade) -> i64 => position + trade.size
+
+const fn reduced_quotient(accumulated: i64, divisor: i64) -> i64 => accumulated // divisor
+
+const fn reduced_rows(first: list<i64>, second: list<i64>) -> list<i64> {
+    var joined = first
+    extend(joined, second)
+    return joined
+}
+
+const fn reduced_nullable_digit(accumulated: i64, digit: i64?) -> i64 =>
+    accumulated * 10 + (if digit == null { 5 } else { digit })
+
+const fn reduced_last(first: i64?, second: i64?) -> i64? =>
+    if second == null { first } else { second }
+
+const fn list_total(sizes: list<i64>) -> i64 => reduce(add_, sizes, 0)
+const fn list_total_without_zero(sizes: list<i64>) -> i64 => reduce(add_, sizes)
+const fn list_total_with_null(sizes: list<i64>) -> i64 => reduce(add_, sizes, null)
+const fn fixed_total(sizes: list<i64, 3>) -> i64 => reduce(add_, sizes)
+const fn single_total(sizes: list<i64, 1>) -> i64 => reduce(add_, sizes)
+const fn no_position_total(sizes: list<i64, 0>) -> i64 => reduce(add_, sizes, 4)
+const fn no_position_total_without_zero(sizes: list<i64, 0>) -> i64 => reduce(add_, sizes)
+const fn set_total(sizes: set<i64>) -> i64 => reduce(add_, sizes, 0)
+const fn set_total_without_zero(sizes: set<i64>) -> i64 => reduce(add_, sizes)
+const fn dictionary_total(sizes: dict<str, i64>) -> i64 => reduce(add_, sizes, 0)
+const fn dictionary_total_without_zero(sizes: dict<str, i64>) -> i64 => reduce(add_, sizes)
+
+/**
+In value code the tree form reduces a list, a list of a fixed size, a set and
+a dictionary's values.
+
+Rules:
+    RED-8, RED-1, RED-3, RED-4, RED-7
+
+Status:
+    agreed
+*/
+test value_tree_reduces_each_collection {
+    assert list_total([1, 2, 4]) == 7
+    assert list_total_without_zero([1, 2, 4]) == 7
+    assert fixed_total([1, 2, 4]) == 7
+    assert single_total([3]) == 3
+    assert set_total({1, 2, 4}) == 7
+    assert set_total_without_zero({1, 2, 4}) == 7
+    assert dictionary_total({"a": 1, "b": 2}) == 3
+    assert dictionary_total_without_zero({"a": 1, "b": 2}) == 3
+}
+
+/**
+With no member the tree form gives its `zero`.
+
+Rules:
+    RED-8
+
+Status:
+    agreed
+*/
+test value_tree_of_no_member_is_its_zero {
+    assert list_total([]) == 0
+    assert no_position_total([]) == 4
+    assert set_total({,}) == 0
+    assert dictionary_total({:}) == 0
+}
+
+/**
+With no member and no `zero` the tree form fails, and a `zero` of null counts
+as none.
+
+Rules:
+    RED-8
+
+Status:
+    proposed
+*/
+test value_tree_of_nothing_fails {
+    assert raises("value.index_out_of_range") { list_total_without_zero([]) }
+    assert raises("value.index_out_of_range") { list_total_with_null([]) }
+    assert raises("value.index_out_of_range") { no_position_total_without_zero([]) }
+    assert raises("value.index_out_of_range") { set_total_without_zero({,}) }
+    assert raises("value.index_out_of_range") { dictionary_total_without_zero({:}) }
+}
+
+const fn list_digits(digits: list<i64>) -> i64 => reduce(reduced_digit, digits, 1)
+const fn fixed_digits(digits: list<i64, 3>) -> i64 => reduce(reduced_digit, digits, 1)
+const fn no_digits(digits: list<i64, 0>) -> i64 => reduce(reduced_digit, digits, 7)
+const fn inferred_digits(digits: list<i64>) -> i64 => reduce(fn(a, b) => a * 10 + b, digits, 1)
+const fn trade_position(trades: list<ReducedTrade>) -> i64 => reduce(reduced_trade, trades, 1)
+const fn ordered_total(sizes: list<i64>) -> i64 => reduce{associative: false}(add_, sizes, 5)
+
+/**
+In value code the ordered form folds a list in position order from `zero`,
+which is the result where there is no position.
+
+Rules:
+    RED-8, RED-5
+
+Status:
+    agreed
+*/
+test value_ordered_fold_starts_at_its_zero {
+    assert list_digits([2, 3, 4]) == 1234
+    assert list_digits([]) == 1
+    assert fixed_digits([2, 3, 4]) == 1234
+    assert no_digits([]) == 7
+    assert inferred_digits([2, 3, 4]) == 1234
+    assert trade_position([ReducedTrade(size: 2), ReducedTrade(size: 3)]) == 6
+    assert ordered_total([1, 2]) == 8
+}
+
+const fn reduced_first(accumulated: i64?, digit: i64 = 0) -> i64? =>
+    if accumulated == null { digit } else { accumulated }
+
+const fn first_digit(digits: list<i64>) -> i64? => reduce(reduced_first, digits, null)
+
+/**
+The ordered form starts from a `zero` of null where its accumulator takes null.
+
+Rules:
+    RED-8, RED-5
+
+Status:
+    agreed
+*/
+test value_ordered_fold_starts_at_a_null_zero {
+    assert first_digit([3, 4]) == 3
+    assert first_digit([]) == null
+}
+
+const fn rows_from_empty(rows: list<list<i64>>) -> list<i64> => reduce(reduced_rows, rows, [])
+const fn rows_as_tree(rows: list<list<i64>>) -> list<i64> =>
+    reduce{associative: true}(reduced_rows, rows)
+const fn row_values(rows: dict<str, i64>) -> i64 =>
+    reduce{associative: true, commutative: true}(fn(a, b) => a + b, rows)
+
+/**
+The laws a call gives select the form, as they do in a graph.
+
+`reduced_rows` declares no law, so it folds from a `zero` unless the call
+says that it is associative.
+
+Rules:
+    RED-8, RED-3, RED-4
+
+Status:
+    agreed
+*/
+test value_reduce_selects_by_the_laws_given {
+    assert rows_from_empty([[1], [2, 3]]) == [1, 2, 3]
+    assert rows_as_tree([[1], [2, 3]]) == [1, 2, 3]
+    assert row_values({"a": 1, "b": 2}) == 3
+}
+
+const fn rows_added(rows: list<list<str>>) -> list<str> => reduce(add_, rows, [])
+const fn rows_appended(rows: list<list<str>>) -> list<list<str>> => reduce(add_, rows, [])
+const fn rows_added_as_tree(rows: list<list<str>>) -> list<str> =>
+    reduce{associative: true}(add_, rows)
+
+/**
+Core declares no law for `+` of two lists, so rows are joined by the ordered
+form, and by the tree form where the call says that `+` is associative.
+
+The zero `[]` takes the type asked for: as a `list<list<str>>` each row is an
+entry. The rows are of `str`, for which no test of this module declares a `+`
+of its own (TST-1).
+
+Rules:
+    RED-7, RED-8, COLL-8
+
+Status:
+    agreed
+*/
+test value_reduce_joins_rows {
+    assert rows_added([["a", "b"], [], ["c"]]) == ["a", "b", "c"]
+    assert rows_appended([["a", "b"], [], ["c"]]) == [["a", "b"], [], ["c"]]
+    assert rows_added_as_tree([["a", "b"], [], ["c"]]) == ["a", "b", "c"]
+}
+
+const fn nullable_digits(digits: list<i64, 2>) -> i64 => reduce(reduced_nullable_digit, digits, 1)
+const fn nullable_last(items: list<i64, 2>) -> i64? =>
+    reduce{associative: true}(reduced_last, items)
+
+/**
+A combiner that takes its member as nullable is given each member of a list of
+a fixed size.
+
+Rules:
+    RED-8, RED-2
+
+Status:
+    agreed
+*/
+test value_reduce_takes_a_nullable_combiner {
+    assert nullable_digits([2, 3]) == 123
+    assert nullable_last([2, 3]) == 3
+}
+
+const fn quotient(divisors: list<i64>) -> i64 => reduce(reduced_quotient, divisors, 12)
+
+/**
+A failure of the combiner is a failure of the call.
+
+Rules:
+    RED-8, NUM-12
+
+Status:
+    agreed
+*/
+test value_reduce_fails_where_its_combiner_does {
+    assert quotient([2, 3]) == 2
+    assert raises("numeric.division_by_zero") { quotient([2, 0]) }
+}
+
+/**
+A test's value code selects the value form too.
+
+Rules:
+    RED-8, GEN-5, GEN-6
+
+Status:
+    agreed
+*/
+test value_reduce_is_selected_in_a_test {
+    let sizes: list<i64> = [1, 2, 4]
+    assert reduce(add_, sizes) == 7
+    assert reduce(reduced_digit, sizes, 0) == 124
+    let none: list<i64, 0> = []
+    assert reduce(add_, none, 4) == 4
+}
+
+/**
+In a test's value code too, the tree form of no member and no `zero` fails.
+
+Rules:
+    RED-8, GEN-5, GEN-6
+
+Status:
+    proposed
+*/
+test value_reduce_of_nothing_fails_in_a_test {
+    let none: list<i64, 0> = []
+    assert raises("value.index_out_of_range") { reduce(add_, none) }
+}

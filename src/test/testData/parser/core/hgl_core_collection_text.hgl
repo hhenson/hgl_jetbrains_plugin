@@ -5,12 +5,12 @@ module core part collection_text
 # This operator writes one part's text and states no requirement; the
 # collection candidates require collection_text_member instead.
 operator collection_text_part<T>(value: T) -> str
-impl const fn collection_text_part(value: str) -> str => format("{:?}", value)
+impl const fn collection_text_part(value: str) -> str => _format_value("{:?}", value)
 # FMT-7 unwraps a Marked argument once. Give it the whole member as the
 # payload so FMT-5 selects and checks the member's own str conversion.
 impl const fn collection_text_part<T>(value: Marked<T>) -> str =>
-    format("{}", Marked<Marked<T>>(value: value, ticked: false))
-impl const fn collection_text_part<T>(value: T) -> str => format("{}", value)
+    _format_value("{}", Marked<Marked<T>>(value: value, ticked: false))
+impl const fn collection_text_part<T>(value: T) -> str => _format_value("{}", value)
 
 const fn collection_text_nullable<T>(value: T?) -> str {
     if value != null { return collection_text_part(value) }

@@ -24,7 +24,9 @@ Validity:
     A dictionary published empty gives a valid empty key set. Key
     membership needs no read of the entries' values. The set includes the
     key of an entry that is not valid, as `map` gives before its child
-    publishes.
+    publishes and again once the child's result is cleared. A delta of the
+    dictionary names a cleared entry's key in `removed`, and the set keeps
+    that key.
 
 Examples:
     ~~~hgl
@@ -48,6 +50,30 @@ Examples:
     ]
     ~~~
 
+    A price below zero clears the child's result. The dictionary's delta
+    names the ask as removed, and its key set does not change.
+
+    ~~~hgl
+    fn quoted(price: i64) -> i64 {
+        inject out
+        when {
+            if price < 0 { invalidate(out) }
+            else { return price }
+        }
+    }
+    fn quotes(prices: dict<str, i64>) -> dict<str, i64> => map(quoted, prices)
+    fn quoted_keys(prices: dict<str, i64>) -> set<str> => keys(quotes(prices))
+
+    assert eval quotes(prices: [
+        {"bid": 100, "ask": 101},
+        delta<dict<str, i64>>(updated: {"ask": -1})
+    ]) == [{"bid": 100, "ask": 101}, delta<dict<str, i64>>(removed: {"ask",})]
+    assert eval quoted_keys(prices: [
+        {"bid": 100, "ask": 101},
+        delta<dict<str, i64>>(updated: {"ask": -1})
+    ]) == [{"ask", "bid"}, _]
+    ~~~
+
 Rules:
     SET-1, MAP-10, GEN-5, TIME-7
 */
@@ -55,3 +81,8 @@ export operator keys<K, V>(dictionary: dict<K, V>) -> set<K>
 
 native impl const fn keys<K, V>(dictionary: dict<K, V>) -> set<K>
 native impl fn keys<K, V>(dictionary: dict<K, V>) -> set<K>
+
+# The value candidate of `keys` under a private name, with its contract.
+# `make_set_` (hgl/core/collections.hgl) calls it, so no program's `keys`
+# answers there (CORE-11).
+native const fn _dict_keys<K, V>(dictionary: dict<K, V>) -> set<K>

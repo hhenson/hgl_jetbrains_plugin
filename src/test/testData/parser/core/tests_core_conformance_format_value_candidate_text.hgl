@@ -1,0 +1,73 @@
+module core_conformance.format_value_candidate_text
+
+struct Sample { number: i64 }
+
+impl const fn convert(value: Marked<Sample>) -> str {
+    if value.ticked { return "changed" }
+    return "quiet"
+}
+
+/**
+A program's value candidate of `format` for one `str`, more specific than
+core's, does not change the quoted text of a `str` that is a part of a
+collection, an `error` or a result. The candidate is declared inside this
+test in its own module so TST-1 isolates it from the rest of
+`core_conformance`.
+
+Rules:
+    FMT-5, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test format_value_candidate_does_not_affect_str_parts {
+    impl const fn format<...Ks>(
+        const fmt_str: str, args: ...str{1}, kwargs: ...{Ks}) -> str => "redirected"
+
+    assert format("{:?}", "a") == "redirected"
+    assert convert<str>(["a"]) == "[\"a\"]"
+    assert convert<str>(error(message: "bad")) == "error(message: \"bad\")"
+    let outcome: result<str, str> = ok("a")
+    assert convert<str>(outcome) == "ok(\"a\")"
+}
+
+/**
+A program's value candidate of `format` for one `i64`, more specific than
+core's, does not change the text of an `i64` that is a part of a
+collection.
+
+Rules:
+    FMT-5, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test format_value_candidate_does_not_affect_other_parts {
+    impl const fn format<...Ks>(
+        const fmt_str: str, args: ...i64{1}, kwargs: ...{Ks}) -> str => "redirected"
+
+    assert format("{}", 1) == "redirected"
+    assert convert<str>([1, 2]) == "[1, 2]"
+    assert convert<str>((3,)) == "(3,)"
+}
+
+/**
+A program's value candidate of `format` for one marked `Marked<Sample>`,
+more specific than core's, does not change the text of a `Marked` member of
+a collection, which is its own conversion.
+
+Rules:
+    FMT-5, FMT-7, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test format_value_candidate_does_not_affect_marked_parts {
+    impl const fn format<...Ks>(
+        const fmt_str: str, args: ...Marked<Marked<Sample>>{1}, kwargs: ...{Ks}) -> str
+        => "redirected"
+
+    let changed = Marked<Sample>(value: Sample(number: 8), ticked: true)
+    assert format("{}", Marked<Marked<Sample>>(value: changed, ticked: false)) == "redirected"
+    assert convert<str>([changed]) == "[changed]"
+}

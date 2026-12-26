@@ -46,12 +46,12 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 | Pin | Revision |
 | --- | --- |
 | hgl_spec | `13fb0a0bb0e4ab46a9b5658524ea8c71b9af98ec` |
-| hgl_core | `22aec60103deca6b404009b714d6202c6f8de122` |
+| hgl_core | `3a89eaca2e4d0144519ee09e9b4742615a435665` |
 | hgl-compiler (`tools/test-compiler.pin`) | `25ad9a2b49235da008efc8b66ef0f2c38a5ed94b`, release 2026.12.13 |
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.41 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
-The plugin and the tested compiler 2026.12.13 use the same hgl_core revision.
+The plugin pins hgl_core `3a89eac`; the tested compiler 2026.12.13 bundles `22aec60`.
 Build probes the compiler first and stops before launching one older than
 2026.12.2, naming the version to install. Run and Test probe while the compiler
 runs and report a version problem only if the run fails. A failure under any

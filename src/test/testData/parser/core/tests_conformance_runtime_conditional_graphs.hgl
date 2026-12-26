@@ -407,3 +407,121 @@ test a_branch_signal_wakes_on_entry_if_it_has_ticked {
         source_tick: [_,     _, true],
     ) ==             [_,     _,    1]
 }
+
+fn branch_list_size(open: bool, values: list<i64>) -> i64? {
+    if open { size(values) }
+}
+
+/**
+A new branch reads the held length even when only one position changed.
+An equal selector keeps the branch. The next update preserves the size.
+
+Rules:
+    CTRL-2, TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test a_branch_reads_the_held_list_size {
+    assert eval branch_list_size(
+        open: [false, _, true],
+        values: [[10, 20], delta<list<i64>>(updated: {1: 21}), _],
+    ) == [_, _, 2]
+    assert eval branch_list_size(
+        open: [false, true, true],
+        values: [[10, 20], delta<list<i64>>(updated: {1: 21}), [11, 22]],
+    ) == [_, 2, null]
+}
+
+/**
+Entry and re-entry both count vacant positions in the length.
+Only one position has a value. The last position is vacant.
+
+Rules:
+    CTRL-2, TYPE-16, TIME-1
+
+Status:
+    agreed
+*/
+test a_branch_samples_the_length_of_a_sparse_list {
+    assert eval branch_list_size(
+        open: [false, true, false, true],
+        values: [delta<list<i64>>(updated: {1: 8}, size_modified: 4), _, _, _],
+    ) == [_, 4, _, 4]
+}
+
+/**
+An empty list contributes no size on entry, even as the producer shrinks.
+The branch then sees growth to one and the next shrink to zero.
+
+Rules:
+    CTRL-2, TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test a_branch_distinguishes_an_empty_sample_from_a_shrink_to_zero {
+    assert eval branch_list_size(
+        open: [false, true, _, _],
+        values: [[10, 20], [], [10], []],
+    ) == [_, null, 1, 0]
+}
+
+fn list_readers(direct: list<i64>, selected: list<i64>) -> tuple<bool, bool, bool, bool> {
+    when modified(selected) {
+        let a = delta_value(direct)
+        let b = delta_value(selected)
+        let lost: set<i64> = {1,}
+        let none: set<i64> = []
+        let held: dict<i64, i64> = {0: 10}
+        return (a.removed == lost, b.removed == none, a.updated == held, b.updated == held)
+    }
+}
+
+fn compare_list_readers(open: bool, values: list<i64>) -> tuple<bool, bool, bool, bool> {
+    let selected = if open { values }
+    return list_readers(values, selected)
+}
+
+/**
+Two readers see one list as position 1 loses its value.
+Only the continuing reader loses 1. Only the new reader samples position 0.
+Both see the next removal and the write to position 0.
+
+Rules:
+    CTRL-2, TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test only_the_continuing_list_reader_sees_a_removal_on_entry {
+    assert eval compare_list_readers(
+        open: [false, true, _],
+        values: [[10, 20], delta<list<i64>>(removed: {1,}), [10]],
+    ) == [_, (true, true, false, true), (true, false, true, true)]
+}
+
+fn fixed_list_dropped_one(values: list<i64, 2>) -> bool {
+    when modified(values) { return delta_value(values).removed == {1,} }
+}
+
+fn branch_fixed_list_loss(open: bool, values: list<i64, 2>) -> bool {
+    if open { fixed_list_dropped_one(values) }
+}
+
+/**
+A child starting on a partial fixed list has nothing to remove.
+After position 1 gets a value the next loss does reach the child.
+
+Rules:
+    CTRL-2, TYPE-16, END-3
+
+Status:
+    agreed
+*/
+test a_fixed_list_sample_has_no_earlier_position_to_remove {
+    assert eval branch_fixed_list_loss(
+        open: [false, true, _, _],
+        values: [[10, 20], delta<list<i64, 2>>(removed: {1,}), [10, 21], delta<list<i64, 2>>(removed: {1,})],
+    ) == [_, false, false, true]
+}

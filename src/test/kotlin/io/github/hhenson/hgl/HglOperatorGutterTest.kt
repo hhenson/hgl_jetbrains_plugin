@@ -163,7 +163,7 @@ class HglOperatorGutterTest : HglEditorFixture() {
         val labels = choices.map(OperatorTargetRenderer::getElementText)
         assertContainsElements(labels, "native impl const fn add_(lhs: i64, rhs: f64) -> f64",
             "impl const fn add_(lhs: f64, rhs: i64) -> f64",
-            "impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> L requires L == R && same_operand(R) -> L && sum_unless_null(L, L) -> L")
+            "impl fn add_<L, R, O, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> O requires L == R && L == O && !taken_by_parts(SumOfParts, L) -> L && same_operand(L) -> O && same_operand(R) -> O && sum_unless_null(O, O) -> O")
         val nativeChoices = choices.filter { it.containingFile == native }
         assertNotEmpty(nativeChoices)
         assertTrue(nativeChoices.all { OperatorTargetRenderer.getContainerText(it).endsWith("native/scalar_operators.hgl") })
@@ -190,11 +190,11 @@ class HglOperatorGutterTest : HglEditorFixture() {
         val text = source("core/delta_text.hgl", fixtures.resolve("hgl_core_delta_text.hgl").readText())
         val operator = markers(core).single { it.element!!.text == "convert" }
         val candidates = targets(operator).filter { it.containingFile == text }
-        assertEquals(setOf("list<T>", "list<T, N>", "set<T>", "dict<K, V>"), candidates.map {
+        assertEquals(setOf("list<T>", "list<T, N>", "set<T>", "dict<K, V>", "tuple<...Ts>"), candidates.map {
             it.text.substringAfter("(value: delta<").substringBefore(">)")
         }.toSet())
         val implementations = markers(text).filter { it.element!!.text == "convert" }
-        assertSize(4, implementations)
+        assertSize(5, implementations)
         assertTrue(implementations.all { targets(it).single() == operator.element!!.parent.parent })
     }
 
@@ -220,11 +220,45 @@ class HglOperatorGutterTest : HglEditorFixture() {
         val fixed = source("core/mapping.hgl", fixtures.resolve("hgl_core_mapping.hgl").readText())
         val native = source("native/mapping.hgl", fixtures.resolve("hgl_native_mapping.hgl").readText())
         val operators = markers(fixed).filter { it.icon == AllIcons.Gutter.ImplementedMethod }
-        for ((name, fixedCount, nativeCount) in listOf(Triple("map", 4, 4), Triple("reduce", 4, 4))) {
+        for ((name, fixedCount, nativeCount) in listOf(Triple("map", 7, 8), Triple("reduce", 13, 4))) {
             val marker = operators.single { it.element!!.text == name }
             val candidates = targets(marker).groupingBy { it.containingFile }.eachCount()
             assertEquals(name, mapOf(fixed to fixedCount, native to nativeCount), candidates)
         }
+    }
+
+    fun testCoreCollectionOperatorsLinkLenHasAndRemoveCandidates() {
+        val fixtures = Path.of("src/test/testData/parser/core")
+        val core = source("core/core.hgl", fixtures.resolve("hgl_core_core.hgl").readText())
+        val collections = source("native/collection_operations.hgl", fixtures.resolve("hgl_native_collection_operations.hgl").readText())
+        source("native/capabilities.hgl", fixtures.resolve("hgl_native_capabilities.hgl").readText())
+
+        val collectionOperators = markers(collections)
+            .filter { it.icon == AllIcons.Gutter.ImplementedMethod }
+            .associateBy { it.element!!.text }
+        val lenLabels = targets(collectionOperators.getValue("len")).map(OperatorTargetRenderer::getElementText)
+        assertSameElements(
+            lenLabels,
+            "native impl const fn len<T>(values: list<T>) -> i64",
+            "native impl const fn len<T>(values: set<T>) -> i64",
+            "native impl const fn len<K, V>(values: dict<K, V>) -> i64",
+            "native impl const fn len(values: str) -> i64",
+            "native impl const fn len(values: bytes) -> i64",
+        )
+        val removeLabels = targets(collectionOperators.getValue("remove")).map(OperatorTargetRenderer::getElementText)
+        assertSameElements(
+            removeLabels,
+            "native impl const fn remove<K, V>(var values: dict<K, V>, key: K)",
+            "native impl const fn remove<T>(var values: set<T>, key: T)",
+        )
+        val hasOperator = markers(core).single { it.icon == AllIcons.Gutter.ImplementedMethod && it.element!!.text == "has" }
+        val hasLabels = targets(hasOperator).map(OperatorTargetRenderer::getElementText)
+        assertSameElements(
+            hasLabels,
+            "native impl const fn has(store: GlobalState, const key: str) -> bool",
+            "native impl const fn has<K, V>(store: dict<K, V>, key: K) -> bool",
+            "native impl const fn has<T>(store: set<T>, key: T) -> bool",
+        )
     }
 
     fun testRemovingAndRenamingAnImplementationRefreshesTheOperatorMarker() {

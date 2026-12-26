@@ -96,6 +96,13 @@ native impl const fn format<...As, ...Ks>{
     const not_valid: str = "<not valid>",
     const ticked: str = "*",
 }(const fmt_str: str, args: ...As, kwargs: ...{Ks}) -> str
+# The candidate above under a private name, with its contract. Core's value
+# bodies call it: it is a function, and a function has no candidates, so no
+# program's `format` answers there (CORE-11).
+native const fn _format_value<...As, ...Ks>{
+    const not_valid: str = "<not valid>",
+    const ticked: str = "*",
+}(const fmt_str: str, args: ...As, kwargs: ...{Ks}) -> str
 
 /**
 Carry a value for formatting and record whether it ticked.

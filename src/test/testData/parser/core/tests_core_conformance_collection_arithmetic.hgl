@@ -1,0 +1,523 @@
+module core_conformance.collection_arithmetic
+
+/**
+Two lists joined have the entries of the left and then those of the right.
+
+Neither operand changes, and an empty list on either side adds nothing. A list
+of lists is joined to another as any list is.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+test lists_are_joined_in_order {
+    let xs: list<i64> = [1, 2]
+    let ys: list<i64> = [2, 3]
+    let none: list<i64> = []
+    let rows: list<list<i64>> = [[1], [2]]
+    assert xs + ys == [1, 2, 2, 3]
+    assert ys + xs == [2, 3, 1, 2]
+    assert xs + [3] == [1, 2, 3]
+    assert xs + none == [1, 2]
+    assert xs + [] == [1, 2]
+    assert none + xs == [1, 2]
+    assert none + none == none
+    assert rows + rows == [[1], [2], [1], [2]]
+    assert rows + [[3]] == [[1], [2], [3]]
+    assert xs == [1, 2]
+    assert ys == [2, 3]
+}
+
+/**
+A list and an entry give the list with that entry last.
+
+The entry of a list of lists is a list, and is added whole.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+test an_entry_goes_last {
+    let xs: list<i64> = [1, 2]
+    let rows: list<list<i64>> = [[1]]
+    let row: list<i64> = [2, 3]
+    assert xs + 3 == [1, 2, 3]
+    assert xs + 1 + 1 == [1, 2, 1, 1]
+    assert rows + row == [[1], [2, 3]]
+    assert rows + [4] == [[1], [4]]
+    assert xs == [1, 2]
+    assert rows == [[1]]
+}
+
+/**
+A null joins a list whose entries take one, as an entry and in a list.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+test a_null_is_an_entry {
+    let marks: list<i64?> = [1]
+    let rows: list<list<i64>?> = [[1]]
+    assert marks + null == [1, null]
+    assert marks + [null, 2] == [1, null, 2]
+    assert marks + 2 == [1, 2]
+    assert rows + null == [[1], null]
+}
+
+/**
+A literal on the right is read as the left's type, an integer one as an `f64`.
+
+The sentence of COLL-8 on such a literal is proposed.
+
+Rules:
+    COLL-8
+
+Status:
+    proposed
+*/
+test a_literal_takes_the_type_of_the_left {
+    let prices: list<f64> = [1.5]
+    let marks: list<i64?> = [1]
+    let grid: list<list<f64>> = [[1.5]]
+    let more: list<list<f64>> = grid + [[2]]
+    assert more == [[1.5], [2.0]]
+    assert prices + [2] == [1.5, 2.0]
+    assert prices + 2 == [1.5, 2.0]
+    assert marks + [2] == [1, 2]
+}
+
+const fn joined<T>(first: list<T>, second: list<T>) -> list<T> => first + second
+
+const fn with_entry<T>(first: list<T>, entry: T) -> list<T> => first + entry
+
+/**
+A generic body joins two lists and adds an entry for every type of entry.
+
+Which candidate is meant follows from the types written, so an empty list
+given to `with_entry` is an entry.
+
+Rules:
+    COLL-8, GEN-7
+
+Status:
+    agreed
+*/
+test a_generic_body_joins_lists {
+    let rows: list<list<i64>> = [[1]]
+    let more: list<list<i64>> = [[2]]
+    assert joined([1], [2]) == [1, 2]
+    assert joined(rows, more) == [[1], [2]]
+    assert with_entry([1], 2) == [1, 2]
+    assert with_entry(rows, []) == [[1], []]
+}
+
+/**
+Two dictionaries give the keys either has, with the right's value for a key
+that both have.
+
+A null the right holds is such a value. Neither operand changes.
+
+Rules:
+    COLL-8
+
+Status:
+    agreed
+*/
+test the_right_dictionary_value_is_kept {
+    let limits: dict<str, i64> = {"ask": 1, "bid": 2}
+    let changes: dict<str, i64> = {"bid": 10, "mid": 3}
+    let right_kept: dict<str, i64> = {"ask": 1, "bid": 10, "mid": 3}
+    let left_kept: dict<str, i64> = {"ask": 1, "bid": 2, "mid": 3}
+    let before: dict<str, i64> = {"ask": 1, "bid": 2}
+    let none: dict<str, i64> = {:}
+    assert limits + changes == right_kept
+    assert changes + limits == left_kept
+    assert limits + none == limits
+    assert none + limits == limits
+    assert limits == before
+
+    let noted: dict<str, i64?> = {"ask": 1, "bid": 2}
+    let cleared: dict<str, i64?> = {"bid": null}
+    let wanted: dict<str, i64?> = {"ask": 1, "bid": null}
+    assert noted + cleared == wanted
+}
+
+/**
+A dictionary less another has the entries whose key the other has not,
+whatever value either holds for a key.
+
+Rules:
+    COLL-9
+
+Status:
+    agreed
+*/
+test dictionaries_are_subtracted_by_key {
+    let limits: dict<str, i64> = {"ask": 1, "bid": 2}
+    let closed: dict<str, i64> = {"bid": 10, "mid": 3}
+    let open: dict<str, i64> = {"ask": 1}
+    let before: dict<str, i64> = {"ask": 1, "bid": 2}
+    let none: dict<str, i64> = {:}
+    assert limits - closed == open
+    assert limits - none == limits
+    assert none - limits == none
+    assert limits - limits == none
+    assert limits == before
+
+    let noted: dict<str, i64?> = {"ask": null, "bid": 2}
+    let cleared: dict<str, i64?> = {"bid": null}
+    let rest: dict<str, i64?> = {"ask": null}
+    assert noted - cleared == rest
+}
+
+/**
+`+=` and `-=` assign what `+` and `-` give, and a value taken from the place
+before is as it was.
+
+Rules:
+    COLL-10, ASG-3
+
+Status:
+    agreed
+*/
+test compound_forms_assign_the_result {
+    var book: dict<str, i64> = {"ask": 1, "bid": 2}
+    let before = book
+    let changes: dict<str, i64> = {"bid": 10, "mid": 3}
+    let changed: dict<str, i64> = {"ask": 1, "bid": 10, "mid": 3}
+    let open: dict<str, i64> = {"ask": 1}
+    let first: dict<str, i64> = {"ask": 1, "bid": 2}
+    book += changes
+    assert book == changed
+    book -= changes
+    assert book == open
+    assert before == first
+
+    var seen: list<i64> = [1]
+    seen += 2
+    seen += [3, 4]
+    assert seen == [1, 2, 3, 4]
+}
+
+fn lists_wired(left: list<i64>, right: list<i64>) -> list<i64> => left + right
+
+fn entry_wired(left: list<i64>, right: i64) -> list<i64> => left + right
+
+/**
+A sum of lists, or of a list and an entry, given connections is lifted.
+
+It publishes nothing until both operands are valid, and then at each tick of
+either, a sum equal to the last included.
+
+Rules:
+    COLL-10, COLL-8, FN-6, FN-11
+
+Status:
+    agreed
+*/
+test a_list_sum_is_lifted {
+    assert eval lists_wired(left: [[1], _, [2], _], right: [_, [5], _, [5]]) ==
+        [_, [1, 5], [2, 5], [2, 5]]
+    assert eval entry_wired(left: [[1], _, [2]], right: [_, 5, 6]) == [_, [1, 5], [2, 6]]
+}
+
+fn nullable_entry_wired(left: list<i64?>, right: i64?) -> list<i64?> => left + right
+
+/**
+An entry whose type takes null is a null while it is not valid, so the sum
+does not wait for it.
+
+Rules:
+    COLL-10, LIFT-5
+
+Status:
+    agreed
+*/
+test a_nullable_entry_is_not_waited_for {
+    assert eval nullable_entry_wired(left: [[1], _, _], right: [_, 5, null]) ==
+        [[1, null], [1, 5], [1, null]]
+    assert eval nullable_entry_wired(left: [_, [1]], right: [5, _]) == [_, [1, 5]]
+}
+
+fn entry_of_nullable_list_wired(left: list<i64?>, right: i64) -> list<i64?> => left + right
+
+/**
+It is the list's entry type that decides: an `i64` added to a list whose
+entries take null is a null while it is not valid.
+
+Rules:
+    COLL-10, FN-11, LIFT-5
+
+Status:
+    agreed
+*/
+test an_entry_of_a_nullable_list_is_not_waited_for {
+    assert eval entry_of_nullable_list_wired(left: [[1], _], right: [_, 5]) ==
+        [[1, null], [1, 5]]
+}
+
+fn books_wired(left: dict<str, i64>, right: dict<str, i64>) -> dict<str, i64> => left + right
+
+fn books_less(left: dict<str, i64>, right: dict<str, i64>) -> dict<str, i64> => left - right
+
+/**
+A sum and a difference of two dictionaries given connections are lifted, and
+publish nothing until both are valid.
+
+A key taken from the right gives the left's entry back.
+
+Rules:
+    COLL-10, COLL-8, COLL-9, FN-6, FN-11
+
+Status:
+    agreed
+*/
+test a_dictionary_sum_and_difference_are_lifted {
+    let joined_books: dict<str, i64> = {"ask": 1, "bid": 10}
+    let right_gone: dict<str, i64> = {"ask": 1, "bid": 2}
+    let less: dict<str, i64> = {"ask": 1}
+    assert eval books_wired(
+        left: [{"ask": 1, "bid": 2}, _, _],
+        right: [_, {"bid": 10}, delta<dict<str, i64>>(removed: {"bid",})]) ==
+        [_, joined_books, right_gone]
+    assert eval books_less(
+        left: [{"ask": 1, "bid": 2}, _, _],
+        right: [_, {"bid": 10}, delta<dict<str, i64>>(removed: {"bid",})]) ==
+        [_, less, right_gone]
+}
+
+fn lists_identity(left: list<i64>, right: list<i64>) -> list<i64> =>
+    left +{invalid: .identity} right
+
+fn books_identity(left: dict<str, i64>, right: dict<str, i64>) -> dict<str, i64> =>
+    left +{invalid: .identity} right
+
+/**
+Under `.identity` a sum gives the one operand that is valid, and joins the two
+when both are.
+
+Rules:
+    COLL-10, OPS-9
+
+Status:
+    agreed
+*/
+test a_sum_under_identity_gives_the_valid_operand {
+    let first: dict<str, i64> = {"ask": 1, "bid": 2}
+    let both: dict<str, i64> = {"ask": 1, "bid": 10}
+    assert eval lists_identity(left: [[1], _, [2]], right: [_, [5], _]) == [[1], [1, 5], [2, 5]]
+    assert eval lists_identity(left: [_, [1]], right: [[5], _]) == [[5], [1, 5]]
+    assert eval books_identity(left: [{"ask": 1, "bid": 2}, _], right: [_, {"bid": 10}]) ==
+        [first, both]
+}
+
+fn rows_joined(rows: list<list<i64>>, zero: list<i64>) -> list<i64> => reduce(add_, rows, zero)
+
+/**
+`reduce(add_, rows, zero)` with a zero that is a `list<i64>` joins the rows of
+a `list<list<i64>>`, in order.
+
+The zero's type decides that a row is joined and is not an entry.
+
+Rules:
+    RED-7, COLL-8
+
+Status:
+    agreed
+*/
+test a_reduction_joins_rows_in_order {
+    assert eval rows_joined(rows: [[[1], [2, 3], [1]]], zero: [[]]) == [[1, 2, 3, 1]]
+    assert eval rows_joined(rows: [[[1], [2]]], zero: [[7]]) == [[7, 1, 2]]
+}
+
+struct Basket {
+    size: i64
+}
+
+impl const fn add_(lhs: list<Basket>, rhs: list<Basket>) -> list<Basket> => rhs
+
+/**
+A program's `+` for lists of its own type is selected before core's.
+
+Core's candidates stay for the lists of other types, and for an entry.
+
+Rules:
+    COLL-8, GEN-5
+
+Status:
+    agreed
+*/
+test a_programs_list_sum_is_selected {
+    let first: list<Basket> = [Basket(size: 1)]
+    let second: list<Basket> = [Basket(size: 2)]
+    assert first + second == second
+    assert first + Basket(size: 2) == [Basket(size: 1), Basket(size: 2)]
+}
+
+/**
+Two lists of a fixed size give a list of the two sizes together, and such a
+list and an entry give one of one entry more.
+
+The sum has its size where none is asked of it. A literal on the right is read
+as the left's type.
+
+Rules:
+    COLL-8
+
+Status:
+    proposed
+*/
+test fixed_lists_give_a_fixed_sum {
+    let pair: list<i64, 2> = [1, 2]
+    let one: list<i64, 1> = [3]
+    let none: list<i64, 0> = []
+
+    let both = pair + one
+    let typed_both: list<i64, 3> = both
+    assert typed_both == [1, 2, 3]
+    let more = pair + 3
+    let typed_more: list<i64, 3> = more
+    assert typed_more == [1, 2, 3]
+    let written = pair + [3]
+    let typed_written: list<i64, 3> = written
+    assert typed_written == [1, 2, 3]
+    let same = pair + []
+    let typed_same: list<i64, 2> = same
+    assert typed_same == [1, 2]
+
+    let twice: list<i64, 4> = pair + pair
+    assert twice == [1, 2, 1, 2]
+    let after_none: list<i64, 1> = none + 7
+    assert after_none == [7]
+    let nothing: list<i64, 0> = none + none
+    assert nothing == none
+
+    let prices: list<f64, 1> = [1.5]
+    let literal_entry: list<f64, 2> = prices + 2
+    assert literal_entry == [1.5, 2.0]
+    let literal_list: list<f64, 2> = prices + [2]
+    assert literal_list == [1.5, 2.0]
+
+    let marks: list<i64?, 1> = [1]
+    let unmarked: list<i64?, 2> = marks + null
+    assert unmarked == [1, null]
+    assert pair == [1, 2]
+}
+
+/**
+A list of a fixed size with one that grows gives a list that grows, on either
+side, and so does any sum of lists asked to grow.
+
+Rules:
+    COLL-8, TYPE-10
+
+Status:
+    proposed
+*/
+test a_fixed_list_with_a_growing_one_grows {
+    let pair: list<i64, 2> = [1, 2]
+    let one: list<i64, 1> = [3]
+    let xs: list<i64> = [4]
+
+    var after = pair + xs
+    append(after, 5)
+    assert after == [1, 2, 4, 5]
+    var before = xs + pair
+    append(before, 5)
+    assert before == [4, 1, 2, 5]
+
+    var grown: list<i64> = pair + one
+    append(grown, 5)
+    assert grown == [1, 2, 3, 5]
+    let written: list<i64> = pair + [3]
+    assert written == [1, 2, 3]
+    let same: list<i64> = pair + []
+    assert same == [1, 2]
+    assert xs == [4]
+}
+
+const fn joined_sizes<T, N, M>(first: list<T, N>, second: list<T, M>) -> list<T, N + M> =>
+    first + second
+
+/**
+A list of a fixed size whose entries are lists is joined as any list is, to
+one of a fixed size or to one that grows, and takes a list as its last entry.
+
+An inner list of a fixed size is added whole too.
+
+Rules:
+    COLL-8, GEN-7
+
+Status:
+    proposed
+*/
+test a_fixed_list_of_lists_is_joined {
+    let pair: list<list<i64>, 2> = [[1], [2]]
+    let rows: list<list<i64>> = [[3]]
+    let row: list<i64> = [4, 5]
+    let none: list<list<i64>, 0> = []
+
+    let twice: list<list<i64>, 4> = pair + pair
+    assert twice == [[1], [2], [1], [2]]
+    assert joined_sizes(pair, pair) == twice
+    let unchanged: list<list<i64>, 2> = pair + none
+    assert unchanged == pair
+    let grown: list<list<i64>> = pair + rows
+    assert grown == [[1], [2], [3]]
+    let back: list<list<i64>> = rows + pair
+    assert back == [[3], [1], [2]]
+
+    let with_row = pair + row
+    let typed_row: list<list<i64>, 3> = with_row
+    assert typed_row == [[1], [2], [4, 5]]
+    let written = pair + [[3]]
+    let typed_written: list<list<i64>, 3> = written
+    assert typed_written == [[1], [2], [3]]
+    let entry = pair + [3]
+    let typed_entry: list<list<i64>, 3> = entry
+    assert typed_entry == [[1], [2], [3]]
+    let asked: list<list<i64>> = pair + row
+    assert asked == [[1], [2], [4, 5]]
+    let asked_literal: list<list<i64>> = pair + [3]
+    assert asked_literal == [[1], [2], [3]]
+    let sized_join: list<list<i64>, 2> = pair + []
+    assert sized_join == pair
+    let sized_entry: list<list<i64>, 3> = pair + []
+    assert sized_entry == [[1], [2], []]
+
+    let fixed_rows: list<list<i64, 2>, 1> = [[1, 2]]
+    let more_rows: list<list<i64, 2>, 2> = fixed_rows + [3, 4]
+    assert more_rows == [[1, 2], [3, 4]]
+}
+
+fn fixed_wired(left: list<i64, 2>, right: list<i64, 1>) -> list<i64, 3> => left + right
+
+fn fixed_entry_wired(left: list<i64, 2>, right: i64) -> list<i64, 3> => left + right
+
+/**
+A sum of lists of a fixed size given connections is lifted, and waits until
+each list is all valid.
+
+Rules:
+    COLL-10, COLL-8, FN-6, FN-11
+
+Status:
+    proposed
+*/
+test a_fixed_list_sum_is_lifted {
+    let first: list<i64, 3> = [1, 2, 5]
+    let second: list<i64, 3> = [3, 2, 5]
+    assert eval fixed_wired(
+        left: [delta<list<i64, 2>>(updated: {0: 1}), delta<list<i64, 2>>(updated: {1: 2}), _, _],
+        right: [[5], _, _, _]) == [_, first, _, _]
+    assert eval fixed_entry_wired(
+        left: [delta<list<i64, 2>>(updated: {0: 1}), delta<list<i64, 2>>(updated: {1: 2}), delta<list<i64, 2>>(updated: {0: 3})],
+        right: [5, _, _]) == [_, first, second]
+}

@@ -1,0 +1,73 @@
+module conformance.language.accepted part buffer_pool
+
+channel bp_wire() -> bytes
+native adaptor bp_link{host: str, pool: BufferPool? = null} serves bp_wire
+native adaptor bp_required_link{host: str, pool: BufferPool} serves bp_wire
+
+const BP_DEFAULT: BufferPool = make_buffer_pool()
+const BP_FEEDS: BufferPool = make_buffer_pool{
+    buffer_size: 65_536,
+    low_water_mark: 131_072,
+    high_water_mark: 262_144,
+}()
+const BP_PARTIAL: BufferPool = make_buffer_pool{buffer_size: 16_384}()
+const BP_OTHER: BufferPool = BP_FEEDS
+
+const fn bp_accept_pool_param(pool: BufferPool) -> bool =>
+    pool.used_bytes >= 0 && pool.kept_bytes >= 0
+
+/**
+`make_buffer_pool()` is accepted as the value of a `BufferPool` constant with
+default options, with explicit options, and with partial options, and a
+second constant may alias the first (`const BP_OTHER: BufferPool = BP_FEEDS`).
+Both `BufferPool` and `make_buffer_pool` bind from core's prelude without a
+`use`.
+
+Rules:
+    CAP-1, CAP-9, TIME-13, UNIT-11, UNIT-13
+
+Status:
+    agreed
+*/
+test make_buffer_pool_constants_and_aliases_are_accepted {
+    const LOCAL_DEFAULT: BufferPool = make_buffer_pool()
+    const LOCAL_SIZED: BufferPool = make_buffer_pool{
+        buffer_size: 4_096,
+        low_water_mark: 0,
+        high_water_mark: 8_192,
+    }()
+    const LOCAL_ALIAS: BufferPool = LOCAL_SIZED
+    assert true
+}
+
+/**
+A native adaptor declares options of type `BufferPool` or `BufferPool?` and a
+`bind` supplies `make_buffer_pool()` (with or without options), a pool
+constant, an alias constant, `null`, or omits a `BufferPool?` option with a
+`null` default.
+
+Rules:
+    CAP-9, TIME-13, SVC-10, SVC-11
+
+Status:
+    agreed
+*/
+test native_adaptor_pool_options_and_binds_are_accepted {
+    bind bp_link{host: "a.example", pool: make_buffer_pool()} at "a"
+    bind bp_link{
+        host: "b.example",
+        pool: make_buffer_pool{
+            buffer_size: 16_384,
+            low_water_mark: 32_768,
+            high_water_mark: 65_536,
+        }(),
+    } at "b"
+    bind bp_link{host: "c.example", pool: BP_FEEDS} at "c"
+    bind bp_link{host: "d.example", pool: BP_OTHER} at "d"
+    bind bp_link{host: "e.example", pool: null} at "e"
+    bind bp_link{host: "f.example"} at "f"
+    bind bp_required_link{host: "g.example", pool: BP_DEFAULT} at "g"
+    bind bp_required_link{host: "h.example", pool: BP_PARTIAL} at "h"
+    bind bp_required_link{host: "i.example", pool: make_buffer_pool()} at "i"
+    assert true
+}

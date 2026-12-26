@@ -100,6 +100,84 @@ test text_repeated_below_zero_times_is_an_error {
 }
 
 /**
+Two `bytes` are joined, the left's octets first, and neither operand
+changes. An empty one adds nothing.
+
+Rules:
+    OPS-1
+
+Status:
+    agreed
+*/
+test bytes_are_joined_in_order {
+    let left = convert<bytes>("PI")
+    let right = convert<bytes>("NG")
+    let none = convert<bytes>("")
+    assert left + right == convert<bytes>("PING")
+    assert right + left == convert<bytes>("NGPI")
+    assert left + none == left && none + left == left && none + none == none
+    assert left + right + left == convert<bytes>("PINGPI")
+    assert left == convert<bytes>("PI") && right == convert<bytes>("NG")
+}
+
+/**
+No octet is checked or changed: a zero octet and the octets of longer
+UTF-8 characters are kept.
+
+Rules:
+    OPS-1, TYPE-1
+
+Status:
+    agreed
+*/
+test joined_bytes_keep_every_octet {
+    let zero = convert<bytes>("a\u{0}")
+    let accented = convert<bytes>("\u{e9}\u{20ac}")
+    assert zero + accented == convert<bytes>("a\u{0}\u{e9}\u{20ac}")
+    assert convert<str>(zero + accented, invalid: .fail) == "a\u{0}\u{e9}\u{20ac}"
+    assert zero + zero != zero && zero < zero + zero
+}
+
+/**
+`+=` on a place of type `bytes` assigns what `+` gives, and a value taken
+from the place before is unchanged.
+
+Rules:
+    OPS-1, EXPR-18
+
+Status:
+    agreed
+*/
+test compound_assignment_joins_bytes {
+    var data = convert<bytes>("PI")
+    let before = data
+    data += convert<bytes>("NG")
+    assert data == convert<bytes>("PING")
+    data += data
+    assert data == convert<bytes>("PINGPING")
+    assert before == convert<bytes>("PI")
+}
+
+fn joined_bytes(head: bytes, tail: bytes) -> bytes => head + tail
+
+/**
+In a graph the sum of two `bytes` waits for both, and ticks with either.
+
+Rules:
+    OPS-1, FN-6
+
+Status:
+    agreed
+*/
+test lifted_addition_joins_bytes {
+    let a = convert<bytes>("a")
+    let b = convert<bytes>("b")
+    let c = convert<bytes>("c")
+    assert eval joined_bytes(head: [a, _, b], tail: [_, c, _]) ==
+        [_, convert<bytes>("ac"), convert<bytes>("bc")]
+}
+
+/**
 Mixed `i64` and `f64` equality is exact, because converting this integer
 to `f64` would erase the distinction.
 

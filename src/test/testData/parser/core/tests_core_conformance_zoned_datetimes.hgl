@@ -57,3 +57,57 @@ test zoned_datetimes_compared_as_utc_are_equal_by_instant {
     assert london !={utc: true} @2026-09-03T09:30+00:00[UTC]
     assert eq_(london, @2026-09-03T08:30+00:00[UTC], utc: true)
 }
+
+/**
+Two spellings reach the first and last UTC microseconds. Moving one
+microsecond farther in the same direction fails during arithmetic.
+
+Rules:
+    OPS-10, TYPE-2, LEX-11, LEX-19
+
+Status:
+    agreed
+*/
+test an_offset_can_reach_either_end_of_the_instant_range {
+    let first = @0001-01-01T23:59+23:59
+    let last = @9999-12-31T00:00:59.999999-23:59
+    assert first == @0001-01-01T00:00Z
+    assert last == @9999-12-31T23:59:59.999999Z
+    assert raises("numeric.out_of_range") { first - 1us }
+    assert raises("numeric.out_of_range") { last + 1us }
+}
+
+/**
+London has two occurrences of 01:30 when its clocks go back. Each
+offset selects a different instant. One elapsed hour separates them.
+
+Rules:
+    OPS-2, OPS-10, TYPE-2, LEX-12
+
+Status:
+    agreed
+*/
+test one_elapsed_hour_reaches_the_second_occurrence {
+    let earlier = @2026-10-25T01:30+01:00[Europe/London]
+    let later = @2026-10-25T01:30+00:00[Europe/London]
+    assert earlier != later
+    assert earlier !={utc: true} later
+    assert earlier + 1h == later
+    assert later - 1h == earlier
+}
+
+/**
+London's clocks skip 01:30 on 29 March 2026. A literal that writes an offset
+for that time is accepted source and fails when it is evaluated, with the
+offset before the change or the one after it.
+
+Rules:
+    LEX-12, TYPE-2
+
+Status:
+    agreed
+*/
+test a_skipped_local_time_fails_with_either_written_offset {
+    assert raises("date_time.zone_resolution") { @2026-03-29T01:30+00:00[Europe/London] }
+    assert raises("date_time.zone_resolution") { @2026-03-29T01:30+01:00[Europe/London] }
+}

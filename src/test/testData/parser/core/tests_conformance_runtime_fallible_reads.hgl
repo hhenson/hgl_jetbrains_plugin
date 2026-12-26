@@ -80,7 +80,11 @@ test a_nullable_success_is_distinct_from_a_failure {
 
 fn whole_result(value: i64) -> result<i64, error> => checked_result(value)
 
-fn composed_result_value(value: i64) -> i64 => checked_result(value)
+fn read_whole_result(r: result<i64, error>) -> i64 {
+    when { return r }
+}
+
+fn composed_result_value(value: i64) -> i64 => read_whole_result(checked_result(value))
 
 fn composed_result_nullable(value: i64) -> i64? => checked_result(value)
 
@@ -105,8 +109,7 @@ test a_composed_call_can_publish_its_whole_result {
 }
 
 /**
-When a connection of the success type is taken, a failed call raises
-at its node instead of publishing that outcome.
+The lifted call publishes the result. Its reader raises the failure in its handler.
 
 Rules:
     ERR-5, ERR-15, FN-6
@@ -114,7 +117,7 @@ Rules:
 Status:
     agreed
 */
-test a_composed_call_can_raise_at_its_node {
+test a_reader_can_raise_the_published_error {
     assert eval composed_result_value(value: [7]) == [7]
     assert raises("numeric.division_by_zero") { eval composed_result_value(value: [7, 0]) }
 }
@@ -145,7 +148,7 @@ fn read_nullable_connection(value: i64?) -> i64 => read_nullable_value(value)
 
 /**
 A nullable read succeeds for a present value and fails with value.null
-for null, both in value code and when a connection is read.
+for null, both in value code and in the body of a lifted helper.
 
 Rules:
     ERR-5, ERR-12, FN-11
@@ -171,7 +174,11 @@ const fn checked_optional(value: i64) -> result<i64?, error> {
 
 const fn read_checked_optional(value: i64) -> i64 => checked_optional(value)
 
-fn read_checked_optional_connection(value: i64) -> i64 => checked_optional(value)
+fn read_whole_optional(r: result<i64?, error>) -> i64 {
+    when { return r }
+}
+fn read_checked_optional_connection(value: i64) -> i64 =>
+    read_whole_optional(checked_optional(value))
 
 /**
 A value place that asks for an i64 reads a fallible nullable success.
@@ -191,8 +198,7 @@ test a_value_place_reads_a_fallible_nullable_success {
 }
 
 /**
-A non-nullable connection publishes the present successes of a fallible
-nullable connection. A successful null raises value.null, and a failed
+The handler reads the whole result as an integer. A successful null raises value.null, and a failed
 result raises its original error.
 
 Rules:
@@ -214,7 +220,7 @@ fn checked(input: i64) -> result<i64, error> {
     }
 }
 
-fn require_output(input: i64) -> i64 => checked(input)
+fn require_output(input: i64) -> i64 => read_whole_result(checked(input))
 fn nullable_output(input: i64) -> i64? => checked(input)
 
 fn relay_result<T>(take: bool, ref target: T) -> ref T {
@@ -222,7 +228,7 @@ fn relay_result<T>(take: bool, ref target: T) -> ref T {
 }
 
 fn relay_whole(take: bool, input: i64) -> result<i64, error> => relay_result(take, checked(input))
-fn relay_value(take: bool, input: i64) -> i64 => relay_result(take, checked(input))
+fn relay_value(take: bool, input: i64) -> i64 => read_whole_result(relay_whole(take, input))
 
 fn designate_value(take: bool, value: i64) -> ref i64 {
     when modified(take) { return value }
@@ -230,11 +236,12 @@ fn designate_value(take: bool, value: i64) -> ref i64 {
 
 fn designate_held(take: bool, input: i64) -> i64 {
     let held = checked(input)
-    return designate_value(take, held)
+    return designate_value(take, read_whole_result(held))
 }
 
 /**
-Result connections can be relayed whole, as values, or as nullable values.
+A relay can forward the whole result. A reader can take it before or after
+the relay. A nullable connection carries null for failure.
 
 Rules:
     ERR-5, ERR-12, ERR-15
@@ -255,7 +262,14 @@ test forms {
     assert eval designate_held(take: [true, _], input: [1, 2]) == [1, 2]
 }
 
-fn consuming(value: i64, enabled: bool) -> i64 {
+fn consuming(value: result<i64, error>, enabled: bool) -> i64 {
+    when modified(enabled) && valid(value) {
+        if enabled { return value }
+        return 0
+    }
+}
+
+fn consuming_nullable(enabled: bool, value: i64?) -> i64 {
     when modified(enabled) && valid(value) {
         if enabled { return value }
         return 0
@@ -269,7 +283,7 @@ fn reading_outcome(input: i64, enabled: bool) -> i64 {
 
 fn reading_nullable(input: i64, enabled: bool) -> i64 {
     let held: i64? = checked(input)
-    return consuming(held, enabled)
+    return consuming_nullable(enabled, held)
 }
 
 fn capture_reader(input: i64, enabled: bool) -> error {
@@ -277,8 +291,12 @@ fn capture_reader(input: i64, enabled: bool) -> error {
     return capture(consuming, held, enabled).error
 }
 
-fn combine(first: i64, second: i64) -> i64 {
-    when { return first + second }
+fn combine(first: result<i64, error>, second: i64?) -> i64 {
+    when {
+        let a: i64 = first
+        let b: i64 = second
+        return a + b
+    }
 }
 
 fn ordered_reads(input: i64) -> i64 {
@@ -294,7 +312,7 @@ const fn checked_list(input: i64) -> result<list<i64>, error> {
 
 const fn first_item(values: list<i64>) -> i64 => values[0]
 
-fn consuming_list(values: list<i64>) -> i64 {
+fn consuming_list(values: result<list<i64>, error>) -> i64 {
     when { return first_item(values) }
 }
 
@@ -305,10 +323,14 @@ fn reading_list(input: i64) -> i64 {
 
 fn waiting_for_an_input(input: i64, delayed: i64) -> i64 {
     let held = checked(input)
-    return combine(held, delayed)
+    return waiting_sum(held, delayed)
 }
 
-const fn add_inputs(left: i64, right: i64) -> i64 => left + right
+fn waiting_sum(left: result<i64, error>, right: i64) -> i64 {
+    when { return left + right }
+}
+
+const fn add_inputs(left: result<i64, error>, right: i64) -> i64 => left + right
 
 fn lifted_waiting_for_an_input(input: i64, delayed: i64) -> i64 {
     let held = checked(input)
@@ -327,17 +349,18 @@ fn checking_for_null(input: i64) -> i64 {
     return when_present(held)
 }
 
-fn consume_pack(items: ...i64{2}) -> i64 {
+fn consume_pack(items: ...result<i64, error>{2}) -> i64 {
     when { return 7 }
 }
 
 fn capture_pack(input: i64, other: i64) -> error {
     let held = checked(input)
-    return capture(consume_pack, other, held).error
+    return capture(consume_pack, checked(other), held).error
 }
 
 /**
-A result failure is read where its consumer stands, including captured and lifted consumers.
+A handler or lifted helper raises only when it reads the value. A closed
+gate, a missing argument and an ignored pack entry leave the error as data.
 
 Rules:
     ERR-5, ERR-12, ERR-15
@@ -356,15 +379,15 @@ test reads_in_the_consumer {
     assert raises("convert.invalid") { eval ordered_reads(input: [-1]) }
     assert eval reading_list(input: [7]) == [7]
     assert raises("convert.invalid") { eval reading_list(input: [-1]) }
-    # An Err fails its consumer on the publication cycle regardless of
-    # whether the handler would read the input (ERR-15, owner's ruling).
-    assert raises("convert.invalid") { eval reading_outcome(input: [-1], enabled: [false]) }
-    assert raises("convert.invalid") { eval reading_outcome(input: [-1], enabled: [_]) }
-    assert raises("convert.invalid") { eval waiting_for_an_input(input: [-1], delayed: [_]) }
-    assert raises("convert.invalid") { eval lifted_waiting_for_an_input(input: [-1], delayed: [_]) }
+    assert eval reading_outcome(input: [-1], enabled: [false]) == [0]
+    assert eval reading_outcome(input: [-1], enabled: [_]) == [_]
+    assert eval reading_nullable(input: [-1], enabled: [false]) == [0]
+    assert eval waiting_for_an_input(input: [-1, 4], delayed: [_, 2]) == [_, 6]
+    assert eval lifted_waiting_for_an_input(input: [-1, 4], delayed: [_, 2]) == [_, 6]
+    assert raises("convert.invalid") { eval waiting_for_an_input(input: [-1, _], delayed: [_, 2]) }
+    assert raises("convert.invalid") { eval lifted_waiting_for_an_input(input: [-1, _], delayed: [_, 2]) }
     assert eval checking_for_null(input: [7, -1, 9]) == [7, 0, 9]
-    assert eval capture_pack(input: [-1], other: [_]) ==
-        [error(message: "invalid input", code: "convert.invalid")]
+    assert eval capture_pack(input: [-1, -1], other: [_, 3]) == [_, _]
 }
 
 # ERR-5, ERR-12 and ERR-15: reading a failure runs where the expression
@@ -374,7 +397,7 @@ const fn local_checked(input: i64) -> result<i64, error> {
     return ok(input)
 }
 
-# ERR-15: one implicit result read outranks two, in either phase.
+# ERR-15: one implicit result read outranks two in value code.
 operator fewer_reads<A, B>(left: A, right: B) -> i64
 impl const fn fewer_reads(left: result<i64, error>, right: i64) -> i64 => right
 impl const fn fewer_reads(left: i64, right: i64) -> i64 => left + right
@@ -392,13 +415,14 @@ fn fewer_reads_in_hook(left: i64, right: i64) -> i64 {
 }
 
 fn fewer_reads_in_graph(left: i64, right: i64) -> i64 =>
-    temporal_fewer_reads(checked(left), checked(right))
+    temporal_fewer_reads(checked(left), right)
 
 fn fewer_reads_lifted(left: i64, right: i64) -> i64 =>
-    fewer_reads(checked(left), checked(right))
+    fewer_reads(checked(left), right)
 
 /**
-One implicit result read outranks two in value, hook, graph, and lifted calls.
+One value read outranks two in a value call and a hook. In composition
+only the candidate taking the first argument whole fits the connections.
 
 Rules:
     ERR-15
@@ -411,7 +435,8 @@ test operator_prefers_fewer_result_reads {
     assert eval fewer_reads_in_hook(left: [-1], right: [2]) == [2]
     assert eval fewer_reads_in_graph(left: [-1], right: [2]) == [2]
     assert eval fewer_reads_lifted(left: [-1], right: [2]) == [2]
-    assert raises("convert.invalid") { eval fewer_reads_lifted(left: [3], right: [-1]) }
+    assert raises("convert.invalid") { eval fewer_reads_in_hook(left: [3], right: [-1]) }
+    assert eval fewer_reads_lifted(left: [3], right: [-1]) == [-1]
 }
 
 const fn custom(input: i64) -> result<i64, str> {
@@ -460,7 +485,7 @@ fn source_outcome(const input: i64) -> result<i64, error> {
     yield 0s: local_checked(input)
 }
 
-fn require_source_outcome(const input: i64) -> i64 => source_outcome(input)
+fn require_source_outcome(const input: i64) -> i64 => read_whole_result(source_outcome(input))
 
 fn from_start(value: i64, const input: i64) -> i64 {
     start { let required: i64 = local_checked(input) }

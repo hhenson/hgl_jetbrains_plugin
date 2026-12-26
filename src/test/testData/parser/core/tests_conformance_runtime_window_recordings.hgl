@@ -1,0 +1,96 @@
+module conformance.runtime part window_recordings
+
+fn recording_window(x: i64) -> rolling_window<i64, 2us, 0s> {
+    when { return x }
+}
+
+fn recording_book(x: i64) -> dict<i64, rolling_window<i64, 2us, 0s>> {
+    when {
+        return delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: x})
+    }
+}
+
+fn recording_view(take: bool, x: i64) -> dict<i64, rolling_window<i64, 2us, 0s>> {
+    let book = recording_book(x)
+    if take { book }
+}
+
+fn recording_key(book: dict<i64, rolling_window<i64, 2us, 0s>>) -> bool {
+    when modified(book) { return valid(book[1]) }
+}
+
+fn live_key(take: bool, x: i64) -> bool => recording_key(recording_view(take, x))
+
+const fn two_empty_changes(
+    items: list<tuple<datetime, delta<dict<i64, rolling_window<i64, 2us, 0s>>>>>,
+) -> bool {
+    let empty = delta<dict<i64, rolling_window<i64, 2us, 0s>>>()
+    var count = 0
+    for item in items {
+        if item[1] != empty { return false }
+        count += 1
+    }
+    return count == 2 && items[0][0] == earliest_start + 1us &&
+        items[1][0] == earliest_start + 3us
+}
+
+/**
+The 7 arrives at 0us and leaves at 3us. Its window records just 7.
+Its dictionary records the update and the empty change at expiry.
+
+Rules:
+    TYPE-11, TST-6, TST-7, CEVAL-4
+
+Status:
+    agreed
+*/
+test the_dictionary_records_the_exit_of_its_window {
+    assert eval recording_window(x: [7]) == [7]
+    assert eval recording_window(x: [0s: 7]) == [0s: 7]
+    let first = delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 7})
+    let empty = delta<dict<i64, rolling_window<i64, 2us, 0s>>>()
+    let seen = eval recording_book(x: [7])
+    assert seen == [first, _, _, empty]
+    assert seen != [first]
+    assert eval recording_book(x: [0s: 7]) == [0s: first, 3us: empty]
+    assert eval recording_key(book: seen) == [true, _, _, true]
+}
+
+/**
+The branch samples a valid window at 1us. It sees the exit at 3us.
+Both times the key is present and the dictionary records an empty change.
+On replay the first makes an empty dictionary valid. The second is silent.
+
+Rules:
+    CTRL-2, TYPE-11, CEVAL-3, CEVAL-4, TST-16
+
+Status:
+    agreed
+*/
+test two_empty_changes_in_a_recording_can_replay_as_one_tick {
+    let empty = delta<dict<i64, rolling_window<i64, 2us, 0s>>>()
+    assert eval live_key(take: [false, true], x: [7]) == [_, true, _, true]
+    let seen = eval recording_view(take: [false, true], x: [7])
+    assert seen == [_, empty, _, empty]
+    assert seen != [_, empty]
+    assert two_empty_changes(seen)
+    assert eval recording_key(book: seen) == [_, false]
+}
+
+/**
+The 8 after the sample enters the recording. On replay only 8 can
+leave by age. The live window loses 7 at 3us and 8 at 5us.
+
+Rules:
+    TYPE-11, CEVAL-3, CEVAL-4, TST-5
+
+Status:
+    agreed
+*/
+test only_the_recorded_arrival_expires_on_replay {
+    let empty = delta<dict<i64, rolling_window<i64, 2us, 0s>>>()
+    let next = delta<dict<i64, rolling_window<i64, 2us, 0s>>>(updated: {1: 8})
+    let seen = eval recording_view(take: [false, true], x: [7, _, 8])
+    assert seen == [_, empty, next, empty, _, empty]
+    assert eval recording_key(book: seen) == [_, false, true, _, _, true]
+}

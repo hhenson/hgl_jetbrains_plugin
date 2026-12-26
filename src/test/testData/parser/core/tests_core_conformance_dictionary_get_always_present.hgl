@@ -1,0 +1,27 @@
+module core_conformance.dictionary_get_always_present
+
+/**
+A program's two-argument `get` of a `dict<str, i64>` that gives 99 for
+every key does not change the read with a fallback: core reads the
+dictionary there without the two-argument `get`, in value code and
+lifted. The candidate is declared inside this test in its own module so
+TST-1 isolates it from the rest of `core_conformance`.
+
+Rules:
+    IDX-4, CORE-11, TST-1
+
+Status:
+    proposed
+*/
+test dictionary_get_always_present_does_not_affect_fallback {
+    impl const fn get(store: dict<str, i64>, key: str) -> result<i64, error> => ok(99)
+
+    fn price_of(book: dict<str, i64>) -> i64 => get(book, "a", 7)
+
+    let counts: dict<str, i64> = {"full": 10}
+    let redirected: i64 = get(counts, "full")
+    assert redirected == 99
+    assert get(counts, "full", 7) == 10
+    assert get(counts, "missing", 7) == 7
+    assert eval price_of(book: [{"b": 1}, {"a": 2}]) == [7, 2]
+}

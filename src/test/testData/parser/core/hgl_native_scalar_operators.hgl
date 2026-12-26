@@ -1,6 +1,7 @@
 module core part scalar_operators
 
-# Native value candidates of core's scalar operators (NUM-1, OPS-1, OPS-2).
+# Native value candidates of core's scalar operators (NUM-1, OPS-1, OPS-2)
+# and `contiguous` (OPS-16).
 # A provider supplies each body; core/core.hgl supplies reverse-order
 # candidates for commutative operations. An option is declared by the
 # candidates that use it: one that selects the result type, `zero` and
@@ -83,6 +84,7 @@ native impl const fn neg_(value: duration) -> duration
 
 # OPS-1: `+`.
 native impl const fn add_(lhs: str, rhs: str) -> str
+native impl const fn add_(lhs: bytes, rhs: bytes) -> bytes
 native impl const fn add_(lhs: duration, rhs: duration) -> duration
 native impl const fn add_(lhs: datetime, rhs: duration) -> datetime
 native impl const fn add_(lhs: date, rhs: duration) -> civil_datetime
@@ -253,8 +255,38 @@ native impl const fn convert<E, const invalid: InvalidPolicy = .error>(value: i6
 native impl const fn convert<E, const invalid: InvalidPolicy>(value: i64) -> E
     requires E in enum && invalid == .fail
 
+/**
+Give the octets of `data` in one block of memory.
+
+The result equals `data`, and its `is_contiguous` property is true. Where
+`data` is already in one block nothing is copied; otherwise the octets are
+copied once.
+
+Args:
+    data: The `bytes` whose octets are returned in one block.
+
+Returns:
+    A `bytes` equal to `data` whose octets lie in one block.
+
+Examples:
+    ~~~hgl
+    let joined = convert<bytes>("PI") + convert<bytes>("NG")
+    let flat = contiguous(joined)
+    assert flat == convert<bytes>("PING")
+    assert flat.is_contiguous
+    ~~~
+
+Rules:
+    OPS-16, TYPE-24
+*/
+export native const fn contiguous(data: bytes) -> bytes
+
 # The parts core's own candidates are written with. None is exported.
 
 # OPS-3, OPS-12: a `CmpResult`'s member number, read independently of any
 # operator candidate a program may declare for `CmpResult`.
 native const fn cmp_outcome_number(value: CmpResult) -> i64
+
+# OPS-6: a whole number and its octets, the parts core's candidates are written with.
+native const fn int_in_bytes(data: bytes, order: ByteOrder, signed: bool) -> result<i64, error>
+native const fn bytes_of_int(value: i64, size: i64, order: ByteOrder, signed: bool) -> result<bytes, error>

@@ -1,8 +1,8 @@
 module core part collections
 
 # The operators a set and a dictionary written out with connections are
-# the calls of (the language's EXPR-33). Contract:
-# spec/collection-operations.md, COLL-7.
+# the calls of (the language's EXPR-33), and `+` and `-` of lists and
+# dictionaries. Contract: spec/collection-operations.md, COLL-7 to COLL-10.
 
 /**
 The set of its arguments: `{bid, ask}`, with an entry that is a connection, is `make_set_(bid, ask)`.
@@ -70,7 +70,7 @@ export operator make_set_<T>(members: ...T) -> set<T>
 impl const fn make_set_<T>(members: ...T) -> set<T> {
     var seen: dict<T, bool> = {:}
     for member in members { seen[member] = true }
-    return keys(seen)
+    return _dict_keys(seen)
 }
 
 /**
@@ -147,4 +147,89 @@ impl const fn make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V> {
     var out: dict<K, V> = {:}
     for entry in entries { out[entry[0]] = entry[1] }
     return out
+}
+
+# COLL-8, two lists. Of the generic join and of the entry's candidate each is
+# the more specific at one operand, so neither outranks the other (GEN-12a) and
+# `rows + []` for a `list<list<i64>>` is ambiguous. The generic join takes its T
+# from the right operand, so it does not take `prices + [2]` for a `list<f64>`.
+# The first candidate does, where no entry is itself a list and the right
+# operand cannot be both.
+impl const fn add_<T>(lhs: list<T>, rhs: list<T>) -> list<T>
+    requires !list_entry(T) -> bool =>
+    lists_joined(lhs, rhs)
+impl const fn add_<C, T>(lhs: C, rhs: list<T>) -> list<T>
+    requires C == list<T> && same_operand(C) -> list<T> =>
+    lists_joined(same_operand(lhs), rhs)
+
+# COLL-8, a list and an entry.
+impl const fn add_<T>(lhs: list<T>, rhs: T) -> list<T> =>
+    with_last(lhs, rhs)
+
+const fn lists_joined<T>(lhs: list<T>, rhs: list<T>) -> list<T> {
+    var joined = lhs
+    extend(joined, rhs)
+    return joined
+}
+
+const fn with_last<T>(entries: list<T>, last: T) -> list<T> {
+    var joined = entries
+    append(joined, last)
+    return joined
+}
+
+# COLL-8, a list of a fixed size on the left. With another of a fixed size, or
+# with an entry, the sum is of a fixed size. These are more specific than the
+# candidates above (GEN-12) and are selected where no type, or a fixed one, is
+# asked of the sum. A sum asked to grow takes the third, which also joins a
+# growing list on the right. A list that grows on the left needs none of these:
+# `list<T>` takes a list of any size (TYPE-10).
+impl const fn add_<T, N, M>(lhs: list<T, N>, rhs: list<T, M>) -> list<T, N + M> =>
+    of_fixed_size(lists_joined(lhs, rhs))
+impl const fn add_<T, N>(lhs: list<T, N>, rhs: T) -> list<T, N + 1> =>
+    of_fixed_size(with_last(lhs, rhs))
+impl const fn add_<T, N>(lhs: list<T, N>, rhs: list<T>) -> list<T> =>
+    lists_joined(lhs, rhs)
+
+# An entry that is a list, added to a list of a fixed size. The join of two of a
+# fixed size is more specific than the entry's candidate above at `rhs`, and
+# this one is more specific than that join at `lhs`, so `f + []` is ambiguous,
+# as `rows + []` is (GEN-12a).
+impl const fn add_<T, N>(lhs: list<list<T>, N>, rhs: list<T>) -> list<list<T>, N + 1> =>
+    of_fixed_size(with_last(lhs, rhs))
+
+
+# The same entry where the sum is asked to grow. It is more specific than the
+# third candidate above at `lhs`, and the third than it at `rhs`, so `f + []` is
+# ambiguous there too.
+impl const fn add_<T, N, E>(lhs: list<list<T>, N>, rhs: E) -> list<list<T>>
+    requires E == list<T> && same_operand(E) -> list<T> =>
+    with_last(lhs, same_operand(rhs))
+
+# `entries` has N entries, N being the size asked of the result.
+const fn of_fixed_size<T, N>(entries: list<T>) -> list<T, N> =>
+    [for i in 0..<N: entries[i]]
+
+# Only a list has a candidate, so the call holds where an entry is a list.
+operator list_entry<T>(value: T) -> bool
+
+impl const fn list_entry<T>(value: list<T>) -> bool => true
+
+# COLL-8, two dictionaries.
+impl const fn add_<K, V>(lhs: dict<K, V>, rhs: dict<K, V>) -> dict<K, V> {
+    var joined = lhs
+    for key, value in rhs { joined[key] = value }
+    return joined
+}
+
+# COLL-9, two dictionaries. `kept` has every key of `lhs`, so its read finds one.
+impl const fn sub_<K, V>(lhs: dict<K, V>, rhs: dict<K, V>) -> dict<K, V> {
+    var kept: dict<K, bool> = {:}
+    for key, value in lhs { kept[key] = true }
+    for key, value in rhs { kept[key] = false }
+    var rest: dict<K, V> = {:}
+    for key, value in lhs {
+        if kept[key] { rest[key] = value }
+    }
+    return rest
 }

@@ -1,0 +1,200 @@
+module conformance.language.rejected part buffer_pool
+
+feed bp_rej_pieces() -> bytes
+
+const BP_REJ_FEEDS: BufferPool = make_buffer_pool{
+    buffer_size: 65_536,
+    low_water_mark: 131_072,
+    high_water_mark: 262_144,
+}()
+
+fn bp_rej_empty_bytes() -> bytes {
+    yield 1us: convert<bytes>("")
+}
+
+# expect-error(type, "constant.failure")
+/**
+`make_buffer_pool` with `buffer_size` below 1 fails with
+`numeric.out_of_range`, so as a module constant it rejects with
+`constant.failure`.
+
+Rules:
+    CAP-9, TIME-13, UNIT-13, ERR-9
+
+Status:
+    agreed
+*/
+const BP_REJ_BUFFER_SIZE_BELOW_ONE: BufferPool = make_buffer_pool{buffer_size: 0}()
+
+# expect-error(type, "constant.failure")
+/**
+`make_buffer_pool` with a water mark below zero fails with
+`numeric.out_of_range`, so as a module constant it rejects with
+`constant.failure`.
+
+Rules:
+    CAP-9, TIME-13, UNIT-13, ERR-9
+
+Status:
+    agreed
+*/
+const BP_REJ_NEGATIVE_WATER_MARK: BufferPool = make_buffer_pool{low_water_mark: -1}()
+
+# expect-error(type, "constant.failure")
+/**
+`make_buffer_pool` with `low_water_mark` above `high_water_mark` fails with
+`numeric.out_of_range`, so as a module constant it rejects with
+`constant.failure`.
+
+Rules:
+    CAP-9, TIME-13, UNIT-13, ERR-9
+
+Status:
+    agreed
+*/
+const BP_REJ_LOW_ABOVE_HIGH_MARK: BufferPool = make_buffer_pool{low_water_mark: 8_192, high_water_mark: 4_096}()
+
+# expect-error(injectable, "capability.as_value")
+/**
+`BufferPool?` is admitted only as the type of an adaptor's option, not of a
+constant (`TIME-13`, condition 2).
+
+Rules:
+    CAP-9, TIME-13, TYPE-14, UNIT-13
+
+Status:
+    agreed
+*/
+const BP_REJ_NULLABLE_CONSTANT: BufferPool? = null
+
+# expect-error(injectable, "capability.as_value")
+/**
+A constant's expression cannot read a property of a buffer pool (`TIME-13`,
+condition 4).
+
+Rules:
+    CAP-9, TIME-13, UNIT-13
+
+Status:
+    agreed
+*/
+const BP_REJ_USED: i64 = BP_REJ_FEEDS.used_bytes
+
+# expect-error(injectable, "capability.as_value")
+/**
+A value function uses only a `BufferPool` that it is given as a parameter and
+may not read a pool constant directly (`TIME-13`, condition 4).
+
+Rules:
+    CAP-9, TIME-13
+
+Status:
+    agreed
+*/
+const fn bp_rej_used_from_const() -> i64 => BP_REJ_FEEDS.used_bytes
+
+/**
+An adaptor's body is composition and may not read a property of its
+`BufferPool` option (`TIME-13`, condition 4).
+
+Rules:
+    CAP-9, TIME-13, SVC-10
+
+Status:
+    agreed
+*/
+test bp_rej_adaptor_reads_pool_property {
+    adaptor direct{pool: BufferPool} serves bp_rej_pieces {
+        # expect-error(injectable, "capability.as_value")
+        let n = pool.used_bytes
+        bp_rej_pieces = bp_rej_empty_bytes()
+    }
+}
+
+/**
+`make_buffer_pool` may stand only as the value of a constant or of an
+adaptor's option, not inside a node's hook (`TIME-13`, condition 2).
+
+Rules:
+    CAP-9, TIME-13
+
+Status:
+    agreed
+*/
+fn bp_rej_make_in_hook(value: i64) -> i64 {
+    when {
+        # expect-error(injectable, "capability.as_value")
+        let pool = make_buffer_pool()
+        return value
+    }
+}
+
+/**
+A node cannot retain a buffer pool in `state` (`TIME-8`, `TIME-13`).
+
+Rules:
+    CAP-9, TIME-8, TIME-13
+
+Status:
+    agreed
+*/
+fn bp_rej_pool_in_state(value: i64) -> i64 {
+    # expect-error(injectable, "capability.as_value")
+    # expect-error(injectable, "capability.as_value")
+    state kept: BufferPool = BP_REJ_FEEDS
+    when { return value }
+}
+
+# expect-error(injectable, "capability.as_value")
+/**
+`BufferPool` cannot be a parameter of a node; only a `const fn` or a native
+value function takes a `BufferPool` parameter (`TIME-8`, `TIME-13`).
+
+Rules:
+    CAP-9, TIME-8, TIME-13
+
+Status:
+    agreed
+*/
+fn bp_rej_sized(const pool: BufferPool) -> i64 {
+    inject scheduler
+    start { schedule(scheduler, 0s) }
+    when scheduled() { return 0 }
+}
+
+/**
+A buffer pool cannot be given to a generic parameter, such as `==`
+(`TIME-8`, `TIME-13`).
+
+Rules:
+    CAP-9, TIME-8, TIME-13
+
+Status:
+    agreed
+*/
+fn bp_rej_compare_pools(value: i64) -> bool {
+    when {
+        # expect-error(injectable, "capability.as_value")
+        # expect-error(injectable, "capability.as_value")
+        return BP_REJ_FEEDS == BP_REJ_FEEDS
+    }
+}
+
+/**
+A buffer pool's properties are read-only and cannot be assigned (`CAP-1`,
+`TIME-8`, `TIME-13`).
+
+Rules:
+    CAP-1, CAP-9, TIME-8, TIME-13
+
+Status:
+    agreed
+*/
+fn bp_rej_assign_pool_property(value: i64) -> i64 {
+    inject buffer_pool
+    when {
+        # expect-error(name, "binding.immutable")
+        buffer_pool.used_bytes = 0
+        return value
+    }
+}

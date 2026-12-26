@@ -1019,9 +1019,10 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         // Core's candidates for two connections, a literal operand and atomic operands. The editor has no types
         // to tell them apart.
         assertEquals(listOf(
-            "impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> L",
+            "impl fn add_<L, R, O, const invalid: InvalidInputPolicy>(lhs: L, rhs: R) -> O",
             "impl fn add_<T, const invalid: InvalidInputPolicy>(lhs: T, rhs: T) -> T",
-            "impl fn add_<L, R, const invalid: InvalidInputPolicy>(lhs: atomic<L>, rhs: atomic<R>) -> atomic<L>",
+            "impl fn add_<L, R, O, const invalid: InvalidInputPolicy>(lhs: atomic<L>, rhs: atomic<R>) -> atomic<O>",
+            "impl fn add_<T, const invalid: InvalidInputPolicy>(lhs: atomic<T>, rhs: atomic<T>) -> atomic<T>",
         ), targets.map { it.parentOfType<HglFunctionDecl>()!!.text.lineSequence().first() })
         assertTrue(optionDocs().contains("invalid"))
 

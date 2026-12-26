@@ -171,3 +171,106 @@ test a_failed_run_leaves_no_store_for_the_next_run {
     }
     assert eval saw_an_earlier_tick(divisor: [1, 1]) == [false, true]
 }
+
+const fn price_per_lot(lots: i64) -> i64 => 14 // lots
+
+fn opening_price(const price: i64, const size: i64) -> i64 => price * size
+
+fn local_opening(
+    const opening: zoned_datetime = @2026-01-05T09:30+01:00[UTC],
+    const closing: zoned_datetime = @2026-01-05T10:30+01:00[UTC],
+) -> i64 => 7
+
+/**
+An end with a length rejects the run before either argument can divide by zero.
+The two calls exercise a single failing expression and two in the same call.
+
+Rules:
+    CRUN-1, CRUN-2, TST-10
+
+Status:
+    agreed
+*/
+test an_end_and_a_length_precede_entry_arguments {
+    assert raises("run.end_and_length") {
+        eval{end: latest_end, length: 2us} opening_price(price_per_lot(0), 1)
+    }
+    assert raises("run.end_and_length") {
+        eval{end: latest_end, length: 2us} opening_price(price_per_lot(0), price_per_lot(0))
+    }
+}
+
+/**
+A start before the earliest start and a length that takes the run beyond
+the latest end each fail before the price is computed.
+
+Rules:
+    CRUN-2, CRUN-3, TST-10
+
+Status:
+    agreed
+*/
+test a_run_outside_the_bounds_precedes_entry_arguments {
+    assert raises("run.bounds") {
+        eval{start: never} opening_price(price_per_lot(0), 1)
+    }
+    assert raises("run.bounds") {
+        eval{start: latest_end, length: 1us} opening_price(price_per_lot(0), price_per_lot(0))
+    }
+}
+
+/**
+A run of zero length still builds its entry. Its argument can fail.
+With a good price there are no ticks until the length admits one.
+
+Rules:
+    CRUN-1, CRUN-2, CRUN-6, FN-3, NUM-3, TST-10
+
+Status:
+    agreed
+*/
+test zero_length_still_requires_the_price {
+    assert raises("numeric.division_by_zero") {
+        eval{start: latest_end, length: 0us} opening_price(price_per_lot(0), price_per_lot(0))
+    }
+    assert eval{length: 0us} opening_price(price_per_lot(2), 1) == []
+    assert eval{length: 1us} opening_price(price_per_lot(2), 1) == [7]
+}
+
+/**
+Run bounds are checked before the provider checks an omitted argument.
+The two defaults give UTC a nonzero offset.
+
+Rules:
+    CRUN-1, CRUN-2, CRUN-3, FN-3, LEX-12, TST-10
+
+Status:
+    agreed
+*/
+test bounds_precede_the_default_zone_checks {
+    assert raises("run.end_and_length") { eval{end: latest_end, length: 2us} local_opening() }
+    assert raises("run.bounds") { eval{start: latest_end, length: 1us} local_opening() }
+    assert raises("run.bounds") {
+        eval{start: never} local_opening(opening: @2026-01-05T09:30Z[UTC])
+    }
+    assert eval{length: 1us} local_opening(
+        opening: @2026-01-05T09:30Z[UTC],
+        closing: @2026-01-05T10:30Z[UTC],
+    ) == [7]
+}
+
+/**
+Once the bounds hold the run checks even an omitted argument against the
+zone provider. A zero length still requires construction.
+
+Rules:
+    CRUN-1, CRUN-6, LEX-12, TST-10
+
+Status:
+    agreed
+*/
+test the_default_zone_is_checked_even_without_a_cycle {
+    assert raises("date_time.zone_resolution") {
+        eval{length: 0us} local_opening()
+    }
+}

@@ -185,11 +185,10 @@ class HglAnnotator : Annotator {
     }
 
     companion object {
-        /** Prelude intrinsics and metadata functions ("Temporal metadata syntax", ADR 0007, ADR 0010). */
+        /** Language intrinsics and temporal metadata functions (TIME-8/9, GEN-10/16/17/18). */
         val INTRINSICS: Set<String> = setOf(
-            "last_modified", "delta", "scheduled", "passivate", "activate",
-            "key_set", "elements", "values", "len", "types", "type_at", "fields", "has_fields",
-            "field_type", "schemas", "arg_keys", "associative", "commutative",
+            "last_modified", "scheduled", "passivate", "activate",
+            "types", "schemas", "arg_keys", "associative", "commutative",
         )
     }
 }

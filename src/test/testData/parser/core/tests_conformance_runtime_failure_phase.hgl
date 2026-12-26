@@ -1,0 +1,75 @@
+module conformance.runtime part failure_phase
+
+fn selected_start(active: bool, x: i64, const divisor: i64) -> i64 {
+    if active { divide_at_start(x, divisor) } else { x }
+}
+
+fn watch_selected_start(active: bool, x: i64, const divisor: i64) -> i64 =>
+    capture(selected_start, active, x, divisor).value
+
+/**
+The child first starts during the second evaluation of its parent.
+An unselected branch never starts. Selecting it with a zero divisor
+fails the run even though the capture is evaluating.
+
+Rules:
+    ERR-7, ERR-8, CTRL-2, CRUN-6
+
+Status:
+    agreed
+*/
+test a_start_failure_during_selection_escapes_capture {
+    assert eval watch_selected_start(active: [false, false], x: [4, 5], divisor: 0) == [4, 5]
+    assert eval watch_selected_start(active: [false, true], x: [4, 5], divisor: 1) == [4, 5]
+    assert raises("numeric.division_by_zero") {
+        eval watch_selected_start(active: [false, true], x: [4, 5], divisor: 0)
+    }
+}
+
+fn raise_retained(first: error, const at_stop: bool) -> i64 {
+    when {
+        if !at_stop {
+            let answer: result<i64, error> = err(first)
+            return answer
+        }
+        return 7
+    }
+    stop {
+        if at_stop && valid(first) {
+            let answer: result<i64, error> = err(first)
+            let raised: i64 = answer
+        }
+    }
+}
+
+fn raise_in_child(active: bool, first: error, const at_stop: bool) -> i64 {
+    if active { raise_retained(first, at_stop) }
+}
+
+fn observe_raise(active: bool, divisor: f64, const at_stop: bool) -> datetime? {
+    let first = capture(checked_ratio, divisor)
+    let again = capture(raise_in_child, active, first.error, at_stop)
+    return original_time(first.error, again.error)
+}
+
+/**
+The first failure is captured at the start of the run. The child starts
+one step later and raises the retained error either then or when it stops
+on deselection. A captured evaluation failure keeps the first node, phase
+and time. A stop failure escapes even with that same evaluation context.
+A successful division leaves no error to raise.
+
+Rules:
+    ERR-4, ERR-5, ERR-7, ERR-8, TIME-5, CTRL-2, RUN-4, CRUN-6
+
+Status:
+    agreed
+*/
+test the_active_hook_decides_whether_a_retained_error_escapes {
+    assert eval observe_raise(active: [false, true, false], divisor: [1.0], at_stop: true) == []
+    assert eval observe_raise(active: [false, true, false], divisor: [0.0], at_stop: false) ==
+        [_, earliest_start]
+    assert raises("numeric.division_by_zero") {
+        eval observe_raise(active: [false, true, false], divisor: [0.0], at_stop: true)
+    }
+}

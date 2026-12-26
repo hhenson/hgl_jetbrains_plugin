@@ -1,0 +1,341 @@
+module core_conformance part value_mapping
+
+# `map` called in a value function, over ordinary collections (MAP-11).
+
+const fn mapped_twice(member: i64) -> i64 => member * 2
+
+const fn mapped_sum(first: i64, second: i64) -> i64 => first + second
+
+const fn mapped_or_zero(member: i64?) -> i64 => if member == null { 0 } else { member }
+
+const fn mapped_sum_or(first: i64?, second: i64?) -> i64 =>
+    mapped_or_zero(first) + mapped_or_zero(second)
+
+const fn mapped_place(key: i64, member: i64) -> i64 => key * 10 + member
+
+const fn mapped_label(key: str, first: i64?, second: i64?) -> str =>
+    if first == null { key + "?" } else { key }
+
+const fn mapped_even(member: i64) -> i64? => if member % 2 == 0 { member } else { null }
+
+const fn mapped_quotient(divisor: i64) -> i64 => 12 // divisor
+
+const fn mapped_row(row: list<i64>, scale: i64) -> i64 => reduce(add_, row, 0) * scale
+
+const fn mapped_lookup(name: str, table: dict<str, i64>) -> i64 => table[name]
+
+const fn list_scaled(members: list<i64>) -> list<i64> => map(mul_, members, 3)
+const fn list_doubled(members: list<i64>) -> list<i64> => map(mapped_twice, members)
+const fn list_sums(first: list<i64>, second: list<i64>) -> list<i64> => map(mapped_sum, first, second)
+const fn pair_doubled(members: list<i64, 2>) -> list<i64, 2> => map(mapped_twice, members)
+const fn pair_sums(first: list<i64, 2>, second: list<i64, 2>) -> list<i64, 2> =>
+    map{join: .outer}(mapped_sum, first, second)
+const fn no_position_doubled(members: list<i64, 0>) -> list<i64, 0> => map(mapped_twice, members)
+const fn dictionary_scaled(members: dict<str, i64>) -> dict<str, i64> => map(mul_, members, 3)
+const fn dictionary_sums(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map(mapped_sum, first, second)
+
+/**
+In value code a map gives its function's result for each position of a list,
+each position of a list of a fixed size, and each key of a dictionary.
+
+The functions given by name with their types written are the control for those
+given bare, whose selection MAP-2 proposes.
+
+Rules:
+    MAP-11, MAP-1, MAP-5, MAP-6
+
+Status:
+    agreed
+*/
+test value_map_takes_each_collection {
+    assert list_doubled([1, 2]) == [2, 4]
+    assert list_doubled([]) == []
+    assert list_sums([1, 2, 3], [10, 20]) == [11, 22]
+    assert pair_doubled([1, 2]) == [2, 4]
+    assert pair_sums([1, 2], [10, 20]) == [11, 22]
+    assert no_position_doubled([]) == []
+    assert dictionary_sums({"x": 1, "y": 2}, {"y": 10, "z": 5}) == {"y": 12}
+    assert dictionary_sums({"x": 1}, {:}) == {:}
+}
+
+/**
+An operator given bare takes the members, and its other argument is given whole.
+
+The selection of a function given bare is proposed in MAP-2.
+
+Rules:
+    MAP-11, MAP-2
+
+Status:
+    proposed
+*/
+test value_map_takes_a_bare_operator {
+    assert list_scaled([1, 2]) == [3, 6]
+    assert dictionary_scaled({"x": 1, "y": 2}) == {"x": 3, "y": 6}
+}
+
+const fn scaled_rows(rows: list<list<i64>>) -> list<i64> => map(mapped_row, rows, 2)
+const fn lookups(names: list<str>, table: dict<str, i64>) -> list<i64> =>
+    map(mapped_lookup, names, table)
+const fn named_sums(first: list<i64>, second: i64) -> list<i64> =>
+    map(mapped_sum, second: second, first: first)
+
+/**
+An argument of its parameter's own type is given whole, a collection too.
+
+Rules:
+    MAP-11, MAP-2
+
+Status:
+    agreed
+*/
+test value_map_gives_an_argument_whole {
+    assert scaled_rows([[1, 2], [], [3]]) == [6, 0, 6]
+    assert lookups(["b", "a"], {"a": 1, "b": 2}) == [2, 1]
+    assert named_sums([1, 2], 5) == [6, 7]
+}
+
+const fn list_places(members: list<i64>) -> list<i64> => map(mapped_place, members)
+const fn pair_places(members: list<i64, 2>) -> list<i64, 2> => map(mapped_place, members)
+const fn places_of_first(places: list<i64>) -> list<i64> =>
+    map{key: "first"}(mapped_sum, second: places)
+const fn dictionary_labels(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, str> =>
+    map{join: .outer}(mapped_label, first, second)
+
+/**
+The parameter that `key` names takes the position, or the key, as a value.
+
+Rules:
+    MAP-11, MAP-9
+
+Status:
+    agreed
+*/
+test value_map_gives_its_key {
+    assert list_places([1, 2]) == [1, 12]
+    assert pair_places([1, 2]) == [1, 12]
+    assert places_of_first([5, 6]) == [5, 7]
+    assert dictionary_labels({"x": 1}, {"y": 2}) == {"x": "x", "y": "y?"}
+}
+
+const fn outer_list(first: list<i64>, second: list<i64>) -> list<i64> =>
+    map{join: .outer}(mapped_sum_or, first, second)
+const fn left_list(first: list<i64>, second: list<i64>) -> list<i64> =>
+    map{join: .left}(mapped_sum_or, first, second)
+const fn inner_list(first: list<i64>, second: list<i64>) -> list<i64> =>
+    map{join: .inner}(mapped_sum_or, first, second)
+const fn left_of_named(first: list<i64>, second: list<i64>) -> list<i64> =>
+    map{join: .left}(mapped_sum_or, second: second, first: first)
+const fn outer_dictionary(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .outer}(mapped_sum_or, first, second)
+const fn left_dictionary(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .left}(mapped_sum_or, first, second)
+const fn outer_of_one(members: list<i64>) -> list<i64> => map{join: .outer}(mapped_twice, members)
+const fn outer_with_whole(members: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .outer}(mapped_sum, members, 5)
+
+/**
+A join takes the positions, or the keys, that it takes in a graph, and a split
+argument that lacks one gives null.
+
+`.left` takes those of the first split argument in the order of the function's
+parameters. Where one argument alone splits it lacks nothing, so its parameter
+need not take null.
+
+Rules:
+    MAP-11, MAP-5, MAP-6
+
+Status:
+    agreed
+*/
+test value_map_joins {
+    assert outer_list([1, 2], [10]) == [11, 2]
+    assert outer_list([1], [10, 20]) == [11, 20]
+    assert left_list([1, 2], [10]) == [11, 2]
+    assert left_list([1], [10, 20]) == [11]
+    assert left_of_named([1], [10, 20]) == [11]
+    assert inner_list([1, 2], [10]) == [11]
+    assert outer_dictionary({"x": 1, "y": 2}, {"y": 10, "z": 5}) == {"x": 1, "y": 12, "z": 5}
+    assert left_dictionary({"x": 1, "y": 2}, {"y": 10, "z": 5}) == {"x": 1, "y": 12}
+    assert outer_of_one([1, 2]) == [2, 4]
+    assert outer_with_whole({"x": 1}) == {"x": 6}
+}
+
+const fn chosen_sums(
+    first: dict<str, i64>, second: dict<str, i64>, chosen: set<str>) -> dict<str, i64> =>
+    map{keys: chosen}(mapped_sum_or, first, second)
+const fn chosen_of_one(members: dict<str, i64?>, chosen: set<str>) -> dict<str, i64> =>
+    map{keys: chosen, join: .outer}(mapped_or_zero, members)
+
+/**
+Given `keys` are the keys, and one that no dictionary has gives null.
+
+Rules:
+    MAP-11, MAP-5
+
+Status:
+    agreed
+*/
+test value_map_takes_given_keys {
+    assert chosen_sums({"x": 1, "y": 2}, {"y": 10}, {"y", "q"}) == {"y": 12, "q": 0}
+    assert chosen_sums({"x": 1}, {:}, {,}) == {:}
+    assert chosen_of_one({"x": 1, "y": null}, {"x", "y", "q"}) == {"x": 1, "y": 0, "q": 0}
+}
+
+const fn mapped_right_or(first: i64, second: i64?) -> i64 => first + mapped_or_zero(second)
+
+const fn inner_named(first: list<i64>, second: list<i64>) -> list<i64> =>
+    map{join: .inner}(mapped_sum, first, second)
+const fn inner_named_dictionary(
+    first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .inner}(mapped_sum, first, second)
+const fn left_kept(first: list<i64>, second: list<i64>) -> list<i64> =>
+    map{join: .left}(mapped_right_or, first, second)
+const fn left_kept_dictionary(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .left}(mapped_right_or, first, second)
+const fn outer_strict(first: list<i64>, second: list<i64>) -> list<i64> =>
+    map{join: .outer}(mapped_sum, first, second)
+const fn outer_strict_dictionary(
+    first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .outer}(mapped_sum, first, second)
+const fn chosen_strict(members: dict<str, i64>, chosen: set<str>?) -> dict<str, i64> =>
+    map{keys: chosen}(mapped_twice, members)
+
+/**
+A parameter that takes no null reads an entry that is there, whatever the join
+or the keys given, and fails at one that is not.
+
+That the call is taken, and fails there, is proposed in MAP-11. Null `keys` leave
+the keys to the join (MAP-5).
+
+Rules:
+    MAP-11, MAP-5, MAP-6
+
+Status:
+    proposed
+*/
+test value_map_reads_a_missing_entry {
+    assert inner_named([1, 2, 3], [10, 20]) == [11, 22]
+    assert inner_named_dictionary({"x": 1, "y": 2}, {"y": 10, "z": 5}) == {"y": 12}
+    assert left_kept([1, 2], [10]) == [11, 2]
+    assert left_kept_dictionary({"x": 1, "y": 2}, {"y": 10, "z": 5}) == {"x": 1, "y": 12}
+    assert outer_strict([1, 2], [10, 20]) == [11, 22]
+    assert raises("value.index_out_of_range") { outer_strict([1, 2], [10]) }
+    assert outer_strict_dictionary({"x": 1}, {"x": 10}) == {"x": 11}
+    assert raises("value.missing_key") { outer_strict_dictionary({"x": 1}, {:}) }
+    assert chosen_strict({"x": 1, "y": 2}, {"y",}) == {"y": 4}
+    assert chosen_strict({"x": 1, "y": 2}, null) == {"x": 2, "y": 4}
+    assert raises("value.missing_key") { chosen_strict({"x": 1}, {"q",}) }
+    let members: list<i64> = [1, 2]
+    assert map{join: .left}(mapped_right_or, members, [10]) == [11, 2]
+    assert raises("value.index_out_of_range") { map{join: .outer}(mapped_sum, members, [10]) }
+}
+
+fn constant_outer(tick: i64) -> dict<str, i64> =>
+    map{join: .outer}(mapped_sum, {"x": 1, "y": 2}, {"y": 10})
+fn one_connection(first: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .outer}(mapped_sum, first, {"y": 10})
+
+/**
+In a graph a call with no connection takes the value form, and fails at a
+missing entry when the graph is built. With one connection its child waits.
+
+That the first call fails is proposed in MAP-11.
+
+Rules:
+    MAP-11, MAP-8, GEN-5
+
+Status:
+    proposed
+*/
+test constant_map_reads_a_missing_entry {
+    assert raises("value.missing_key") { eval constant_outer(tick: [1]) }
+    assert eval one_connection(first: [{"x": 1, "y": 2}]) == [{"y": 12}]
+}
+
+const fn nullable_sums(first: list<i64?>, second: i64) -> list<i64> =>
+    map(mapped_sum_or, first, second)
+const fn pair_nullable_sums(first: list<i64?, 2>, second: list<i64, 2>) -> list<i64, 2> =>
+    map(mapped_sum_or, first, second)
+const fn even_members(members: list<i64>) -> list<i64?> => map(mapped_even, members)
+
+/**
+A parameter of `T?` takes a `T` whole and splits a collection of `T` or of
+`T?`, and a function may give null.
+
+Rules:
+    MAP-11, MAP-2
+
+Status:
+    agreed
+*/
+test value_map_takes_nullable_members {
+    assert nullable_sums([1, null], 5) == [6, 5]
+    assert pair_nullable_sums([1, null], [10, 20]) == [11, 20]
+    assert even_members([1, 2]) == [null, 2]
+}
+
+const fn quotients(divisors: list<i64>) -> list<i64> => map(mapped_quotient, divisors)
+const fn quotients_by_key(divisors: dict<str, i64>) -> dict<str, i64> =>
+    map(mapped_quotient, divisors)
+
+/**
+A failure of the function at one member is a failure of the call.
+
+Rules:
+    MAP-11, NUM-12
+
+Status:
+    agreed
+*/
+test value_map_fails_where_its_function_does {
+    assert quotients([2, 3]) == [6, 4]
+    assert raises("numeric.division_by_zero") { quotients([2, 0]) }
+    assert raises("numeric.division_by_zero") { quotients_by_key({"a": 0}) }
+}
+
+/**
+A test's value code selects the value form too.
+
+Rules:
+    MAP-11, GEN-5, GEN-6
+
+Status:
+    agreed
+*/
+test value_map_is_selected_in_a_test {
+    let members: list<i64> = [1, 2]
+    assert map(mapped_twice, members) == [2, 4]
+    assert map{join: .outer}(mapped_sum_or, members, [10]) == [11, 2]
+    assert map(mapped_twice, {"x": 3}) == {"x": 6}
+    assert reduce(add_, map(mapped_twice, members), 0) == 6
+}
+
+fn wired_sums(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map(mapped_sum, first, second)
+fn wired_outer(first: dict<str, i64>, second: dict<str, i64>) -> dict<str, i64> =>
+    map{join: .outer}(mapped_sum, first, second)
+fn wired_doubled(members: list<i64>) -> list<i64> => map(mapped_twice, members)
+
+/**
+In a graph a connection keeps the temporal form.
+
+A key that one dictionary lacks under `.outer` leaves its child waiting, where
+the value form would fail. A tick of one entry publishes that entry
+alone, where a lifted value form would publish the whole result again.
+
+Rules:
+    MAP-11, MAP-8, GEN-5
+
+Status:
+    agreed
+*/
+test wired_map_keeps_its_children {
+    assert eval wired_outer(first: [{"x": 1, "y": 2}], second: [{"y": 10}]) == [{"y": 12}]
+    assert eval wired_sums(
+        first: [{"x": 1, "y": 2}, {"x": 3}], second: [{"x": 10, "y": 20}]
+    ) == [{"x": 11, "y": 22}, {"x": 13}]
+    assert eval wired_doubled(members: [[1, 2], delta<list<i64>>(updated: {1: 5})]) ==
+        [[2, 4], delta<list<i64>>(updated: {1: 10})]
+}
