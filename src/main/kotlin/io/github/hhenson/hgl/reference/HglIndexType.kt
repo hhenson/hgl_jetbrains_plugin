@@ -42,10 +42,17 @@ internal fun HglExpr.rowType(): IndexType? = when (val value = ungrouped()) {
     else -> null
 }
 
+/** TYPE-9/13: atomic is transparent to reads, including a result's own members. */
+internal tailrec fun HglType.withoutAtomic(): HglType {
+    val inner = atomicType?.type ?: return this
+    return inner.withoutAtomic()
+}
+
 /** GEN-19e/f: select a member, index or slice the success value, including a nullable one. */
 internal tailrec fun HglType.readPayload(): HglType {
-    val inner = atomicType?.type ?: resultType?.typeList?.firstOrNull() ?: return this
-    return inner.readPayload()
+    val row = withoutAtomic()
+    val success = row.resultType?.typeList?.firstOrNull() ?: return row
+    return success.readPayload()
 }
 
 internal fun HglIndexExpr.indexType(): IndexType? {
