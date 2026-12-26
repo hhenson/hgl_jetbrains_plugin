@@ -101,6 +101,21 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertDoesntContain(defaultLaw, "var", "const")
     }
 
+    fun testBraceOptionsIdentifyAnOperatorRequirementWithoutAnArrow() {
+        val names = completions("const fn f<T>(x: T) -> T requires field_types{mode: bool}(<caret>) => x")
+        assertContainsElements(names, "var", "const")
+    }
+
+    fun testRequirementArgumentModifiersSkipComments() {
+        fun suggestions(arguments: String) =
+            completions("const fn f<T>(x: T) -> T requires bump($arguments) -> T => x")
+
+        assertContainsElements(suggestions("/* input */ <caret>"), "var", "const")
+        assertContainsElements(suggestions("T, /* next */ /* input */ <caret>"), "var", "const")
+        assertDoesntContain(suggestions("var /* input */ <caret>"), "var", "const")
+        assertDoesntContain(suggestions("const /* input */ <caret>"), "var", "const")
+    }
+
     fun testFieldTypesCompletionIsLimitedToEachAndAnyInRequires() {
         for (constraint in listOf(
             "each T in <caret> { leaf(T) -> str }",
