@@ -50,6 +50,8 @@ jobs:
           python3 tools/refresh_doc_fixture.py build/test-compiler
           git diff --exit-code -- src/test/testData/documentation
       - run: ./gradlew prepareMarketplaceRelease
+      - name: Run compiler integration in both IDEs
+        run: ./gradlew integrationTest
       - uses: actions/upload-artifact@v7
         with:
           name: hgl-plugin-zip
