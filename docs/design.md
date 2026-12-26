@@ -85,13 +85,16 @@ Documentation on a configuration parameter also shows its defining declaration�
 entry has no parameter documentation of its own (FN-8).
 
 Completion and Go to Declaration on `Side.buy` use the enum named by the
-receiver, including `alias::Side.buy` (TYPE-7). An explicitly declared struct
+receiver, including `alias::Side.buy` (TYPE-7). For an implied member in a
+call's brace options, such as `order: .little`, they use the enum when all
+matching option declarations name the same one. An explicitly declared struct
 receiver offers its own and inherited fields once and navigates to the nearest
 field declaration. Quick Documentation shows the member’s source comment or
 its compiler export when source is unavailable.
 For native properties, the receiver’s declared type supplies the owner.
 An injected capability denotes its Core type even if a local type has the same
-name. Property completion and navigation use indexed source. Quick Documentation
+name, including `BufferPool` for `inject buffer_pool` (TIME-13).
+Property completion and navigation use indexed source. Quick Documentation
 also reads native property records in the compiler export.
 
 Source comments can link to a public declaration or member through a visible
@@ -366,6 +369,9 @@ Field navigation and compound assignment lookup use written row types
 `result`. A slice keeps the row kind, with windows yielding lists.
 List slices preserve the element type and whether a fixed extent is
 possible. Constant tuple walks distinguish null ends from unknown bounds.
+Completion offers `is_contiguous` on declared `bytes` values, slices and
+function results, including native calls (TYPE-24). This built-in property
+has no source declaration.
 The compiler decides contextual list sizes, generic instances and user
 overloads.
 

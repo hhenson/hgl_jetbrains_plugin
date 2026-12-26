@@ -41,6 +41,7 @@ import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglExpectClause
 import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglExpressionStmt
+import io.github.hhenson.hgl.psi.HglFieldExpr
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
@@ -64,6 +65,7 @@ import io.github.hhenson.hgl.reference.CompoundArgument
 import io.github.hhenson.hgl.reference.HglGenericKind
 import io.github.hhenson.hgl.reference.HglQualifiedNameReference
 import io.github.hhenson.hgl.reference.HglScope
+import io.github.hhenson.hgl.reference.IndexType
 import io.github.hhenson.hgl.reference.angleParameterKind
 import io.github.hhenson.hgl.reference.callArguments
 import io.github.hhenson.hgl.reference.callLabels
@@ -75,6 +77,7 @@ import io.github.hhenson.hgl.reference.isCompoundAssignment
 import io.github.hhenson.hgl.reference.isDescriptorType
 import io.github.hhenson.hgl.reference.isFieldTypesDomain
 import io.github.hhenson.hgl.reference.optionLabels
+import io.github.hhenson.hgl.reference.rowType
 import io.github.hhenson.hgl.structure.HglPresentation
 
 /**
@@ -137,7 +140,15 @@ class HglCompletionContributor : CompletionContributor() {
             val position = parameters.position
             val previousLeaf = PsiTreeUtil.prevVisibleLeaf(position)
             val previous = previousLeaf?.node?.elementType
-            if (previous == HglTypes.DOT) return
+            if (previous == HglTypes.DOT) {
+                // TYPE-24. A built-in property has no declaration to supply reference variants.
+                val field = position.parentOfType<HglMemberName>()?.parent as? HglFieldExpr ?: return
+                val type = (field.expr.rowType() as? IndexType.Written)?.type
+                if (type?.scalarType?.bytesKw != null) {
+                    result.addElement(LookupElementBuilder.create("is_contiguous").withTypeText("bool"))
+                }
+                return
+            }
             // Only the qualified reference owns completion after an alias. A slice's :: starts an expression.
             val qualified = position.parentOfType<HglQualifiedName>()?.identList?.getOrNull(1)
             if (qualified != null && PsiTreeUtil.isAncestor(qualified, position, false)) return

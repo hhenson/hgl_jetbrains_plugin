@@ -26,6 +26,7 @@ import io.github.hhenson.hgl.psi.HglFieldExpr
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglImpliedMemberExpr
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglInjectItem
@@ -34,9 +35,11 @@ import io.github.hhenson.hgl.psi.HglLifecycleStmt
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglModulePath
+import io.github.hhenson.hgl.psi.HglNamedArgument
 import io.github.hhenson.hgl.psi.HglNamedElement
 import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
+import io.github.hhenson.hgl.psi.HglOperatorConfiguration
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
@@ -163,6 +166,7 @@ class HglModulePathReference(element: HglModulePath) :
 
 /** CAP-1. Injection binds the Core type even when a user declaration has the same name. */
 internal val HglInjectItem.capabilityType: String? get() = when (name) {
+    "buffer_pool" -> "BufferPool"
     "clock" -> "Clock"
     "logger" -> "Logger"
     "scheduler" -> "Scheduler"
@@ -186,6 +190,16 @@ internal fun PsiElement.declaredType(): HglType? = when (this) {
 internal fun PsiElement.declaredValueType(): HglQualifiedName? = declaredType()?.namedType?.qualifiedName
 
 internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMemberName>? {
+    // TYPE-7. An option such as order: .little can have several candidate declarations.
+    if (member.parent is HglImpliedMemberExpr) {
+        val option = member.parent.parent as? HglNamedArgument ?: return null
+        if (option.parent !is HglOperatorConfiguration) return null
+        val label = option.reference as? HglCallLabelReference ?: return null
+        val owner = label.multiResolve(false).map {
+            it.element?.declaredValueType()?.reference?.resolve() as? HglEnumDecl ?: return null
+        }.distinct().singleOrNull() ?: return null
+        return HglFieldMemberReference(member, owner.enumMemberList)
+    }
     val receiver = (member.parent as? HglFieldExpr)?.expr?.ungrouped() ?: return null
     val binding = when (receiver) {
         is HglReferenceExpr -> receiver.qualifiedName.reference?.resolve()

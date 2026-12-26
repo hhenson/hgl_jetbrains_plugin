@@ -24,7 +24,7 @@ internal sealed interface IndexType {
     data object Octet : IndexType
 }
 
-private fun HglExpr.rowType(): IndexType? = when (val value = ungrouped()) {
+internal fun HglExpr.rowType(): IndexType? = when (val value = ungrouped()) {
     is HglIndexExpr -> value.indexType()
     is HglReferenceExpr -> {
         val binding = value.qualifiedName.reference?.resolve()
