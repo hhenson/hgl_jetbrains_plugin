@@ -1,6 +1,8 @@
 package io.github.hhenson.hgl.reference
 
 import com.intellij.psi.util.PsiTreeUtil
+import io.github.hhenson.hgl.psi.HglAppliedConstructorExpr
+import io.github.hhenson.hgl.psi.HglArguments
 import io.github.hhenson.hgl.psi.HglCallExpr
 import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglFieldExpr
@@ -33,13 +35,18 @@ internal fun HglExpr.rowType(): IndexType? = when (val value = ungrouped()) {
         else binding?.declaredType()?.let(IndexType::Written)
     }
     is HglFieldExpr -> value.memberName?.reference?.resolve()?.declaredType()?.let(IndexType::Written)
-    is HglCallExpr -> {
-        val target = (value.expr as? HglReferenceExpr)?.qualifiedName?.reference?.resolve()
-        PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)?.type?.let(IndexType::Written)
-    }
+    is HglCallExpr -> value.arguments.writtenResult()
+    is HglAppliedConstructorExpr -> value.arguments?.writtenResult()
     is HglTupleOrGroupExpr -> IndexType.Tuple(PsiTreeUtil.getChildrenOfTypeAsList(value, HglExpr::class.java).map { it.rowType() })
     is HglLiteralExpr -> if (value.firstChild.node.elementType == HglTypes.STRING_LITERAL) IndexType.Text else null
     else -> null
+}
+
+private fun HglArguments.writtenResult(): IndexType.Written? {
+    val target = calleeReference()?.resolve() ?: return null
+    val result = if (target is HglParameter) target.functionType?.type
+        else PsiTreeUtil.getChildOfType(target, HglFunctionSignature::class.java)?.type
+    return result?.let(IndexType::Written)
 }
 
 /** TYPE-9/13: atomic is transparent to reads, including a result's own members. */

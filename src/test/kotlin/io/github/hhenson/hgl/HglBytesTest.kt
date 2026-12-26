@@ -34,21 +34,40 @@ class HglBytesTest : HglEditorFixture() {
         assertEquals("native_capabilities.hgl", property.containingFile.name)
     }
 
+    private fun checkContiguity(prefix: String) {
+        configure(prefix + "<caret>")
+        if (myFixture.completeBasic() != null) {
+            val lookup = myFixture.lookup ?: error("No completion in $prefix")
+            lookup.currentItem = lookup.items.single { it.lookupString == "is_contiguous" }
+            myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
+        }
+        assertEquals(prefix, "module sample\n${prefix}is_contiguous", myFixture.file.text)
+        myFixture.checkHighlighting()
+    }
+
     fun testContiguityCompletionFollowsTheReceiver() {
         core("native_scalar_operators")
         val prefix = "const fn check(data: bytes) -> bool => "
-        for (receiver in listOf("data", "data[1:]", "contiguous(data)")) {
-            configure(prefix + "$receiver.<caret>")
-            if (myFixture.completeBasic() != null) {
-                val lookup = myFixture.lookup ?: error("No completion on $receiver")
-                lookup.currentItem = lookup.items.single { it.lookupString == "is_contiguous" }
-                myFixture.finishLookup(Lookup.NORMAL_SELECT_CHAR)
-            }
-            assertEquals(receiver, "module sample\n$prefix$receiver.is_contiguous", myFixture.file.text)
-            myFixture.checkHighlighting()
+        for (receiver in listOf("data", "data[1:]", "contiguous(data)")) checkContiguity("$prefix$receiver.")
+    }
+
+    fun testContiguityReadsThroughAtomicAndResultButNeverAnOctet() {
+        for (type in listOf("bytes", "result<bytes, error>", "atomic<bytes>")) {
+            val prefix = "const fn check(data: $type) -> bool => data"
+            checkContiguity("$prefix.")
+            assertDoesntContain(complete("$prefix[0].<caret>"), "is_contiguous")
+            myFixture.checkResult("module sample\n$prefix[0].")
         }
-        assertDoesntContain(complete(prefix + "data[0].<caret>"), "is_contiguous")
-        myFixture.checkResult("module sample\n${prefix}data[0].")
+    }
+
+    fun testContiguityOfGenericAndCallbackResults() {
+        val prefix = "const fn keep<T>(x: T, data: bytes) -> bytes => data\n" +
+            "const fn check(data: bytes, f: const fn(bytes) -> bytes) -> bool => "
+        for (call in listOf("keep(1, data)", "keep<i64>(1, data)", "f(data)")) checkContiguity("$prefix$call.")
+    }
+
+    fun testCommentAfterBytesDot() {
+        checkContiguity("const fn check(data: bytes) -> bool => data./* storage */")
     }
 
     fun testCorePreludeAndByteOrder() {
@@ -86,6 +105,45 @@ class HglBytesTest : HglEditorFixture() {
             assertNotEmpty(targets)
             assertTrue(targets.all { it.name == name && it.containingFile.name == "core_number_bytes.hgl" })
         }
+    }
+
+    fun testGroupedOrderIsAnEnumButATupleDoesNotSupplyItsElementType() {
+        core("core_core", "core_number_bytes")
+        fun encode(order: String) = "const fn encode() => convert<bytes>{size: 4, order: $order}(258)"
+        assertContainsElements(complete(encode("(.<caret>)")), "big", "little")
+        configure(encode("(.li<caret>ttle)"))
+        assertEquals("little", (myFixture.elementAtCaret as HglEnumMember).name)
+        assertDoesntContain(complete(encode("(.<caret>,)")), "big", "little")
+        configure(encode("(.li<caret>ttle,)"))
+        assertNull(myFixture.file.findReferenceAt(myFixture.caretOffset)?.resolve())
+    }
+
+    fun testValueGenericInvalidPolicy() {
+        core("core_core", "core_number_bytes")
+        fun encode(policy: String) = "const fn encode() => convert<bytes>{size: 4, order: .little, invalid: .$policy}(258)"
+        assertContainsElements(complete(encode("<caret>")), "error", "fail")
+        for (policy in listOf("error", "fail")) {
+            configure(encode("<caret>$policy"))
+            assertEquals(policy, (myFixture.elementAtCaret as HglEnumMember).name)
+        }
+    }
+
+    fun testOptionEnumAgreesAcrossModuleParts() {
+        myFixture.addFileToProject("other.hgl", """
+            module sample part other
+            impl const fn pick{order: First}(x: str) -> str => x
+        """.trimIndent())
+        val body = """
+            enum First { shared, left }
+            operator pick<T>(x: T) -> T
+            impl const fn pick{order: First}(x: i64) -> i64 => x
+            const fn read() => pick{order: .sh<caret>ared}(1)
+        """.trimIndent()
+        val file = configure(body)
+        val label = file.findReferenceAt(file.text.indexOf("order: .")) as PsiPolyVariantReference
+        assertEquals(setOf("sample.hgl", "other.hgl"), label.multiResolve(false).map { it.element!!.containingFile.name }.toSet())
+        assertEquals("shared", (myFixture.elementAtCaret as HglEnumMember).name)
+        assertContainsElements(complete(body.replace("sh<caret>ared", "<caret>")), "shared", "left")
     }
 
     fun testConflictingOptionTypesDoNotSelectAnEnum() {

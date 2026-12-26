@@ -26,6 +26,7 @@ import io.github.hhenson.hgl.psi.HglFieldExpr
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
+import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglImpliedMemberExpr
 import io.github.hhenson.hgl.psi.HglImportItem
 import io.github.hhenson.hgl.psi.HglIndexExpr
@@ -176,6 +177,7 @@ internal val HglInjectItem.capabilityType: String? get() = when (name) {
 
 internal fun PsiElement.declaredType(): HglType? = when (this) {
     is HglParameter -> type
+    is HglGenericParameter -> type
     is HglConfigurationParameter -> type
     is HglAnonymousParameter -> type
     is HglLocalDecl -> type
@@ -192,12 +194,15 @@ internal fun PsiElement.declaredValueType(): HglQualifiedName? = declaredType()?
 internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMemberName>? {
     // TYPE-7. An option such as order: .little can have several candidate declarations.
     if (member.parent is HglImpliedMemberExpr) {
-        val option = member.parent.parent as? HglNamedArgument ?: return null
+        val option = member.parent.outsideGroups() as? HglNamedArgument ?: return null
         if (option.parent !is HglOperatorConfiguration) return null
         val label = option.reference as? HglCallLabelReference ?: return null
         val owner = label.multiResolve(false).map {
             it.element?.declaredValueType()?.reference?.resolve() as? HglEnumDecl ?: return null
-        }.distinct().singleOrNull() ?: return null
+        }.distinctBy {
+            // Other module parts can resolve the indexed original of the completion copy.
+            ((it.parent as? HglFile)?.originalFile ?: it.parent) to it.name
+        }.singleOrNull() ?: return null
         return HglFieldMemberReference(member, owner.enumMemberList)
     }
     val receiver = (member.parent as? HglFieldExpr)?.expr?.ungrouped() ?: return null

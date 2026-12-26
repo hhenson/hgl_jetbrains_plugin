@@ -86,10 +86,12 @@ entry has no parameter documentation of its own (FN-8).
 
 Completion and Go to Declaration on `Side.buy` use the enum named by the
 receiver, including `alias::Side.buy` (TYPE-7). For an implied member in a
-call's brace options, such as `order: .little`, they use the enum when all
-matching option declarations name the same one. An explicitly declared struct
-receiver offers its own and inherited fields once and navigates to the nearest
-field declaration. Quick Documentation shows the member’s source comment or
+call's brace options, such as `order: (.little)`, they use the enum when all
+matching declarations, including value generics, name the same one.
+Module parts identify a top-level enum by its original file and name.
+An explicitly declared struct receiver offers its own and inherited fields
+once and navigates to the nearest field declaration.
+Quick Documentation shows the member’s source comment or
 its compiler export when source is unavailable.
 For native properties, the receiver’s declared type supplies the owner.
 An injected capability denotes its Core type even if a local type has the same
@@ -375,9 +377,10 @@ for the result's own `.value` and `.error` even inside `atomic` (GEN-19e). A sli
 the row kind, with windows yielding lists.
 List slices preserve the element type and whether a fixed extent is
 possible. Constant tuple walks distinguish null ends from unknown bounds.
-Completion offers `is_contiguous` on declared `bytes` values, slices and
-function results, including native calls (TYPE-24). This built-in property
-has no source declaration.
+Completion offers `is_contiguous` on `bytes` values and slices, including
+through `atomic` and the success type of `result` (TYPE-9/24, GEN-19e).
+Calls use the written result of a function or callback, including calls
+with explicit generic arguments. The built-in property has no source declaration.
 The compiler decides contextual list sizes, generic instances and user
 overloads.
 
