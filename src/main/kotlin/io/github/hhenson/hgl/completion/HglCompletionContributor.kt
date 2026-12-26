@@ -421,10 +421,6 @@ class HglCompletionContributor : CompletionContributor() {
             if (previous == HglTypes.ABSTRACT_KW &&
                 PsiTreeUtil.prevVisibleLeaf(previousLeaf!!)?.node?.elementType == HglTypes.IN_KW
             ) return listOf("struct")
-            // CTRL-9: the brace directly after `if` holds its option.
-            if (previous == HglTypes.LBRACE &&
-                PsiTreeUtil.prevVisibleLeaf(previousLeaf!!)?.node?.elementType == HglTypes.IF_KW
-            ) return listOf("tick_on_change")
             val name = position.parentOfType<HglQualifiedName>()
             val inRequires = position.parentOfType<HglRequiresClause>() != null
             val typeKeywords = if (inRequires) TYPE_KEYWORDS + "strip_null" else TYPE_KEYWORDS

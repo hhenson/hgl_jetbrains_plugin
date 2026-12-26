@@ -125,7 +125,6 @@
     INTEGRATION_TEST_KW='integration_test'
     TIMEOUT_KW='timeout'
     SUPPRESS_WARNING_KW='suppress_warning'
-    TICK_ON_CHANGE_KW='tick_on_change'
     STRIP_NULL_KW='strip_null'
     ERRORS_KW='errors'
     EXPECT_KW='expect'
@@ -635,11 +634,7 @@ pack_loop_entries ::= FOR_KW for_binding <<kw "IN_KW">> iterable COLON <<bindPar
 fn_expr ::= FN_KW <<openScope>> <<adjacent>> LPAREN nls <<list_of anonymous_parameter>>? nls RPAREN (arrow_op type)? <<bindParameters>> (fat_arrow_op expr | body_gap block) <<closeScope>> {pin=1}
 anonymous_parameter ::= ident <<parameterName>> (COLON nls type)?
 // LEX-5/EXPR-1: a brace group that the body follows is no condition; it is one error, and the body follows it.
-if_expr ::= IF_KW (if_option continuation_gap)? (<<header expr>> | <<braceGroupBeforeBody "expression expected">>) body_gap block (nls else_arm)? {pin=1}
-// CTRL-9/13: a brace that is the next token after `if` and holds a named entry is its option.
-if_option ::= <<ifOptionAhead>> LBRACE nls if_option_entry nls RBRACE {pin=2}
-private if_option_entry ::= (<<kw "TICK_ON_CHANGE_KW">> | <<unknownIfOption>>) COLON nls grouped_expr (nls COMMA)? {pin=1 recoverWhile=if_option_recover}
-private if_option_recover ::= !(NEWLINE | LBRACE | RBRACE)
+if_expr ::= IF_KW (<<header expr>> | <<braceGroupBeforeBody "expression expected">>) body_gap block (nls else_arm)? {pin=1}
 else_arm ::= ELSE_KW (if_expr | body_gap block) {pin=1}
 eval_expr ::= EVAL_KW harness_target {pin=1}
 run_expr ::= <<inIntegrationBody>> RUN_KW harness_target {pin=2}
