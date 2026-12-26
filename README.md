@@ -4,7 +4,12 @@ Review HGL code in CLion and RustRover with one plugin. The plugin provides
 highlighting, folding, documentation, a structure view, completion and
 navigation for `.hgl` files. Run a named test or application from its gutter icon.
 The editor highlights and completes all five service interface kinds, including
-`publish`. Compiler 2026.12.13 checks all five and runs them on hgraph.
+`publish`. Compiler 2026.12.15 checks all five and runs them on hgraph.
+Use **Go to Declaration** on fields such as `quotes[-1].bid` and **Rename**
+on the bounds of a slice such as `x[a:b:c]`. Compiler 2026.12.15 reports
+`slice.unsupported` for slices. Completion offers `is_contiguous` on byte
+buffers and, with the Core source in the project, `used_bytes` and
+`kept_bytes` after `inject buffer_pool`.
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
 beside an HGL or native implementation to jump back to its operator.
@@ -45,13 +50,13 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 
 | Pin | Revision |
 | --- | --- |
-| hgl_spec | `13fb0a0bb0e4ab46a9b5658524ea8c71b9af98ec` |
+| hgl_spec | `5f14367558c582418bae39235a6864af74f18e56` |
 | hgl_core | `3a89eaca2e4d0144519ee09e9b4742615a435665` |
-| hgl-compiler (`tools/test-compiler.pin`) | `25ad9a2b49235da008efc8b66ef0f2c38a5ed94b`, release 2026.12.13 |
+| hgl-compiler (`tools/test-compiler.pin`) | `4df085f4e00a8dcfc43952e08629c0594a0fb274`, release 2026.12.15 |
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.41 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
-The plugin pins hgl_core `3a89eac`; the tested compiler 2026.12.13 bundles `22aec60`.
+The plugin and compiler 2026.12.15 use the same hgl_spec and hgl_core revisions.
 Build probes the compiler first and stops before launching one older than
 2026.12.2, naming the version to install. Run and Test probe while the compiler
 runs and report a version problem only if the run fails. A failure under any

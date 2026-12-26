@@ -1,0 +1,85 @@
+module notes.feed
+
+/** The number of octets in the message, then the message itself. */
+const fn framed(message: bytes) -> bytes {
+    var data = convert<bytes>{size: 2, invalid: .fail}(len(message))
+    data += message
+    return data
+}
+
+test a_two_octet_length {
+    let size = convert<bytes>{size: 2, invalid: .fail}(258)
+    assert size[0] == 1 && size[-1] == 2
+    assert convert<i64>{invalid: .fail}(size) == 258
+    assert convert<i64>{order: .little, invalid: .fail}(size) == 513
+    let debt = convert<bytes>{size: 2, signed: true, invalid: .fail}(-2)
+    assert convert<i64>{signed: true, invalid: .fail}(debt) == -2
+    let ping = convert<bytes>("PING")
+    assert framed(ping) == convert<bytes>{size: 2, invalid: .fail}(4) + ping
+    assert contiguous(framed(ping)).is_contiguous
+}
+
+/** One octet of the latest message. */
+fn octet(data: bytes, position: i64) -> i64 => data[position]
+
+test a_position_that_moves {
+    assert eval octet(data: [convert<bytes>("PING"), _], position: [0, -1]) == [80, 71]
+}
+
+test one_order_left {
+    var orders = {"a": 12, "b": 7}
+    assert has(orders, "a")
+    remove(orders, "a")
+    assert len(orders) == 1 && !has(orders, "a")
+    let changes = {"b": 9}
+    assert orders + changes == {"b": 9}
+    assert len(orders - changes) == 0
+}
+
+test twice_the_lots {
+    let lots = [3, 7] + [2]
+    let doubled = map(mul_, lots, 2)
+    assert reduce(add_, doubled, 0) == 24
+    assert (3, 7) * 2 == (6, 14)
+}
+
+abstract struct Order { lots: i64 }
+struct Market : Order {}
+struct Limit : Order { price: i64 }
+
+/** The most this order can cost, where it names a price. */
+const fn cost_limit<T>(order: T) -> i64? requires T is Order {
+    if T is Limit { return order.lots * order.price }
+    return null
+}
+
+test only_a_limit_order_has_a_price {
+    assert cost_limit(Limit(lots: 3, price: 7)) == 21
+    assert cost_limit(Market(lots: 3)) == null
+}
+
+/** Publish the price only while the market is open. */
+fn shown(open: bool, price: i64) -> i64 {
+    if !open { return }
+    return price
+}
+
+test no_price_while_closed {
+    assert eval shown(open: [true, false, true], price: [7, 8, 9]) == [7, _, 9]
+}
+
+/** Keep the bid when the offer is withdrawn. */
+fn quote(bid: i64, ask: i64?) -> tuple<i64, i64> {
+    inject out
+    when {
+        out[0] = bid
+        if ask != null { out[1] = ask } else { invalidate(out[1]) }
+    }
+}
+
+test the_offer_is_withdrawn {
+    assert eval quote(bid: [7, 8], ask: [9, null]) == [
+        (7, 9),
+        delta<tuple<i64, i64>>(updated: (8, null), removed: [1]),
+    ]
+}

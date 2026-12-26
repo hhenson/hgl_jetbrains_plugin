@@ -39,6 +39,17 @@
           "documentation": null
         },
         {
+          "name": "collection_operations",
+          "source": {
+            "module": "core",
+            "part": "collection_operations",
+            "file": "<core>/native/collection_operations.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
           "name": "collection_text",
           "source": {
             "module": "core",
@@ -171,6 +182,17 @@
           "documentation": null
         },
         {
+          "name": "number_bytes",
+          "source": {
+            "module": "core",
+            "part": "number_bytes",
+            "file": "<core>/core/number_bytes.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
           "name": "output",
           "source": {
             "module": "core",
@@ -237,7 +259,7 @@
             "module": "core",
             "part": null,
             "file": "<core>/core/core.hgl",
-            "line": 437,
+            "line": 478,
             "column": 14
           },
           "documentation": {
