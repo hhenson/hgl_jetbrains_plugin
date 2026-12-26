@@ -185,8 +185,9 @@ tasks.withType<Test>().configureEach {
         exclude("**/HglCompilerRunTest.class", "**/HglCheckOnSaveTest.class",
             "**/HglDebugApplicationTest.class", "**/HglDebugTestSuiteTest.class", "**/HglCompilerProcessTest.class")
     }
-    // Compiler tests also build native fixtures and run them under LLDB.
-    timeout = Duration.ofMinutes(if (runsCompilerTests) 10 else 5)
+    // Compiler tests also build native fixtures and run them under LLDB. The limit only ends a
+    // test that spins: it leaves room for a busy machine, where a sound run took ten minutes.
+    timeout = Duration.ofMinutes(if (runsCompilerTests) 30 else 15)
     // A failing test prints its full message in the step log.
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
