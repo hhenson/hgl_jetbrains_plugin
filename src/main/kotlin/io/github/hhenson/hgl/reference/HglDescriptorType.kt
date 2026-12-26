@@ -44,34 +44,41 @@ internal fun HglQualifiedName.expectsDescriptorType(): Boolean {
 }
 
 internal fun HglQualifiedName.angleParameterKind(): HglGenericKind? =
-    loneAngleArgument()?.parameterKind(emptySet())
+    loneAngleArgument()?.parameterKind(emptySet(), ::declarations)
 
 private fun HglQualifiedName.loneAngleArgument(): HglGenericArgument? =
     (parent as? HglReferenceExpr)?.parent as? HglGenericArgument
 
 internal enum class HglGenericKind { TYPE, VALUE, CALL }
 
-private fun HglGenericArgument.parameterKind(visiting: Set<HglGenericParameter>): HglGenericKind? {
+/** The parser supplies a lookup over detached declarations, without live PSI resolution. */
+internal typealias KindLookup = (PsiElement) -> List<PsiElement>
+
+private fun declarations(name: PsiElement): List<PsiElement> =
+    if (name is HglInstantiation) HglScope.resolve(name, name.ident.text, includeImplementations = false)
+    else (name.reference as? HglQualifiedNameReference)?.declarations(includeImplementations = false).orEmpty()
+
+private fun HglGenericArgument.parameterKind(visiting: Set<HglGenericParameter>, lookup: KindLookup): HglGenericKind? {
     val arguments = parent as HglGenericArguments
     val index = arguments.genericArgumentList.indexOf(this)
     val owner = arguments.parent
-    val targets = if (owner is HglInstantiation) {
-        HglScope.resolve(owner, owner.ident.text, includeImplementations = false)
-    } else {
-        val name = PsiTreeUtil.getChildOfType(owner, HglQualifiedName::class.java) ?: return null
-        (name.reference as? HglQualifiedNameReference)?.declarations(includeImplementations = false) ?: return null
-    }
+    val name = if (owner is HglInstantiation) owner
+        else PsiTreeUtil.getChildOfType(owner, HglQualifiedName::class.java) ?: return null
+    val targets = lookup(name)
     // An ambiguous or incomplete declaration cannot supply a reliable kind.
     return targets.map { target ->
         val parameters = PsiTreeUtil.getChildOfType(target, HglGenericParameters::class.java)?.genericParameterList ?: return null
         val parameter = parameters.getOrNull(index) ?: parameters.lastOrNull()?.takeIf { it.ellipsis != null } ?: return null
-        parameter.kind(target, visiting)
+        parameter.kind(target, visiting, lookup)
     }.distinct().singleOrNull()
 }
 
-internal fun HglGenericParameter.kind(declaration: PsiElement): HglGenericKind? = kind(declaration, emptySet())
+internal fun HglGenericParameter.kind(declaration: PsiElement, lookup: KindLookup = ::declarations): HglGenericKind? =
+    kind(declaration, emptySet(), lookup)
 
-private fun HglGenericParameter.kind(declaration: PsiElement, visiting: Set<HglGenericParameter>): HglGenericKind? {
+private fun HglGenericParameter.kind(
+    declaration: PsiElement, visiting: Set<HglGenericParameter>, lookup: KindLookup,
+): HglGenericKind? {
     if (type != null) return HglGenericKind.VALUE
     if (ellipsis != null) return HglGenericKind.TYPE
     if (this in visiting) return null
@@ -90,14 +97,14 @@ private fun HglGenericParameter.kind(declaration: PsiElement, visiting: Set<HglG
                     val nested = use.loneAngleArgument()
                     val outside = use.parent.outsideGroups()
                     when {
-                        nested != null -> nested.parameterKind(visiting + this)
+                        nested != null -> nested.parameterKind(visiting + this, lookup)
                         // Parentheses around a whole operand, or around the call it is, say nothing of the kind.
-                        outside is HglConstraintOperand -> constraintKind(outside)
+                        outside is HglConstraintOperand -> constraintKind(outside, lookup)
                         outside is HglArgument && outside.isOfOperandCall() -> null
                         else -> HglGenericKind.VALUE
                     }
                 }
-                is HglConstraintName -> (use.parent.parent as? HglConstraintOperand)?.let(::constraintKind)
+                is HglConstraintName -> (use.parent.parent as? HglConstraintOperand)?.let { constraintKind(it, lookup) }
                 else -> null
             }
             kinds.add(kind)
@@ -114,42 +121,39 @@ private fun HglArgument.isOfOperandCall(): Boolean {
     return PsiTreeUtil.getParentOfType(call, HglConstraintOperand::class.java) != null
 }
 
-private fun constraintKind(operand: HglConstraintOperand): HglGenericKind? =
+private fun constraintKind(operand: HglConstraintOperand, lookup: KindLookup): HglGenericKind? =
     when (val context = operand.parent) {
         is HglConstraintCall -> if (context.qualifiedName.textMatches("type")) HglGenericKind.VALUE else null
         is HglConstraintTerm -> {
             val relation = context.constraintRelation ?: return null
             if (relation.structKw != null || relation.enumKw != null) HglGenericKind.TYPE
-            else relation.constraintOperand?.operandKind()
+            else relation.constraintOperand?.operandKind(lookup)
         }
-        is HglConstraintRelation -> (context.parent as? HglConstraintTerm)?.constraintOperand?.operandKind()
+        is HglConstraintRelation -> (context.parent as? HglConstraintTerm)?.constraintOperand?.operandKind(lookup)
         else -> null
     }
 
-private fun HglConstraintOperand.operandKind(): HglGenericKind? {
+private fun HglConstraintOperand.operandKind(lookup: KindLookup): HglGenericKind? {
     constraintSet?.let { set ->
         return PsiTreeUtil.getChildrenOfTypeAsList(set, HglConstraintOperand::class.java)
-            .map { entry -> entry.operandKind() }.distinct().singleOrNull()
+            .map { entry -> entry.operandKind(lookup) }.distinct().singleOrNull()
     }
-    constraintName?.qualifiedName?.let { return it.operandKind() }
+    constraintName?.qualifiedName?.let { return it.operandKind(lookup) }
     constraintCall?.let { return null }
     return when (val expr = valueExpression()?.ungrouped()) {
         null -> HglGenericKind.TYPE
-        is HglReferenceExpr -> expr.qualifiedName.operandKind()
+        is HglReferenceExpr -> expr.qualifiedName.operandKind(lookup)
         is HglCallExpr -> null
         // GEN-17: an entry of a type pack is a type, `Ps[0]`; one of a list is a value.
         is HglIndexExpr -> {
-            val indexed = (expr.firstChild as? HglReferenceExpr)?.qualifiedName?.declaration()
+            val indexed = (expr.firstChild as? HglReferenceExpr)?.qualifiedName?.let(lookup)?.singleOrNull()
             if (indexed is HglGenericParameter && indexed.ellipsis != null) HglGenericKind.TYPE else HglGenericKind.VALUE
         }
         else -> HglGenericKind.VALUE
     }
 }
 
-private fun HglQualifiedName.declaration(): PsiElement? =
-    (reference as? HglQualifiedNameReference)?.declarations(includeImplementations = false)?.singleOrNull()
-
-private fun HglQualifiedName.operandKind(): HglGenericKind? = when (declaration()) {
+private fun HglQualifiedName.operandKind(lookup: KindLookup): HglGenericKind? = when (lookup(this).singleOrNull()) {
     is HglStructDecl, is HglEnumDecl, is HglNativeTypeDecl -> HglGenericKind.TYPE
     is HglConstantDecl -> HglGenericKind.VALUE
     null -> if (textMatches("Type")) HglGenericKind.TYPE else null

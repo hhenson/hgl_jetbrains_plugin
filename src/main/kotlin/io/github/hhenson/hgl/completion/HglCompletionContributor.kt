@@ -270,16 +270,15 @@ class HglCompletionContributor : CompletionContributor() {
                 val type = HglScope.resolve(originalBlock, follower.text, includeImplementations = false).singleOrNull()?.declaredType()
                 return CompoundArgument(type, isScalar = type?.scalarType != null)
             }
-            // Recovery can also discard the whole index. Parse without the unfinished braces so
-            // the usual index and slice rules see the receiver in its original scope.
-            if (PsiTreeUtil.nextLeaf(follower)?.node?.elementType == HglTypes.LBRACKET) {
-                val range = originalBlock.textRange
-                val text = parameters.originalFile.text.replaceRange(range.startOffset, range.endOffset, " ".repeat(range.length))
-                val file = HglElementFactory.createFile(originalBlock.project, text)
-                val operand = file.findElementAt(follower.textOffset)?.parentOfType<HglAssignmentTail>()?.expr
-                if (operand != null) return operand.compoundArgument()
-            }
-            return CompoundArgument()
+            // Recovery can discard a whole expression, including fields and calls before a slice.
+            // Remove only the unfinished options, retaining offsets and the operand's scope.
+            val range = originalBlock.textRange
+            val text = parameters.originalFile.text.replaceRange(range.startOffset, range.endOffset, " ".repeat(range.length))
+            val file = HglElementFactory.createFile(originalBlock.project, text)
+            // Module lookup must count the copy and its indexed source as one part.
+            file.setOriginalFile(parameters.originalFile)
+            val operand = file.findElementAt(follower.textOffset)?.parentOfType<HglAssignmentTail>()?.expr
+            return operand?.compoundArgument() ?: CompoundArgument()
         }
 
         /**

@@ -10,6 +10,7 @@ import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiElement
 import com.intellij.psi.TokenType
 import com.intellij.psi.impl.source.resolve.FileContextUtil
 import com.intellij.psi.tree.TokenSet
@@ -20,22 +21,29 @@ import com.intellij.util.indexing.FileBasedIndex
 import io.github.hhenson.hgl.lexer.HglLexerAdapter
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFileElementType
+import io.github.hhenson.hgl.psi.HglGenericParameter
+import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglTypes.*
+import io.github.hhenson.hgl.reference.HglGenericKind
+import io.github.hhenson.hgl.reference.kind
 import io.github.hhenson.hgl.reference.HglModuleIndex
 
 /** GEN-14 and EXPR-35 declaration headers. Detached grammar passes never resolve another file. */
 internal class HglGenericDeclarations private constructor(private val local: Headers, private val file: HglFile?) {
-    private data class Use(val qualifier: String?, val name: String, val offset: Int, val constant: Boolean)
-    private class Observations(val source: CharSequence, val headers: Headers) {
+    private enum class Query { GENERIC, CONSTANT, VALUE_PARAMETER }
+    private data class Use(val qualifier: String?, val name: String, val offset: Int, val query: Query)
+    private class Observations(val headers: Headers) {
         val decisions = java.util.concurrent.ConcurrentHashMap<Use, Boolean>()
     }
 
-    private data class Binding(val name: String, val generic: Boolean, val constant: Boolean, val exported: Boolean)
+    private class Binding(
+        val part: Headers, val offset: Int, val name: String, val generic: Boolean, val constant: Boolean, val exported: Boolean,
+    )
     private data class Test(val range: TextRange, val bindings: Map<String, List<Binding>>)
-    private class Headers(root: ASTNode) {
+    private class Headers(val source: CharSequence, root: ASTNode) {
         val module = root.findChildByType(MODULE_DECL)?.path()
         val bindings = declarations(root).groupBy { it.name }
-        val helpers = root.getChildren(contexts).flatMap(::declarations).groupBy { it.name }
+        val helpers = root.getChildren(contexts).flatMap { declarations(it) }.groupBy { it.name }
         val tests = (root.getChildren(namedTests).asList() +
             root.getChildren(contexts).flatMap { it.getChildren(namedTests).asList() }).mapNotNull { test ->
             test.findChildByType(BLOCK)?.let { Test(it.textRange, declarations(it).groupBy { binding -> binding.name }) }
@@ -55,8 +63,8 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         }.groupBy({ it.first }, { it.second })
     }
 
-    // Keep the detached tree only for this parse. Retained observations need just the headers.
-    private var syntax: ASTNode? = null
+    // Keep detached trees only for this lookup. Cached headers store source offsets, never PSI.
+    private val trees = mutableMapOf<Headers, ASTNode>()
     private var observed: Observations? = null
     // One module lookup per grammar pass. Detached passes have no source file.
     private val modules = mutableMapOf<String, List<Headers>>()
@@ -79,32 +87,54 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
     }
 
     private fun matches(use: Use): Boolean {
-        val (qualifier, name, offset, constant) = use
-        fun accepts(binding: Binding) = if (constant) binding.constant else binding.generic
+        val (qualifier, name, offset, query) = use
+        if (query == Query.VALUE_PARAMETER) {
+            val owner = local.ownerAt(offset) ?: return false
+            val parameter = owner.parameter(name)?.psi as? HglGenericParameter ?: return false
+            return parameter.kind(owner.psi, ::detachedTargets) == HglGenericKind.VALUE
+        }
+        val visible = visible(local, qualifier, name, offset)
+        return visible.isNotEmpty() && visible.all { if (query == Query.CONSTANT) it.constant else it.generic }
+    }
+
+    private fun Headers.ownerAt(offset: Int): ASTNode? {
+        val root = trees.getOrPut(this) { parse(source) }
+        return generateSequence(root.findLeafElementAt(offset)) { it.treeParent }.firstOrNull { it.elementType in kinds }
+    }
+
+    /** Resolve a constraint operand or a forwarded angle argument in its own declaration's module. */
+    private fun detachedTargets(use: PsiElement): List<PsiElement> {
+        val root = generateSequence(use.node) { it.treeParent }.last()
+        val part = trees.entries.first { it.value === root }.key
+        val names = (use as? HglQualifiedName)?.identList?.map { it.text } ?: listOfNotNull(use.node.name())
+        val name = names.lastOrNull() ?: return emptyList()
+        val qualifier = names.getOrNull(names.size - 2)
+        if (qualifier == null) part.ownerAt(use.textOffset)?.parameter(name)?.let { return listOf(it.psi) }
+        return visible(part, qualifier, name, use.textOffset).mapNotNull { it.part.ownerAt(it.offset)?.psi }
+    }
+
+    private fun visible(from: Headers, qualifier: String?, name: String, offset: Int): List<Binding> {
         val head = qualifier ?: name
-        val siblings = local.module?.let(::parts).orEmpty()
-        val scopes = sequence {
-            if (local.testRanges.any { it.containsOffset(offset) }) {
-                yield(local.tests.firstOrNull { it.range.containsOffset(offset) }?.bindings?.get(head).orEmpty())
-                yield(local.helpers[head].orEmpty() + siblings.flatMap { it.helpers[head].orEmpty() })
-            }
-            yield(local.bindings[head].orEmpty() + siblings.flatMap { it.bindings[head].orEmpty() })
+        fun module(path: String) = if (path == local.module) listOf(local) + parts(path) else parts(path)
+        val scope = from.module?.let(::module) ?: listOf(from)
+        if (from.testRanges.any { it.containsOffset(offset) }) {
+            val test = from.tests.firstOrNull { it.range.containsOffset(offset) }?.bindings?.get(head).orEmpty()
+            if (test.isNotEmpty()) return if (qualifier == null) test else emptyList()
+            val helpers = scope.flatMap { it.helpers[head].orEmpty() }
+            if (helpers.isNotEmpty()) return if (qualifier == null) helpers else emptyList()
         }
-        for (visible in scopes) {
-            if (visible.isNotEmpty()) return qualifier == null && visible.all(::accepts)
-        }
-        val imports = local.imports[head].orEmpty()
-        val aliases = local.aliases[head].orEmpty()
+        val bindings = scope.flatMap { it.bindings[head].orEmpty() }
+        if (bindings.isNotEmpty()) return if (qualifier == null) bindings else emptyList()
+        val imports = from.imports[head].orEmpty()
+        val aliases = from.aliases[head].orEmpty()
         val path = when {
             qualifier != null -> if (imports.isEmpty()) aliases.singleOrNull() else null
             aliases.isNotEmpty() -> null
             imports.isNotEmpty() -> imports.singleOrNull()
-            local.module != "core" -> "core"
+            from.module != "core" -> "core"
             else -> null
-        } ?: return false
-        val targets = if (path == local.module) listOf(local) + siblings else parts(path)
-        val visible = targets.flatMap { it.bindings[name].orEmpty() }.filter { it.exported }
-        return visible.isNotEmpty() && visible.all(::accepts)
+        } ?: return emptyList()
+        return module(path).flatMap { it.bindings[name].orEmpty() }.filter { it.exported }
     }
 
     companion object {
@@ -119,51 +149,21 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         private val importItems = TokenSet.create(IMPORT_ITEM)
         private val segments = TokenSet.create(MEMBER_NAME)
 
-        private val signatures = TokenSet.create(FUNCTION_SIGNATURE, CONFIGURATION_PARAMETERS, STRUCT_BODY,
-            STRUCT_PARENTS, REQUIRES_CLAUSE, SERVES_CLAUSE)
         private val parameters = TokenSet.create(GENERIC_PARAMETER)
-
-        private fun resolver(builder: PsiBuilder) =
-            builder.getUserData(lookup) ?: forParse(builder).also { builder.putUserData(lookup, it) }
-
-        /** GEN-13a. A bare generic can be a value by its signature, even before the body is parsed. */
-        @JvmStatic
-        fun inferredValue(builder: PsiBuilder, name: String): Boolean {
-            if (builder.getUserData(detached) == true) return false
-            val leaf = resolver(builder).syntax?.findLeafElementAt(builder.currentOffset) ?: return false
-            val owner = generateSequence(leaf) { it.treeParent }.firstOrNull { it.elementType in kinds } ?: return false
-            val parameter = owner.findChildByType(GENERIC_PARAMETERS)?.getChildren(parameters)
-                ?.firstOrNull { it.name() == name } ?: return false
-            if (parameter.findChildByType(ELLIPSIS) != null) return false
-            return owner.getChildren(signatures).any { it.usesValue(name) }
-        }
-
-        private fun ASTNode.usesValue(name: String): Boolean {
-            // A lone angle argument depends on the declared parameter of another type.
-            if (elementType == REFERENCE_EXPR) return treeParent.elementType != GENERIC_ARGUMENT && text == name
-            if (elementType == CONSTRAINT_NAME && text == name) {
-                val parent = treeParent.treeParent
-                val other = when (parent.elementType) {
-                    CONSTRAINT_TERM -> parent.findChildByType(CONSTRAINT_RELATION)?.findChildByType(CONSTRAINT_OPERAND)
-                    CONSTRAINT_RELATION -> parent.treeParent.findChildByType(CONSTRAINT_OPERAND)
-                    CONSTRAINT_CALL -> return parent.findChildByType(QUALIFIED_NAME)?.text == "type"
-                    else -> null
-                }
-                return other?.findChildByType(LITERAL_EXPR) != null
-            }
-            var child = firstChildNode
-            while (child != null) {
-                if (child.usesValue(name)) return true
-                child = child.treeNext
-            }
-            return false
-        }
+        private fun ASTNode.parameter(name: String) =
+            findChildByType(GENERIC_PARAMETERS)?.getChildren(parameters)?.firstOrNull { it.name() == name }
 
         @JvmStatic
-        fun known(builder: PsiBuilder, qualifier: String?, name: String, constant: Boolean): Boolean {
+        fun inferredValue(builder: PsiBuilder, name: String) = lookup(builder, null, name, Query.VALUE_PARAMETER)
+
+        @JvmStatic
+        fun known(builder: PsiBuilder, qualifier: String?, name: String, constant: Boolean) =
+            lookup(builder, qualifier, name, if (constant) Query.CONSTANT else Query.GENERIC)
+
+        private fun lookup(builder: PsiBuilder, qualifier: String?, name: String, query: Query): Boolean {
             if (builder.getUserData(detached) == true) return false
-            val resolver = resolver(builder)
-            val use = Use(qualifier, name, builder.currentOffset, constant)
+            val resolver = builder.getUserData(lookup) ?: forParse(builder).also { builder.putUserData(lookup, it) }
+            val use = Use(qualifier, name, builder.currentOffset, query)
             return resolver.observed?.decisions?.computeIfAbsent(use, resolver::matches) ?: resolver.matches(use)
         }
 
@@ -171,15 +171,15 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
             val parsed = builder.getUserData(FileContextUtil.CONTAINING_FILE_KEY)
             val file = parsed?.originalFile as? HglFile
             val syntax = parse(builder.originalText)
-            val headers = Headers(syntax)
-            val resolver = HglGenericDeclarations(headers, file).also { it.syntax = syntax }
+            val headers = Headers(builder.originalText, syntax)
+            val resolver = HglGenericDeclarations(headers, file).also { it.trees[headers] = syntax }
             val vf = file?.virtualFile ?: return resolver
             // Reparse copies belong to the live editor buffer. Completion and other synthetic
             // copies may contain different text; their choices must not replace the editor's.
             if (parsed === file || FileDocumentManager.getInstance().getCachedDocument(vf)?.let {
                     builder.originalText.contentEquals(it.immutableCharSequence)
                 } == true) {
-                resolver.observed = Observations(builder.originalText, headers).also { file.putUserData(observations, it) }
+                resolver.observed = Observations(headers).also { file.putUserData(observations, it) }
                 if (file.isPhysical && FileBasedIndex.getInstance() != null) {
                     file.project.service<HglGenericRefresh>().watch(file)
                 }
@@ -193,7 +193,7 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
             val previous = file.getUserData(observations) ?: return null
             val project = file.project
             val vf = file.virtualFile ?: return null
-            if (!previous.source.contentEquals(file.viewProvider.contents)) return null
+            if (!previous.headers.source.contentEquals(file.viewProvider.contents)) return null
             val current = HglGenericDeclarations(previous.headers, file)
             if (previous.decisions.all { (use, matched) -> current.matches(use) == matched }) return null
             return Runnable {
@@ -205,7 +205,7 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
             }
         }
 
-        private fun read(text: CharSequence) = Headers(parse(text))
+        private fun read(text: CharSequence) = Headers(text, parse(text))
 
         private fun parse(text: CharSequence): ASTNode {
             val probe = PsiBuilderFactory.getInstance().createBuilder(HglParserDefinition(), HglLexerAdapter(), text)
@@ -217,10 +217,11 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         private fun ASTNode.path() = findChildByType(MODULE_PATH)?.getChildren(segments)
             ?.joinToString(".") { it.text }?.takeIf(String::isNotEmpty)
 
-        private fun declarations(scope: ASTNode) = scope.getChildren(kinds).mapNotNull {
+        private fun Headers.declarations(scope: ASTNode) = scope.getChildren(kinds).mapNotNull {
             val name = it.name() ?: return@mapNotNull null
             if (it.findChildByType(IMPL_KW) != null || (it.elementType == CONSTANT_DECL && hasError(it))) return@mapNotNull null
-            Binding(name, it.findChildByType(GENERIC_PARAMETERS) != null, it.elementType == CONSTANT_DECL, it.findChildByType(EXPORT_KW) != null)
+            Binding(this, it.startOffset, name, it.findChildByType(GENERIC_PARAMETERS) != null,
+                it.elementType == CONSTANT_DECL, it.findChildByType(EXPORT_KW) != null)
         }
 
         private fun hasError(node: ASTNode): Boolean {
