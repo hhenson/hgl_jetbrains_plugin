@@ -913,7 +913,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * matching {@code >} must be one a generic-argument list can contain, a
      * nested {@code <} must touch a name that can take generic arguments (bare or
      * {@code ::}-qualified, not a dot-selected member), a
-     * parenthesised group is skipped by balance alone, a newline is admitted
+     * parenthesised or bracketed group is skipped by balance, a newline is admitted
      * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,},
      * prefix {@code !} or a binary operator, or before {@code >}, {@code ,},
      * {@code .} or a binary operator, or on either side of an {@code in} that
@@ -1069,10 +1069,13 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         // A comma of this list's own level (outside brackets, parentheses and nested generic
         // arguments): no statement holds one, so the tokens are a list.
         boolean listComma = false;
-        int brackets = 0;
         Boolean known = null;
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
+            if (kind == HglTypes.LBRACKET) {
+                if (!cursor.skipBrackets()) break;
+                kind = HglTypes.RBRACKET;
+            } else if (kind == HglTypes.RBRACKET) break;
             if (parens > 0) {
                 if (kind == HglTypes.LBRACE || kind == HglTypes.RBRACE) break;
                 if (kind == HglTypes.LPAREN) parens++;
@@ -1095,13 +1098,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (touching == HglTypes.LBRACKET && !indexFills(b, level, nextAt + 1)) continue;
                 return false;
             }
-            if (!GENERIC_ARGUMENT_TOKENS.contains(kind) && !(brackets > 0 && kind == HglTypes.COLON) &&
+            if (!GENERIC_ARGUMENT_TOKENS.contains(kind) &&
                     !(previous == HglTypes.DOT && HglTokenSets.KEYWORDS.contains(kind))) break;
-            if (kind == HglTypes.LBRACKET) {
-                brackets++;
-            } else if (kind == HglTypes.RBRACKET) {
-                if (brackets > 0) brackets--;
-            } else if (kind == HglTypes.COMMA && brackets == 0 && depth == 1) {
+            if (kind == HglTypes.COMMA && depth == 1) {
                 listComma = true;
             }
             if (kind == HglTypes.LPAREN) {
@@ -1371,6 +1370,23 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 offset++;
                 if ((offset & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
             } while (TRIVIA.contains(type()));
+        }
+
+        /** GEN-14c: a bracket group can contain a full expression, including blocks and comparisons. */
+        boolean skipBrackets() {
+            ArrayDeque<IElementType> expected = new ArrayDeque<>();
+            expected.push(HglTypes.RBRACKET);
+            for (next(); type() != null; next()) {
+                IElementType token = type();
+                if (token == HglTypes.LBRACKET) expected.push(HglTypes.RBRACKET);
+                else if (token == HglTypes.LPAREN) expected.push(HglTypes.RPAREN);
+                else if (token == HglTypes.LBRACE) expected.push(HglTypes.RBRACE);
+                else if (CLOSERS.contains(token)) {
+                    if (token != expected.pop()) return false;
+                    if (expected.isEmpty()) return true;
+                }
+            }
+            return false;
         }
 
         /** Match the grammar's continuation_gap on either side of a qualified name's ::. */

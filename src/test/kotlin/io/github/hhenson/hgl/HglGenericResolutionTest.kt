@@ -233,6 +233,28 @@ class HglGenericResolutionTest : HglEditorFixture() {
         assertCallerFollows(lib, "module lib\nexport ", openCaller(caller.virtualFile))
     }
 
+    fun testChangingImportedParameterKindReparsesAnOpenSlice() {
+        val header = "module lib\nexport struct Size<N> { item: "
+        val lib = myFixture.addFileToProject("lib.hgl", header + "list<i64, N> }")
+        val text = """
+            module caller
+            use lib::{Size}
+            fn take<N>(s: Size<N>, xs: list<i64>, by: i64) { let result_row = xs[N::by] }
+        """.trimIndent()
+        val block = openCaller(myFixture.addFileToProject("caller.hgl", text).virtualFile)
+        fun slice() = PsiTreeUtil.findChildOfType(block(), HglSliceTail::class.java)
+        assertNotNull(slice())
+        val manager = PsiDocumentManager.getInstance(project)
+        val doc = manager.getDocument(lib)!!
+        for (type in listOf("N", "list<i64, N>")) {
+            WriteCommandAction.runWriteCommandAction(project) { doc.setText("$header$type }") }
+            manager.commitDocument(doc)
+            drainReparses()
+            assertEquals(type, type != "N", slice() != null)
+            assertEquals(text, myFixture.editor.document.text)
+        }
+    }
+
     fun testChangingASiblingPartUpdatesAnOpenCaller() {
         val header = "module caller part funcs\n"
         val part = myFixture.addFileToProject("part.hgl", "$header$generic")

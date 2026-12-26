@@ -81,15 +81,59 @@ class HglSliceTest : HglEditorFixture() {
         assertEquals(List(3) { "xs[N::by]" }, slices.map { it.parent.text })
     }
 
-    fun testGenericArgumentWithASliceKeepsTheCompleteCall() {
-        val call = """pick<"abc"[:2]>(v: 1)"""
+    fun testInferredSliceBoundsFromSetsAndForwardedArguments() {
+        myFixture.addFileToProject("library.hgl", """
+            module library
+            export const by: i64 = 2
+            export struct Count<K> { entries: list<i64, K> }
+        """.trimIndent())
         val file = configure("""
             module sample
-            const fn pick<const K: str>(v: i64) -> i64 => v
-            const fn sample() -> i64 => $call
+            use library as N
+            struct Sized<const K: i64> { v: list<i64, K> }
+            struct Box<T> { item: T }
+            fn alias(xs: list<i64>) => xs[N::by]
+            fn take<N>(xs: list<i64>, by: i64) requires N in {1, 2} => xs[N::by]
+            fn sized<N>(xs: list<i64>, by: i64, s: Sized<N>) => xs[N::by]
+            fn imported<K>(xs: list<i64>, by: i64, s: N::Count<K>) => xs[K::by]
+            fn types<T>(xs: list<i64>, by: i64) requires T in {i64, f64} => xs[T::by]
+            fn boxed<T>(xs: list<i64>, by: i64, s: Box<T>) => xs[T::by]
         """)
-        assertEquals(call, PsiTreeUtil.findChildOfType(file, HglAppliedConstructorExpr::class.java)?.text)
         myFixture.checkHighlighting()
+        assertInstanceOf(file.findReferenceAt(file.text.indexOf("N::by"))!!.resolve(), HglUseAlias::class.java)
+        val tails = PsiTreeUtil.findChildrenOfType(file, HglSliceTail::class.java)
+        assertEquals(listOf("xs[N::by]", "xs[N::by]", "xs[K::by]"), tails.map { it.parent.text })
+        for (tail in tails) {
+            val parameter = file.findReferenceAt(tail.textOffset - 1)!!.resolve()!!
+            assertInstanceOf(parameter, HglGenericParameter::class.java)
+            assertInstanceOf(file.findReferenceAt(tail.textOffset + 2)!!.resolve(), HglParameter::class.java)
+            assertEquals(2, myFixture.findUsages(parameter).size)
+        }
+    }
+
+    fun testInferredSliceAssignmentsRejectAtTheDoubleColon() {
+        val file = configure("""
+            module sample
+            struct Sized<const K: i64> { v: list<i64, K> }
+            fn take<N>(var xs: list<i64>, by: i64) requires N in {1, 2} { xs[N::by] = xs }
+            fn sized<N>(var xs: list<i64>, by: i64, s: Sized<N>) { xs[N::by] = xs }
+        """)
+        val errors = PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java)
+        assertEquals(listOf(file.text.indexOf("::"), file.text.lastIndexOf("::")), errors.map { it.textOffset })
+    }
+
+    fun testGenericArgumentWithASliceKeepsTheCompleteCall() {
+        for (bound in listOf("2", "if true { 2 } else { 1 }", "if [1, 2][0] > 0 { 2 } else { 1 }")) {
+            val call = """pick<"abc"[:$bound]>(v: 1)"""
+            val file = configure("""
+                module sample
+                const fn pick<const K: str>(v: i64) -> i64 => v
+                const fn sample() -> i64 => $call
+            """)
+            assertEquals(call, PsiTreeUtil.findChildOfType(file, HglAppliedConstructorExpr::class.java)?.text)
+            assertEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
+            myFixture.checkHighlighting()
+        }
     }
 
     fun testValueBindingsAndNestedDelimiters() {
@@ -181,16 +225,26 @@ class HglSliceTest : HglEditorFixture() {
     fun testFieldNavigationThroughResultsAndDeclaredRows() {
         val file = configure("""
             module sample
-            struct Entry { price: f64 }
+            struct Entry {
+                price: f64
+                value: i64
+                error: str
+            }
             struct Book { entries: list<Entry> }
             native fn fetch() -> list<Entry>
-            fn read(book: Book, r: result<list<Entry>, error>) {
-                let prices = (r[-1].price, r[1:][0].price, book.entries[:][0].price, fetch()[-1].price)
+            fn read(book: Book, r: result<list<Entry>, error>, xs: list<result<Entry, error>>) {
+                let prices = (r[-1].price, r[1:][0].price, book.entries[:][0].price, fetch()[-1].price,
+                              xs[-1].price, xs[:][0].price)
+                let own = (xs[0].value, xs[0].error)
             }
         """)
         myFixture.checkHighlighting()
         val price = PsiTreeUtil.findChildrenOfType(file, HglStructMember::class.java).single { it.name == "price" }
-        assertEquals(4, myFixture.findUsages(price).size)
+        assertEquals(6, myFixture.findUsages(price).size)
+        for (name in listOf("value", "error")) {
+            val member = PsiTreeUtil.findChildrenOfType(file, HglStructMember::class.java).single { it.name == name }
+            assertEmpty(myFixture.findUsages(member))
+        }
     }
 
     fun testNullConstantAndLeastStepSelectTupleFields() {

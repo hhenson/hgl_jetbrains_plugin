@@ -355,15 +355,19 @@ An index and a slice share the first expression, when present. A
 zero a value binding leaves `::` for that separator, so both operands
 have ordinary references. An alias keeps its qualified name. Loop names
 bind only in the body. Constants use the same declaration headers and
-reparse checks as generic names. For a bare generic, the parser checks
-its enclosing signature in that detached parse for value uses (GEN-13a).
+reparse checks as generic names. For a bare generic the parser shares
+the descriptor's kind rules (GEN-13a). It follows constraints and forwarded
+arguments through detached declarations, including imports. Changes to a
+target's parameter kind trigger the same reparse checks.
 Only a qualified name limits completion after `::` to module members.
 Assignment through a slice reports a syntax error at its separator,
 including across a continued field selection.
 
 Field navigation and compound assignment lookup use written row types
 (EXPR-7), including fields, function results and the success type of
-`result`. A slice keeps the row kind, with windows yielding lists.
+`result`. A dot after an index also reads through a result, except
+for the result's own `.value` and `.error` (GEN-19e). A slice keeps
+the row kind, with windows yielding lists.
 List slices preserve the element type and whether a fixed extent is
 possible. Constant tuple walks distinguish null ends from unknown bounds.
 The compiler decides contextual list sizes, generic instances and user
@@ -383,7 +387,8 @@ semantic disambiguation belongs to the compiler.
 Look-ahead counts a nested `<` when it touches a name that can take generic
 arguments (LEX-27): a bare or `::`-qualified name, never a dot-selected member,
 so `row.value<3` compares however it is spaced. A type alternative must reach a comma or `>` before the
-parser commits to it.
+parser commits to it. Look-ahead skips a balanced bracket group as a
+unit. Slice bounds can contain blocks, commas and comparisons (GEN-14c).
 Inside the list a line break follows the grouped layout (LEX-5). After a name
 resolved to a generic declaration (`fn`, `struct`, `operator` or interface with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
@@ -578,8 +583,10 @@ uses its own default, an admissible default from its identity or the implicit
 null of `T?` (GEN-6g, UNIT-8). An inherited `null`, grouped or not, reaches only
 `T?` and `signal`. A `var` input is always mandatory (FN-15).
 After a compound token with a right operand on the same logical line, empty braces
-offer only options and use the operand from the original source. An empty option list
-keeps completion in that context. Without a following operand, adjacent and
+offer only options and use the operand from the original source. If recovery
+discarded an expression, completion reparses a copy with the braces blanked
+out so fields and calls retain their types through a slice. An empty option
+list keeps completion in that context. Without a following operand, adjacent and
 spaced braces also offer names in scope. A line break inside a comment ends the line (LEX-21), and an
 explicit continuation keeps it open (LEX-26). Empty braces before `-x` are
 configuration. A written block before subtraction is an operand (EXPR-9/10).

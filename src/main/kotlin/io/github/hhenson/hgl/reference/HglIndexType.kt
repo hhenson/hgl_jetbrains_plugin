@@ -42,10 +42,10 @@ private fun HglExpr.rowType(): IndexType? = when (val value = ungrouped()) {
     else -> null
 }
 
-/** GEN-19e/f: index or slice the success value, including a nullable one. */
-private tailrec fun HglType.rowPayload(): HglType {
+/** GEN-19e/f: select a member, index or slice the success value, including a nullable one. */
+internal tailrec fun HglType.readPayload(): HglType {
     val inner = atomicType?.type ?: resultType?.typeList?.firstOrNull() ?: return this
-    return inner.rowPayload()
+    return inner.readPayload()
 }
 
 internal fun HglIndexExpr.indexType(): IndexType? {
@@ -54,7 +54,7 @@ internal fun HglIndexExpr.indexType(): IndexType? {
     val first = PsiTreeUtil.getChildrenOfTypeAsList(this, HglExpr::class.java).getOrNull(1)
     if (slice == null && first == null) return null
     val type = (row as? IndexType.Written)?.type
-    val payload = type?.rowPayload()
+    val payload = type?.readPayload()
     if (row == IndexType.Text || payload?.scalarType?.strKw != null) return IndexType.Text
     if (payload?.scalarType?.bytesKw != null) return if (slice == null) IndexType.Octet else IndexType.Written(payload)
     if (slice == null) payload?.dictType?.typeList?.getOrNull(1)?.let { return IndexType.Written(it) }

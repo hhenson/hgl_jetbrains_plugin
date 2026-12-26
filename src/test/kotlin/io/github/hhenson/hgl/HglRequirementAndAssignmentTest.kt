@@ -806,8 +806,10 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             impl const fn isub_<const N: i64>(var lhs: Meter, rhs: list<i64, N>, trace: bool = false) {}
         """.trimIndent())
         fun names(rhs: String, operator: String = "+=") = completions("""
+            struct Book { entries: list<i64> }
+            const fn entries() -> list<i64> => [1, 2]
             const fn make() -> list<i64, 2> => [1, 2]
-            const fn f(var total: Meter, fixed: list<i64, 2>, unsized: list<i64>) {
+            const fn f(var total: Meter, book: Book, fixed: list<i64, 2>, unsized: list<i64>) {
                 total $operator{<caret>} $rhs
             }
         """.trimIndent())
@@ -815,7 +817,9 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         val unsized = names("unsized")
         assertContainsElements(unsized, "wrap")
         assertDoesntContain(unsized, "trace", "N")
-        assertDoesntContain(names("unsized[:]"), "trace", "N")
+        for (rhs in listOf("unsized[:]", "book.entries[:]", "entries()[:]")) {
+            assertEquals(rhs, listOf("wrap"), names(rhs))
+        }
         assertContainsElements(names("fixed[:]"), "wrap", "trace")
         assertEmpty(compoundTargets("""
             const fn f(var total: Meter, unsized: list<i64>) {
