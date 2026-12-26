@@ -1,8 +1,5 @@
-enum Side { buy, sell }
+struct Track { points: list<f64> }
 
-impl const fn getattr_(value: Side, const name: str) -> bool => convert<str>(value) == name
+impl const fn getitem_(container: Track, key: i64) -> f64 => container.points[key]
 
-const fn bought(side: Side) -> bool => side.buy         # the candidate above
-
-impl const fn getattr_(value: Quote, const name: str) -> f64 => 0.0   # rejects where declared
-impl const fn getattr_(value: date, const name: str) -> i64 => 0      # rejects where declared
+const fn first(track: Track) -> f64 => track[0]         # the candidate above

@@ -1,7 +1,25 @@
-const fn unchecked(value: f64?) -> f64 => value
+module examples.orders
 
-const fn halved(value: f64) -> f64 => value / 2.0
+errors {
+    /** The quantity is not a whole number of lots. */
+    "order.lot",
+    /** The order is refused for a reason given elsewhere. */
+    "order.refused",
+}
 
-fn relayed(value: f64?) -> f64 {
-    when { return halved(value) }
+export const fn whole_lots(quantity: i64) -> result<i64, error> {
+    if quantity % 100 != 0 {
+        return err(error(message: "quantity must be whole lots", code: "order.lot"))
+    }
+    return ok(quantity // 100)
+}
+
+const fn refused(cause: error) -> error => error(message: "order refused", code: cause.code)
+
+export fn lots(quantity: i64) -> i64 {
+    when { return whole_lots(quantity) }
+}
+
+test a_refused_order_stops_the_run {
+    assert raises("order.lot") { eval lots(quantity: [250]) }
 }

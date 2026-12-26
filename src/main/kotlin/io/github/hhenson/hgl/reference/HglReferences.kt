@@ -27,6 +27,7 @@ import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglImportItem
+import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglInjectItem
 import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglLifecycleStmt
@@ -181,8 +182,12 @@ internal fun PsiElement.declaredType(): HglType? = when (this) {
 internal fun PsiElement.declaredValueType(): HglQualifiedName? = declaredType()?.namedType?.qualifiedName
 
 internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMemberName>? {
-    val receiver = (member.parent as? HglFieldExpr)?.expr as? HglReferenceExpr ?: return null
-    val binding = receiver.qualifiedName.reference?.resolve() ?: return null
+    val receiver = (member.parent as? HglFieldExpr)?.expr?.ungrouped() ?: return null
+    val binding = when (receiver) {
+        is HglReferenceExpr -> receiver.qualifiedName.reference?.resolve()
+        is HglIndexExpr -> (receiver.indexType() as? IndexType.Written)?.type
+        else -> null
+    } ?: return null
     if (binding is HglEnumDecl) return HglFieldMemberReference(member, binding.enumMemberList)
     if (binding is HglInterfaceDecl && binding.node.findChildByType(HglTypes.CHANNEL_KW) != null) {
         val parameters = binding.functionSignature?.parameterList.orEmpty()
@@ -196,7 +201,8 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
     val owner = if (binding is HglInjectItem) {
         val type = binding.capabilityType ?: return null
         HglModuleIndex.findFiles(member.project, "core").flatMap { HglScope.exportedDeclarations(it, type) }.singleOrNull()
-    } else binding.declaredValueType()?.reference?.resolve()
+    } else if (binding is HglType) binding.namedType?.qualifiedName?.reference?.resolve()
+    else binding.declaredValueType()?.reference?.resolve()
     if (owner is HglStructDecl) return HglFieldMemberReference(member, owner.fieldsWithInherited())
     val body = (owner as? HglNativeTypeDecl)?.nativeTypeBody ?: return null
     return HglFieldMemberReference(member, body.nativePropertyList)

@@ -1,26 +1,3 @@
-module examples.assignment_into_place
-
-struct Line {
-    qty: i64
-    price: f64
-}
-
-struct Book {
-    rows: list<Line>
-}
-
-const fn edited(book: Book) -> Book {
-    var next = book
-    next.rows[0].qty = 1
-    return next
-}
-
-const fn fixed(xs: list<i64>) -> list<i64> {
-    # expect-error(name, "binding.immutable")
-    xs[0] = 7
-    return xs
-}
-
-test nested {
-    assert edited(Book(rows: [Line(qty: 5, price: 1.0)])).rows[0].qty == 1
-}
+impl const fn getitem_(container: result<list<Row>, error>, key: i64) -> Row => Row(qty: 0)   # rejects where declared
+impl const fn getitem_(container: list<Row>?, key: i64?) -> Row => Row(qty: 0)                # rejects where declared
+impl const fn getattr_(value: result<Quote, error>, const name: str) -> f64 => 0.0            # rejects where declared

@@ -1,0 +1,40 @@
+module examples.child_order
+
+fn pass(x: i64) -> i64 { when { return x } }
+
+fn check(x: i64) -> i64 {
+    inject global_state
+    when {
+        put(global_state, "checked", x)
+        return x
+    }
+}
+
+fn settle(x: i64) -> i64 {
+    inject global_state
+    when {
+        if has(global_state, "checked") { return get<i64>(global_state, "checked") }
+        return 0
+    }
+}
+
+fn trade(x: i64) -> i64 => settle(pass(pass(x)))
+
+fn in_place(x: i64) -> i64 => 10 * check(pass(x)) + trade(x)
+
+fn in_branch(open: bool, x: i64) -> i64 {
+    let last = if open { trade(x) } else { 0 }
+    return 10 * check(pass(x)) + last
+}
+
+fn after_check(open: bool, x: i64) -> i64 {
+    let checked = check(pass(x))
+    let last = if open { trade(checked) } else { 0 }
+    return 10 * checked + last
+}
+
+test a_branch_runs_at_the_rank_of_its_host {
+    assert eval in_place([7, 8]) == [77, 88]
+    assert eval in_branch(open: [true, _], x: [7, 8]) == [70, 87]
+    assert eval after_check(open: [true, _], x: [7, 8]) == [77, 88]
+}

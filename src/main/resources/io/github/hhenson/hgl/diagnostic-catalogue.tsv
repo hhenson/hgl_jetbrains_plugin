@@ -185,6 +185,7 @@ operator	operator.ambiguous
 type	default.order
 type	list.index
 type	tuple.index
+type	slice.step
 type	rolling_window.size_kind
 type	rolling_window.size_bounds
 type	yield.time_type

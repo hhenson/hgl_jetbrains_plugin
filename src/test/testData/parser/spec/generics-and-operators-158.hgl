@@ -1,20 +1,17 @@
-module examples.composition_through
+module examples.composition_elements
 
-struct Quote {
-    bid: f64
-    ask: f64
+fn label(price: f64, name: str) -> str => (price, name)[-1]
+
+fn letter(word: str, i: i64) -> str => word[i]
+
+fn kept(price: f64) -> rolling_window<f64, 3, 2> {
+    when { return price }
 }
 
-fn rebid_through(price: f64, quote: Quote?) -> Quote? {
-    var next = quote
-    next.bid = price
-    return next
-}
+fn newest(price: f64) -> f64 => kept(price)[-1]
 
-fn bid_through(price: f64, quote: Quote?) -> f64 => rebid_through(price, quote).bid
-
-test writes_through {
-    assert eval rebid_through(price: [5.0], quote: [Quote(bid: 1.0, ask: 3.0)]) == [Quote(bid: 5.0, ask: 3.0)]
-    assert eval bid_through(price: [5.0], quote: [null]) == [5.0]
-    assert eval rebid_through(price: [], quote: [null]) == [null]
+test elements {
+    assert eval label(price: [1.0, 2.0], name: ["a", _]) == ["a", _]
+    assert eval letter(word: ["ab", "cb", _], i: [-1, _, 0]) == ["b", "b", "c"]
+    assert eval newest(price: [1.0, 2.0, 2.0]) == [_, 2.0, 2.0]
 }

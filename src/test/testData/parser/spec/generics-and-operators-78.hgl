@@ -1,14 +1,9 @@
-module examples.generic_constant_value
+module examples.generic_instance_limit
 
-const fn pick<const K: i64>(v: i64) -> str {
-    switch v {
-        case 1: return "one"
-        case K: return "other"
-    }
-    return "none"
+const fn climb<const N: i64>(x: i64) -> i64 {
+    if x <= 0 { return N }
+    return climb<N + 1>(x - 1)
 }
 
-test distinct_label {
-    assert pick<2>(2) == "other"
-    assert pick<2>(1) == "one"
-}
+# expect-error(type, "generic.instance_limit")
+const fn climbed() -> i64 => climb<0>(3)

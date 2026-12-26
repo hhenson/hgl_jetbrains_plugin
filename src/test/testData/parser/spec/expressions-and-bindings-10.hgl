@@ -1,0 +1,51 @@
+module examples.elements
+
+const fn first(text: str) -> str => text[0]
+
+const fn last(text: str) -> str => text[-1]
+
+const fn last_octet(data: bytes) -> i64 => data[-1]
+
+const fn label(pair: tuple<i64, str>) -> str => pair[-1]
+
+const fn relabelled(pair: tuple<i64, str>) -> tuple<i64, str> {
+    var next = pair
+    next[-2] += 1
+    next[-1] = "b"
+    return next
+}
+
+const fn latest(values: ...i64) -> i64 => values[-1]
+
+const fn before(pair: tuple<i64, str>) -> i64 {
+    # expect-error(type, "tuple.index")
+    return pair[-3]
+}
+
+const fn none() -> i64 {
+    # expect-error(type, "tuple.index")
+    return ()[-1]
+}
+
+const fn no_latest() -> i64 {
+    # expect-error(type, "pack.name")
+    return latest()
+}
+
+const fn capital(text: str) -> str {
+    var next = text
+    # expect-error(name, "binding.immutable")
+    next[0] = "A"
+    return next
+}
+
+test elements {
+    assert first("né") == "n"
+    assert last("né") == "é"
+    assert last_octet(convert<bytes>("PING")) == 71
+    assert label((1, "a")) == "a"
+    assert relabelled((1, "a")) == (2, "b")
+    assert raises("value.index_out_of_range") { let lost = last("") }
+    assert raises("value.index_out_of_range") { let lost = "abc"[3] }
+    assert latest(4, 5) == 5
+}

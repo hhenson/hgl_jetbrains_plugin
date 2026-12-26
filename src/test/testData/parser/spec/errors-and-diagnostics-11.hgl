@@ -1,9 +1,48 @@
-module examples.desk
+module examples.captured_lifetimes
 
-use examples.orders::{lots}
+fn share(x: i64) -> i64 { when { return 12 // x } }
 
-fn sized(quantity: i64) -> i64 => lots(quantity) * 2
+fn tally(q: i64, n: i64) -> i64 {
+    state runs: i64 = 0
+    when {
+        runs += 1
+        return 1000 * runs + 10 * q + n
+    }
+    stop { debug_print("closed after {}", runs) }
+}
 
-test refused_through_orders {
-    assert raises("order.lot") { eval sized(quantity: [250]) }
+fn bill(x: i64, n: i64) -> i64 => tally(share(x), n)
+
+fn whole(x: i64, n: i64) -> i64 {
+    let seen = capture(bill, x, n)
+    return seen.value
+}
+
+fn once(x: i64, n: i64) -> i64 {
+    let seen = capture{restart: false}(bill, x, n)
+    return seen.value
+}
+
+fn share_alone(x: i64, n: i64) -> i64 {
+    let seen = capture(share, x)
+    return tally(seen.value, n)
+}
+
+fn share_once(x: i64) -> i64 {
+    let seen = capture{restart: false}(share, x)
+    return seen.value
+}
+
+fn by_key(xs: dict<str, i64>) -> dict<str, i64> => map(share_once, xs)
+
+fn table(x: i64) -> dict<str, i64> { when { return {"a": 12 // x} } }
+
+fn picked(x: i64) -> i64 {
+    let t = table(x)
+    return t["a"]
+}
+
+fn picked_value(x: i64) -> i64 {
+    let seen = capture(picked, x)
+    return seen.value
 }

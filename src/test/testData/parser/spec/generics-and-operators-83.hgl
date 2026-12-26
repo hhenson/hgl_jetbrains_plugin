@@ -1,5 +1,11 @@
-module examples.generic_signal
+struct Pair<A, B> { fields: tuple<A, B> }
 
-fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]
+const fn check<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<...Ts>? = null
+    return true
+}
 
-fn priced(bid: f64) -> f64 => second_of(bid, bid)
+const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<bool, ...Ts>? = null
+    return true
+}

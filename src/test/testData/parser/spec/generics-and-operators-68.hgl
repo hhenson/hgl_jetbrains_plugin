@@ -1,13 +1,9 @@
-module examples.generic_instance_candidate
+const fn parent<T>(x: Child<T>) -> Base<i64> requires T in {i64} => x
 
-operator kind_of<V>(value: V) -> i64
+const fn go<T>(s: Stamp<T>) -> i64 requires T in {i64} => apply_stamp(s, stamp_of)
 
-impl const fn kind_of(value: i64) -> i64 => 1
-impl const fn kind_of<T>(value: T) -> i64 requires !(T == i64) => 2
+const fn same_parent<T>(x: Child<T>) -> Base<i64> requires T == i64 => x
 
-const fn wrap<U>(value: U) -> i64 requires kind_of(U) -> i64 => kind_of(value)
+const fn whole<T>(x: T) -> i64 requires T == i64 => x
 
-test own_candidate {
-    assert wrap(7) == 1
-    assert wrap(true) == 2
-}
+const fn left_parent<T>(x: Child<T>) -> Base<i64> requires T in {i64, str} && !(T == str) => x

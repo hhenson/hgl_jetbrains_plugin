@@ -1,6 +1,8 @@
-operator scaled<L, R, O>(lhs: L, rhs: R) -> O
+operator parse<R, T>(value: T) -> R
+impl const fn parse(value: str) -> result<i64, error> => convert<i64>(value)
 
-impl const fn scaled(lhs: f64, rhs: f64, exact: bool = false) -> f64 =>
-    lhs * rhs
+const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
+const fn outcome<T>(x: T) -> result<i64, error>
+    requires parse(T) -> result<i64, error> => parse(x)
 
-impl const fn scaled(lhs: str, rhs: i64) -> str => lhs * rhs
+const fn direct(x: str) -> i64 => parse<i64>(x)

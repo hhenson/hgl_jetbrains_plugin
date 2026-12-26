@@ -1,39 +1,22 @@
-module examples.generic_whole_read
+module examples.generic_instance_report
 
-struct Quote {
-    bid: f64
-    ask: f64
+operator shown<T, R>(value: T) -> R
+
+impl const fn shown<T>(value: T) -> str => "value"
+impl const fn shown(value: i64) -> i64 => value
+
+const fn label<T>(value: T) -> str {
+    let text = shown(value)
+    return text
 }
 
-const fn double<V>(x: V) -> V => x
+const fn relabel<T>(value: T) -> str => label(value)
 
-fn twice<T>(a: T) -> T {
-    when valid(a) { return double(a) }
+test through_two {
+    assert relabel(true) == "value"
 }
 
-fn complete(a: Quote) -> Quote {
-    when all_valid(a) { return double(a) }
-}
-
-fn pass<T>(a: T) -> T {
-    when valid(a) { return a }
-}
-
-fn counted(count: i64) -> i64 => twice(count)
-
-fn named(name: str) -> str => twice(name)
-
-fn whole(q: Quote) -> Quote => complete(q)
-
-fn passed(q: Quote) -> Quote => pass(q)
-
-fn partial(q: Quote) -> Quote {
-    # expect-error(phase, "payload.unguarded")
-    let half = twice(q)
-    return half
-}
-
-test whole_read_of_instance {
-    assert eval counted(count: [1, 2]) == [1, 2]
-    assert eval named(name: ["a"]) == ["a"]
+test rejects_outside {
+    # expect-error(type, "type.mismatch")
+    assert relabel(7) == "value"
 }

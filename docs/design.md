@@ -350,6 +350,20 @@ keep their own separators. A keyed literal can represent a dictionary or a
 struct. The compiler owns contextual typing and GEN-5’s
 `operator.sequence_reading` warning.
 
+An index and a slice share the first expression, when present. A
+`slice_tail` starts at the first separator (EXPR-35). At bracket depth
+zero a value binding leaves `::` for that separator, so both operands
+have ordinary references. An alias keeps its qualified name. Loop names
+bind only in the body. Constants use the same declaration headers and
+reparse checks as generic names. Assignment through a slice reports a
+syntax error at its separator.
+
+Field navigation and compound assignment lookup use written row types
+(EXPR-7). A slice keeps the row kind, with windows yielding lists.
+Constant tuple positions and walks use the editor's integer evaluator.
+The compiler decides contextual list sizes, generic instances and user
+overloads.
+
 Newlines are explicit tokens. Whitespace and comments stay in the PSI.
 Line breaks inside block and documentation comments also separate file headers,
 declarations, test-context members, test-local declarations, struct fields,
@@ -413,7 +427,7 @@ begin a statement calling or indexing a name `in` (LEX-5, LEX-27). Look-ahead
 continues the list there only when it is certain: an enclosing group, a comma
 of the angle list's own level (no statement holds one; a comma inside nested
 generic arguments belongs to them), or an `in[...]` that one
-clean expression does not fill (`[1, 2]`, `[2,]`; a comma belongs to the
+clean expression or slice does not fill (`[1, 2]`, `[2,]`; a comma belongs to the
 production that owns it, so `[idx<1, 2>()]` is an index; contextual remaps made
 by that rolled-back parse roll back with it). Otherwise the editor
 falls back to the statement boundary: `lib::flagged<1` + `in[2]>()` reads as two

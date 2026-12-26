@@ -1,66 +1,20 @@
-module examples.branch_window
+module examples.choice
 
-struct Quote {
-    bid: i64
-    prices: rolling_window<i64, 3, 1>
+fn heard(tick: signal) -> bool {
+    when modified(tick) { return true }
 }
 
-fn keep(price: i64) -> rolling_window<i64, 3, 1> {
-    when { return price }
-}
+fn choose(side: bool, a: signal, b: signal) -> bool =>
+    heard(if side { a } else { b })
 
-fn quote(side: bool, a: Quote, b: Quote) -> Quote {
-    if side { a } else { b }
-}
+fn observed(side: bool, a: i64, b: i64) -> bool => choose(side, a, b)
 
-fn quiet_quote(side: bool, a: Quote, b: Quote) -> Quote {
-    if{tick_on_change: false} side { a } else { b }
-}
+fn while_open(open: bool, a: signal) -> bool => heard(if open { a })
 
-fn read_quote(step: i64, quote: Quote) -> tuple<i64, list<i64>> {
-    when modified(step) && valid(quote.bid) && all_valid(quote.prices) {
-        return (quote.bid, quote.prices)
-    }
-}
+fn observed_open(open: bool, a: i64) -> bool => while_open(open, a)
 
-fn change(quote: Quote) -> tuple<i64?, i64?> {
-    when modified(quote) {
-        return (delta_value(quote).bid, delta_value(quote).prices)
-    }
-}
+fn either(x: bool, y: bool, a: signal, b: signal) -> bool =>
+    heard(if x { a } else if y { b })
 
-fn quiet_changes(side: bool, bid_a: i64, price_a: i64, bid_b: i64, price_b: i64) -> tuple<i64?, i64?> {
-    let a = Quote(bid: bid_a, prices: keep(price_a))
-    let b = Quote(bid: bid_b, prices: keep(price_b))
-    return change(quiet_quote(side, a, b))
-}
-
-fn arrival(prices: rolling_window<i64, 3, 1>) -> i64? {
-    when modified(prices) { return delta_value(prices) }
-}
-
-fn sampled(side: bool, x: i64, y: i64) -> i64? {
-    let a = keep(x)
-    let b = keep(y)
-    return arrival(if side { a } else { b })
-}
-
-fn quiet(side: bool, x: i64, y: i64) -> i64? {
-    let a = keep(x)
-    let b = keep(y)
-    return arrival(if{tick_on_change: false} side { a } else { b })
-}
-
-fn read_inside(side: bool, x: i64, y: i64) -> i64? {
-    let a = keep(x)
-    let b = keep(y)
-    if{tick_on_change: false} side { arrival(a) } else { arrival(b) }
-}
-
-fn made_inside(side: bool, x: i64, y: i64) -> i64? {
-    return arrival(if{tick_on_change: false} side { keep(x) } else { keep(y) })
-}
-
-fn picked_inside(side: bool, windows: dict<str, rolling_window<i64, 3, 1>>) -> i64? {
-    return arrival(if{tick_on_change: false} side { windows["a"] } else { windows["b"] })
-}
+fn observed_either(x: bool, y: bool, a: i64, b: i64) -> bool =>
+    either(x, y, a, b)

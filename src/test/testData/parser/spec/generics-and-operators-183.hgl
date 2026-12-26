@@ -1,37 +1,42 @@
-module examples.pack_expansion
+module examples.abstract_category
 
-struct Pair<A, B> {
-    first: A
-    second: B
+abstract struct Leg {}
+
+struct Fixed : Leg {
+    rate: f64
 }
 
-struct Row<...Ts> {
-    cells: tuple<...Ts>
+struct Timed : Leg {
+    rank: i64
+    at: zoned_datetime
 }
 
-struct Tagged<...Ts> {
-    cells: tuple<str, ...Ts>
-}
+operator ordered_field<T>(value: T) -> bool
+impl const fn ordered_field(value: i64) -> bool => true
+impl const fn ordered_field(value: f64) -> bool => true
 
-const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
+operator pair_kind<L, R>(lhs: L, rhs: R) -> str
 
-const fn row<...Ts>(value: tuple<...Ts>) -> Row<...Ts> => Row<...Ts>(cells: value)
+impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
+    requires S in abstract struct => "abstract"
 
-const fn pairs<...Ts{2}>(value: tuple<...Ts>) -> bool {
-    let pair: Pair<...Ts>? = null
-    return true
-}
+impl const fn pair_kind<S>(lhs: S, rhs: S) -> str
+    requires S in struct && each T in field_types(S) { ordered_field(T) -> bool }
+    => "concrete"
 
-test expansion {
-    let same = echo((1, "a"))
-    let same_typed: tuple<i64, str> = same
-    let none = echo(())
-    let none_typed: tuple<> = none
-    let cells = row((1, "a"))
-    let cells_typed: Row<i64, str> = cells
-    let tagged = Tagged<i64, bool>(cells: ("n", 1, true))
-    assert same[1] == "a"
-    assert cells.cells[0] == 1
-    assert tagged.cells[2]
-    assert pairs((1, "a"))
+const fn as_legs(lhs: Leg, rhs: Leg) -> str => pair_kind(lhs, rhs)
+
+const fn any_struct<S>(value: S) -> bool
+    requires S in struct || S in abstract struct => true
+
+const fn leg_seen(value: Leg) -> bool => any_struct(value)
+
+test selection {
+    let low = Fixed(rate: 1.0)
+    let high = Fixed(rate: 2.0)
+    let london = Timed(rank: 1, at: @2026-09-03T09:30+01:00[Europe/London])
+    assert as_legs(low, london) == "abstract"
+    assert pair_kind(low, high) == "concrete"
+    assert leg_seen(low)
+    assert any_struct(low)
 }

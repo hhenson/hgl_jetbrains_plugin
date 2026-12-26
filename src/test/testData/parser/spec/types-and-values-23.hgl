@@ -1,10 +1,13 @@
-enum Side { buy, sell }
+module examples.inherited_defaults
 
-fn members(bid: i64, ask: i64) -> set<i64> => {bid, ask}
-fn keyed(bid: f64, ask: f64) -> dict<str, f64> => ["bid": bid, "ask": ask]
-fn named(name: str, bid: f64) -> dict<str, f64> => [name: bid]
-fn side_of(n: i64) -> Side => Side(n)
+abstract struct A { x: i64 = 1 }
+abstract struct B { x: i64 }
+struct M : A, B {}
+struct N : B, A {}
+struct M2 : A { x: i64 }
 
-const fn feed_name() -> str => "bid"
-
-fn fed(bid: f64) -> dict<str, f64> => [feed_name(): bid]
+test inherited_defaults {
+    assert M().x == 1
+    assert N().x == 1
+    assert M2().x == 1
+}

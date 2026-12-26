@@ -23,14 +23,14 @@ import io.github.hhenson.hgl.psi.HglFileElementType
 import io.github.hhenson.hgl.psi.HglTypes.*
 import io.github.hhenson.hgl.reference.HglModuleIndex
 
-/** GEN-14 declaration headers. Detached grammar passes never resolve another file. */
+/** GEN-14 and EXPR-35 declaration headers. Detached grammar passes never resolve another file. */
 internal class HglGenericDeclarations private constructor(private val local: Headers, private val file: HglFile?) {
-    private data class Use(val qualifier: String?, val name: String, val offset: Int)
+    private data class Use(val qualifier: String?, val name: String, val offset: Int, val constant: Boolean)
     private class Observations(val source: CharSequence, val headers: Headers) {
         val decisions = java.util.concurrent.ConcurrentHashMap<Use, Boolean>()
     }
 
-    private data class Binding(val name: String, val generic: Boolean, val exported: Boolean)
+    private data class Binding(val name: String, val generic: Boolean, val constant: Boolean, val exported: Boolean)
     private data class Test(val range: TextRange, val bindings: Map<String, List<Binding>>)
     private class Headers(root: ASTNode) {
         val module = root.findChildByType(MODULE_DECL)?.path()
@@ -76,7 +76,9 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         }
     }
 
-    private fun isGeneric(qualifier: String?, name: String, offset: Int): Boolean {
+    private fun matches(use: Use): Boolean {
+        val (qualifier, name, offset, constant) = use
+        fun accepts(binding: Binding) = if (constant) binding.constant else binding.generic
         val head = qualifier ?: name
         val siblings = local.module?.let(::parts).orEmpty()
         val scopes = sequence {
@@ -87,7 +89,7 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
             yield(local.bindings[head].orEmpty() + siblings.flatMap { it.bindings[head].orEmpty() })
         }
         for (visible in scopes) {
-            if (visible.isNotEmpty()) return qualifier == null && visible.all { it.generic }
+            if (visible.isNotEmpty()) return qualifier == null && visible.all(::accepts)
         }
         val imports = local.imports[head].orEmpty()
         val aliases = local.aliases[head].orEmpty()
@@ -100,7 +102,7 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         } ?: return false
         val targets = if (path == local.module) listOf(local) + siblings else parts(path)
         val visible = targets.flatMap { it.bindings[name].orEmpty() }.filter { it.exported }
-        return visible.isNotEmpty() && visible.all { it.generic }
+        return visible.isNotEmpty() && visible.all(::accepts)
     }
 
     companion object {
@@ -116,13 +118,11 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         private val segments = TokenSet.create(MEMBER_NAME)
 
         @JvmStatic
-        fun known(builder: PsiBuilder, qualifier: String?, name: String): Boolean {
+        fun known(builder: PsiBuilder, qualifier: String?, name: String, constant: Boolean): Boolean {
             if (builder.getUserData(detached) == true) return false
             val resolver = builder.getUserData(lookup) ?: forParse(builder).also { builder.putUserData(lookup, it) }
-            val use = Use(qualifier, name, builder.currentOffset)
-            return resolver.observed?.decisions?.computeIfAbsent(use) {
-                resolver.isGeneric(qualifier, name, use.offset)
-            } ?: resolver.isGeneric(qualifier, name, use.offset)
+            val use = Use(qualifier, name, builder.currentOffset, constant)
+            return resolver.observed?.decisions?.computeIfAbsent(use, resolver::matches) ?: resolver.matches(use)
         }
 
         private fun forParse(builder: PsiBuilder): HglGenericDeclarations {
@@ -152,9 +152,7 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
             val vf = file.virtualFile ?: return null
             if (!previous.source.contentEquals(file.viewProvider.contents)) return null
             val current = HglGenericDeclarations(previous.headers, file)
-            if (previous.decisions.all { (use, wasGeneric) ->
-                    current.isGeneric(use.qualifier, use.name, use.offset) == wasGeneric
-                }) return null
+            if (previous.decisions.all { (use, matched) -> current.matches(use) == matched }) return null
             return Runnable {
                 if (!file.isValid || file.getUserData(observations) !== previous) return@Runnable
                 val document = FileDocumentManager.getInstance().getCachedDocument(vf) ?: return@Runnable
@@ -177,7 +175,7 @@ internal class HglGenericDeclarations private constructor(private val local: Hea
         private fun declarations(scope: ASTNode) = scope.getChildren(kinds).mapNotNull {
             val name = it.name() ?: return@mapNotNull null
             if (it.findChildByType(IMPL_KW) != null || (it.elementType == CONSTANT_DECL && hasError(it))) return@mapNotNull null
-            Binding(name, it.findChildByType(GENERIC_PARAMETERS) != null, it.findChildByType(EXPORT_KW) != null)
+            Binding(name, it.findChildByType(GENERIC_PARAMETERS) != null, it.elementType == CONSTANT_DECL, it.findChildByType(EXPORT_KW) != null)
         }
 
         private fun hasError(node: ASTNode): Boolean {

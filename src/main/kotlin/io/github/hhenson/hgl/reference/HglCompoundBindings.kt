@@ -17,6 +17,7 @@ import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglGenericArgument
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglImpliedMemberExpr
+import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglListSize
 import io.github.hhenson.hgl.psi.HglListType
 import io.github.hhenson.hgl.psi.HglLiteralExpr
@@ -39,7 +40,10 @@ internal data class CompoundArgument(val type: HglType? = null, val isNull: Bool
 
 internal fun HglExpr.compoundArgument(): CompoundArgument {
     val expr = ungrouped()
-    val type = (expr as? HglReferenceExpr)?.qualifiedName?.reference?.resolve()?.declaredType()
+    val index = (expr as? HglIndexExpr)?.indexType()
+    if (index == IndexType.Text || index == IndexType.Octet) return CompoundArgument(isScalar = true)
+    val type = (index as? IndexType.Written)?.type
+        ?: (expr as? HglReferenceExpr)?.qualifiedName?.reference?.resolve()?.declaredType()
     return CompoundArgument(type, expr.isNullLiteral, expr is HglLiteralExpr || type?.scalarType != null)
 }
 
@@ -286,7 +290,7 @@ internal tailrec fun HglExpr.ungrouped(): HglExpr {
 
 private val HglExpr.isNullLiteral: Boolean get() = this is HglLiteralExpr && node.findChildByType(HglTypes.NULL_KW) != null
 
-private fun HglExpr.knownValue(resolveName: (HglQualifiedName) -> CompoundValue?): CompoundValue? =
+internal fun HglExpr.knownValue(resolveName: (HglQualifiedName) -> CompoundValue?): CompoundValue? =
     when (val expr = ungrouped()) {
         is HglLiteralExpr -> CompoundValue(expr.integerLiteral())
         is HglImpliedMemberExpr -> CompoundValue()

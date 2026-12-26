@@ -1,7 +1,5 @@
-fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
+operator doubled<T>(value: T) -> T
 
-operator visit<R>(f: fn(i64) -> R, a: i64) -> R
+impl const fn doubled(value: i64) -> i64 => value * 2
 
-impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
-
-impl fn visit(f: fn(i64), a: i64) => f(a)
+impl fn doubled(value: f64) -> f64 => value * 2.0

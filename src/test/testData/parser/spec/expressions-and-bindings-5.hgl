@@ -1,4 +1,2 @@
-fn members(bid: i64, ask: i64) -> set<i64> => make_set_(bid, ask)
-fn named(name: str, bid: f64) -> dict<str, f64> => make_dict_((name, bid))
-fn mixed(name: str, bid: f64, ask: f64) -> dict<str, f64> =>
-    make_dict_(("bid", bid), (name, ask))
+operator make_set_<T>(members: ...T) -> set<T>
+operator make_dict_<K, V>(entries: ...tuple<K, V>) -> dict<K, V>

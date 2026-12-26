@@ -1,25 +1,15 @@
-module examples.delta_list_positions
+module examples.delta_list_size
 
-const fn past() -> delta<list<i64, 2>> {
-    # expect-error(type, "delta.index_bounds")
-    return delta<list<i64, 2>>(updated: [2: 5])
+fn held(values: list<i64>) -> list<i64> => values
+
+fn resized(values: list<i64>) -> i64? {
+    when modified(values) { return delta_value(values).size_modified }
 }
 
-const fn below() -> delta<list<i64>> {
-    # expect-error(type, "delta.index_bounds")
-    return delta<list<i64>>(removed: [-1])
-}
-
-fn placed(slot: i64, reading: i64) -> list<i64, 2> {
-    when modified(reading) { return delta<list<i64, 2>>(updated: [slot: reading]) }
-}
-
-test delta_list_positions {
-    assert eval placed(slot: [1], reading: [5]) == [delta<list<i64, 2>>(updated: [1: 5])]
-    assert raises("value.index_out_of_range") {
-        let got = eval placed(slot: [2], reading: [5])
-    }
-    assert raises("value.index_out_of_range") {
-        let got = eval placed(slot: [-1], reading: [5])
-    }
+test delta_list_size {
+    assert eval held(values: [[1, 2], delta<list<i64>>(updated: [2: 5])]) == [[1, 2], [1, 2, 5]]
+    assert eval held(values: [[1, 2, 3], delta<list<i64>>(size_modified: 1)]) == [[1, 2, 3], [1]]
+    assert eval held(values: [[1, 2, 3], delta<list<i64>>(size_modified: -1)]) == [[1, 2, 3], [1, 2]]
+    assert eval held(values: [[1, 2], delta<list<i64>>(size_modified: -5)]) == [[1, 2], []]
+    assert eval resized(values: [[1, 2, 3], delta<list<i64>>(updated: [0: 9]), delta<list<i64>>(size_modified: -1)]) == [3, null, 2]
 }

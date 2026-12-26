@@ -1,33 +1,45 @@
-module examples.requirement_matches_body
+module examples.requirement_option
 
-const fn total<T>(a: T, b: T) -> T requires add_(T, T) -> T => a + b
+enum Mode { fast, slow }
 
-const fn twice<T>(a: T, b: T) -> T => total(a, b)
+operator paced<T>(value: T) -> T
 
-# the warning `requires.unused`, at `add_(T, T) -> T`
-const fn repeated<T>(a: T, b: T) -> T requires add_(T, T) -> T => total(a, b)
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
 
-# the warning `requires.incomplete`, at the `==`: write `requires eq_{abs: f64}(T, T) -> bool`
-const fn near<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool => a =={abs: 0.1} b
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .slow => value + 2
 
-const fn listed<T>(a: T, b: T) -> bool requires T in {i64, f64} => a =={abs: 0.1} b
+const fn quick<T>(value: T) -> T
+    requires paced{mode: .fast}(T) -> T => paced{mode: .fast}(value)
 
-# the warning `requires.excluded`, at the `bool`
-const fn either<T>(a: T) -> T requires T in {i64, bool} => twice(a, a)
+const fn chosen<T, const M: Mode>(value: T) -> T
+    requires paced{mode: M}(T) -> T => paced{mode: M}(value)
 
-@suppress_warning("requires.unused")
-const fn has_sum<T>(value: T) -> bool requires add_(T, T) -> T => true
+fn total<T>(a: T, b: T) -> T
+    requires add_{invalid: .identity}(T, T) -> T => a +{invalid: .identity} b
 
-operator summed<T>(a: T, b: T) -> T
+fn whole_total(a: i64, b: i64) -> i64 => total(a, b)
 
-impl const fn summed<T>(a: T, b: T) -> T requires add_(T, T) -> T => total(a, b)
+const fn computed_total<T>(a: T, b: T) -> T
+    requires add_{invalid: .identity}(T, T) -> T => a +{invalid: .identity} b
 
-test matched {
-    assert twice(1, 2) == 3
-    assert repeated(1, 2) == 3
-    assert near(1.0, 1.05)
-    assert listed(1.0, 1.05)
-    assert either(2) == 4
-    assert has_sum(1)
-    assert summed(1, 2) == 3
+# expect-error(name, "argument.unknown")
+const fn misspelt<T>(value: T) -> T requires paced{mood: .fast}(T) -> T => value
+
+# expect-error(constraint, "requirement.operand")
+const fn kind_given<T>(value: T) -> T requires paced{mode: Mode}(T) -> T => value
+
+test options {
+    assert quick(1) == 2
+    assert chosen(1, M: .slow) == 3
+    assert eval whole_total(a: [1, _], b: [_, 2]) == [1, 3]
+}
+
+test option_not_met {
+    # expect-error(constraint, "requires.unmet")
+    assert quick("a") == "a"
+}
+
+test nodes_alone {
+    # expect-error(constraint, "requires.unmet")
+    assert computed_total(1, 2) == 3
 }

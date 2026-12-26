@@ -1,32 +1,37 @@
-module examples.constraint_bindings
+module examples.constraint_precedence
 
-const fn bound<T>() -> T requires T == i64 && T in {i64, f64} => 7
+const fn either<T>(value: T) -> str requires T == i64 || T == f64 && T == str => "either"
 
-const fn loose<T>() -> i64 requires T == i64 || T == f64 && T == f64 => 7
+const fn grouped<T>(value: T) -> str requires (T == i64 || T == f64) && T == str => "grouped"
 
-const fn doubled<T>() -> i64 requires !!(T == i64) => 7
+const fn other<T>(value: T) -> str requires !T in {i64} && T in {i64, f64} => "other"
 
-const fn sized<const n: i64 = 3>() -> i64 requires n == 3 || n == 4 => n
+operator classed<T>(value: T) -> str
 
-const fn unbound() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return loose()
-}
+impl const fn classed<T>(value: T) -> str requires T == i64 || T == f64 && T == str => "classed"
 
-const fn negated() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return doubled()
-}
-
-const fn written() -> f64 {
+const fn real() -> str {
     # expect-error(constraint, "requires.unmet")
-    return bound<f64>()
+    return either(1.5)
 }
 
-test constraint_bindings {
-    let seven = bound()
-    assert seven == 7
-    assert loose<i64>() == 7
-    assert doubled<i64>() == 7
-    assert sized() == 3
+const fn whole() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return grouped(1)
+}
+
+const fn text() -> str {
+    # expect-error(constraint, "requires.unmet")
+    return other("a")
+}
+
+const fn unclassed() -> str {
+    # expect-error(operator, "operator.no_candidate")
+    return classed(1.5)
+}
+
+test constraint_precedence {
+    assert either(1) == "either"
+    assert other(1.5) == "other"
+    assert classed(1) == "classed"
 }

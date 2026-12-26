@@ -368,6 +368,60 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 !TRIVIA.contains(previous);
     }
 
+    private static final Key<Integer> INDEX_START = Key.create("hgl.index.start");
+
+    public static boolean inIndex(PsiBuilder b, int level, Parser parser) {
+        Integer previous = b.getUserData(INDEX_START);
+        b.putUserData(INDEX_START, b.rawTokenIndex());
+        try {
+            return inGroup(b, level, parser);
+        } finally {
+            b.putUserData(INDEX_START, previous);
+        }
+    }
+
+    /** EXPR-35.9: leave a value's :: for the slice, but only at the index's own depth. */
+    public static boolean sliceSeparator(PsiBuilder b, int level) {
+        if (b.getUserData(INDEX_START) == null || b.getTokenType() == null) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.SKIP);
+        while (cursor.type() == HglTypes.NEWLINE) cursor.next();
+        return cursor.type() == HglTypes.COLONCOLON && sliceValue(b, previousName(b));
+    }
+
+    private static boolean sliceValue(PsiBuilder b, String name) {
+        Integer start = b.getUserData(INDEX_START);
+        if (start == null || name == null || insideGroup(b, start)) return false;
+        Boolean binding = frames(b).valueBinding(name);
+        return binding != null ? binding : HglGenericDeclarations.known(b, null, name, true);
+    }
+
+    private static final TokenSet ASSIGNMENTS = TokenSet.create(HglTypes.EQ, HglTypes.PLUS_EQ, HglTypes.MINUS_EQ,
+            HglTypes.STAR_EQ, HglTypes.SLASH_EQ, HglTypes.FLOOR_SLASH_EQ, HglTypes.PERCENT_EQ);
+
+    /** EXPR-35.7: flag the separator itself. Follow only projections of this slice, never an enclosing index. */
+    public static boolean checkSlicePlace(PsiBuilder b, int level) {
+        if (b.getTokenType() != HglTypes.COLON && b.getTokenType() != HglTypes.COLONCOLON) return false;
+        RawCursor cursor = new RawCursor(b, CommentBreaks.SKIP);
+        do {
+            int depth = 0;
+            for (cursor.next(); cursor.type() != null; cursor.next()) {
+                if (OPENERS.contains(cursor.type())) depth++;
+                if (CLOSERS.contains(cursor.type())) {
+                    if (depth == 0) break;
+                    depth--;
+                }
+            }
+            if (cursor.type() != HglTypes.RBRACKET) return true;
+            cursor.next();
+            while (cursor.type() == HglTypes.DOT) {
+                cursor.next();
+                cursor.next();
+            }
+        } while (cursor.type() == HglTypes.LBRACKET);
+        if (ASSIGNMENTS.contains(cursor.type())) reportError(b, "a slice cannot be assigned to");
+        return true;
+    }
+
     private static final Key<Boolean> GROUPED = Key.create("hgl.layout.grouped");
 
     public static boolean inGroup(PsiBuilder b, int level, Parser parser) {
@@ -723,7 +777,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     /** CTRL-9: outside a group, a header's first non-operator brace opens the body. */
     public static boolean braceInsideExpression(PsiBuilder b, int level) {
         Integer start = b.getUserData(HEADER_START);
-        if (start == null) return true;
+        return start == null || insideGroup(b, start);
+    }
+
+    private static boolean insideGroup(PsiBuilder b, int start) {
         int depth = 0;
         for (int i = start - b.rawTokenIndex(); i < 0; i++) {
             IElementType token = b.rawLookup(i);
@@ -989,6 +1046,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         boolean touchesGeneric = cursor.followedBy(HglTypes.LT);
         cursor.nextNameToken(grouped(b, level));
         if (cursor.type() == HglTypes.COLONCOLON) {
+            if (sliceValue(b, name)) return false;
             qualifier = name;
             cursor.nextNameToken(grouped(b, level));
             if (cursor.type() != HglTypes.IDENTIFIER) return false;
@@ -1074,7 +1132,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     /**
-     * The bracket at raw offset {@code open} holds one clean expression reaching its {@code ]}:
+     * The bracket at raw offset {@code open} holds one clean expression or slice reaching its {@code ]}:
      * an index (index_suffix). A comma belongs to the production that owns it, so
      * {@code [idx<1, 2>()]} is an index and {@code [1, 2]} and {@code [2,]} are not. Consumes nothing.
      */
@@ -1084,7 +1142,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             while (builder.getTokenType() != null && builder.rawTokenIndex() < inside) builder.advanceLexer();
             if (builder.getTokenType() == null) return false;
             HglParser.nls(builder, l + 1);
-            if (!withLayout(builder, l, (bb, ll) -> HglParser.expr(bb, ll + 1, -1), true, null)) return false;
+            if (!inIndex(builder, l, HglParser::index_content)) return false;
             HglParser.nls(builder, l + 1);
             return builder.getTokenType() == HglTypes.RBRACKET;
         });
@@ -1117,7 +1175,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     private static boolean knownGeneric(PsiBuilder b, String qualifier, String name) {
-        return !isBound(b, qualifier != null ? qualifier : name) && HglGenericDeclarations.known(b, qualifier, name);
+        return !isBound(b, qualifier != null ? qualifier : name) && HglGenericDeclarations.known(b, qualifier, name, false);
     }
 
     /**

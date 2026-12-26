@@ -1,46 +1,9 @@
-const fn larger(a: i64, b: i64) -> i64 {
-    if a > b { a } else { b }
+module examples.branch_delta
+
+fn changes(values: list<i64>) -> list<i64> {
+    when modified(values) { return delta_value(values) }
 }
 
-const fn positive(a: i64) -> i64? {
-    if a > 0 { a }
-}
-
-const fn kept(a: i64) -> i64? {
-    var found: i64?
-    if a > 0 {
-        found = a
-    }
-    return found
-}
-
-const fn total(items: list<i64>) -> i64 {
-    var running = 0
-    for item in items {
-        running += item
-    }
-    return running
-}
-
-const fn halvings(n: i64) -> i64 {
-    var left = n
-    var count = 0
-    while left > 1 {
-        left = left // 2
-        count += 1
-    }
-    return count
-}
-
-enum Side { buy, sell }
-
-const fn quoted(side: Side) -> str {
-    switch side {
-        case .buy: return "bid"
-        case .sell: return "ask"
-    }
-}
-
-const fn side_of(rising: bool) -> Side {
-    if rising { .buy } else { .sell }
+fn changes_while(open: bool, values: list<i64>) -> list<i64> {
+    if open { changes(values) }
 }
