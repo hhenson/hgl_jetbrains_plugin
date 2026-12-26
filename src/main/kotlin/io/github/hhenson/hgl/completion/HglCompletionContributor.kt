@@ -33,7 +33,6 @@ import io.github.hhenson.hgl.psi.HglConstraintEach
 import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglConstraintRelation
-import io.github.hhenson.hgl.psi.HglConstraintRequirement
 import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglDeltaExpr
 import io.github.hhenson.hgl.psi.HglErrorCodesDecl
@@ -431,7 +430,7 @@ class HglCompletionContributor : CompletionContributor() {
                         CONSTRAINT_OPERAND_KEYWORDS + listOf("struct", "abstract struct", "enum")
                     parent is HglConstraintEach ->
                         CONSTRAINT_OPERAND_KEYWORDS + "field_types"
-                    parent is HglConstraintCall && isOperatorRequirementArgumentStart(parent, previous) ->
+                    parent is HglConstraintCall && isOperatorRequirementArgumentStart(parent, position) ->
                         CONSTRAINT_OPERAND_KEYWORDS + listOf("var", "const")
                     parent is HglConstraintTerm -> CONSTRAINT_OPERAND_KEYWORDS + "each"
                     else -> CONSTRAINT_OPERAND_KEYWORDS
@@ -486,12 +485,13 @@ class HglCompletionContributor : CompletionContributor() {
             }
         }
 
-        private fun isOperatorRequirementArgumentStart(call: HglConstraintCall, previous: IElementType?): Boolean {
+        private fun isOperatorRequirementArgumentStart(call: HglConstraintCall, position: PsiElement): Boolean {
+            val previous = PsiTreeUtil.prevCodeLeaf(position)?.node?.elementType
             if (previous != HglTypes.LPAREN && previous != HglTypes.COMMA) return false
             val operand = call.parent as? HglConstraintOperand ?: return false
             val term = operand.parent as? HglConstraintTerm ?: return false
             if (term.constraintRelation != null) return false
-            if (PsiTreeUtil.getChildOfType(term, HglConstraintRequirement::class.java) != null) return true
+            if (call.constraintOptions != null || term.constraintRequirement != null) return true
             val name = call.qualifiedName
             if (name.identList.size == 1 && name.text in CONSTRAINT_PREDICATES) {
                 val resolved = (name.reference as? HglQualifiedNameReference)?.declarations(includeImplementations = false)
