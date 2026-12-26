@@ -1,23 +1,26 @@
-module examples.capabilities
+module examples.pools
 
-const fn stamped(clock: Clock, value: f64) -> tuple<datetime, f64> =>
-    (clock.evaluation_time, value)
+export feed pieces() -> bytes
+channel wire() -> bytes
 
-fn stamp(value: f64) -> tuple<datetime, f64> {
-    inject clock
-    when { return stamped(clock, value) }
+export adaptor reader serves pieces { pieces = wire() }
+export native adaptor link{host: str, pool: BufferPool? = null} serves wire
+
+export const FEEDS: BufferPool =
+    make_buffer_pool{buffer_size: 65_536, high_water_mark: 67_108_864}()
+
+const fn above(pool: BufferPool, limit: i64) -> bool =>
+    pool.used_bytes > limit
+
+/** Whether much of either pool is in use, asked at each piece. */
+fn busy(piece: bytes) -> bool {
+    inject buffer_pool
+    when {
+        return above(FEEDS, 60_000_000) || above(buffer_pool, 4_000_000)
+    }
 }
 
-fn poll(const every: duration = 1s) -> i64 {
-    inject alarm, global_state
-    start {
-        put(global_state, "count", 0)
-        schedule(alarm, every)
-    }
-    when scheduled() {
-        schedule(alarm, every)
-        let count = get<i64>(global_state, "count") + 1
-        put(global_state, "count", count)
-        return count
-    }
+export fn watch() {
+    debug_print("a {}", busy(pieces{path: "a"}()))
+    debug_print("b {}", busy(pieces{path: "b"}()))
 }

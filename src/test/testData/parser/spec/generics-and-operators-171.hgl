@@ -1,3 +1,34 @@
-const fn keep<const size: i64 = 3>(values: list<f64>) -> list<f64> => values
-struct Window<const size: i64 = 3> { values: list<f64, size> }
-operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
+const fn pick<const K: i64>(v: i64) -> str {
+    switch v {
+        case 1: return "one"
+        case K: return "other"
+    }
+    return "none"
+}
+
+fn watch<T>(x: T) -> bool {
+    when modified(x) {
+        let d: result<delta<T>, error> = delta_value(x)
+        return true
+    }
+}
+
+const fn check<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<...Ts>? = null
+    return true
+}
+
+const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
+    let p: Pair<bool, ...Ts>? = null
+    return true
+}
+
+fn second_of<T>(x: T, bid: f64) -> f64 => (x, bid)[1]
+
+fn twice<T>(a: T) -> T {
+    when valid(a) { return double(a) }
+}
+
+fn entire<S>(a: S) -> S requires S in struct {
+    when all_valid(a) { return double(a) }
+}

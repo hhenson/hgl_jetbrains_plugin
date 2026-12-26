@@ -1,17 +1,37 @@
-operator keyed<K, R, ...Ps, ...As>(
-    f: fn(...{Ps}) -> R,
-    args: ...{As for f},
-) -> dict<K, R>
-    requires any arg in arg_keys(As) { As[arg] in {dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
-          && each arg in arg_keys(As) { As[arg] in {Ps[arg], strip_null(Ps[arg]),
-                                                   dict<K, Ps[arg]>, dict<K, strip_null(Ps[arg])>} }
+module examples.pack_expansion
 
-operator fold<V, const associative: bool = associative(f)>(
-    f: fn(V, V) -> V,
-    items: list<V>,
-) -> V
+struct Pair<A, B> {
+    first: A
+    second: B
+}
 
-impl const fn fold<V, const associative: bool = associative(f)>(
-    f: const fn(V, V) -> V,
-    items: list<V>,
-) -> V requires associative { return items[0] }
+struct Row<...Ts> {
+    cells: tuple<...Ts>
+}
+
+struct Tagged<...Ts> {
+    cells: tuple<str, ...Ts>
+}
+
+const fn echo<...Ts>(value: tuple<...Ts>) -> tuple<...Ts> => value
+
+const fn row<...Ts>(value: tuple<...Ts>) -> Row<...Ts> => Row<...Ts>(cells: value)
+
+const fn pairs<...Ts{2}>(value: tuple<...Ts>) -> bool {
+    let pair: Pair<...Ts>? = null
+    return true
+}
+
+test expansion {
+    let same = echo((1, "a"))
+    let same_typed: tuple<i64, str> = same
+    let none = echo(())
+    let none_typed: tuple<> = none
+    let cells = row((1, "a"))
+    let cells_typed: Row<i64, str> = cells
+    let tagged = Tagged<i64, bool>(cells: ("n", 1, true))
+    assert same[1] == "a"
+    assert cells.cells[0] == 1
+    assert tagged.cells[2]
+    assert pairs((1, "a"))
+}

@@ -1,25 +1,22 @@
-module examples.instantiate_requests
+module examples.generic_arguments_written
+
+const fn count<T>(n: i64) -> list<T> => []
 
 operator recast<T, V>(value: V) -> T
 
-impl const fn recast<V>(value: V) -> str => "n"
+impl const fn recast(value: i64) -> f64 => 0.0 + value
 
-operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
+impl const fn recast(value: i64) -> str => "n"
 
-impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
+const fn unwritten() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let values = count(3)
+    return 1
+}
 
-const fn id<T>(x: T) -> T requires T in {i64, f64} => x
-
-instantiate recast<str, i64>, window<f64, _>
-
-instantiate id<i64>, id<_>, recast<str>
-
-# expect-error(constraint, "requires.unmet")
-instantiate id<str>
-
-# expect-error(operator, "operator.no_candidate")
-instantiate recast<i64, str>
-
-test requests {
+test written {
+    let values = count<i64>(3)
+    assert values == []
+    assert recast<f64>(2) == 2.0
     assert recast<str>(2) == "n"
 }

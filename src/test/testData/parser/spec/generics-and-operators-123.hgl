@@ -1,45 +1,53 @@
-module examples.requirement_as_written
+module examples.requirement_callable
 
-struct OnlyInt { v: i64 }
+operator tick<V>(value: V) -> V
 
-operator label<T>(value: T) -> str
-
-impl const fn label(value: OnlyInt) -> str => "only"
-
-const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
-
-const fn plain(x: OnlyInt) -> str => text(x)
-
-const fn maybe(x: OnlyInt?) -> str {
-    # expect-error(constraint, "requires.unmet")
-    return text(x)
+impl fn tick(value: i64) -> i64 {
+    when { return value }
 }
 
-operator parse<R, T>(value: T) -> R
+impl const fn tick(value: f64) -> f64 => value
 
-impl const fn parse(value: str) -> result<i64, error> => ok(7)
+operator pass<T>(a: T) -> T
 
-const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
+impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
 
-const fn outcome<T>(x: T) -> result<i64, error>
-    requires parse(T) -> result<i64, error> => parse(x)
+operator hold<T>(a: T) -> T
 
-const fn direct(x: str) -> i64 => parse<i64>(x)
-
-const fn generic(x: str) -> i64 {
-    # expect-error(constraint, "requires.unmet")
-    return number(x)
+impl fn hold<T>(a: T) -> T requires tick(T) -> T {
+    when { return tick(a) }
 }
 
-operator half<R, T>(value: T) -> R
+const fn computed<T>(a: T) -> T requires tick(T) -> T => tick(a)
 
-impl const fn half(value: i64) -> i64 => value // 2
+fn reals(x: f64) -> f64 => pass(x)
 
-const fn halved<T>(x: T) -> i64? requires half(T) -> i64? => half(x)
+fn wholes(n: i64) -> i64 => pass(n)
 
-test as_written {
-    assert plain(OnlyInt(v: 1)) == "only"
-    assert direct("7") == 7
-    assert is_ok(outcome("7"))
-    assert halved(4) == 2
+fn held(x: f64) -> f64 => hold(x)
+
+fn passed_on<T>(a: T) -> T requires tick(T) -> T => hold(a)
+
+fn passed_real(x: f64) -> f64 => passed_on(x)
+
+fn passed_whole(n: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return passed_on(n)
+}
+
+fn held_whole(n: i64) -> i64 {
+    # expect-error(operator, "operator.no_candidate")
+    return hold(n)
+}
+
+fn computed_whole(n: i64) -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return computed(n)
+}
+
+test callable {
+    assert eval reals(x: [1.5]) == [1.5]
+    assert eval wholes(n: [1]) == [1]
+    assert eval held(x: [1.5]) == [1.5]
+    assert eval passed_real(x: [1.5]) == [1.5]
 }

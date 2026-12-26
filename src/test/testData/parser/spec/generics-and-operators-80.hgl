@@ -1,14 +1,11 @@
-module examples.generic_delta
-
-fn watch<T>(x: T) -> bool {
-    when modified(x) {
-        let d: result<delta<T>, error> = delta_value(x)
-        return true
+const fn matches<...Ps>(key: str, args: ...{Ps}) -> i64 {
+    var found = 0
+    for k in arg_keys(Ps) {
+        switch key {
+            case "all": found += 1
+            case k: found += 1
+            default:
+        }
     }
-}
-
-fn counted(count: i64) -> bool => watch(count)
-
-test delta_of_instance {
-    assert eval counted(count: [1, 2]) == [true, true]
+    return found
 }

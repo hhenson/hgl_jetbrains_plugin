@@ -1,40 +1,44 @@
-module examples.generic_requires_of_callee
+module examples.generic_operator_option
 
-const fn bounded<T>(a: T) -> T requires T in {i64, f64} => a
+const fn near<T>(a: T, b: T) -> bool requires eq_{abs: f64}(T, T) -> bool => a =={abs: 0.1} b
 
-const fn relay<U>(a: U) -> U requires U in {i64, f64} => bounded(a)
+# accepted, with the warning `requires.incomplete` at the `==`
+const fn loose<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool => a =={abs: 0.1} b
 
-const fn narrow<U>(a: U) -> U requires U == i64 => bounded(a)
+const fn misspelt<T>(a: T, b: T) -> bool requires eq_(T, T) -> bool {
+    # expect-error(name, "argument.unknown")
+    return a =={abz: 0.1} b
+}
 
-# expect-error(constraint, "requires.unmet")
-const fn bare_relay<U>(a: U) -> U => bounded(a)
+enum Mode { fast, slow }
 
-const fn one_only<const X: f64>(v: f64) -> f64 requires X == 1.0 => v
+operator paced<T, R>(value: T) -> R
 
-const fn outer<const Y: f64>(v: f64) -> f64 requires Y == 1.0 => one_only<Y>(v)
+impl const fn paced<const mode: Mode>(value: i64) -> i64 requires mode == .fast => value + 1
 
-# expect-error(constraint, "requires.unmet")
-const fn bare_outer<const Y: f64>(v: f64) -> f64 => one_only<Y>(v)
+impl const fn paced<const mode: Mode>(value: i64) -> str requires mode == .slow => "slow"
 
-const fn total<T>(a: T, b: T) -> T requires add_(T, T) -> T => a + b
+const fn label<T>(value: T) -> str
+    requires paced{mode: .fast}(T) -> i64 && paced{mode: .slow}(T) -> str {
+    let count = paced{mode: .fast}(value)
+    let text = paced{mode: .slow}(value)
+    if count > 1 { return text }
+    return "none"
+}
 
-const fn twice<T>(a: T) -> T => total(a, a)
+const fn near_text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return near("a", "b")
+}
 
-const fn add(a: i64, b: i64) -> i64 => a + b
+const fn loose_text() -> bool {
+    # expect-error(operator, "operator.no_candidate")
+    return loose("a", "b")
+}
 
-const fn need<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
-    requires each k in arg_keys(As) { As[k] == Ps[k] } => f(...args)
-
-const fn given_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
-    requires each k in arg_keys(As) { As[k] == Ps[k] } => need(f, ...args)
-
-# expect-error(constraint, "requires.unmet")
-const fn bare_given_on<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R => need(f, ...args)
-
-test stated {
-    assert relay(1) == 1
-    assert narrow(2) == 2
-    assert outer<1.0>(2.5) == 2.5
-    assert twice(2) == 4
-    assert given_on(add, 2, 3) == 5
+test option {
+    assert near(1.0, 1.05)
+    assert loose(1.0, 1.05)
+    assert label(1) == "slow"
+    assert label(0) == "none"
 }

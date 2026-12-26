@@ -1,42 +1,45 @@
-module examples.requirement_repeat
+module examples.requirement_as_written
 
-struct P {
-    x: i64
-}
+struct OnlyInt { v: i64 }
 
-operator same<T>(l: T, r: T) -> bool
-operator differ<T>(l: T, r: T) -> bool
+operator label<T>(value: T) -> str
 
-impl const fn same<T>(l: T, r: T) -> bool requires differ(T, T) -> bool => !differ(l, r)
-impl const fn differ<T>(l: T, r: T) -> bool requires same(T, T) -> bool => !same(l, r)
-impl const fn same(l: i64, r: i64) -> bool => l == r
+impl const fn label(value: OnlyInt) -> str => "only"
 
-operator pick<T>(value: T) -> str
+const fn text<T>(x: T) -> str requires label(T) -> str => label(x)
 
-impl const fn pick<T>(value: T) -> str requires same(T, T) -> bool => "same"
-impl const fn pick<T>(value: T) -> str requires !same(T, T) => "none"
+const fn plain(x: OnlyInt) -> str => text(x)
 
-const fn has_same<T>(value: T) -> bool requires same(T, T) -> bool => true
-
-operator tag<T, R>(value: T) -> R
-
-impl const fn tag(value: i64) -> str requires !(tag(i64) -> bool) => "ok"
-
-const fn demo() -> str => tag(1)
-
-test repeat {
-    assert differ(1, 2)
-    assert pick(1) == "same"
-    assert pick(P(x: 1)) == "none"
-    assert demo() == "ok"
-}
-
-test own_requirement {
-    # expect-error(operator, "operator.no_candidate")
-    assert same(P(x: 1), P(x: 1))
-}
-
-test left_out {
+const fn maybe(x: OnlyInt?) -> str {
     # expect-error(constraint, "requires.unmet")
-    assert has_same(P(x: 1))
+    return text(x)
+}
+
+operator parse<R, T>(value: T) -> R
+
+impl const fn parse(value: str) -> result<i64, error> => ok(7)
+
+const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
+
+const fn outcome<T>(x: T) -> result<i64, error>
+    requires parse(T) -> result<i64, error> => parse(x)
+
+const fn direct(x: str) -> i64 => parse<i64>(x)
+
+const fn generic(x: str) -> i64 {
+    # expect-error(constraint, "requires.unmet")
+    return number(x)
+}
+
+operator half<R, T>(value: T) -> R
+
+impl const fn half(value: i64) -> i64 => value // 2
+
+const fn halved<T>(x: T) -> i64? requires half(T) -> i64? => half(x)
+
+test as_written {
+    assert plain(OnlyInt(v: 1)) == "only"
+    assert direct("7") == 7
+    assert is_ok(outcome("7"))
+    assert halved(4) == 2
 }

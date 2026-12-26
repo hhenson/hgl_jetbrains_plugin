@@ -1,23 +1,23 @@
-module examples.property_clauses
+module examples.generic_value_default
 
-operator combined<T>(a: T, b: T) -> T
-    properties<i64, f64> { associative, commutative, identity = 0 }
+operator window<T, const size: i64 = 3>(value: T) -> list<T, size>
 
-impl const fn combined(a: i64, b: i64) -> i64 => a + b
+impl const fn window<T, const size: i64>(value: T) -> list<T, size> => [for i in 0..<size: value]
 
-impl const fn combined(a: f64, b: f64) -> f64 => a + b
+const fn sized<T, const size: i64 = 3>(value: T) -> list<T, size> => [for i in 0..<size: value]
 
-impl const fn combined(a: str, b: str) -> str => a + b
+const fn pinned<const n: i64 = 4>() -> i64 requires n == 3 => n
 
-const fn regrouped<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T
-    requires associative(f) => f(a, f(b, c))
-
-const fn text() -> str {
-    # expect-error(constraint, "requires.unmet")
-    return regrouped(combined, "a", "b", "c")
-}
-
-test property_clauses {
-    assert regrouped(combined, 1, 2, 3) == 6
-    assert regrouped(combined, 1.0, 2.0, 3.0) == 6.0
+test value_default {
+    let three = window<f64>(1.0)
+    assert three[2] == 1.0
+    let five: list<f64, 5> = window<f64>(1.0)
+    assert five[4] == 1.0
+    let also_three = sized<f64>(1.0)
+    assert also_three[2] == 1.0
+    let also_five: list<f64, 5> = sized<f64>(1.0)
+    assert also_five[4] == 1.0
+    assert sized(1.0, size: 2)[1] == 1.0
+    assert window<f64, 5>(1.0)[4] == 1.0
+    assert pinned() == 3
 }

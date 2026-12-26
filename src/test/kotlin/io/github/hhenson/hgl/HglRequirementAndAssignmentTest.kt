@@ -626,7 +626,9 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertCompoundOptionTargets(body("N: 2, mo<caret>de: true"), listOf(nested))
         val generic = compoundTargets(body("<caret>N: 2")).single() as HglGenericParameter
         assertEquals("N", generic.name)
-        for (argument in listOf("data: unsized", "data: unsized, N: 2", "data: fixed, N: 3")) {
+        assertCompoundOptionTargets(body("data: fixed[:], mo<caret>de: true"), listOf(nested))
+        for (argument in listOf("data: unsized", "data: unsized, N: 2", "data: fixed, N: 3",
+            "data: unsized[:]", "data: fixed[:], N: 3")) {
             assertCompoundOptionTargets(body("$argument, mo<caret>de: true"), emptyList())
             assertDoesntContain(completions(body("$argument, <caret>")), "mode")
         }
@@ -819,8 +821,10 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
             impl const fn isub_<const N: i64>(var lhs: Meter, rhs: list<i64, N>, trace: bool = false) {}
         """.trimIndent())
         fun names(rhs: String, operator: String = "+=") = completions("""
+            struct Book { entries: list<i64> }
+            const fn entries() -> list<i64> => [1, 2]
             const fn make() -> list<i64, 2> => [1, 2]
-            const fn f(var total: Meter, fixed: list<i64, 2>, unsized: list<i64>) {
+            const fn f(var total: Meter, book: Book, fixed: list<i64, 2>, unsized: list<i64>) {
                 total $operator{<caret>} $rhs
             }
         """.trimIndent())
@@ -828,6 +832,15 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         val unsized = names("unsized")
         assertContainsElements(unsized, "wrap")
         assertDoesntContain(unsized, "trace", "N")
+        for (rhs in listOf("unsized[:]", "book.entries[:]", "entries()[:]")) {
+            assertEquals(rhs, listOf("wrap"), names(rhs))
+        }
+        assertContainsElements(names("fixed[:]"), "wrap", "trace")
+        assertEmpty(compoundTargets("""
+            const fn f(var total: Meter, unsized: list<i64>) {
+                total +={tra<caret>ce: true} unsized[:]
+            }
+        """))
         assertContainsElements(names("fixed"), "wrap", "trace")
         assertContainsElements(names("make()"), "wrap", "trace")
         assertDoesntContain(names("unsized", "-="), "if", "const", "trace", "N")

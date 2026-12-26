@@ -1,20 +1,14 @@
-struct Node {
-    value: i64
-    next: atomic<Node?> = null
-}
+module examples.date_parts
 
-struct Tree {
-    children: atomic<list<Tree>> = []
-}
+fn month_of(trade: date) -> i64 => trade.month
 
-struct Index {
-    entries: atomic<dict<str, Index>> = []
-}
-
-struct Link {
-    next: Link?
-}
-
-struct Chain {
-    next: atomic<Chain>?
+test parts {
+    let instant = @2026-09-03T00:30+01:00
+    let london = @2026-09-03T00:30+01:00[Europe/London]
+    assert instant.day == 2 && instant.hour == 23
+    assert london.day == 3 && london.hour == 0
+    let clock = @09:30:05.012
+    assert clock.second == 5 && clock.microsecond == 12000
+    assert getattr_(clock, "minute") == 30
+    assert eval month_of([@2024-02-28, @2024-02-29]) == [2, 2]
 }

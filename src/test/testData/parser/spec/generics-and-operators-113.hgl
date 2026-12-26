@@ -1,31 +1,27 @@
-module examples.generic_argument_syntax
+module examples.generic_instances
 
-struct Box<T> { value: T }
+const fn inner<const N: i64>() -> i64 => N
 
-const limit: i64 = 2
+const fn middle<const N: i64>() -> i64 => inner<N + 1>()
 
-const fn count<T>(n: i64) -> list<T> => []
+const fn outer<const N: i64>() -> i64 => middle<N + 1>()
 
-const fn scaled<T>{by: i64 = 2}(value: i64) -> i64 => value * by
-
-const fn unopened() -> bool {
-    # expect-error(type, "generic.invalid_application")
-    let less = count<3
-    return true
+const fn turn<const N: i64>(steps: i64) -> i64 {
+    if steps <= 0 { return N }
+    return turn<(N + 1) % 4>(steps - 1)
 }
 
-const fn ordered() -> bool {
-    # expect-error(type, "generic.invalid_application")
-    let less = Box < 3
-    return true
+const fn grow<const N: i64>(x: i64) -> i64 {
+    if x <= 0 { return N }
+    return grow<N + 1>(x - 1)
 }
 
-test generic_argument_syntax {
-    let small = limit < 3
-    assert small
-    assert Box<i64>(value: 7).value == 7
-    let values = count<i64>(3)
-    assert values == []
-    assert scaled<i64>{by: 3}(4) == 12
-    assert scaled<i64> {by: 3}(4) == 12
+const fn grown() -> i64 {
+    # expect-error(type, "generic.instance_limit")
+    return grow<0>(3)
+}
+
+test instances {
+    assert outer<1>() == 3
+    assert turn<0>(6) == 2
 }

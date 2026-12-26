@@ -1,11 +1,10 @@
-struct Pair<A, B> { fields: tuple<A, B> }
+struct Quote { bid: i64 }
+struct Reading { value: i64 }
 
-const fn check<...Ts>(xs: tuple<...Ts>) -> bool {
-    let p: Pair<...Ts>? = null
-    return true
-}
-
-const fn flagged<...Ts>(xs: tuple<...Ts>) -> bool {
-    let p: Pair<bool, ...Ts>? = null
-    return true
+fn changed<T>(value: T?) -> bool {
+    when {
+        let change = delta_value(value)
+        let update: delta<T> = change.value
+        return true
+    }
 }

@@ -1,74 +1,30 @@
-module examples.child_construction
+module examples.saved_price
 
-fn scale(n: i64, const k: i64) -> i64 { when { return n * k } }
-
-fn quote(b: bool, n: i64) -> i64 {
-    inject global_state
-    if b {
-        let k: i64 = get(global_state, "factor")
-        scale(n, k)
-    } else { n }
-}
-
-fn early(b: bool, n: i64) -> i64 {
-    inject global_state
-    let k: i64 = get(global_state, "factor")
-    if b { scale(n, k) } else { n }
-}
-
-fn watch(b: bool, n: i64) -> str? {
-    let seen = capture(quote, b, n)
-    return seen.error.code
-}
-
-fn scaled(b: bool, n: i64) -> i64 {
-    inject global_state
-    if b {
-        let factors: list<i64> = get(global_state, "factors")
-        var total = n
-        for k in factors { total = scale(total, k) }
-        total
-    } else { scale(n, 1) }
-}
-
-fn save(factors: list<i64>) {
-    inject global_state
-    when { put(global_state, "factors", factors) }
-}
-
-fn stored(b: bool, n: i64, factors: list<i64>) -> i64 {
-    inject global_state
-    put(global_state, "factors", [2, 3])
-    save(factors)
-    return scaled(b, n)
-}
-
-const fn share(d: i64) -> i64 => 6 // d
-
-fn shares(ds: dict<str, i64>) -> dict<str, i64> => map(share, ds)
-
-fn scaled_all(ns: dict<str, i64>, const d: i64) -> dict<str, i64> =>
-    map(fn(n: i64) => scale(n, share(d)), ns)
-
-fn chosen(b: bool, n: i64, const d: i64) -> i64 {
-    if b {
-        if share(d) > 3 { scale(n, 2) } else { n }
-    } else { n }
-}
-
-fn read_factor(n: i64) -> i64 {
-    inject global_state
-    when {
-        let k: i64 = get(global_state, "factor")
-        return n * k
+fn quote(side: i64, bid: i64, ask: i64) -> ref i64 {
+    when modified(side) && valid([]) {
+        if side == 1 { return bid }
+        if side == 2 { return ask }
     }
 }
 
-fn later(b: bool, n: i64) -> i64 {
-    if b { read_factor(n) } else { n }
+fn remember(take: bool, ref price: i64) -> ref i64 {
+    when modified(take) { return price }
 }
 
-fn watch_later(b: bool, n: i64) -> str? {
-    let seen = capture(later, b, n)
-    return seen.error.code
+fn report(saved: i64, current: i64) -> tuple<i64, i64> {
+    when { return (saved, current) }
+}
+
+fn prices(side: i64, bid: i64, ask: i64, take: bool) -> tuple<i64, i64> {
+    let seen = capture(quote, side, bid, ask)
+    let saved = remember(take, seen.value)
+    return report(saved, seen.value)
+}
+
+fn routed(side: i64, bid: i64, ask: i64) -> i64 => quote(side, bid, ask)
+
+fn routed_prices(side: i64, bid: i64, ask: i64, take: bool) -> tuple<i64, i64> {
+    let seen = capture(routed, side, bid, ask)
+    let saved = remember(take, seen.value)
+    return report(saved, seen.value)
 }

@@ -85,13 +85,18 @@ Documentation on a configuration parameter also shows its defining declaration�
 entry has no parameter documentation of its own (FN-8).
 
 Completion and Go to Declaration on `Side.buy` use the enum named by the
-receiver, including `alias::Side.buy` (TYPE-7). An explicitly declared struct
-receiver offers its own and inherited fields once and navigates to the nearest
-field declaration. Quick Documentation shows the member’s source comment or
+receiver, including `alias::Side.buy` (TYPE-7). For an implied member in a
+call's brace options, such as `order: (.little)`, they use the enum when all
+matching declarations, including value generics, name the same one.
+Module parts identify a top-level enum by its original file and name.
+An explicitly declared struct receiver offers its own and inherited fields
+once and navigates to the nearest field declaration.
+Quick Documentation shows the member’s source comment or
 its compiler export when source is unavailable.
 For native properties, the receiver’s declared type supplies the owner.
 An injected capability denotes its Core type even if a local type has the same
-name. Property completion and navigation use indexed source. Quick Documentation
+name, including `BufferPool` for `inject buffer_pool` (TIME-13).
+Property completion and navigation use indexed source. Quick Documentation
 also reads native property records in the compiler export.
 
 Source comments can link to a public declaration or member through a visible
@@ -350,6 +355,38 @@ keep their own separators. A keyed literal can represent a dictionary or a
 struct. The compiler owns contextual typing and GEN-5’s
 `operator.sequence_reading` warning.
 
+An index and a slice share the first expression, when present. A
+`slice_tail` starts at the first separator (EXPR-35). At bracket depth
+zero a value binding leaves `::` for that separator, so both operands
+have ordinary references. An alias keeps its qualified name. Loop names
+bind only in the body. Constants use the same declaration headers and
+reparse checks as generic names. For a bare generic the parser shares
+the descriptor's kind rules (GEN-13a). It checks generic and ordinary
+defaults and follows constraints and forwarded arguments through detached
+declarations, including imports. Constraint sets distinguish types from
+constants and explicit value parameters. Each lookup reuses
+completed parameter kinds across branches and tracks the active path
+separately to break cycles. A changed kind triggers the same reparse checks.
+Only a qualified name limits completion after `::` to module members.
+Assignment through a slice reports a syntax error at its separator,
+including across a continued field selection.
+
+Field navigation and compound assignment lookup use written row types
+(EXPR-7), including fields, function results and the success type of
+`result`. A dot after an index also reads through a result, except
+for the result's own `.value` and `.error` even inside `atomic` (GEN-19e). A slice keeps
+the row kind, with windows yielding lists.
+List slices preserve the element type and whether a fixed extent is
+possible. Constant tuple walks distinguish null ends from unknown bounds.
+Completion offers `is_contiguous` on `bytes` values and slices, including
+through `atomic` and the success type of `result` (TYPE-9/24, GEN-19e).
+Calls use the written result of a function or callback, including calls
+with explicit generic arguments. For an operator, the public signature
+supplies the result even when implementations are in scope (GEN-4/6d).
+The built-in property has no source declaration.
+The compiler decides contextual list sizes, generic instances and user
+overloads.
+
 Newlines are explicit tokens. Whitespace and comments stay in the PSI.
 Line breaks inside block and documentation comments also separate file headers,
 declarations, test-context members, test-local declarations, struct fields,
@@ -364,7 +401,8 @@ semantic disambiguation belongs to the compiler.
 Look-ahead counts a nested `<` when it touches a name that can take generic
 arguments (LEX-27): a bare or `::`-qualified name, never a dot-selected member,
 so `row.value<3` compares however it is spaced. A type alternative must reach a comma or `>` before the
-parser commits to it.
+parser commits to it. Look-ahead skips a balanced bracket group as a
+unit. Slice bounds can contain blocks, commas and comparisons (GEN-14c).
 Inside the list a line break follows the grouped layout (LEX-5). After a name
 resolved to a generic declaration (`fn`, `struct`, `operator` or interface with generic
 parameters) and no enclosing scope binds as a value, GEN-14 opens the list at
@@ -413,7 +451,7 @@ begin a statement calling or indexing a name `in` (LEX-5, LEX-27). Look-ahead
 continues the list there only when it is certain: an enclosing group, a comma
 of the angle list's own level (no statement holds one; a comma inside nested
 generic arguments belongs to them), or an `in[...]` that one
-clean expression does not fill (`[1, 2]`, `[2,]`; a comma belongs to the
+clean expression or slice does not fill (`[1, 2]`, `[2,]`; a comma belongs to the
 production that owns it, so `[idx<1, 2>()]` is an index; contextual remaps made
 by that rolled-back parse roll back with it). Otherwise the editor
 falls back to the statement boundary: `lib::flagged<1` + `in[2]>()` reads as two
@@ -559,8 +597,10 @@ uses its own default, an admissible default from its identity or the implicit
 null of `T?` (GEN-6g, UNIT-8). An inherited `null`, grouped or not, reaches only
 `T?` and `signal`. A `var` input is always mandatory (FN-15).
 After a compound token with a right operand on the same logical line, empty braces
-offer only options and use the operand from the original source. An empty option list
-keeps completion in that context. Without a following operand, adjacent and
+offer only options and use the operand from the original source. If recovery
+discarded an expression, completion reparses a copy with the braces blanked
+out so fields and calls retain their types through a slice. An empty option
+list keeps completion in that context. Without a following operand, adjacent and
 spaced braces also offer names in scope. A line break inside a comment ends the line (LEX-21), and an
 explicit continuation keeps it open (LEX-26). Empty braces before `-x` are
 configuration. A written block before subtraction is an operand (EXPR-9/10).
@@ -571,9 +611,6 @@ When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
 The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
-A brace directly after `if` that holds a named entry is the `if`'s option (CTRL-13).
-Its one name, `tick_on_change`, is contextual there and completion offers it. Another
-name or a second entry is one error, and the condition and body after it are read.
 
 ### Source checks
 

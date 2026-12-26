@@ -1,21 +1,16 @@
-module examples.pack_views
+module examples.property_clause_rejections
 
-const fn count_all<...Ts>(items: ...Ts) -> i64 requires each T in types(Ts) { T in {i64, f64} } => 1
+# expect-error(type, "type.mismatch")
+operator named<T>(lhs: T, rhs: T) -> T properties<i64> { identity = "zero" }
 
-const fn has_text<...Ts>(items: ...Ts) -> i64 requires any T in types(Ts) { T == str } => 2
+# expect-error(type, "type.mismatch")
+operator halved<T>(lhs: T, rhs: T) -> T properties<i64, f64> { identity = 0.5 }
 
-test views {
-    assert count_all(1, 2.0) == 1
-    assert count_all() == 1
-    assert has_text(1, "a") == 2
-}
+# expect-error(operator, "property.duplicate")
+operator again<T>(lhs: T, rhs: T) -> T properties<i64, f64> { associative } properties<f64> { commutative }
 
-test each_fails {
-    # expect-error(constraint, "requires.unmet")
-    assert count_all(1, "a") == 1
-}
+# expect-error(operator, "property.duplicate")
+operator twice<T>(lhs: T, rhs: T) -> T properties<i64, i64> { associative }
 
-test any_over_none {
-    # expect-error(constraint, "requires.unmet")
-    assert has_text() == 2
-}
+# expect-error(operator, "property.duplicate")
+operator doubled<T>(lhs: T, rhs: T) -> T properties<i64> { associative, associative }

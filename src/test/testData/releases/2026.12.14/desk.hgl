@@ -1,0 +1,64 @@
+module notes.desk
+
+struct Quote {
+    bid: i64
+    ask: i64
+}
+
+/** A quote three above the bid. */
+fn quoted(bid: i64) -> Quote => Quote(bid: bid, ask: bid + 3)
+
+/** The quote with another ask. */
+fn asked(quote: Quote, ask: i64) -> Quote {
+    var next = quote
+    next.ask = ask
+    return next
+}
+
+test a_quote_of_connections {
+    assert eval quoted(bid: [1, 2]) == [Quote(bid: 1, ask: 4), Quote(bid: 2, ask: 5)]
+    assert eval asked(quote: [Quote(bid: 1, ask: 4)], ask: [9]) == [Quote(bid: 1, ask: 9)]
+}
+
+struct Desk {
+    sizes: dict<str, i64>
+    open: bool
+}
+
+const fn twice(size: i64) -> i64 => size * 2
+
+/** Twice each size of the desk. */
+fn doubled(desk: Desk) -> dict<str, i64> => map(twice, desk.sizes)
+
+test a_dictionary_in_a_struct {
+    assert eval doubled(desk: [Desk(sizes: ["a": 1], open: true), delta<Desk>(open: false)])
+        == [["a": 2], _]
+}
+
+abstract struct Shape { area: i64 }
+struct Round : Shape { radius: i64 }
+
+const fn area_of(shape: Shape) -> i64 => shape.area
+
+/** The shape with the larger area. */
+const fn wider<T>(a: T, b: T) -> T requires T is Shape =>
+    if area_of(a) < area_of(b) { b } else { a }
+
+test a_shape_stays_what_it_is {
+    let dot = Round(area: 3, radius: 1)
+    let circle = Round(area: 12, radius: 2)
+    assert wider(dot, circle).radius == 2
+}
+
+/** Whether a price came before this one. */
+fn follows(price: i64) -> bool {
+    inject out
+    when {
+        out = false
+        return last_modified(out) != null
+    }
+}
+
+test its_own_write_does_not_count {
+    assert eval follows(price: [1, 2]) == [false, true]
+}

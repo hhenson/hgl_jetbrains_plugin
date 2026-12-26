@@ -1,33 +1,20 @@
-module examples.ordinary_structs
-
-struct TimedValue<T> {
-    time: datetime
-    value: delta<T>
+struct Node {
+    value: i64
+    next: atomic<Node?> = null
 }
 
-struct Box<T> {
-    value: T
+struct Tree {
+    children: atomic<list<Tree>> = []
 }
 
-struct Page {
-    lines: atomic<list<i64>>
+struct Index {
+    entries: atomic<dict<str, Index>> = []
 }
 
-struct Recent {
-    prices: rolling_window<i64, 2>
+struct Link {
+    next: Link?
 }
 
-const fn held(change: TimedValue<atomic<list<i64>>>) -> list<i64> => change.value
-
-const fn lines(page: Page) -> list<i64> => page.lines
-
-# expect-error(type, "type.not_ordinary")
-const fn boxed(box: Box<atomic<list<i64>>>) -> i64 => 1
-
-# expect-error(type, "type.not_ordinary")
-const fn newest(recent: Recent) -> i64 => 1
-
-test ordinary_structs {
-    assert held(TimedValue<atomic<list<i64>>>(time: @2026-03-02T09:30+00:00, value: [1, 2])) == [1, 2]
-    assert lines(Page(lines: [3])) == [3]
+struct Chain {
+    next: atomic<Chain>?
 }

@@ -75,6 +75,14 @@ class HglImportCompletionTest : HglEditorFixture() {
         "chime_core", "chime_for (cold.calendar)", "chime_for (warm.bells)", "chime_limit (cold.calendar)", "chime_op (cold.calendar)",
     )
 
+    fun testSliceStepsOfferExpressionAndImportCompletion() {
+        for (start in listOf("::", "a::", "a: :")) {
+            val source = "module sample\nfn read(xs: list<i64>, a: i64) => xs[$start"
+            assertEquals(all, items(source + "chime<caret>]"))
+            assertContainsElements(complete(source + "<caret>]").map { it.lookupString }, "if", "true")
+        }
+    }
+
     fun testAddsAUseAfterTheHeader() {
         assertEquals(
             "module sample\n\nuse cold.calendar::{chime_limit}\n\nconst fn f() -> i64 => chime_limit",

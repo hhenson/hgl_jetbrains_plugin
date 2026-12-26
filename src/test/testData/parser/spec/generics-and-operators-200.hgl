@@ -1,8 +1,7 @@
-operator parse<R, T>(value: T) -> R
-impl const fn parse(value: str) -> result<i64, error> => convert<i64>(value)
+fn through<R>(f: fn(i64) -> R, a: i64) -> R => f(a)
 
-const fn number<T>(x: T) -> i64 requires parse(T) -> i64 => parse<i64>(x)
-const fn outcome<T>(x: T) -> result<i64, error>
-    requires parse(T) -> result<i64, error> => parse(x)
+operator visit<R>(f: fn(i64) -> R, a: i64) -> R
 
-const fn direct(x: str) -> i64 => parse<i64>(x)
+impl fn visit(f: fn(i64) -> i64, a: i64) -> i64 => f(a)
+
+impl fn visit(f: fn(i64), a: i64) => f(a)

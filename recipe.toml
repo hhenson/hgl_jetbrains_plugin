@@ -18,22 +18,22 @@ env = { CXX = "g++-15" }
 [[git]]
 name = "compiler"
 repo = "hgl-compiler"
-rev = "25ad9a2b49235da008efc8b66ef0f2c38a5ed94b"
+rev = "4df085f4e00a8dcfc43952e08629c0594a0fb274"
 
 [[git]]
 name = "core"
 repo = "hgl_core"
-rev = "22aec60103deca6b404009b714d6202c6f8de122"
+rev = "3a89eaca2e4d0144519ee09e9b4742615a435665"
 
 [[git]]
 name = "spec"
 repo = "hgl_spec"
-rev = "1d946aa651ed8013abf96aa9f53bf07d9d23301c"
+rev = "5f14367558c582418bae39235a6864af74f18e56"
 
 [[git]]
 name = "core-spec"
 repo = "hgl_spec"
-rev = "51075fb6883564c88cbf2a044bd9c177db6334a9"
+rev = "26c9826f8e38f0d9e0c97e78b070817b5ab2114c"
 
 [[git]]
 name = "hgraph"

@@ -1,3 +1,37 @@
-impl const fn getitem_(container: result<list<Row>, error>, key: i64) -> Row => Row(qty: 0)   # rejects where declared
-impl const fn getitem_(container: list<Row>?, key: i64?) -> Row => Row(qty: 0)                # rejects where declared
-impl const fn getattr_(value: result<Quote, error>, const name: str) -> f64 => 0.0            # rejects where declared
+module examples.reads_through
+
+struct Quote {
+    bid: f64
+    ask: f64
+}
+
+impl const fn getitem_<C>(container: C, key: i64) -> i64 => 0
+impl const fn getattr_<C>(value: C, const name: str) -> f64 => 0.0
+
+const fn head(maybe: list<i64>?) -> i64 => maybe[0]
+
+const fn named(maybe: list<i64>?) -> i64 => getitem_(maybe, 0)
+
+const fn bid(maybe: Quote?) -> f64 => maybe.bid
+
+const fn parsed(text: str) -> result<list<i64>, error> {
+    if text == "" { return err(error(message: "empty")) }
+    return ok([4, 5])
+}
+
+const fn first(text: str) -> i64 => parsed(text)[0]
+
+fn live_bid(maybe: Quote?) -> f64 => maybe.bid
+
+test reads_through {
+    let rows: list<i64>? = [7, 8]
+    let none: list<i64>? = null
+    let quote: Quote? = Quote(bid: 1.0, ask: 3.0)
+    assert head(rows) == 7
+    assert named(rows) == 7
+    assert bid(quote) == 1.0
+    assert first("4 5") == 4
+    assert raises("value.null") { let lost = head(none) }
+    assert raises("value.null") { let lost = named(none) }
+    assert eval live_bid(maybe: [Quote(bid: 1.0, ask: 3.0)]) == [1.0]
+}

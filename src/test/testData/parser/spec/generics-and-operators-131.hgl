@@ -1,25 +1,27 @@
-module examples.function_pack_keys
+module examples.function_pack
 
-const fn total(scale: f64, values: ...f64) -> f64 => scale
+const fn scaled(price: f64, factor: f64) -> f64 => price * factor
 
-const fn tagged<...Fields>(named: ...{Fields}) -> i64 => 2
+const fn labelled(key: str, price: f64) -> str => key
 
-const fn kinds<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+const fn applied<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> R
+    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => f(...args)
+
+const fn order<R, ...Ps>(f: const fn(...{Ps}) -> R) -> str {
     var out = ""
-    for arg in arg_keys(Ps) {
-        if arg == "scale" { out += "s" }
-        else if arg == 0 { out += "0" }
-        else if arg != 1 { out += "+" }
-        else { out += "1" }
-    }
+    for arg in arg_keys(Ps) { out += arg + " " }
     return out
 }
 
-const fn labelled_by<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires any arg in arg_keys(Ps) { arg == "label" } => true
+const fn rest<R, ...Ps>(f: const fn(key: str, ...{Ps}) -> R) -> str {
+    var out = ""
+    for arg in arg_keys(Ps) { out += arg + " " }
+    return out
+}
 
-test function_pack_keys {
-    assert kinds(total, 2.0, 3.0, 4.0, 5.0) == "s01+"
-    assert kinds(total, 2.0) == "s"
-    assert labelled_by(tagged, label: "a")
+test function_pack {
+    assert applied(scaled, 2.0, factor: 3.0) == 6.0
+    assert applied(labelled, "a", 1.0) == "a"
+    assert order(scaled) == "price factor "
+    assert rest(labelled) == "price "
 }
