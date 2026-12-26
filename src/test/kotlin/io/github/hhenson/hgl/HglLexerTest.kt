@@ -1,5 +1,6 @@
 package io.github.hhenson.hgl
 
+import com.intellij.lexer.DelegateLexer
 import com.intellij.lexer.Lexer
 import com.intellij.psi.tree.IElementType
 import com.intellij.testFramework.LexerTestCase
@@ -65,11 +66,43 @@ class HglLexerTest : LexerTestCase() {
         val roots = listOf("spec", "core").map { File("src/test/testData/parser/$it") }
         val files = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "hgl" }.toList() }
         assertTrue("no example modules found", files.isNotEmpty())
-        // Each restart reads to the end of its text, so the time grows with the square of the
-        // length. A restart is right in any text, also in one that begins inside a token.
-        for (file in files) for (piece in file.readText().chunked(4096)) {
-            checkCorrectRestart(piece)
+        for (file in files) checkRestarts(file.path, file.readText())
+    }
+
+    fun testRestartDetectsAFaultBeyond4096() {
+        val text = " ".repeat(4093) + "offset late"
+        val late = text.indexOf("late")
+        val broken = object : DelegateLexer(createLexer()) {
+            override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
+                super.start(buffer, startOffset, endOffset, initialState)
+                if (startOffset == late) advance()
+            }
         }
+        val error = org.junit.Assert.assertThrows(AssertionError::class.java) {
+            checkRestarts("sample", text, broken)
+        }
+        assertTrue(error.message.orEmpty().contains("sample:$late"))
+    }
+
+    private data class Token(val type: IElementType?, val start: Int, val end: Int, val state: Int)
+
+    private fun Lexer.token() = Token(tokenType, tokenStart, tokenEnd, state)
+
+    // Keep the reference cursor moving forward once. Each restart reads just the
+    // original token and its successor (including the final EOF boundary).
+    private fun checkRestarts(path: String, text: String, restarted: Lexer = createLexer()) {
+        val reference = createLexer()
+        reference.start(text)
+        while (reference.tokenType != null) {
+            val token = reference.token()
+            val where = "$path:${token.start}"
+            restarted.start(text, token.start, text.length, token.state)
+            assertEquals(where, token, restarted.token())
+            reference.advance()
+            restarted.advance()
+            assertEquals(where, reference.token(), restarted.token())
+        }
+        assertEquals(path, text.length, reference.tokenStart)
     }
 
     /** LEX-9/10: changes to the pinned reserved words must change the editor. */
