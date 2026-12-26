@@ -1,30 +1,47 @@
-module examples.saved_price
+module examples.result_connections
 
-fn quote(side: i64, bid: i64, ask: i64) -> ref i64 {
-    when modified(side) && valid([]) {
-        if side == 1 { return bid }
-        if side == 2 { return ask }
+errors { "price.negative" }
+
+fn quote(x: i64) -> result<i64, error> {
+    when {
+        if x < 0 {
+            return err(error(message: "negative price", code: "price.negative"))
+        }
+        return ok(x)
     }
 }
 
-fn remember(take: bool, ref price: i64) -> ref i64 {
-    when modified(take) { return price }
+fn find(x: i64) -> result<i64?, error> {
+    when {
+        if x < 0 {
+            return err(error(message: "negative price", code: "price.negative"))
+        }
+        if x == 0 { return ok(null) }
+        return ok(x)
+    }
 }
 
-fn report(saved: i64, current: i64) -> tuple<i64, i64> {
-    when { return (saved, current) }
+fn use_price(price: i64) -> i64 {
+    when { return price }
 }
 
-fn prices(side: i64, bid: i64, ask: i64, take: bool) -> tuple<i64, i64> {
-    let seen = capture(quote, side, bid, ask)
-    let saved = remember(take, seen.value)
-    return report(saved, seen.value)
+fn successes(r: result<i64, error>) -> i64 {
+    when { if is_ok(r) { return r.value } }
 }
 
-fn routed(side: i64, bid: i64, ask: i64) -> i64 => quote(side, bid, ask)
+fn checked_price(x: i64) -> i64 => use_price(successes(quote(x)))
 
-fn routed_prices(side: i64, bid: i64, ask: i64, take: bool) -> tuple<i64, i64> {
-    let seen = capture(routed, side, bid, ask)
-    let saved = remember(take, seen.value)
-    return report(saved, seen.value)
+fn price(x: i64) -> i64? => find(x)
+
+fn implicit(x: i64) -> result<i64, error> => x
+
+fn explicit(x: i64) -> result<i64, error> => ok(x)
+
+fn implicit_nullable(p: i64?) -> result<i64?, error> => p
+
+fn explicit_nullable(p: i64?) -> result<i64?, error> => ok(p)
+
+test result_connections {
+    assert eval checked_price([5, -1, -1, 7]) == [5, _, _, 7]
+    assert eval price([5, 0, -1]) == [5, null, null]
 }

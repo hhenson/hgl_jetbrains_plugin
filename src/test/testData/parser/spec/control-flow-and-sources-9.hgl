@@ -1,65 +1,75 @@
-module examples.loop_holds
+module examples.result_paths
 
-struct Quote {
-    label: str
-    bid: i64
-}
+const STEPS: list<i64> = [1, 5]
 
-const fn grown() -> list<i64> {
-    var items: list<i64> = [1, 2]
-    for item in items {
-        append(items, item)
-    }
-    return items
-}
-
-const fn summed() -> i64 {
-    var items: list<i64> = [1, 2, 3]
-    var total = 0
-    for item in items {
-        items[2] = 100
-        total += item
-    }
-    return total
-}
-
-const fn first_bid() -> i64 {
-    var quote = Quote(label: "first", bid: 7)
-    var bid = 0
-    for name, value in quote {
-        quote.bid = 99
-        if name == "bid" { bid = value }
-    }
-    return bid
-}
-
-const fn made_once() -> i64 {
-    var calls = 0
-    for item in ({
-        calls += 1
-        [1, 2, 3]
-    }) { }
-    return calls
-}
-
-fn seen_passes(value: i64) -> i64 {
-    state seen: list<i64> = [1, 2]
-    when modified(value) {
-        var passes = 0
-        for item in seen {
-            append(seen, item)
-            passes += 1
-        }
-        return passes
+const fn signed(up: bool) -> i64 {
+    switch up {
+        case true: return 1
+        case false: return -1
     }
 }
 
-fn added(value: i64) -> i64 {
-    var items: list<i64> = [1, 2]
-    var total = value
-    for item in items {
-        append(items, item)
-        total = total + item
+const fn stepped(up: bool) -> i64 {
+    var step: i64
+    switch up {
+        case true: step = 1
+        case false: step = -1
     }
-    return total
+    return step
+}
+
+const fn size_of(step: i64) -> str {
+    switch step {
+        case STEPS[0]: return "small"
+        case STEPS[1]: return "large"
+        case STEPS[1] + 1: return "larger"
+        default: return "other"
+    }
+}
+
+fn gate(open: bool, x: i64) -> i64 {
+    if open { return }
+    return x
+}
+
+fn side(buy: bool, bid: i64, ask: i64) -> i64 {
+    switch buy {
+        case true: return bid
+        case false: return ask
+    }
+}
+
+fn only_first(mode: i64, x: i64) -> i64 {
+    switch mode {
+        case 1: return x
+        default: return
+    }
+}
+
+# expect-error(type, "return.missing")
+const fn one_label(up: bool) -> i64 {
+    switch up {
+        case true: return 1
+    }
+}
+
+# expect-error(type, "return.missing")
+fn open_end(x: i64, const wide: bool) -> i64 {
+    if wide { return x * 2 }
+}
+
+const fn no_value(up: bool) -> i64 {
+    # expect-error(type, "type.mismatch")
+    if up { return }
+    return 1
+}
+
+test result_paths {
+    assert signed(true) == 1
+    assert stepped(false) == -1
+    assert size_of(5) == "large"
+    assert size_of(6) == "larger"
+    assert eval gate(open: [true, false, true], x: [1, 2, 3]) == [_, 2, _]
+    assert eval side(buy: [true, false], bid: [1, 3], ask: [2, 4]) == [1, 4]
+    assert eval only_first(mode: [1, 2], x: [5, 6]) == [5, _]
 }

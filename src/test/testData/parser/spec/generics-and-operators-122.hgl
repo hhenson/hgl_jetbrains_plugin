@@ -1,53 +1,23 @@
-module examples.requirement_callable
+module examples.requirement_forms
 
-operator tick<V>(value: V) -> V
+operator total<T>(l: T, r: T) -> T properties<i64> { associative }
 
-impl fn tick(value: i64) -> i64 {
-    when { return value }
+impl const fn total(l: i64, r: i64) -> i64 => l + r
+
+operator less<T>(l: T, r: T) -> T
+
+impl const fn less(l: i64, r: i64) -> i64 => l - r
+
+const fn fold3<T>(f: const fn(T, T) -> T, a: T, b: T, c: T) -> T requires associative(f) => f(f(a, b), c)
+
+const fn sum3<T>(a: T, b: T, c: T) -> T requires total(T, T) -> T => total(total(a, b), c)
+
+test forms {
+    assert fold3(total, 1, 2, 3) == 6
+    assert sum3(1, 2, 3) == 6
 }
 
-impl const fn tick(value: f64) -> f64 => value
-
-operator pass<T>(a: T) -> T
-
-impl fn pass<T>(a: T) -> T requires tick(T) -> T => tick(a)
-
-operator hold<T>(a: T) -> T
-
-impl fn hold<T>(a: T) -> T requires tick(T) -> T {
-    when { return tick(a) }
-}
-
-const fn computed<T>(a: T) -> T requires tick(T) -> T => tick(a)
-
-fn reals(x: f64) -> f64 => pass(x)
-
-fn wholes(n: i64) -> i64 => pass(n)
-
-fn held(x: f64) -> f64 => hold(x)
-
-fn passed_on<T>(a: T) -> T requires tick(T) -> T => hold(a)
-
-fn passed_real(x: f64) -> f64 => passed_on(x)
-
-fn passed_whole(n: i64) -> i64 {
-    # expect-error(operator, "operator.no_candidate")
-    return passed_on(n)
-}
-
-fn held_whole(n: i64) -> i64 {
-    # expect-error(operator, "operator.no_candidate")
-    return hold(n)
-}
-
-fn computed_whole(n: i64) -> i64 {
+test no_law {
     # expect-error(constraint, "requires.unmet")
-    return computed(n)
-}
-
-test callable {
-    assert eval reals(x: [1.5]) == [1.5]
-    assert eval wholes(n: [1]) == [1]
-    assert eval held(x: [1.5]) == [1.5]
-    assert eval passed_real(x: [1.5]) == [1.5]
+    assert fold3(less, 1, 2, 3) == 0
 }

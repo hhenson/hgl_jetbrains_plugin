@@ -1,17 +1,18 @@
-module examples.generic_identity
+module examples.generic_value_type
 
-struct Scaled<const k: f64> { value: f64 }
+const fn configuration<N>() -> bool requires type(N) in {i64, f64} => true
 
-const fn reciprocal<const k: f64>() -> f64 => 1.0 / k
-
-const fn signed() -> f64 {
-    # expect-error(type, "type.mismatch")
-    let zero: Scaled<0.0> = Scaled<-0.0>(value: 1.0)
-    return zero.value
+const fn text() -> bool {
+    # expect-error(constraint, "requires.unmet")
+    return configuration<"a">()
 }
 
-test identity {
-    let one: Scaled<1> = Scaled<1.0>(value: 2.0)
-    assert one.value == 2.0
-    assert reciprocal<1>() == reciprocal<1.0>()
+const fn unvalued() -> bool {
+    # expect-error(type, "generic.unresolved")
+    return configuration()
+}
+
+test value_type {
+    assert configuration<1>()
+    assert configuration<1.5>()
 }

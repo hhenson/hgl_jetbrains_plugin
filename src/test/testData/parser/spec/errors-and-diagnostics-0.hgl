@@ -1,7 +1,81 @@
-module examples.recovery
+module examples.first_failure
 
-const fn price_or_zero(book: dict<str, i64>, key: str) -> i64 {
-    let price = get(book, key)
-    if price == null { return 0 }
-    return price
+const big: i64 = 9223372036854775807
+
+const fn total(a: i64, x: i64, b: i64) -> i64 {
+    return a * a
+        + x // b
+}
+
+const fn flipped(a: i64, x: i64, b: i64) -> i64 => x // b + a * a
+
+const fn scaled(n: i64, d: duration) -> duration => n * d
+
+const fn raised(problem: error) -> i64 {
+    let outcome: result<i64, error> = err(problem)
+    return outcome
+}
+
+fn total_node(a: i64, x: i64, b: i64) -> i64 {
+    when { return total(a, x, b) }
+}
+
+fn total_graph(a: i64, x: i64, b: i64) -> i64 => a * a + x // b
+
+fn total_again(a: i64, x: i64, b: i64) -> i64 {
+    let tried = capture(total_node, a, x, b)
+    return raised(tried.error)
+}
+
+fn closing(x: i64) -> i64 {
+    state last: i64 = 1
+    when {
+        last = x
+        return 6 // x
+    }
+    stop { let share = 100 // last }
+}
+
+fn steps(const d: i64) -> i64 {
+    yield 1s: 6 // d
+}
+
+fn pass(x: i64) -> i64 { when { return x } }
+
+fn gate(x: i64) -> i64 { when { return 10 // (8 - x) } }
+
+fn grow(x: i64) -> i64 {
+    when {
+        if x == 8 { return big * x }
+        return x
+    }
+}
+
+fn late(x: i64) -> i64 => grow(pass(pass(x)))
+
+fn flat(x: i64) -> i64 => late(x) + gate(pass(x))
+
+fn chosen(open: bool, x: i64) -> i64 {
+    let grown = if open { late(x) } else { x }
+    return grown + gate(pass(x))
+}
+
+test first_failure {
+    assert total(3, 4, 2) == 11
+    assert raises("numeric.out_of_range") { let t = total(big, 1, 0) }
+    assert raises("numeric.division_by_zero") { let t = flipped(big, 1, 0) }
+    assert raises("numeric.out_of_range") { let t = scaled(big, 5s) }
+    assert raises("numeric.out_of_range") {
+        let t = eval total_node(a: [big], x: [1], b: [0])
+    }
+    assert raises("numeric.out_of_range") {
+        let t = eval total_again(a: [big], x: [1], b: [0])
+    }
+    assert raises("numeric.division_by_zero") {
+        let t = eval{length: 5s} steps(0)
+    }
+    assert raises("numeric.division_by_zero") { let t = eval flat([7, 8]) }
+    assert raises("numeric.out_of_range") {
+        let t = eval chosen(open: [true, _], x: [7, 8])
+    }
 }

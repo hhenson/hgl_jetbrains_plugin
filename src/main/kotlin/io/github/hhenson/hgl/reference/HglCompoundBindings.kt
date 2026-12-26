@@ -4,6 +4,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import com.intellij.psi.util.PsiTreeUtil
+import io.github.hhenson.hgl.parser.HglLiteralValues
 import io.github.hhenson.hgl.psi.HglAddExpr
 import io.github.hhenson.hgl.psi.HglConstantDecl
 import io.github.hhenson.hgl.psi.HglConstraint
@@ -17,6 +18,7 @@ import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglGenericArgument
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglImpliedMemberExpr
+import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglListSize
 import io.github.hhenson.hgl.psi.HglListType
 import io.github.hhenson.hgl.psi.HglLiteralExpr
@@ -35,18 +37,25 @@ import io.github.hhenson.hgl.psi.HglType
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUnaryExpr
 
-internal data class CompoundArgument(val type: HglType? = null, val isNull: Boolean = false, val isScalar: Boolean = false)
+internal data class CompoundArgument(
+    val type: HglType? = null, val isNull: Boolean = false, val isScalar: Boolean = false,
+    val slice: IndexType.ListOf? = null,
+)
 
 internal fun HglExpr.compoundArgument(): CompoundArgument {
     val expr = ungrouped()
-    val type = (expr as? HglReferenceExpr)?.qualifiedName?.reference?.resolve()?.declaredType()
+    val index = (expr as? HglIndexExpr)?.indexType()
+    if (index is IndexType.ListOf) return CompoundArgument(slice = index)
+    if (index == IndexType.Text || index == IndexType.Octet) return CompoundArgument(isScalar = true)
+    val type = (index as? IndexType.Written)?.type
+        ?: (expr as? HglReferenceExpr)?.qualifiedName?.reference?.resolve()?.declaredType()
     return CompoundArgument(type, expr.isNullLiteral, expr is HglLiteralExpr || type?.scalarType != null)
 }
 
 internal fun PsiElement.valueExpression(): HglExpr? = PsiTreeUtil.getChildOfType(this, HglExpr::class.java)
 
 /** A binding can be determined even when the editor cannot evaluate it as an integer. */
-internal data class CompoundValue(val integer: Long? = null)
+internal data class CompoundValue(val integer: Long? = null, val isNull: Boolean = false)
 
 /** Constant results shared by all candidates in one compound option lookup. */
 internal class CompoundConstants(
@@ -87,6 +96,12 @@ internal class CompoundBindings(private val parameters: Set<String>, private val
         if (expected == null) return true
         if (argument.isNull) return expected.listType == null || expected.question != null
         if (argument.isScalar && expected.listType != null) return false
+        val list = expected.listType
+        val slice = argument.slice
+        if (list != null && slice != null) {
+            if (!slice.mayBeFixed && list.listSize?.isFixed() == true) return false
+            if (list.type?.let { matchListExtents(it, slice.element) } == false) return false
+        }
         if (argument.type != null && !matchListExtents(expected, argument.type)) return false
         if (parameters.isNotEmpty()) {
             for (name in expected.bindingNames().intersect(parameters)) values.putIfAbsent(name, CompoundValue())
@@ -244,7 +259,7 @@ private fun HglConstraintOperand.bareName(): String? =
     (constraintName?.qualifiedName ?: (valueExpression()?.ungrouped() as? HglReferenceExpr)?.qualifiedName)
         ?.identList?.singleOrNull()?.text
 
-private fun HglListSize.isFixed(): Boolean = node.findChildByType(HglTypes.UNBOUNDED_KW) == null
+internal fun HglListSize.isFixed(): Boolean = node.findChildByType(HglTypes.UNBOUNDED_KW) == null
 
 // The grammar wraps signature types but emits container nodes directly in angle arguments.
 private tailrec fun PsiElement.typeShape(): PsiElement? = when (this) {
@@ -286,9 +301,9 @@ internal tailrec fun HglExpr.ungrouped(): HglExpr {
 
 private val HglExpr.isNullLiteral: Boolean get() = this is HglLiteralExpr && node.findChildByType(HglTypes.NULL_KW) != null
 
-private fun HglExpr.knownValue(resolveName: (HglQualifiedName) -> CompoundValue?): CompoundValue? =
+internal fun HglExpr.knownValue(resolveName: (HglQualifiedName) -> CompoundValue?): CompoundValue? =
     when (val expr = ungrouped()) {
-        is HglLiteralExpr -> CompoundValue(expr.integerLiteral())
+        is HglLiteralExpr -> CompoundValue(expr.integerLiteral(), expr.isNullLiteral)
         is HglImpliedMemberExpr -> CompoundValue()
         is HglReferenceExpr -> resolveName(expr.qualifiedName)
         is HglAddExpr, is HglMulExpr, is HglUnaryExpr -> expr.arithmeticValue(resolveName)
@@ -301,6 +316,11 @@ private fun HglExpr.arithmeticValue(resolveName: (HglQualifiedName) -> CompoundV
     val operator = node.findChildByType(arithmeticOperators)?.elementType ?: return null
     val operandCount = if (this is HglUnaryExpr) 1 else 2
     if (operands.size != operandCount) return null
+    // LEX-7: 2^63 has no positive Long representation. Only a direct unary minus admits it.
+    if (this is HglUnaryExpr && operator == HglTypes.MINUS) {
+        val token = (operands.single() as? HglLiteralExpr)?.node?.findChildByType(HglTypes.INT_LITERAL)
+        if (token != null && HglLiteralValues.isLeastMagnitude(token.chars)) return CompoundValue(Long.MIN_VALUE)
+    }
     val integers = operands.map { (it.knownValue(resolveName) ?: return null).integer }
     val left = integers.first() ?: return CompoundValue()
     val right = if (operandCount == 2) integers.last() ?: return CompoundValue() else 0L

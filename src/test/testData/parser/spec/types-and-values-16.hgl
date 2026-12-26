@@ -1,14 +1,11 @@
-module examples.date_parts
+module examples.window_sample
 
-fn month_of(trade: date) -> i64 => trade.month
-
-test parts {
-    let instant = @2026-09-03T00:30+01:00
-    let london = @2026-09-03T00:30+01:00[Europe/London]
-    assert instant.day == 2 && instant.hour == 23
-    assert london.day == 3 && london.hour == 0
-    let clock = @09:30:05.012
-    assert clock.second == 5 && clock.microsecond == 12000
-    assert getattr_(clock, "minute") == 30
-    assert eval month_of([@2024-02-28, @2024-02-29]) == [2, 2]
+fn selected(open: bool, w: rolling_window<i64, 3>) -> rolling_window<i64, 3> {
+    if open { w }
 }
+
+fn change(w: rolling_window<i64, 3>) -> i64? {
+    when modified(w) { return delta_value(w) }
+}
+
+fn outside(open: bool, w: rolling_window<i64, 3>) -> i64? => change(selected(open, w))

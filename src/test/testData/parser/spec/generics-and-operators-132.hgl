@@ -1,34 +1,25 @@
-module examples.function_pack_members
+module examples.function_pack_keys
 
-const fn scaled(price: f64, factor: f64 = 2.0) -> f64 => price * factor
+const fn total(scale: f64, values: ...f64) -> f64 => scale
 
-const fn fits<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(As) { As[arg] == Ps[arg] } => true
+const fn tagged<...Fields>(named: ...{Fields}) -> i64 => 2
 
-const fn every<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
-    requires each arg in arg_keys(Ps) { As[arg] == Ps[arg] } => true
-
-const fn slots<R, ...Ps>(f: const fn(...{Ps}) -> R) -> i64 {
-    var n = 0
+const fn kinds<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> str {
+    var out = ""
     for arg in arg_keys(Ps) {
-        let seen: dict<str, Ps[arg]> = {:}
-        if seen == ({:}) { n += 1 }
+        if arg == "scale" { out += "s" }
+        else if arg == 0 { out += "0" }
+        else if arg != 1 { out += "+" }
+        else { out += "1" }
     }
-    return n
+    return out
 }
 
-const fn text() -> bool {
-    # expect-error(constraint, "requires.unmet")
-    return fits(scaled, "a")
-}
+const fn labelled_by<R, ...Ps, ...As>(f: const fn(...{Ps}) -> R, args: ...{As for f}) -> bool
+    requires any arg in arg_keys(Ps) { arg == "label" } => true
 
-const fn short() -> bool {
-    # expect-error(type, "pack.name")
-    return every(scaled, 1.0)
-}
-
-test function_pack_members {
-    assert fits(scaled, 1.0)
-    assert every(scaled, 1.0, 3.0)
-    assert slots(scaled) == 2
+test function_pack_keys {
+    assert kinds(total, 2.0, 3.0, 4.0, 5.0) == "s01+"
+    assert kinds(total, 2.0) == "s"
+    assert labelled_by(tagged, label: "a")
 }

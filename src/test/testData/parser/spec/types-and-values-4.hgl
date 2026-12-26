@@ -1,69 +1,26 @@
-module examples.window_field_delta
+module examples.delta_properties
 
-struct Box {
-    readings: rolling_window<i64, 3us, 0s>
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-fn box(x: i64) -> Box {
-    when { return delta<Box>(readings: x) }
+const fn changed(change: delta<list<i64>>) -> dict<i64, i64> {
+    # expect-error(name, "member.unknown")
+    return change.modified
 }
 
-fn observe(b: Box) -> tuple<i64?, bool, bool> {
-    when modified(b) {
-        return (delta_value(b).readings, valid(b.readings), all_valid(b.readings))
-    }
-}
-
-fn changes(x: i64) -> tuple<i64?, bool, bool> => observe(box(x))
-
-fn boxes(x: i64) -> list<Box> {
-    when { return delta<list<Box>>(updated: [0: delta<Box>(readings: x)]) }
-}
-
-fn no_update(bs: list<Box>) -> tuple<bool, bool> {
-    when modified(bs) { return (delta_value(bs).updated == [], valid(bs[0])) }
-}
-
-fn list_changes(x: i64) -> tuple<bool, bool> => no_update(boxes(x))
-
-fn sampled_box(open: bool, x: i64) -> tuple<i64?, bool, bool> {
-    let b = box(x)
-    if open { observe(b) }
-}
-
-fn empty_update(bs: list<Box>) -> bool {
-    when modified(bs) { return delta_value(bs).updated == [0: delta<Box>()] }
-}
-
-fn sampled_list(open: bool, x: i64) -> bool {
-    let bs = boxes(x)
-    if open { empty_update(bs) }
-}
-
-fn start_sample(x: i64, go: bool) -> bool {
-    let bs = boxes(x)
-    if go { empty_update(bs) } else { false }
-}
-
-test window_field_delta {
-    assert eval changes(x: [1, 2]) == [
-        (1, true, true), (2, true, true), _, _,
-        (null, true, true), (null, true, false),
-    ]
-    assert eval list_changes(x: [1, 2]) == [
-        (false, true), (false, true), _, _, (true, true), (true, true),
-    ]
-}
-
-test window_first_sample {
-    assert eval sampled_box(open: [true], x: [1]) == [
-        (null, true, true), _, _, _, (null, true, false),
-    ]
-    assert eval sampled_list(open: [true], x: [1]) == [true, _, _, _, false]
-}
-
-test first_sample {
-    assert eval start_sample(x: [1, 2], go: [false, _, true, false]) == [
-        false, _, true, false,
-    ]
+test delta_properties {
+    let listed = delta<list<i64>>(updated: [0: 4], removed: [1])
+    let gone: set<i64> = [1]
+    assert listed.updated == [0: 4]
+    assert listed.removed == gone
+    assert listed.size_modified == null
+    let keyed = delta<dict<str, i64>>(updated: ["a": 10], removed: ["b"])
+    assert keyed.updated == ["a": 10]
+    let quoted = delta<Quote>(bid: 1.0)
+    assert quoted.bid == 1.0
+    assert quoted.ask == null
+    assert delta<i64?>(value: 7).value == 7
+    assert delta<atomic<list<i64>?>>(value: [1, 2]).value == [1, 2]
 }

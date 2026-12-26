@@ -1,4 +1,18 @@
-const fn pinned<const N: i64 = 4>() -> i64 requires N == 3 => N
-const fn linked<const N: i64, const M: i64 = 3>() -> i64 requires N == M => N
-const fn both<const N: i64 = 2, const M: i64 = 3>() -> i64 requires N == M => N
-const fn dep<const N: i64 = 1, const M: i64 = N>() -> i64 requires N == 5 => M
+operator fetch<T, R>(value: T) -> R
+
+impl const fn fetch<T>(value: T) -> i64 => 5
+
+impl const fn fetch(value: i64) -> str => "other"
+
+const fn inferred<T>(value: T) -> i64 {
+    let answer = fetch(value)
+    return answer
+}
+
+operator items_of<T, C>(value: T) -> C
+
+impl const fn items_of<T>(value: T) -> list<i64, 2> => [1, 2]
+
+impl const fn items_of(value: i64) -> list<i64, 3> => [value, value + 1, value + 2]
+
+const fn first_of<T>(value: T) -> i64 => items_of(value)[0]

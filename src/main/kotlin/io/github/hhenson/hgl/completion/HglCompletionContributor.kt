@@ -35,6 +35,7 @@ import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglConstraintRelation
 import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglDeltaExpr
+import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglExpectClause
 import io.github.hhenson.hgl.psi.HglExpr
@@ -135,8 +136,8 @@ class HglCompletionContributor : CompletionContributor() {
             val position = parameters.position
             val previousLeaf = PsiTreeUtil.prevVisibleLeaf(position)
             val previous = previousLeaf?.node?.elementType
-            if (previous == HglTypes.DOT || previous == HglTypes.COLONCOLON) return
-            // A comment can separate `alias::` from its name, which the reference completes alone.
+            if (previous == HglTypes.DOT) return
+            // Only the qualified reference owns completion after an alias. A slice's :: starts an expression.
             val qualified = position.parentOfType<HglQualifiedName>()?.identList?.getOrNull(1)
             if (qualified != null && PsiTreeUtil.isAncestor(qualified, position, false)) return
 
@@ -257,7 +258,15 @@ class HglCompletionContributor : CompletionContributor() {
                 val type = HglScope.resolve(originalBlock, follower.text, includeImplementations = false).singleOrNull()?.declaredType()
                 return CompoundArgument(type, isScalar = type?.scalarType != null)
             }
-            return CompoundArgument()
+            // Recovery can discard a whole expression, including fields and calls before a slice.
+            // Remove only the unfinished options, retaining offsets and the operand's scope.
+            val range = originalBlock.textRange
+            val text = parameters.originalFile.text.replaceRange(range.startOffset, range.endOffset, " ".repeat(range.length))
+            val file = HglElementFactory.createFile(originalBlock.project, text)
+            // Module lookup must count the copy and its indexed source as one part.
+            file.setOriginalFile(parameters.originalFile)
+            val operand = file.findElementAt(follower.textOffset)?.parentOfType<HglAssignmentTail>()?.expr
+            return operand?.compoundArgument() ?: CompoundArgument()
         }
 
         /**

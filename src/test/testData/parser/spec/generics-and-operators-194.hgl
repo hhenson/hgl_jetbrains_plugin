@@ -1,15 +1,10 @@
-operator pick<T>(value: i64, extra: T) -> str
-
-impl const fn pick(value: i64, extra: i64 = 0) -> str => "int"
-
-impl fn pick(value: i64, extra: str = "x") -> str => "str"
-
-fn picked(value: i64) -> str => pick(value)
-
-operator gather<T>(items: ...T) -> str
-
-impl const fn gather(items: ...i64) -> str => "ints"
-
-impl fn gather(items: ...str) -> str => "strs"
-
-fn gathered() -> str => gather()
+operator each_wanted<K, R, ...Ps, ...As, const key: str = "key">{
+    const strict: bool = true,
+    keys: set<K>? = null,
+}(
+    f: fn(...{Ps}) -> R,
+    args: ...{As for f without key},
+) -> dict<K, R>
+    requires each arg in arg_keys(As) {
+        As[arg] == Ps[arg] || As[arg] == dict<K, Ps[arg]>
+    }

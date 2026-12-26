@@ -1,21 +1,7 @@
-module examples.assignment_calls
+impl const fn slice{closed: ClosedEnds = .begin}(
+    sequence: Track, begin: i64? = null, end: i64? = null, step: i64 = 1,
+) -> Track => Track(points: slice{closed: closed}(sequence.points, begin, end, step))
 
-struct Point {
-    x: f64
-    y: f64
-}
+struct Track { points: list<f64> }
 
-const fn moved(point: Point, rows: list<Point>) -> list<Point> {
-    var p = point
-    p.x = 1.0
-    var next = rows
-    next[0] = p
-    next[1].y = 2.0
-    return next
-}
-
-test calls {
-    let rows = moved(Point(x: 0.0, y: 0.0), [Point(x: 5.0, y: 5.0), Point(x: 6.0, y: 6.0)])
-    assert rows[0].x == 1.0
-    assert rows[1].y == 2.0
-}
+const fn tail(track: Track) -> Track => track[1:]                # the candidate above

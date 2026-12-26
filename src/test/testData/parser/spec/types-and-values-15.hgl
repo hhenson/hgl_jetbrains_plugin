@@ -1,11 +1,19 @@
-module examples.window_sample
+module examples.windows
 
-fn selected(open: bool, w: rolling_window<i64, 3>) -> rolling_window<i64, 3> {
-    if open { w }
+fn collect(price: f64) -> rolling_window<f64, 3s, 2s> {
+    when { return price }
 }
 
-fn change(w: rolling_window<i64, 3>) -> i64? {
-    when modified(w) { return delta_value(w) }
+fn readiness(prices: rolling_window<f64, 3s, 2s>) -> list<bool, 2> {
+    when valid([]) { return [valid(prices), all_valid(prices)] }
 }
 
-fn outside(open: bool, w: rolling_window<i64, 3>) -> i64? => change(selected(open, w))
+fn observed(price: f64) -> list<bool, 2> => readiness(collect(price))
+
+fn arrival(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
+    when modified(prices) { return delta_value(prices) }
+}
+
+fn departure(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
+    when modified(prices) { return removed_value(prices) }
+}

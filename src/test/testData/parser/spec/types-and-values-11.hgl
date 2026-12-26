@@ -1,65 +1,55 @@
-module examples.delta_tuple_removed
+module examples.delta_struct_removed
 
-const fn lost(change: delta<tuple<f64, i64>>) -> set<i64> => change.removed
-
-const fn first(change: delta<tuple<f64, i64>>) -> f64? => change.updated[0]
-
-const fn complete(pair: tuple<f64, i64>) -> delta<tuple<f64, i64>> {
-    # expect-error(type, "type.mismatch")
-    return pair
+struct Pair {
+    a: i64
+    b: i64
 }
 
-const fn both() -> delta<tuple<f64, i64>> {
+const fn lost(change: delta<Pair>) -> set<str> => change.removed
+
+const fn remove_b(change: i64?) -> delta<Pair> =>
+    delta<Pair>(b: change, removed: ["b"])
+
+const fn both() -> delta<Pair> {
     # expect-error(type, "delta.overlap")
-    return delta<tuple<f64, i64>>(updated: (1.0, 2), removed: [1])
+    return delta<Pair>(b: 2, removed: ["b"])
 }
 
-const fn outside() -> delta<tuple<f64, i64>> {
-    # expect-error(type, "delta.index_bounds")
-    return delta<tuple<f64, i64>>(removed: [2])
+const fn stranger() -> delta<Pair> {
+    # expect-error(name, "member.unknown")
+    return delta<Pair>(removed: ["c"])
 }
 
-fn src(tick: i64) -> tuple<f64, i64> {
+fn src(tick: i64) -> Pair {
     inject out
     when {
         if tick == 1 {
-            out = (9.0, 9)
+            out = Pair(a: 9, b: 9)
         } else {
-            out[0] = 1.0
-            invalidate(out[1])
+            out.a = 1
+            invalidate(out.b)
         }
     }
 }
 
-fn second_valid(pair: tuple<f64, i64>) -> bool {
-    when modified(pair) { return valid(pair[1]) }
+fn b_valid(pair: Pair) -> bool {
+    when modified(pair) { return valid(pair.b) }
 }
 
-fn second_trace(tick: i64) -> bool => second_valid(src(tick))
+fn b_trace(tick: i64) -> bool => b_valid(src(tick))
 
-fn partial(tick: i64) -> tuple<f64, i64> {
-    inject out
-    when {
-        let half: tuple<f64?, i64?> = (1.0, null)
-        if tick == 1 { out = (9.0, 9) } else { out = half }
-    }
+fn dropped(name: str) -> Pair {
+    when modified(name) { return delta<Pair>(removed: [name]) }
 }
 
-fn dropped(slot: i64) -> tuple<f64, i64> {
-    when modified(slot) { return delta<tuple<f64, i64>>(removed: [slot]) }
-}
-
-test delta_tuple_removed {
-    let gone: set<i64> = [1]
-    let none: set<i64> = []
-    assert lost(delta<tuple<f64, i64>>(updated: (1.0, null), removed: [1])) == gone
-    assert lost((1.0, null)) == none
-    assert lost((1.0, 2)) == none
-    assert first((1.0, null)) == 1.0
-    assert eval src(tick: [1, 2]) == [(9.0, 9), delta<tuple<f64, i64>>(updated: (1.0, null), removed: [1])]
-    assert eval second_trace(tick: [1, 2]) == [true, false]
-    assert eval partial(tick: [1, 2]) == [(9.0, 9), (1.0, null)]
-    assert raises("value.index_out_of_range") {
-        let got = eval dropped(slot: [2])
+test delta_struct_removed {
+    let gone: set<str> = ["b"]
+    assert lost(remove_b(null)) == gone
+    assert lost(delta<Pair>(a: 1, removed: ["b"])) == gone
+    assert delta<Pair>(a: 1, removed: ["b"]).b == null
+    assert eval src(tick: [1, 2]) == [Pair(a: 9, b: 9), delta<Pair>(a: 1, removed: ["b"])]
+    assert eval b_trace(tick: [1, 2]) == [true, false]
+    assert raises("value.no_field") {
+        let got = eval dropped(name: ["c"])
     }
 }

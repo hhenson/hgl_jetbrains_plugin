@@ -1,27 +1,16 @@
-module examples.delta_own_types
+module examples.delta_other_types
 
-const fn added(change: delta<set<str>>) -> set<str> => change.added
+const fn nudged(change: delta<f64>) -> f64 => change + 1.0
 
-const fn same(change: delta<delta<set<str>>>) -> delta<set<str>> => change
+const fn whole(change: delta<atomic<list<i64>>>) -> list<i64> => change
 
-const fn held(members: set<str>) -> delta<set<str>> {
-    # expect-error(type, "type.mismatch")
-    return members
-}
+const fn arrival(change: delta<rolling_window<i64, 2>>) -> i64 => change
 
-const fn other(change: delta<dict<str, f64>>) -> delta<dict<str, i64>> {
-    # expect-error(type, "type.mismatch")
-    return change
-}
+# expect-error(shape, "delta.unsupported_shape")
+const fn ticked(change: delta<signal>) -> i64 => 1
 
-const fn assigned(change: delta<set<str>>) -> delta<set<str>> {
-    var next = change
-    # expect-error(name, "binding.immutable")
-    next.added = []
-    return next
-}
-
-test delta_own_types {
-    let ann: set<str> = ["ann"]
-    assert added(same(delta<set<str>>(added: ["ann"]))) == ann
+test delta_other_types {
+    assert nudged(1.0) == 2.0
+    assert whole([1, 2]) == [1, 2]
+    assert arrival(3) == 3
 }

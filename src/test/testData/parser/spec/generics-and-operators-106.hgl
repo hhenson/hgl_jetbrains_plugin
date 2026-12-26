@@ -1,39 +1,40 @@
-module examples.specificity_compared
+module examples.generic_requested_output
 
-operator held<T>(value: T) -> str
+const fn head<T>(values: list<T>) -> T => values[0]
 
-impl fn held<T>(ref value: T) -> str {
-    when modified(value) { return "variable" }
-}
+const fn required<T>(value: T?) -> T => value
 
-impl fn held(value: f64) -> str {
-    when { return "f64" }
-}
+const fn fixed<T>() -> T requires T == i64 => 7
 
-fn seen(price: f64) -> str => held(price)
-
-fn counted(count: i64) -> str => held(count)
-
-const fn same<T>(left: T, right: T) -> T => left
-
-operator matched<A, B>(a: A, b: B) -> str
-
-impl const fn matched<T>(a: T, b: T) -> str => "same"
-
-const fn later() -> i64 {
-    # expect-error(type, "type.mismatch")
-    let text = same(right: "a", left: 1)
+const fn undecided() -> i64 {
+    # expect-error(type, "generic.unresolved")
+    let x: i64? = required(null)
     return 1
 }
 
-const fn unmatched() -> str {
-    # expect-error(operator, "operator.no_candidate")
-    return matched(1, "a")
+const fn written_first() -> f64 {
+    # expect-error(type, "type.mismatch")
+    let real: f64 = head<i64>([1, 2])
+    return real
 }
 
-test specificity_compared {
-    assert eval seen(price: [1.0]) == ["f64"]
-    assert eval counted(count: [1]) == ["variable"]
-    assert same(right: 1, left: 2.0) == 2.0
-    assert matched(1, 2) == "same"
+const fn open_place() -> i64 {
+    # expect-error(type, "type.mismatch")
+    let real: f64? = head([1, 2])
+    return 1
+}
+
+test requested_output {
+    let real: f64 = head([1, 2])
+    assert real == 1.0
+    let whole = head([1, 2])
+    assert whole == 1
+    let written = head<i64?>([1, 2])
+    assert written == 1
+    let held: i64? = head([1, 2])
+    assert held == 1
+    let bound: i64? = fixed()
+    assert bound == 7
+    let kept: i64? = head<i64>([1, 2])
+    assert kept == 1
 }

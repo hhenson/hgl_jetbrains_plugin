@@ -1,21 +1,71 @@
-module examples.composition_places
+module examples.assignment_through
 
-struct Quote {
-    bid: f64
-    ask: f64
+struct P {
+    x: i64
 }
 
-fn mid(quote: Quote) -> f64 => (quote.bid + quote.ask) / 2.0
-
-fn rebid(quote: Quote, price: f64) -> Quote {
-    var next = quote
-    next.bid = price
-    return next
+struct Holder {
+    inner: P?
+    rows: list<P>?
 }
 
-fn new_mid(quote: Quote, price: f64) -> f64 => mid(rebid(quote, price))
+const fn bump(var count: i64) {
+    count = count + 1
+}
 
-test reads_and_writes {
-    assert eval mid(quote: [Quote(bid: 1.0, ask: 3.0)]) == [2.0]
-    assert eval new_mid(quote: [Quote(bid: 1.0, ask: 3.0)], price: [5.0]) == [4.0]
+const fn set_x(p: P?) -> P? {
+    var o: P? = p
+    o.x = 4
+    return o
+}
+
+const fn set_first(xs: list<i64>?) -> list<i64>? {
+    var n: list<i64>? = xs
+    n[0] = 9
+    return n
+}
+
+const fn deep(h: Holder?) -> Holder? {
+    var o: Holder? = h
+    o.inner.x = 4
+    o.rows[0].x += 7
+    return o
+}
+
+const fn bumped(p: P?) -> P? {
+    var o: P? = p
+    bump(o.x)
+    return o
+}
+
+const fn late(by: i64, p: P?) -> P? {
+    var o: P? = p
+    o.x = 8 // by
+    return o
+}
+
+const fn filled(p: P?) -> P? {
+    var o: P? = p
+    o.x = {
+        o = P(x: 1)
+        4
+    }
+    return o
+}
+
+test through {
+    assert set_x(P(x: 1)).x == 4
+    assert raises("value.null") { let lost = set_x(null) }
+    assert set_first([1, 2])[0] == 9
+    assert raises("value.null") { let lost = set_first(null) }
+    let whole = deep(Holder(inner: P(x: 1), rows: [P(x: 1)]))
+    assert whole.inner.x == 4
+    assert whole.rows[0].x == 8
+    assert raises("value.null") { let lost = deep(Holder(inner: P(x: 1), rows: null)) }
+    assert bumped(P(x: 1)).x == 2
+    assert raises("value.null") { let lost = bumped(null) }
+    assert late(2, P(x: 1)).x == 4
+    assert raises("numeric.division_by_zero") { let lost = late(0, null) }
+    assert raises("value.null") { let lost = late(2, null) }
+    assert filled(null).x == 4
 }

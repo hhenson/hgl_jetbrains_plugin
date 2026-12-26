@@ -1,30 +1,20 @@
-module examples.generic_kind_inference
+module examples.generic_kinds
 
 struct Box<T> { value: T }
 
-struct Wrap<T> { inner: Box<T> }
+struct Scaled<const k: f64> { value: f64 }
 
-struct Sized<N> { values: list<f64, N> }
+const fn width<T, N>(items: list<T, N>) -> i64 => N
 
-# expect-error(type, "generic.kind_conflict")
-struct Mixed<X> { values: list<X, X> }
+const fn inner<const N: i64>() -> i64 => N
 
-# expect-error(type, "generic.kind_unresolved")
-struct Unused<X> { value: i64 }
+const fn outer<const N: i64>() -> i64 => inner<N + 1>()
 
-const fn typed<const N: f64>() -> f64 => N
-
-const fn free<X>() -> i64 => 1
-
-const fn unsupplied() -> i64 {
-    # expect-error(type, "generic.unresolved")
-    return free()
-}
-
-test kind_inference {
-    assert Wrap(inner: Box(value: 7)).inner.value == 7
-    let three: list<f64, 3> = [1.0, 2.0, 3.0]
-    assert Sized(values: three).values[2] == 3.0
-    assert typed<1>() == 1.0
-    assert free<i64>() == 1
+test generic_kinds {
+    let three: list<i64, 3> = [1, 2, 3]
+    assert width(three) == 3
+    assert Box(value: 7).value == 7
+    let one: Scaled<1> = Scaled<1.0>(value: 2.0)
+    assert one.value == 2.0
+    assert outer<1>() == 2
 }

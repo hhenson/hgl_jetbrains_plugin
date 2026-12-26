@@ -1,28 +1,16 @@
-struct Quote {
-    bid: f64
-    ask: f64
+module examples.enums
+
+export enum Side { buy, sell }
+
+const fn opposite(side: Side) -> Side {
+    if side == .buy { return .sell }
+    return .buy
 }
 
-const fn quote_of(bid: f64, ask: f64) -> Quote => Quote(bid: bid, ask: ask)
-
-fn wired(bid: f64, ask: f64) -> f64 => Quote(bid: bid, ask: ask).bid
-fn lifted(bid: f64, ask: f64) -> f64 => quote_of(bid, ask).bid
-fn second(bid: f64, ask: f64) -> f64 => (bid, ask)[1]
-fn part_fixed(bid: f64) -> Quote => Quote(bid: bid, ask: 101.0)
-
-struct NotedQuote {
-    bid: f64
-    note: str?
+test members {
+    assert Side.buy != Side.sell
+    assert convert<str>(Side.sell) == "sell"
+    assert opposite(.buy) == Side.sell
+    assert Side(1) == Side.sell
+    assert Side("buy") == Side.buy
 }
-
-fn unnoted(bid: f64) -> NotedQuote => NotedQuote(bid: bid)
-fn noted_null(bid: f64) -> NotedQuote => NotedQuote(bid: bid, note: null)
-fn both(bid: f64, ask: f64) -> list<f64, 2> => [bid, ask]
-
-struct Depth {
-    bid: f64
-    levels: atomic<list<i64>?>?
-}
-
-fn no_levels(bid: f64) -> Depth => Depth(bid: bid, levels: null)
-fn with_levels(bid: f64, levels: atomic<list<i64>?>) -> Depth => Depth(bid: bid, levels: levels)

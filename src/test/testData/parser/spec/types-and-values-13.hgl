@@ -1,34 +1,10 @@
-module examples.given_list_sizes
+module examples.types
 
-const fn first(xs: list<f64>) -> f64 => xs[0]
-
-fn first_seen(xs: list<f64>) -> f64 {
-    when valid(xs[0]) { return xs[0] }
+struct Quote {
+    bid: f64
+    ask: f64
 }
 
-fn lifted(pair: list<f64, 2>) -> f64 => first(pair)
-
-fn observed(pair: list<f64, 2>) -> f64 => first_seen(pair)
-
-const fn corner(rows: list<list<i64>>) -> i64 => rows[0][0]
-
-const fn sized_corner<const N: i64>(rows: list<list<i64, N>>) -> i64 => rows[0][0]
-
-const fn outer_size(rows: list<list<i64, 2>, 3>) -> i64 => sized_corner(rows)
-
-const fn both_sizes(rows: list<list<i64, 2>, 3>) -> i64 {
-    # expect-error(type, "type.mismatch")
-    return corner(rows)
-}
-
-test given_list_sizes {
-    assert eval lifted(pair: [
-        delta<list<f64, 2>>(updated: [0: 1.0]),
-        delta<list<f64, 2>>(updated: [1: 2.0]),
-    ]) == [_, 1.0]
-    assert eval observed(pair: [
-        delta<list<f64, 2>>(updated: [0: 1.0]),
-        delta<list<f64, 2>>(updated: [1: 2.0]),
-    ]) == [1.0, 1.0]
-    assert outer_size([[1, 2], [3, 4], [5, 6]]) == 1
+fn quote(bid: f64, ask: f64) -> Quote {
+    when { return Quote(bid: bid, ask: ask) }
 }

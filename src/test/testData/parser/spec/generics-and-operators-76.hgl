@@ -1,7 +1,49 @@
-const fn share<const I: i64>() -> f64 requires I in {0, 1} => 0.5
+module examples.generic_requires_in_pass
 
-fn summed<const N: i64>(price: f64) -> f64 {
+const fn weight<const K: str>() -> f64 requires K in {"bid", "ask"} => 0.5
+
+const fn scaled<const K: str, T>(value: T) -> f64 requires K in {"bid", "ask"} && T in {i64, f64} => 0.5
+
+fn weighted<R, ...Ps>(f: fn(...{Ps}) -> R, price: f64) -> f64 {
     var sum = price
-    for i in 0..<N { sum = sum + share<i>() }
+    for k in arg_keys(Ps) { sum = sum + weight<k>() }
     return sum
+}
+
+const fn known<...Ps>(args: ...{Ps}) -> f64 {
+    var sum = 0.0
+    for k in arg_keys(Ps) {
+        if k == "bid" || k == "ask" { sum += weight<k>() }
+    }
+    return sum
+}
+
+# expect-error(constraint, "requires.unmet")
+const fn unstated<T, ...Ps>(value: T, args: ...{Ps}) -> f64 {
+    var sum = 0.0
+    for k in arg_keys(Ps) { sum += scaled<k>(value) }
+    return sum
+}
+
+const fn stated<T, ...Ps>(value: T, args: ...{Ps}) -> f64 requires T in {i64, f64} {
+    var sum = 0.0
+    for k in arg_keys(Ps) { sum += scaled<k>(value) }
+    return sum
+}
+
+fn spread(bid: f64, ask: f64) -> f64 => ask - bid
+
+fn sized(bid: f64, size: f64) -> f64 => bid * size
+
+fn both(price: f64) -> f64 => weighted(spread, price)
+
+fn other(price: f64) -> f64 {
+    # expect-error(constraint, "requires.unmet")
+    return weighted(sized, price)
+}
+
+test in_pass {
+    assert eval both(price: [1.0]) == [2.0]
+    assert known(bid: 1, size: 2) == 0.5
+    assert stated(3, bid: 1, ask: 2) == 1.0
 }

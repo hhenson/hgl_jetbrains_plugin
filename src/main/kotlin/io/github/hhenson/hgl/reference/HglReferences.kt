@@ -27,6 +27,7 @@ import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglImportItem
+import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglInjectItem
 import io.github.hhenson.hgl.psi.HglInterfaceDecl
 import io.github.hhenson.hgl.psi.HglLifecycleStmt
@@ -34,12 +35,14 @@ import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglMemberName
 import io.github.hhenson.hgl.psi.HglModulePath
 import io.github.hhenson.hgl.psi.HglNamedElement
+import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
 import io.github.hhenson.hgl.psi.HglParameter
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglStateDecl
 import io.github.hhenson.hgl.psi.HglStructDecl
+import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglTestDecl
 import io.github.hhenson.hgl.psi.HglTupleOrGroupExpr
 import io.github.hhenson.hgl.psi.HglType
@@ -175,14 +178,20 @@ internal fun PsiElement.declaredType(): HglType? = when (this) {
     is HglConstantDecl -> type
     is HglStateDecl -> type
     is HglCacheDecl -> type
+    is HglStructMember -> type
+    is HglNativeProperty -> type
     else -> null
 }
 
 internal fun PsiElement.declaredValueType(): HglQualifiedName? = declaredType()?.namedType?.qualifiedName
 
 internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMemberName>? {
-    val receiver = (member.parent as? HglFieldExpr)?.expr as? HglReferenceExpr ?: return null
-    val binding = receiver.qualifiedName.reference?.resolve() ?: return null
+    val receiver = (member.parent as? HglFieldExpr)?.expr?.ungrouped() ?: return null
+    val binding = when (receiver) {
+        is HglReferenceExpr -> receiver.qualifiedName.reference?.resolve()
+        is HglIndexExpr -> (receiver.indexType() as? IndexType.Written)?.type
+        else -> null
+    } ?: return null
     if (binding is HglEnumDecl) return HglFieldMemberReference(member, binding.enumMemberList)
     if (binding is HglInterfaceDecl && binding.node.findChildByType(HglTypes.CHANNEL_KW) != null) {
         val parameters = binding.functionSignature?.parameterList.orEmpty()
@@ -193,13 +202,19 @@ internal fun fieldMemberReference(member: HglMemberName): PsiReferenceBase<HglMe
         val parameters = binding.functionSignature?.parameterList.orEmpty()
         return if (parameters.isNotEmpty() && member.isInBodyOfAdaptorServing(binding)) HglFieldMemberReference(member, parameters) else null
     }
+    val written = ((binding as? HglType) ?: binding.declaredType())?.withoutAtomic()
     val owner = if (binding is HglInjectItem) {
         val type = binding.capabilityType ?: return null
         HglModuleIndex.findFiles(member.project, "core").flatMap { HglScope.exportedDeclarations(it, type) }.singleOrNull()
-    } else binding.declaredValueType()?.reference?.resolve()
-    if (owner is HglStructDecl) return HglFieldMemberReference(member, owner.fieldsWithInherited())
-    val body = (owner as? HglNativeTypeDecl)?.nativeTypeBody ?: return null
-    return HglFieldMemberReference(member, body.nativePropertyList)
+    } else written?.readPayload()?.namedType?.qualifiedName?.reference?.resolve()
+    val members = when (owner) {
+        is HglStructDecl -> owner.fieldsWithInherited()
+        is HglNativeTypeDecl -> owner.nativeTypeBody?.nativePropertyList ?: return null
+        else -> return null
+    }
+    // GEN-19e: the result itself owns these two names, including in completion.
+    val visible = if (written?.resultType == null) members else members.filterNot { it.name == "value" || it.name == "error" }
+    return HglFieldMemberReference(member, visible)
 }
 
 private class HglFieldMemberReference(member: HglMemberName, private val members: List<HglNamedElement>) :

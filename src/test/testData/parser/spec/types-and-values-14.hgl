@@ -1,19 +1,34 @@
-module examples.windows
+module examples.given_list_sizes
 
-fn collect(price: f64) -> rolling_window<f64, 3s, 2s> {
-    when { return price }
+const fn first(xs: list<f64>) -> f64 => xs[0]
+
+fn first_seen(xs: list<f64>) -> f64 {
+    when valid(xs[0]) { return xs[0] }
 }
 
-fn readiness(prices: rolling_window<f64, 3s, 2s>) -> list<bool, 2> {
-    when valid([]) { return [valid(prices), all_valid(prices)] }
+fn lifted(pair: list<f64, 2>) -> f64 => first(pair)
+
+fn observed(pair: list<f64, 2>) -> f64 => first_seen(pair)
+
+const fn corner(rows: list<list<i64>>) -> i64 => rows[0][0]
+
+const fn sized_corner<const N: i64>(rows: list<list<i64, N>>) -> i64 => rows[0][0]
+
+const fn outer_size(rows: list<list<i64, 2>, 3>) -> i64 => sized_corner(rows)
+
+const fn both_sizes(rows: list<list<i64, 2>, 3>) -> i64 {
+    # expect-error(type, "type.mismatch")
+    return corner(rows)
 }
 
-fn observed(price: f64) -> list<bool, 2> => readiness(collect(price))
-
-fn arrival(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
-    when modified(prices) { return delta_value(prices) }
-}
-
-fn departure(prices: rolling_window<f64, 3s, 2s>) -> result<f64, error> {
-    when modified(prices) { return removed_value(prices) }
+test given_list_sizes {
+    assert eval lifted(pair: [
+        delta<list<f64, 2>>(updated: [0: 1.0]),
+        delta<list<f64, 2>>(updated: [1: 2.0]),
+    ]) == [_, 1.0]
+    assert eval observed(pair: [
+        delta<list<f64, 2>>(updated: [0: 1.0]),
+        delta<list<f64, 2>>(updated: [1: 2.0]),
+    ]) == [1.0, 1.0]
+    assert outer_size([[1, 2], [3, 4], [5, 6]]) == 1
 }

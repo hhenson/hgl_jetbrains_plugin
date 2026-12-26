@@ -1,16 +1,31 @@
-module examples.enums
+module examples.atomic_parents
 
-export enum Side { buy, sell }
-
-const fn opposite(side: Side) -> Side {
-    if side == .buy { return .sell }
-    return .buy
+abstract struct Shape {
+    id: i64
 }
 
-test members {
-    assert Side.buy != Side.sell
-    assert convert<str>(Side.sell) == "sell"
-    assert opposite(.buy) == Side.sell
-    assert Side(1) == Side.sell
-    assert Side("buy") == Side.buy
+struct Round : Shape {
+    radius: f64
+}
+
+fn id_of(shape: atomic<Shape>) -> i64 {
+    when { return shape.id }
+}
+
+fn given(round: atomic<Round>) -> i64 => id_of(round)
+
+fn returned(round: atomic<Round>) -> atomic<Shape> => round
+
+fn narrowed(shape: atomic<Shape>) -> atomic<Round> {
+    # expect-error(type, "type.mismatch")
+    return shape
+}
+
+fn listed(rounds: atomic<list<Round>>) -> atomic<list<Shape>> {
+    # expect-error(type, "type.mismatch")
+    return rounds
+}
+
+test atomic_parents {
+    assert eval given(round: [Round(id: 1, radius: 2.0), Round(id: 3, radius: 0.5)]) == [1, 3]
 }
