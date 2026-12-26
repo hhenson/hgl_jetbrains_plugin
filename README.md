@@ -77,7 +77,7 @@ Use JDK 25 and clone with `--recurse-submodules`. The build downloads CLion
 ./gradlew verifyPlugin
 ```
 
-Install `build/distributions/hgl-jetbrains-plugin-2026.12.11.zip` through
+Install `build/distributions/hgl-jetbrains-plugin-2026.12.12.zip` through
 Settings → Plugins → Install Plugin from Disk in either IDE. The plugin
 supports the 2026.3 platform from build 263.7307.257 through 263.*.
 
