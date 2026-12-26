@@ -704,16 +704,10 @@ class HglPlatformTest : HglEditorFixture() {
         assertContainsElements(suggestions("module live\nintegration_test pulses { <caret> }"), "run", "assert")
     }
 
-    /** CTRL-13: the brace directly after `if` offers the option's name; a body does not. */
-    fun testIfOptionCompletion() {
-        fun lookups(body: String): List<String> {
-            myFixture.configureByText("option.hgl", "module option\nfn f(side: bool) { $body }")
-            myFixture.completeBasic()
-            // A single match is inserted without a lookup.
-            return myFixture.lookupElementStrings ?: listOf(myFixture.file.text)
-        }
-        assertTrue(lookups("if{<caret>}").any { "tick_on_change" in it })
-        assertFalse(lookups("if side {<caret>}").any { "tick_on_change" in it })
+    fun testIfBodyCompletionWithoutCondition() {
+        val suggestions = completionsInModule("fn f(side: bool) { if{<caret>} }")
+        assertContainsElements(suggestions, "let", "return", "side")
+        assertDoesntContain(suggestions, "tick_on_change")
     }
 
     fun testDictionaryKeysUsesOperatorHighlightingAndResolvesToCore() {
