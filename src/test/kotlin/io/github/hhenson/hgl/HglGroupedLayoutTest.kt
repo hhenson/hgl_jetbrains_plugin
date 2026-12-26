@@ -5,9 +5,12 @@ import com.intellij.psi.PsiErrorElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.testFramework.ParsingTestCase
 import io.github.hhenson.hgl.parser.HglParserDefinition
+import io.github.hhenson.hgl.psi.HglAddExpr
 import io.github.hhenson.hgl.psi.HglArgument
+import io.github.hhenson.hgl.psi.HglConstraintCall
 import io.github.hhenson.hgl.psi.HglConstraintOption
 import io.github.hhenson.hgl.psi.HglConstraintRequirement
+import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglPack
 import io.github.hhenson.hgl.psi.HglPackMember
 import io.github.hhenson.hgl.psi.HglReferenceExpr
@@ -33,12 +36,29 @@ class HglGroupedLayoutTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
     }
 
     fun testRequirementResultInEach() {
-        for (gap in gaps) {
+        for (before in gaps) for (after in gaps) {
             val file = accepted("const fn tags<...Ps>(args: ...{Ps}) -> bool " +
-                "requires each k in arg_keys(Ps) { leaf(Ps[k])$gap -> str } => true")
+                "requires each k in arg_keys(Ps) { leaf(Ps[k])$before ->$after str } => true")
             assertEquals("str", file.only<HglConstraintRequirement>().type?.text)
         }
-        rejected("const fn f<T>(x: T) -> bool requires leaf(T)\n\n-> str => true")
+    }
+
+    fun testRequirementResultOutsideEach() {
+        fun declaration(term: String) = "const fn f<T>(x: T) -> bool requires $term => true"
+        for (call in listOf("leaf(T)", "(leaf(T))", "((lib::leaf(T)))")) {
+            val file = accepted(declaration("$call\n->\nstr"))
+            assertEquals("str", file.only<HglConstraintRequirement>().type?.text)
+            assertEquals("T", file.only<HglConstraintCall>().constraintOperandList.single().text)
+        }
+        rejected(declaration("leaf(T)\n\n-> str"))
+        rejected(declaration("leaf(T)\n->\n\nstr"))
+        rejected(declaration("leaf(T) -> /*a\n*/ /*b\n*/ str"))
+    }
+
+    fun testOnlyCallsHaveRequirementResults() {
+        for (term in listOf("flag", "(A && B)", "(flag)", "(a(T) || b(T))", "((!leaf(T)))")) {
+            rejected("const fn f<T>(x: T) -> bool requires $term\n-> bool => true")
+        }
     }
 
     fun testRequirementOption() {
@@ -73,6 +93,12 @@ class HglGroupedLayoutTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
             }
         }
         rejected("fn slots<...Ps>(args: ...{Ps}) { let seen: dict<str, Ps[]> = {:} }")
+    }
+
+    fun testContinuedSumAfterSplitIndex() {
+        val file = accepted("const TABLE: list<i64> = [1, 2]\nconst i: i64 = 0\n" +
+            "const fn f() -> bool requires TABLE[\ni]\n+ 1 == 2 => true")
+        assertEquals("TABLE[\ni]", file.only<HglAddExpr>().only<HglIndexExpr>().text)
     }
 
     fun testNamedCallLabelAndValue() {
