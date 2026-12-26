@@ -410,22 +410,7 @@ class HglCodeDocumentationTest : HglEditorFixture() {
     }
 
     fun testCoreLenHasAndRemoveHoverAndQuickDoc() {
-        myFixture.addFileToProject("core/core.hgl", File("src/test/testData/parser/core/hgl_core_core.hgl").readText())
-        myFixture.addFileToProject(
-            "core/collection_operations.hgl",
-            File("src/test/testData/parser/core/hgl_native_collection_operations.hgl").readText(),
-        )
-        val source = """
-            module collections
-            const fn check(var limits: dict<str, i64>, holidays: set<date>, day: date) -> bool {
-                let count = len(limits)
-                let present = has(limits, "bid")
-                let holiday = has(holidays, day)
-                remove(limits, "bid")
-                remove(values: limits, key: "ask")
-                return count >= 0 && present && holiday
-            }
-        """.trimIndent()
+        val source = setUpCollectionOperators()
         fun docsAt(snippet: String, marked: String): Pair<String, String> {
             val target = targets(source.replace(snippet, marked)).single()
             val brief = target.computeDocumentationHint()!!

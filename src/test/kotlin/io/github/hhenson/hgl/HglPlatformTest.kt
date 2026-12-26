@@ -754,21 +754,7 @@ class HglPlatformTest : HglEditorFixture() {
 
         // With pinned core sources, `len`, `has` (dict and set) and `remove` resolve, complete, highlight as
         // core operators and report no errors.
-        myFixture.addFileToProject("core/core.hgl", java.io.File("src/test/testData/parser/core/hgl_core_core.hgl").readText())
-        myFixture.addFileToProject(
-            "core/collection_operations.hgl",
-            java.io.File("src/test/testData/parser/core/hgl_native_collection_operations.hgl").readText(),
-        )
-        val body = """
-            module collections
-            const fn check(var limits: dict<str, i64>, holidays: set<date>, day: date) -> bool {
-                let count = len(limits)
-                let present = has(limits, "bid")
-                let holiday = has(holidays, day)
-                remove(limits, "bid")
-                return count >= 0 && present && holiday
-            }
-        """.trimIndent()
+        val body = setUpCollectionOperators()
         myFixture.configureByText("collections.hgl", body)
         val errors = myFixture.doHighlighting().filter { it.severity == HighlightSeverity.ERROR }
         assertTrue("unexpected errors: $errors", errors.isEmpty())
