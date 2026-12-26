@@ -196,7 +196,7 @@ compiler and every process saved when Stop began, so tools started meanwhile end
 too. `HglProcessWatchTest` checks these rules on a scripted clock.
 `HglCompilerProcessTest` drives fake compilers through FIFOs and waits for their
 output, progress and exit events. They run until killed, so it runs only in the
-compiler-backed tier (`HGL_TEST_CLI`).
+compiler-backed tier (`integrationTest`).
 
 The IDE resolves the configured compiler once, to the first executable file on
 `PATH`, and runs that file for both `hgl --version` and the build, run or test.
@@ -924,7 +924,11 @@ disabled. This caps the forked JFlex JVM. Malformed clock recovery relies on
 rule priority because complementing the complete clock prefixes exhausted a
 4 GiB heap during NFA construction.
 
-Run the lexer, parser and platform tests against each supported IDE. Build the
+Run the lexer, parser, formatter, catalogue and product-independent checks
+once in `test` (CLion). The restart check scans each whole example once,
+restarting at every token with its original state and comparing that token
+and its successor through EOF. Run editor tests, including typing, reformat
+actions and highlighting, in both `test` and `testRustRover`. Build the
 distribution once, then pass that ZIP to Plugin Verifier for both products.
 Each checkout gives the verifier a home under `build/pluginVerifier/home`, independent
 of the configured Gradle build directory, so concurrent checkouts cannot delete one
@@ -943,8 +947,17 @@ CI pins the compiler independently and exercises both IDEs with the native hgrap
 The pin lives in `tools/test-compiler.pin`; `tools/build_test_compiler.sh` checks
 out that revision, provisions the SDK named by its `HGRAPH_TAG` and builds
 `hgl`, printing the `HGL_TEST_CLI` path. Set `HGL_TEST_CLI`,
-`HGL_HGRAPH_SDK` and `HGL_HGRAPH_DEPS` to run those process
-tests locally. CI runs the Python release guards after that build and requires
+`HGL_HGRAPH_SDK` and `HGL_HGRAPH_DEPS` and run `./gradlew integrationTest`
+for the two compiler suites. The `compiler-integration` step unpacks the
+compiler and SDK once. Both IDEs point `HGL_NATIVE_CACHE` at
+`build/integration/native`. The compiler builds the runtime and precompiled
+header under a lock once for each toolchain and flag set. Each test keeps
+its own sources, outputs and debug sessions.
+
+The tester uses `--configuration-cache --parallel -PhglTestMemoryGiB=28`
+to run both IDEs in a pair together. Smaller or unspecified budgets order
+the IDEs. The verifier runs separately from the test JVMs.
+CI runs the Python release guards after the compiler build and requires
 `tools/test_readme_release.py` to check the README pins against the pinned
 compiler (`HGL_REQUIRE_PINNED_COMPILER`). Both IDEs build the starter and verify that its compilation database
 includes the module and application. CLion also imports both generated C++ units.
