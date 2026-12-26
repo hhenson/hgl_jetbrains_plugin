@@ -401,13 +401,10 @@ constraint_and ::= constraint_term (and_op constraint_term)*
 constraint_term ::= <<scope constraint_each>>
                   | BANG constraint_term
                   | constraint_operand constraint_comparison
-                  | &(requirement_target continuation_gap ARROW) (parenthesized_constraint | constraint_operand) continuation_gap constraint_requirement
-                  | parenthesized_constraint constraint_comparison?
+                  | &(constraint_call continuation_gap ARROW) constraint_operand continuation_gap constraint_requirement
+                  | LPAREN nls grouped_constraint nls RPAREN !operand_goes_on constraint_comparison?
                   | &lone_operand constraint_operand
                   | constraint_operand <<relationExpected>>
-private parenthesized_constraint ::= LPAREN nls grouped_constraint nls RPAREN !operand_goes_on
-// GEN-16a: a result belongs to one call, possibly wrapped in parentheses. Keep the ordinary constraint PSI.
-private requirement_target ::= constraint_call | LPAREN nls <<inGroup requirement_target>> nls RPAREN
 private constraint_comparison ::= constraint_relation | continuation_gap &(EQEQ | NEQ | IS_KW) constraint_relation
 private lone_operand ::= (constraint_call | ident) !(operand_goes_on | <<adjacent>> LT | QUESTION | name_separator)
 constraint_requirement ::= ARROW continuation_gap type {pin=1}
@@ -430,7 +427,7 @@ private constraint_option_body ::= !LBRACE constraint_operand_body &(nls (COMMA 
 constraint_operand ::= constraint_operand_body
 grouped_operand ::= <<inGroup constraint_operand_body>> {elementType=constraint_operand name="constraint operand"}
 private constraint_operand_body ::= implied_member_expr | constraint_set
-                                  | (strip_null_type | &(IDENTIFIER LBRACKET nls IDENTIFIER nls RBRACKET) pack_member | container_type | scalar_type) QUESTION? !(nls operand_goes_on)
+                                  | (strip_null_type | &(IDENTIFIER LBRACKET nls IDENTIFIER nls RBRACKET) pack_member | container_type | scalar_type) QUESTION? !(continuation_gap operand_goes_on)
                                   | constraint_call !operand_goes_on
                                   | &(ident (LT | name_separator | QUESTION)) named_type QUESTION? !operand_goes_on
                                   | &(constraint_value_start | LPAREN) size_expression

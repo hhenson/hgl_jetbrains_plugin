@@ -45,8 +45,8 @@ class HglGroupedLayoutTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
 
     fun testRequirementResultOutsideEach() {
         fun declaration(term: String) = "const fn f<T>(x: T) -> bool requires $term => true"
-        for (call in listOf("leaf(T)", "(leaf(T))", "((lib::leaf(T)))")) {
-            val file = accepted(declaration("$call\n->\nstr"))
+        for (term in listOf("leaf(T)\n->\nstr", "(leaf(T)\n-> str)", "((lib::leaf(T)\n\n->\n\nstr))")) {
+            val file = accepted(declaration(term))
             assertEquals("str", file.only<HglConstraintRequirement>().type?.text)
             assertEquals("T", file.only<HglConstraintCall>().constraintOperandList.single().text)
         }
@@ -56,8 +56,10 @@ class HglGroupedLayoutTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
     }
 
     fun testOnlyCallsHaveRequirementResults() {
-        for (term in listOf("flag", "(A && B)", "(flag)", "(a(T) || b(T))", "((!leaf(T)))")) {
-            rejected("const fn f<T>(x: T) -> bool requires $term\n-> bool => true")
+        for (term in listOf("flag", "(A && B)", "(flag)", "(a(T) || b(T))", "((!leaf(T)))", "(leaf(T))", "((lib::leaf(T)))")) {
+            for (gap in listOf(" ", "\n")) {
+                rejected("const fn f<T>(x: T) -> bool requires $term$gap-> bool => true")
+            }
         }
     }
 
@@ -96,9 +98,15 @@ class HglGroupedLayoutTest : ParsingTestCase("", "hgl", HglParserDefinition()) {
     }
 
     fun testContinuedSumAfterSplitIndex() {
-        val file = accepted("const TABLE: list<i64> = [1, 2]\nconst i: i64 = 0\n" +
-            "const fn f() -> bool requires TABLE[\ni]\n+ 1 == 2 => true")
-        assertEquals("TABLE[\ni]", file.only<HglAddExpr>().only<HglIndexExpr>().text)
+        fun declaration(term: String) = "const TABLE: list<i64> = [1, 2]\nconst i: i64 = 0\n" +
+            "const fn f() -> bool requires $term => true"
+        for (index in listOf("TABLE[i]", "TABLE[\ni]")) {
+            for (term in listOf("$index\n+ 1 == 2", "($index\n\n+ 1 == 2)")) {
+                val file = accepted(declaration(term))
+                assertEquals(index, file.only<HglAddExpr>().only<HglIndexExpr>().text)
+            }
+            rejected(declaration("$index\n\n+ 1 == 2"))
+        }
     }
 
     fun testNamedCallLabelAndValue() {

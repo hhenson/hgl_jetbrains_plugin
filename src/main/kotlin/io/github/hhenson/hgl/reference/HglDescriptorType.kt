@@ -21,6 +21,7 @@ import io.github.hhenson.hgl.psi.HglIndexExpr
 import io.github.hhenson.hgl.psi.HglInstantiation
 import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglNativeTypeDecl
+import io.github.hhenson.hgl.psi.HglPackMember
 import io.github.hhenson.hgl.psi.HglQualifiedName
 import io.github.hhenson.hgl.psi.HglReferenceExpr
 import io.github.hhenson.hgl.psi.HglRequiresClause
@@ -118,6 +119,12 @@ private fun HglGenericParameter.inferKind(declaration: PsiElement, inference: Ki
                     }
                 }
                 is HglConstraintName -> (use.parent.parent as? HglConstraintOperand)?.let { constraintKind(it, inference.lookup) }
+                is HglPackMember -> {
+                    // In a constraint a bare parameter can be the index or the indexed value.
+                    // A type pack is declared with an ellipsis and was handled above.
+                    val operand = use.parent.parent as? HglConstraintOperand
+                    if (operand != null && operand.question == null) HglGenericKind.VALUE else null
+                }
                 else -> null
             }
             kinds.add(kind)
@@ -159,17 +166,21 @@ private fun HglConstraintOperand.operandKind(lookup: KindLookup): HglGenericKind
         }
     }
     constraintCall?.let { return null }
+    // A single name inside the brackets gives even a list index the syntax of a pack member.
+    if (question == null) packMember?.let { return indexedKind(it.qualifiedNameList.firstOrNull(), lookup) }
     return when (val expr = valueExpression()?.ungrouped()) {
         null -> HglGenericKind.TYPE
         is HglReferenceExpr -> expr.qualifiedName.operandKind(lookup)
         is HglCallExpr -> null
-        // GEN-17: an entry of a type pack is a type, `Ps[0]`; one of a list is a value.
-        is HglIndexExpr -> {
-            val indexed = (expr.firstChild as? HglReferenceExpr)?.qualifiedName?.let(lookup)?.singleOrNull()
-            if (indexed is HglGenericParameter && indexed.ellipsis != null) HglGenericKind.TYPE else HglGenericKind.VALUE
-        }
+        is HglIndexExpr -> indexedKind((expr.firstChild as? HglReferenceExpr)?.qualifiedName, lookup)
         else -> HglGenericKind.VALUE
     }
+}
+
+// GEN-17: an entry of a type pack is a type, `Ps[0]`; one of a list is a value.
+private fun indexedKind(receiver: HglQualifiedName?, lookup: KindLookup): HglGenericKind {
+    val indexed = receiver?.let(lookup)?.singleOrNull()
+    return if (indexed is HglGenericParameter && indexed.ellipsis != null) HglGenericKind.TYPE else HglGenericKind.VALUE
 }
 
 private fun HglQualifiedName.operandKind(lookup: KindLookup): HglGenericKind? = when (val target = lookup(this).singleOrNull()) {
