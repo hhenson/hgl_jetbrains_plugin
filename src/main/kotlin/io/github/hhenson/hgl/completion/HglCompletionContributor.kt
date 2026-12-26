@@ -40,6 +40,7 @@ import io.github.hhenson.hgl.psi.HglErrorCodesDecl
 import io.github.hhenson.hgl.psi.HglExpectClause
 import io.github.hhenson.hgl.psi.HglExpr
 import io.github.hhenson.hgl.psi.HglExpressionStmt
+import io.github.hhenson.hgl.psi.HglFieldExpr
 import io.github.hhenson.hgl.psi.HglFile
 import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
@@ -63,6 +64,7 @@ import io.github.hhenson.hgl.reference.CompoundArgument
 import io.github.hhenson.hgl.reference.HglGenericKind
 import io.github.hhenson.hgl.reference.HglQualifiedNameReference
 import io.github.hhenson.hgl.reference.HglScope
+import io.github.hhenson.hgl.reference.IndexType
 import io.github.hhenson.hgl.reference.angleParameterKind
 import io.github.hhenson.hgl.reference.callArguments
 import io.github.hhenson.hgl.reference.callLabels
@@ -74,6 +76,8 @@ import io.github.hhenson.hgl.reference.isCompoundAssignment
 import io.github.hhenson.hgl.reference.isDescriptorType
 import io.github.hhenson.hgl.reference.isFieldTypesDomain
 import io.github.hhenson.hgl.reference.optionLabels
+import io.github.hhenson.hgl.reference.readPayload
+import io.github.hhenson.hgl.reference.rowType
 import io.github.hhenson.hgl.structure.HglPresentation
 
 /**
@@ -134,6 +138,15 @@ class HglCompletionContributor : CompletionContributor() {
     private object Provider : CompletionProvider<CompletionParameters>() {
         override fun addCompletions(parameters: CompletionParameters, context: ProcessingContext, result: CompletionResultSet) {
             val position = parameters.position
+            val field = position.parentOfType<HglMemberName>()?.parent as? HglFieldExpr
+            if (field != null) {
+                // TYPE-24. A built-in property has no declaration to supply reference variants.
+                val type = (field.expr.rowType() as? IndexType.Written)?.type?.readPayload()
+                if (type?.scalarType?.bytesKw != null) {
+                    result.addElement(LookupElementBuilder.create("is_contiguous").withTypeText("bool"))
+                }
+                return
+            }
             val previousLeaf = PsiTreeUtil.prevVisibleLeaf(position)
             val previous = previousLeaf?.node?.elementType
             if (previous == HglTypes.DOT) return
