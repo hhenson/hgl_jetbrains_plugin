@@ -1,0 +1,120 @@
+module notes.ticket
+
+/** The lots and price of a ticket, without its symbol. */
+const fn terms(ticket: tuple<str, i64, f64>) -> tuple<i64, f64> => ticket[1:]
+
+/** The best two levels of a book. */
+const fn best_two(levels: list<i64, 3>) -> list<i64, 2> => levels[:2]
+
+/** Add the lots of every order but the first. */
+const fn later_lots(orders: ...i64) -> i64 {
+    var total = 0
+    for lots in orders[1:] { total += lots }
+    return total
+}
+
+test a_part_of_a_ticket {
+    assert terms(("VOD.L", 3, 70.5)) == (3, 70.5)
+    assert ("VOD.L", 3)[::-1] == (3, "VOD.L")
+    assert best_two([7, 5, 4]) == [7, 5]
+    assert later_lots(1, 2, 3) == 5
+}
+
+/** The newest price in the window, where the caller gives one. */
+fn newest(prices: rolling_window<f64, 3, 2>?) -> f64 => prices[-1]
+
+/** How many prices the window holds. */
+fn held(prices: rolling_window<f64, 3, 2>?) -> i64 => len(prices)
+
+/** Leave the window out. */
+fn without_prices(tick: bool) -> i64 => held()
+
+test a_window_left_out {
+    assert eval newest(prices: [1.0, 2.0, 3.0]) == [_, 2.0, 3.0]
+    assert eval held(prices: [1.0, 2.0, 3.0, 4.0]) == [_, 2, 3, 3]
+    assert eval without_prices(tick: [true, true]) == [_, _]
+}
+
+struct Quote {
+    bid: i64
+    ask: i64
+}
+
+/** The bid of the first item, once it has one. */
+fn first_bid<...Ts>(items: ...Ts) -> i64 {
+    when valid([]) {
+        let bid = items[0].bid
+        if valid(bid) { return bid }
+    }
+}
+fn bid_of(quote: Quote) -> i64 => first_bid(quote)
+
+test a_named_child {
+    assert eval bid_of(quote: [Quote(bid: 7, ask: 9)]) == [7]
+}
+
+/** No price for this order. */
+const fn no_price<P>() -> P requires P == i64? => null
+
+const MAGIC: bytes = convert<bytes>("HGL")
+
+/** Whether a message starts with this octet. */
+const fn starts<const octet: i64>(message: bytes) -> bool => message[0] == octet
+
+/** The position of the first order after the header. */
+const fn first_order<const n: i64, ...Ts>(cells: ...Ts) -> i64
+    requires any p in arg_keys(Ts) { n == p } && n != 0 => n
+
+test values_from_the_caller {
+    assert no_price() == null
+    assert starts<MAGIC[0]>(convert<bytes>("HI"))
+    assert first_order("header", 7, 8) == 1
+}
+
+/** Publish the price unless muted. */
+fn unmuted(muted: bool, price: i64) -> i64 {
+    switch muted {
+        case true: return
+        default: return price
+    }
+}
+
+test a_muted_price {
+    assert eval unmuted(muted: [true, false], price: [7, 8]) == [_, 8]
+}
+
+/** The bid over a reference. */
+fn spread(quote: atomic<Quote>?, reference: atomic<Quote>?) -> i64 {
+    when valid(quote) && valid(reference) { return quote.bid - reference.bid }
+}
+/** Give every symbol the same reference. */
+fn spreads(quotes: dict<str, atomic<Quote>>, reference: atomic<Quote>) -> dict<str, i64> =>
+    map(spread, quotes, reference: reference)
+
+test one_reference {
+    assert eval spreads(
+        quotes: [{"a": Quote(bid: 5, ask: 6), "b": Quote(bid: 8, ask: 9)}],
+        reference: [Quote(bid: 3, ask: 4)],
+    ) == [{"a": 2, "b": 5}]
+}
+
+/** Remember whether a price was there at the start. */
+fn started(price: i64) -> bool {
+    state ready: bool = false
+    start {
+        # expect-error(phase, "input.lifecycle")
+        ready = valid()
+    }
+    when { return ready }
+}
+
+fn present<T>(ref input: T) -> bool {
+    when valid(input) { return true }
+}
+# expect-error(function-kind, "ref.position")
+fn any_prices(prices: rolling_window<f64, 3>) -> bool => present(prices)
+
+test a_trace_is_bound_with_let {
+    # expect-error(type, "trace.variable")
+    var seen = eval held(prices: [1.0, 2.0])
+}
