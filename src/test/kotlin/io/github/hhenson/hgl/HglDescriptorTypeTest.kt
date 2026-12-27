@@ -107,7 +107,12 @@ class HglDescriptorTypeTest : HglEditorFixture() {
             "i64 == (X)" to HglGenericKind.TYPE,
             "X == Ps[0]" to HglGenericKind.TYPE,
             "Ps[0] == X" to HglGenericKind.TYPE,
+            "X == Ps[\nM]" to HglGenericKind.TYPE,
             "X == sizes[0]" to HglGenericKind.VALUE,
+            "X == sizes[\nM]" to HglGenericKind.VALUE,
+            "sizes[M] == X" to HglGenericKind.VALUE,
+            "sizes[\nX] == 1" to HglGenericKind.VALUE,
+            "X[\nM] == 1" to HglGenericKind.VALUE,
             "X == (1)" to HglGenericKind.VALUE,
             "X + 1 == 2" to HglGenericKind.VALUE,
         )
@@ -118,6 +123,31 @@ class HglDescriptorTypeTest : HglEditorFixture() {
             val function = PsiTreeUtil.findChildOfType(myFixture.file, HglFunctionDecl::class.java)!!
             val parameter = PsiTreeUtil.findChildrenOfType(function, HglGenericParameter::class.java).single { it.name == "X" }
             assertEquals(constraint, kind, parameter.kind(function))
+        }
+    }
+
+    fun testSplitIndexDeterminesSliceBoundKind() {
+        val file = myFixture.configureByText("bounds.hgl", """
+            module bounds
+            const TABLE: list<i64> = [1, 2]
+            const i: i64 = 0
+            struct Sized<const K: i64> { items: list<i64, K> }
+            const fn take<N>(xs: list<i64>, by: i64) -> list<i64>
+                requires N == TABLE[
+                    i] => xs[N::by]
+            const fn sized<N>(s: Sized<TABLE[N
+                ]>, xs: list<i64>, by: i64) -> list<i64> => xs[N::by]
+        """.trimIndent())
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, PsiErrorElement::class.java))
+        val functions = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java)
+        assertEquals(2, functions.size)
+        for (function in functions) {
+            val parameter = function.genericParameters!!.genericParameterList.single()
+            assertEquals(function.name, HglGenericKind.VALUE, parameter.kind(function))
+            val tail = PsiTreeUtil.findChildrenOfType(function, HglSliceTail::class.java).single()
+            assertEquals("::by", tail.text)
+            assertSame(parameter, file.findReferenceAt(tail.textOffset - 1)!!.resolve())
+            assertInstanceOf(file.findReferenceAt(tail.textOffset + 2)!!.resolve(), HglParameter::class.java)
         }
     }
 

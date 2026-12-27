@@ -375,7 +375,8 @@ function_type ::= (<<kw "CONST_KW">>)? FN_KW <<adjacent>> LPAREN nls <<list_of f
 function_type_parameter ::= pack | (ident COLON nls)? type
 // LEX-27: a cardinality touches the type of its pack; one written apart is a single error group.
 pack ::= ELLIPSIS pack_type (pack_cardinality | <<braceGroupAsError "the cardinality touches the pack's type">>)? {pin=1}
-private pack_type ::= LBRACE nls type (FOR_KW simple_name (<<kw "WITHOUT_KW">> simple_name (comma_sep simple_name)*)?)? nls RBRACE | type
+private pack_type ::= LBRACE nls type (nls FOR_KW nls simple_name pack_exclusions?)? nls RBRACE | type
+private pack_exclusions ::= nls <<kw "WITHOUT_KW">> nls simple_name (comma_sep simple_name)*
 pack_cardinality ::= <<adjacent>> LBRACE nls INT_LITERAL nls (COLON nls (INT_LITERAL | STAR) nls)? RBRACE {pin=2}
 
 private arrow_op ::= nls ARROW nls
@@ -400,12 +401,13 @@ constraint_and ::= constraint_term (and_op constraint_term)*
 constraint_term ::= <<scope constraint_each>>
                   | BANG constraint_term
                   | constraint_operand constraint_comparison
-                  | LPAREN nls grouped_constraint nls RPAREN !operand_goes_on (constraint_requirement | constraint_comparison)?
-                  | &lone_operand constraint_operand constraint_requirement?
+                  | &(constraint_call continuation_gap ARROW) constraint_operand continuation_gap constraint_requirement
+                  | LPAREN nls grouped_constraint nls RPAREN !operand_goes_on constraint_comparison?
+                  | &lone_operand constraint_operand
                   | constraint_operand <<relationExpected>>
 private constraint_comparison ::= constraint_relation | continuation_gap &(EQEQ | NEQ | IS_KW) constraint_relation
 private lone_operand ::= (constraint_call | ident) !(operand_goes_on | <<adjacent>> LT | QUESTION | name_separator)
-constraint_requirement ::= ARROW nls type {pin=1}
+constraint_requirement ::= ARROW continuation_gap type {pin=1}
 constraint_relation ::= (EQEQ | NEQ | IS_KW) operand_gap constraint_operand
                       | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | operand_gap constraint_operand)
 // LEX-5: the operand may start the next line; a declaration there is no operand, so an unfinished relation leaves it whole.
@@ -416,7 +418,7 @@ constraint_call ::= &(ident (name_separator ident)? (LPAREN | <<constraintOption
 private constraint_argument ::= (VAR_KW | <<constraintConst>>)? grouped_operand {pin=1}
 // GEN-16h: what a named operator requirement gives beside its types.
 constraint_options ::= <<constraintOptionsAhead>> LBRACE nls <<list_of constraint_option>> nls RBRACE {pin=2}
-constraint_option ::= member_name COLON nls constraint_option_value {pin=1}
+constraint_option ::= member_name nls COLON nls constraint_option_value {pin=1}
 // A type or an additive expression, and no set of types.
 constraint_option_value ::= <<inGroup constraint_option_body>> {elementType=constraint_operand name="type or value"}
 private constraint_option_body ::= !LBRACE constraint_operand_body &(nls (COMMA | RBRACE)) | size_expression
@@ -425,7 +427,7 @@ private constraint_option_body ::= !LBRACE constraint_operand_body &(nls (COMMA 
 constraint_operand ::= constraint_operand_body
 grouped_operand ::= <<inGroup constraint_operand_body>> {elementType=constraint_operand name="constraint operand"}
 private constraint_operand_body ::= implied_member_expr | constraint_set
-                                  | (strip_null_type | &(IDENTIFIER LBRACKET IDENTIFIER RBRACKET) pack_member | container_type | scalar_type) QUESTION? !operand_goes_on
+                                  | (strip_null_type | &pack_member_shape pack_member | container_type | scalar_type) QUESTION? !(continuation_gap operand_goes_on)
                                   | constraint_call !operand_goes_on
                                   | &(ident (LT | name_separator | QUESTION)) named_type QUESTION? !operand_goes_on
                                   | &(constraint_value_start | LPAREN) size_expression
@@ -459,7 +461,8 @@ dict_type ::= DICT_KW <<adjacent>> LT nls grouped_type comma_sep grouped_type nl
 rolling_type ::= ROLLING_WINDOW_KW <<adjacent>> LT nls grouped_type comma_sep <<inGroup size_expression>> (comma_sep <<inGroup size_expression>>)? nls GT {pin=1}
 atomic_type ::= ATOMIC_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
 endpoint_type ::= ENDPOINT_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
-pack_member ::= simple_name <<adjacent>> LBRACKET simple_name RBRACKET {pin=3}
+private pack_member_shape ::= IDENTIFIER LBRACKET nls IDENTIFIER nls RBRACKET
+pack_member ::= simple_name <<adjacent>> LBRACKET nls simple_name nls RBRACKET {pin=3}
 signal_type ::= SIGNAL_KW
 result_type ::= RESULT_KW <<adjacent>> LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
 error_type ::= ERROR_KW
@@ -468,8 +471,8 @@ named_type ::= qualified_name generic_arguments?
 
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
 generic_argument ::= type_expansion | generic_argument_type | <<genericValue>>
-// A type prefix can also start a value expression. Keep the type only at an argument boundary.
-private generic_argument_type ::= (&(IDENTIFIER (LT | LBRACKET | nls COLONCOLON | QUESTION)) grouped_type
+// GEN-14a: keep a bare Ps[arg] as an index until its binding is known. A trailing '?' makes it a type.
+private generic_argument_type ::= (&(IDENTIFIER (LT | nls COLONCOLON | QUESTION) | pack_member_shape QUESTION) grouped_type
                                   | strip_null_type QUESTION? | container_type QUESTION? | scalar_type QUESTION?)
                                   &(nls (COMMA | GT))
 
@@ -587,8 +590,8 @@ private comparison_op ::= ordering_op | membership_op
 private ordering_op ::= nls (LT | LE | <<gtCompares>> GT | GE | SPACESHIP) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
 // EXPR-21, LEX-5/21: `in` continues across a logical break only inside a group.
 private membership_op ::= (<<grouped>> nls)? <<membershipIn>> (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
-private add_op ::= nls (PLUS | MINUS) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
-private mul_op ::= nls (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private add_op ::= continuation_gap (PLUS | MINUS) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
+private mul_op ::= continuation_gap (STAR | SLASH | FLOOR_SLASH | PERCENT) (<<operatorOptions>>)? continuation_gap <<notBareFunction>> {pin=2}
 
 // The index suffix is a private rule so
 // Grammar-Kit sees one operand and classifies the rule as postfix; written
@@ -657,11 +660,11 @@ unclosed_generic_arguments ::= LT (nls <<list_of generic_argument>>)? {elementTy
 delta_expr ::= DELTA_KW LT nls grouped_type nls GT arguments {pin=1}
 
 arguments ::= <<adjacent>> LPAREN nls <<list_of argument>>? nls RPAREN {pin=2}
-argument ::= &(member_name COLON) named_argument | ELLIPSIS grouped_expr | argument_value
+argument ::= &(member_name nls COLON) named_argument | ELLIPSIS grouped_expr | argument_value
 private argument_value ::= interface_reference | function_reference | grouped_expr
 interface_reference ::= <<interfaceReferenceAhead>> qualified_name generic_arguments? operator_configuration {pin=1}
 function_reference ::= <<functionReferenceAhead>> qualified_name generic_arguments
-named_argument ::= member_name COLON nls argument_value {pin=1}
+named_argument ::= member_name nls COLON nls argument_value {pin=1}
 
 // TYPE-7, CTRL-6, NATIVE-1, EXPR-10 and ERR-8.
 enum_decl ::= EXPORT_KW? ENUM_KW ident body_gap LBRACE nls <<list_of documented_enum_member>>? nls RBRACE {pin=2}
