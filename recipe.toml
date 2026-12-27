@@ -18,7 +18,7 @@ env = { CXX = "g++-15" }
 [[git]]
 name = "compiler"
 repo = "hgl-compiler"
-rev = "4df085f4e00a8dcfc43952e08629c0594a0fb274"
+rev = "f0532956a52b976a8b1057940b81f6c107e3d841"
 
 [[git]]
 name = "core"
