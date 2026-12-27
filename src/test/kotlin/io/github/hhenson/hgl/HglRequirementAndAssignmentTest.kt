@@ -12,6 +12,7 @@ import io.github.hhenson.hgl.highlighting.HglColors
 import io.github.hhenson.hgl.highlighting.HglSyntaxHighlighter
 import io.github.hhenson.hgl.psi.HglConfigurationParameter
 import io.github.hhenson.hgl.psi.HglConstantDecl
+import io.github.hhenson.hgl.psi.HglForBinding
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglGenericParameter
 import io.github.hhenson.hgl.psi.HglNamedElement
@@ -1320,5 +1321,33 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         }
         val eachFieldTypes = Regex("\\bfield_types\\b").findAll(source).elementAt(1).range.first
         assertNull(myFixture.file.findReferenceAt(eachFieldTypes)?.resolve())
+
+        val packs = """
+            module packs
+            const fn arg_keys(x: i64) -> i64 => x
+            const fn ordinary() -> i64 => arg_keys(1)
+            const fn whole<...Ps>(args: ...{Ps}) -> bool
+                requires each key in arg_keys(Ps) { Ps[key] == i64 }
+                      && any label in arg_keys(Ps) { label == "price" } => true
+        """.trimIndent()
+        myFixture.configureByText("packs.hgl", packs.replace("fn arg_keys", "fn arg<caret>_keys"))
+        fun offsetAt(snippet: String, name: String): Int = packs.indexOf(snippet) + snippet.indexOf(name)
+
+        val ordinaryCall = myFixture.file.findReferenceAt(offsetAt("arg_keys(1)", "arg_keys"))!!
+        val function = myFixture.file.findElementAt(offsetAt("fn arg_keys", "arg_keys"))!!.parentOfType<HglFunctionDecl>()!!
+        assertEquals(function, ordinaryCall.resolve())
+        val pack = myFixture.file.findElementAt(offsetAt("<...Ps>", "Ps"))!!.parentOfType<HglGenericParameter>()!!
+        for ((quantifier, binding) in listOf("each" to "key", "any" to "label")) {
+            val domain = "$quantifier $binding in arg_keys(Ps)"
+            val callee = myFixture.file.findReferenceAt(offsetAt(domain, "arg_keys"))!!
+            assertNull(callee.resolve())
+            assertEquals(pack, myFixture.file.findReferenceAt(offsetAt(domain, "Ps"))?.resolve())
+            val declaration = myFixture.file.findElementAt(offsetAt(domain, binding))!!.parentOfType<HglForBinding>()!!
+            val use = if (binding == "key") "Ps[key]" else "label =="
+            assertEquals(declaration, myFixture.file.findReferenceAt(offsetAt(use, binding))?.resolve())
+        }
+
+        myFixture.renameElementAtCaret("identity")
+        myFixture.checkResult(packs.replace("fn arg_keys", "fn identity").replace("arg_keys(1)", "identity(1)"))
     }
 }

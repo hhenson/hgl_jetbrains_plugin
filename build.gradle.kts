@@ -1,4 +1,3 @@
-import java.time.Duration
 import org.jetbrains.changelog.markdownToHTML
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
@@ -143,28 +142,37 @@ intellijPlatform {
     }
 }
 
-// The same editor suite runs in each product's headless platform fixture.
+// Each test task has its own IDE sandbox.
 intellijPlatformTesting {
     testIde {
-        register("testRustRover") {
-            type = IntelliJPlatformType.RustRover
-            version = providers.gradleProperty("rustRoverVersion")
+        register("integrationTestCLion") {
+            if (!providers.gradleProperty("platformLocalPath").isPresent) {
+                type = IntelliJPlatformType.CLion
+                version = providers.gradleProperty("platformVersion")
+            }
             testFramework(TestFrameworkType.Platform)
+        }
+        for (taskName in listOf("testRustRover", "integrationTestRustRover")) {
+            register(taskName) {
+                type = IntelliJPlatformType.RustRover
+                version = providers.gradleProperty("rustRoverVersion")
+                testFramework(TestFrameworkType.Platform)
+            }
         }
     }
 }
 
-// CLion's C++ backend can outlive a headless fixture and access its deleted project.
-tasks.test {
-    systemProperty("rider.disable.resharper.backend", "true")
-}
+apply(from = "gradle/ide-tests.gradle.kts")
 
 // Select by configuration, including when signPlugin is already up to date.
 val marketplaceArchive = if (authorSigning) tasks.signPlugin.flatMap { it.signedArchiveFile }
     else tasks.buildPlugin.flatMap { it.archiveFile }
 
-// A parser regression must fail CI instead of leaving an editor test spinning.
 tasks.withType<Test>().configureEach {
+    // CLion's C++ backend can outlive a headless fixture and access its deleted project.
+    if (name == "test" || name == "integrationTestCLion") {
+        systemProperty("rider.disable.resharper.backend", "true")
+    }
     inputs.file(marketplaceArchive).withPathSensitivity(PathSensitivity.NONE)
     systemProperty("hglPluginArchive", marketplaceArchive.get().asFile.absolutePath)
     // Bundled LLDB imports Python modules inside the read-only IDE distribution.
@@ -177,17 +185,6 @@ tasks.withType<Test>().configureEach {
         systemProperty("hglBenchmarkWorkspace", file(workspace.get()).absolutePath)
         outputs.upToDateWhen { false }
     } else exclude("**/HglPerformanceBaselineTest.class")
-    val runsCompilerTests = providers.environmentVariable("HGL_TEST_CLI").isPresent
-    if (runsCompilerTests) {
-        outputs.upToDateWhen { false }
-    } else {
-        // HglCompilerProcessTest also waits on real time, with endless fake compilers.
-        exclude("**/HglCompilerRunTest.class", "**/HglCheckOnSaveTest.class",
-            "**/HglDebugApplicationTest.class", "**/HglDebugTestSuiteTest.class", "**/HglCompilerProcessTest.class")
-    }
-    // Compiler tests also build native fixtures and run them under LLDB. The limit only ends a
-    // test that spins: it leaves room for a busy machine, where a sound run took ten minutes.
-    timeout = Duration.ofMinutes(if (runsCompilerTests) 30 else 15)
     // A failing test prints its full message in the step log.
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

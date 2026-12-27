@@ -133,10 +133,8 @@ time = "10m"
 parser = "lines"
 needs = ["tool:python3", "tool:git"]
 
-# The build half of v2's step `gradle`, whose test half is `gradle` in tests.toml.
-# Gradle gets the same four tasks. Here the three that judge the plugin are disabled, and
-# the others are listed in built-tasks.txt. There the listed ones are disabled, so the
-# tests take the ZIP and the classes made here and compile nothing.
+# Prepare all four test sandboxes and one ZIP. The tester disables the tasks
+# listed in built-tasks.txt so neither step can rebuild classes or the ZIP.
 [[step]]
 name = "gradle-build"
 run = '''
@@ -175,7 +173,7 @@ gradle.rootProject { project ->
     }
 }
 gradle.taskGraph.whenReady { graph ->
-    def judges = [":test", ":testRustRover", ":verifyPlugin"]
+    def judges = [":test", ":testRustRover", ":verifyPlugin", ":integrationTestCLion", ":integrationTestRustRover"]
     def (judging, building) = graph.allTasks.split { it.path in judges }
     if (judging.size() != judges.size()) throw new GradleException("Expected the tasks ${judges}")
     judging.each { it.enabled = false }
@@ -184,14 +182,15 @@ gradle.taskGraph.whenReady { graph ->
 }
 EOF
 # --no-daemon leaves no Gradle process outside the step's cap.
-(cd "$tree" && ./gradlew --no-daemon -I "$pack/build.gradle" test testRustRover buildPlugin verifyPlugin)
+(cd "$tree" && ./gradlew --no-daemon -I "$pack/build.gradle" test testRustRover integrationTest buildPlugin verifyPlugin)
 [ -s "$pack/built-tasks.txt" ] || { echo "gradle-build: no list of the tasks that ran" >&2; exit 1; }
 cat > "$pack/test.gradle" <<'EOF'
 gradle.taskGraph.whenReady { graph ->
     def built = new File(System.getenv("HGL_BUILT_TASKS")).readLines()
     def left = graph.allTasks.findAll { !(it.path in built) }
-    def judges = [":test", ":testRustRover", ":verifyPlugin"]
-    if (left*.path.sort() != judges.sort()) throw new GradleException("Not built: ${left*.path - judges}")
+    def judges = System.getenv("HGL_TEST_CLI") ?
+        [":integrationTestCLion", ":integrationTestRustRover"] : [":test", ":testRustRover", ":verifyPlugin"]
+    if (left*.path.sort() != judges.sort()) throw new GradleException("Expected ${judges}, got ${left*.path}")
     (graph.allTasks - left).each { it.enabled = false }
 }
 EOF
@@ -203,19 +202,24 @@ HOME="$root/home"
 JAVA_HOME="$root/jdk"
 GRADLE_USER_HOME="$root/gradle-home"
 JAVA_TOOL_OPTIONS="-Duser.home=$HOME -Djava.io.tmpdir=$TMPDIR"
-HGL_TEST_CLI="$root/test-compiler/target/debug/hgl"
-HGL_HGRAPH_SDK="$root/sdk"
-HGL_HGRAPH_DEPS="$root/deps"
 HGL_BUILT_TASKS="$root/built-tasks.txt"
-PATH="$HGL_HGRAPH_DEPS/bin:$PATH"
-export HOME JAVA_HOME GRADLE_USER_HOME JAVA_TOOL_OPTIONS PATH
-export HGL_TEST_CLI HGL_HGRAPH_SDK HGL_HGRAPH_DEPS HGL_BUILT_TASKS
+export HOME JAVA_HOME GRADLE_USER_HOME JAVA_TOOL_OPTIONS HGL_BUILT_TASKS
+case "$1" in
+  normal)
+    unset HGL_TEST_CLI HGL_HGRAPH_SDK HGL_HGRAPH_DEPS
+    set -- test testRustRover buildPlugin verifyPlugin ;;
+  integration)
+    export HGL_TEST_CLI="$root/test-compiler/target/debug/hgl"
+    export HGL_HGRAPH_SDK="$root/sdk" HGL_HGRAPH_DEPS="$root/deps"
+    export PATH="$HGL_HGRAPH_DEPS/bin:$PATH"
+    set -- integrationTest ;;
+  *) exit 2 ;;
+esac
 mkdir -p -- "$HOME"
 "$JAVA_HOME/bin/java" -version
 cd gradle-tree
-# --no-daemon leaves no Gradle process outside the step's cap. With HGL_TEST_CLI
-# set, both test tasks run the compiler-backed classes instead of excluding them.
-exec ./gradlew --no-daemon -I "$root/test.gradle" test testRustRover buildPlugin verifyPlugin
+# Configuration cache allows independent tasks of one project to run together.
+exec ./gradlew --no-daemon --configuration-cache --parallel -PhglTestMemoryGiB=28 -I "$root/test.gradle" "$@"
 EOF
 chmod 755 -- "$pack/gradle-test"
 # .gradle holds Gradle's record of this host. .intellijPlatform goes along: the sandboxes
@@ -266,6 +270,7 @@ paths = [
   "build.gradle.kts",
   "settings.gradle.kts",
   "gradle.properties",
+  "gradle/ide-tests.gradle.kts",
   "gradlew",
   "gradle/wrapper/**",
   "tools/integration/**",

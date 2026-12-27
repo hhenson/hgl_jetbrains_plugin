@@ -11,9 +11,29 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.run.HglRunConfiguration
 import io.github.hhenson.hgl.run.HglRunProducer
+import java.io.File
 import javax.swing.JTextField
 
 abstract class HglEditorFixture : BasePlatformTestCase() {
+    protected fun setUpCollectionOperators(): String {
+        myFixture.addFileToProject("core/core.hgl", File("src/test/testData/parser/core/hgl_core_core.hgl").readText())
+        myFixture.addFileToProject(
+            "core/collection_operations.hgl",
+            File("src/test/testData/parser/core/hgl_native_collection_operations.hgl").readText(),
+        )
+        return """
+            module collections
+            const fn check(var limits: dict<str, i64>, holidays: set<date>, day: date) -> bool {
+                let count = len(limits)
+                let present = has(limits, "bid")
+                let holiday = has(holidays, day)
+                remove(limits, "bid")
+                remove(values: limits, key: "ask")
+                return count >= 0 && present && holiday
+            }
+        """.trimIndent()
+    }
+
     protected fun runConfigurationAt(leaf: PsiElement): HglRunConfiguration {
         val context = ConfigurationContext(leaf)
         return RunConfigurationProducer.getProducers(project).filterIsInstance<HglRunProducer<*>>()

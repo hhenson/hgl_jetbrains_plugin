@@ -68,7 +68,8 @@ class HglQualifiedNameReference(element: HglQualifiedName) :
         PsiElementResolveResult.createResults(declarations(includeImplementations = true))
 
     internal fun declarations(includeImplementations: Boolean): List<PsiElement> {
-        if (element.isDescriptorType() || element.isFieldTypesDomain() || element.isReceivingFormCallee()) return emptyList()
+        if (element.isDescriptorType() || element.isFieldTypesDomain() || element.isArgKeysDomain() ||
+            element.isReceivingFormCallee()) return emptyList()
         val names = element.identList
         return when (names.size) {
             1 -> HglScope.resolve(element, names[0].text, includeImplementations)
@@ -260,11 +261,18 @@ internal fun PsiElement.outsideGroups(): PsiElement? =
     generateSequence(parent) { it.parent }.firstOrNull { it !is HglTupleOrGroupExpr || !it.isGroup() }
 
 /** GEN-10. `field_types(S)` is contextual directly after `in` of `each` or `any` in a `requires`. */
-internal fun HglQualifiedName.isFieldTypesDomain(): Boolean {
-    if (identList.size != 1 || identList[0].text != "field_types") return false
-    // Inside parentheses the operand is an expression: `each T in (field_types(S)) { ... }`.
+internal fun HglQualifiedName.isFieldTypesDomain(): Boolean = isConstraintDomainCall("field_types")
+
+/** GEN-10h, GEN-17b. `arg_keys(Ps)` names the pack's keys in a constraint domain. */
+private fun HglQualifiedName.isArgKeysDomain(): Boolean = isConstraintDomainCall("arg_keys")
+
+private fun HglQualifiedName.isConstraintDomainCall(name: String): Boolean {
+    if (identList.singleOrNull()?.text != name) return false
+    // A parenthesized domain uses expression PSI.
     val call = parent as? HglConstraintCall
-        ?: (parent as? HglReferenceExpr)?.let { name -> (name.parent as? HglCallExpr)?.takeIf { it.expr === name } }
+        ?: (parent as? HglReferenceExpr)?.let { reference ->
+            (reference.parent as? HglCallExpr)?.takeIf { it.expr === reference }
+        }
         ?: return false
     val operand = call.outsideGroups() as? HglConstraintOperand ?: return false
     return operand.parent is HglConstraintEach
