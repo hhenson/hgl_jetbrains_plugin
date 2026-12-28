@@ -25,8 +25,10 @@ class RefreshTestDataTest(unittest.TestCase):
         self.assertEqual(blocks, [expected])
         self.assertIsNotNone(declaration.match(blocks[0]))
 
-    def test_declaration_matches_service_and_adaptor_fragments(self):
+    def test_declaration_matches_contextual_fragments(self):
         for line in (
+            "dispatch worth(what: atomic<Instrument>, spot: f64) -> f64",
+            "export mesh price(id: str) -> result<f64, error>",
             "export feed ticks() -> Tick",
             "export subscribe latest<T>(key: str) -> T",
             "request place{timeout: duration = 5s}(order: atomic<Order>) -> response<atomic<Order>, Ack>",

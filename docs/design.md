@@ -443,7 +443,7 @@ A multiline block or documentation comment supplies the same logical break as
 a newline in this look-ahead (LEX-21). One logical break on either side of
 `::` continues a qualified name outside a group. Inside an angle list, qualified
 types continue across any number of logical breaks (LEX-5). For an unknown name, look-ahead admits a break after `<`, `,`, prefix `!` or a
-binary operator, or before `>`, `,`, `.` or a binary operator, and never between
+binary operator, or before `>`, `,`, `.`, `with key {` or a binary operator, and never between
 two operands. A name spelled `in` admits a break on either side only between an
 operand (a keyword after `.` is a member name) and a collection's start
 (EXPR-21); elsewhere it is an operand. A line starting `in(` or `in[` can also
@@ -477,8 +477,9 @@ directly follows its `}`; any other brace opens the body. The labels resolve and
 the options that the operator and its candidates declare, and resolve only to candidates whose
 mandatory options are all written. A generic value is mandatory unless a type given binds it, or an
 equality or `any` that stands as a positive conjunct of the candidate's `requires` (GEN-2, GEN-3c).
-`x is S` in an expression stands at the tier of a comparison and ends with its type (EXPR-34). To its
-left the grammar of a whole argument list, tried where a `>` stands before an `is`, tells
+The test `x is S` and nullable cast `x as S` share comparison precedence and a type
+operand (EXPR-34). A `use` alias keeps its own PSI. Only `is` admits a type on the
+left. Trying a whole argument list where a `>` stands before an `is` tells
 `Grid<if a { 1 } else { 2 }> is S` from a comparison. The editor does not follow what the
 test proves: members of `x` stay those of its declared type.
 Constraint membership admits `abstract struct` as well as `struct` and `enum`.
@@ -505,6 +506,16 @@ type packs leave it as a new guard. If the scope lookup finds no binding,
 the parser uses an isolated grammar pass and caches the module constants
 and selective imports it finds (UNIT-2, UNIT-6). The compiler resolves what
 an import names. Hover keeps `expect` lines with the signature (SDOC-4).
+
+At hgl_spec `2b742c9`, `dispatch` and `mesh` start declarations before a name
+at file scope or in a named test (LEX-10). Both use operator PSI for their
+signatures and `impl fn` candidates, with an optional default body (GEN-39/40).
+A block or arrow attaches across at most one logical break. Completion shares
+the file and named-test declaration checks with live templates.
+A mesh shares the single key parameter of a `subscribe`. Key parts belong to
+the type in key positions and generic arguments (TYPE-25). Their braces keep
+field paths and commas together during generic call lookahead.
+
 Service interfaces (`feed`, `subscribe`, `request`, `channel`, `publish`), adaptors
 (`adaptor`, `native adaptor`) and `bind` statements use contextual words
 remapped only where their declarations or bindings begin (LEX-10, SVC-2/10/11/30).
@@ -610,7 +621,7 @@ declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
-The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
+The parser applies CTRL-9 to named calls, key parts and options on `eval` and `run`.
 
 ### Source checks
 

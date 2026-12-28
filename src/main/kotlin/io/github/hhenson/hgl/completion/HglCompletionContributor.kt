@@ -79,6 +79,7 @@ import io.github.hhenson.hgl.reference.optionLabels
 import io.github.hhenson.hgl.reference.readPayload
 import io.github.hhenson.hgl.reference.rowType
 import io.github.hhenson.hgl.structure.HglPresentation
+import io.github.hhenson.hgl.template.allowsDispatchOrMesh
 
 /**
  * Keyword and call argument label completion. Names in scope come from the qualified-name
@@ -410,6 +411,7 @@ class HglCompletionContributor : CompletionContributor() {
                 when (parent) {
                     is HglBlock -> return false
                     is HglFunctionDecl -> return child == parent.expr
+                    is HglOperatorDecl -> return child is HglExpr
                     is HglFnExpr -> return child == parent.expr
                     is io.github.hhenson.hgl.psi.HglGenericParameter -> return child is HglExpr
                 }
@@ -417,7 +419,43 @@ class HglCompletionContributor : CompletionContributor() {
             }
         }
 
+        // A partially typed suffix has no key_parts PSI until the opening brace is present.
+        private fun followsKeyType(leaf: PsiElement?): Boolean {
+            if (leaf == null) return false
+            // In Box<Leg ...>, bare Leg is a reference until its suffix is complete.
+            val type = generateSequence(leaf.parent) { it.parent }
+                .firstOrNull { it is HglType || it is HglGenericArgument } ?: return false
+            if (type.textRange.endOffset != leaf.textRange.endOffset) return false
+            if (type is HglGenericArgument) return type.firstChild is HglReferenceExpr
+            if (type.node.findChildByType(HglTypes.KEY_PARTS) != null) return false
+            var child: PsiElement = type
+            var atomic = false
+            while (true) {
+                val parent = child.parent ?: return false
+                when (parent.node.elementType) {
+                    HglTypes.SET_TYPE, HglTypes.GENERIC_ARGUMENT -> return true
+                    HglTypes.DICT_TYPE -> if (parent.node.findChildByType(HglTypes.TYPE) == child.node) return true
+                    HglTypes.PARAMETER -> {
+                        if (child != type && !atomic) return false
+                        val owner = parent.parent?.parent?.node ?: return false
+                        return owner.findChildByType(HglTypes.SUBSCRIBE_KW) != null || owner.findChildByType(HglTypes.MESH_KW) != null
+                    }
+                    HglTypes.ATOMIC_TYPE -> {
+                        if (child == type) return false
+                        atomic = true
+                    }
+                    HglTypes.TYPE, HglTypes.TUPLE_TYPE, HglTypes.LIST_TYPE, HglTypes.RESULT_TYPE -> Unit
+                    else -> return false
+                }
+                child = parent
+            }
+        }
+
         private fun contextKeywords(position: PsiElement, previousLeaf: PsiElement?, previous: IElementType?): List<String> {
+            if (previousLeaf?.text == "with" && followsKeyType(PsiTreeUtil.prevCodeLeaf(previousLeaf))) return listOf("key")
+            if (followsKeyType(previousLeaf)) return listOf("with")
+            if (previousLeaf?.parent?.node?.elementType == HglTypes.KEY_PARTS &&
+                (previous == HglTypes.LBRACE || previous == HglTypes.COMMA)) return listOf("type")
             if (previous == HglTypes.ABSTRACT_KW &&
                 PsiTreeUtil.prevVisibleLeaf(previousLeaf!!)?.node?.elementType == HglTypes.IN_KW
             ) return listOf("struct")
@@ -486,22 +524,29 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                     val expression = position.parentOfType<HglReferenceExpr>()
                     val assertion = expression?.parent as? HglAssertStmt
+                    val statements = if (previousLeaf != null &&
+                        previousLeaf.parentOfType<HglExpr>()?.textRange?.endOffset == previousLeaf.textRange.endOffset
+                    ) STATEMENT_KEYWORDS + "as" else STATEMENT_KEYWORDS
                     when {
                         assertion != null && assertion.expr == expression ->
                             EXPRESSION_STARTERS + "const" + harness + "raises"
                         expression?.parent is HglExpressionStmt ->
-                            STATEMENT_KEYWORDS + EXPRESSION_STARTERS + "const" + harness
+                            statements + EXPRESSION_STARTERS + "const" + harness + choiceKeywords(position)
                         expression != null -> EXPRESSION_STARTERS + harness
-                        else -> STATEMENT_KEYWORDS + EXPRESSION_KEYWORDS + TYPE_KEYWORDS + harness
+                        else -> statements + EXPRESSION_KEYWORDS + TYPE_KEYWORDS + harness
                     }
                 }
                 inStruct -> TYPE_KEYWORDS
                 (position.containingFile as? HglFile)?.applicationDecl != null ->
-                    listOf("use", "errors", "inject", "bind", "run", "eval", "feed", "subscribe", "request", "channel", "publish", "adaptor")
-                position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS
+                    listOf("use", "errors", "inject", "bind", "run", "eval", "feed", "subscribe", "request", "channel", "publish", "adaptor") +
+                        choiceKeywords(position)
+                position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS + choiceKeywords(position)
                 else -> emptyList()
             }
         }
+
+        private fun choiceKeywords(position: PsiElement): List<String> =
+            if (allowsDispatchOrMesh(position)) listOf("dispatch", "mesh") else emptyList()
 
         private fun isOperatorRequirementArgumentStart(call: HglConstraintCall, position: PsiElement): Boolean {
             val previous = PsiTreeUtil.prevCodeLeaf(position)?.node?.elementType

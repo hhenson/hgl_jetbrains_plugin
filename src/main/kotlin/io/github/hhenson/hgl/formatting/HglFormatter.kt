@@ -496,7 +496,8 @@ private class Layout(root: ASTNode) {
         val type = leaf.elementType
         if (type == HglTypes.GT) return leaf !in matchedGt
         if (type == HglTypes.LT) return true
-        // LEX-9: `is` can also be a member's name, which ends a line.
+        // Only a cast continues after `as`. A use alias and a member name keep their own layout.
+        if (type == HglTypes.AS_KW) return leaf.treeParent?.elementType == HglTypes.TYPE_TEST_EXPR
         if (type == HglTypes.IS_KW) return leaf.treeParent?.elementType != HglTypes.MEMBER_NAME
         if (type == HglTypes.IDENTIFIER || type in HglTokenSets.COMMENTS || type == HglTypes.STRING_LITERAL) return false
         return leaf.text in CONTINUING

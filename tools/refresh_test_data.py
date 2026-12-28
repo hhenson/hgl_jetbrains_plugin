@@ -10,7 +10,7 @@ DEST = ROOT / "src/test/testData/parser"
 CATALOGUE_SOURCE = "spec/language/errors-and-diagnostics.md"
 CATALOGUE = ROOT / "src/main/resources/io/github/hhenson/hgl/diagnostic-catalogue.tsv"
 hgl_fence = re.compile(r"^([ \t]*)```hgl\n(.*?)^[ \t]*```[ \t]*$", re.M | re.S)
-declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|struct|enum|type|feed|subscribe|request|channel|publish|adaptor) ")
+declaration = re.compile(r"^(?:(?:export|abstract|impl|native|const) )*(?:fn|operator|dispatch|mesh|struct|enum|type|feed|subscribe|request|channel|publish|adaptor) ")
 
 
 def fenced_hgl_blocks(text):

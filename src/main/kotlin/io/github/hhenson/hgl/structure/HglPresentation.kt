@@ -108,7 +108,11 @@ object HglPresentation {
             else -> "fn"
         }
         is HglNativeFunctionDecl -> if (element.node.findChildByType(io.github.hhenson.hgl.psi.HglTypes.CONST_KW) != null) "native const fn" else "native fn"
-        is HglOperatorDecl -> "operator"
+        is HglOperatorDecl -> when {
+            element.node.findChildByType(HglTypes.DISPATCH_KW) != null -> "dispatch"
+            element.node.findChildByType(HglTypes.MESH_KW) != null -> "mesh"
+            else -> "operator"
+        }
         is HglInterfaceDecl -> when {
             element.node.findChildByType(HglTypes.FEED_KW) != null -> "feed"
             element.node.findChildByType(HglTypes.SUBSCRIBE_KW) != null -> "subscribe"
