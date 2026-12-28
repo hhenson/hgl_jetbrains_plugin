@@ -41,6 +41,80 @@ class HglFormatterTest : ParsingTestCase("parser", "hgl", HglParserDefinition())
         )
     }
 
+    fun testDispatchAndMeshSeparateDefinitionsAndIndentKeysAndBodies() = check(
+        """
+        |module prices
+        |dispatch worth(what: atomic<Instrument>) -> f64
+        |impl fn worth(what: atomic<Share>) -> f64 {
+        |return what.spot
+        |}
+        |export dispatch label(what: atomic<Instrument>) -> str {
+        |return what.id
+        |}
+        |mesh price(id: str) -> result<f64, error>
+        |impl fn price(id: str) -> result<f64, error> => ok(1.0)
+        |export mesh quote(what: atomic<Instrument> with key {
+        |type,
+        |.desk.id,
+        |}) -> result<str, error> {
+        |return ok(what.id)
+        |}
+        """,
+        """
+        |module prices
+        |dispatch worth(what: atomic<Instrument>) -> f64
+        |
+        |impl fn worth(what: atomic<Share>) -> f64 {
+        |    return what.spot
+        |}
+        |
+        |export dispatch label(what: atomic<Instrument>) -> str {
+        |    return what.id
+        |}
+        |
+        |mesh price(id: str) -> result<f64, error>
+        |
+        |impl fn price(id: str) -> result<f64, error> => ok(1.0)
+        |
+        |export mesh quote(what: atomic<Instrument> with key {
+        |    type,
+        |    .desk.id,
+        |}) -> result<str, error> {
+        |    return ok(what.id)
+        |}
+        """,
+    )
+
+    fun testCastContinuationAndMemberNamedAs() {
+        check(
+            """
+            |module prices
+            |use stocks as lib
+            |fn cast(x: Instrument) -> lib::Share? {
+            |let share = x as
+            |lib::Share
+            |assert x is lib::Share
+            |return share
+            |}
+            """,
+            """
+            |module prices
+            |use stocks as lib
+            |
+            |fn cast(x: Instrument) -> lib::Share? {
+            |    let share = x as
+            |        lib::Share
+            |    assert x is lib::Share
+            |    return share
+            |}
+            """,
+        )
+        for ((end, indent) in listOf("x as" to "        ", "x is" to "        ", "x.as" to "    ")) {
+            val text = "module prices\nfn f(x: Instrument) {\n    return $end\n"
+            assertEquals(indent, HglFormatter.lineIndent(createPsiFile("enter", text), text.length))
+        }
+    }
+
     fun testBlocksIndentByNesting() = check(
         """
         |module m
