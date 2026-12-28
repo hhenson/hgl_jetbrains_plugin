@@ -36,8 +36,14 @@ abstract class HglEditorFixture : BasePlatformTestCase() {
 
     protected fun runConfigurationAt(leaf: PsiElement): HglRunConfiguration {
         val context = ConfigurationContext(leaf)
-        return RunConfigurationProducer.getProducers(project).filterIsInstance<HglRunProducer<*>>()
-            .mapNotNull { it.createConfigurationFromContext(context) }.single().configuration as HglRunConfiguration
+        val producers = RunConfigurationProducer.getProducers(project).filterIsInstance<HglRunProducer<*>>()
+        val matches = producers.mapNotNull { it.createConfigurationFromContext(context) }
+        check(matches.isNotEmpty()) {
+            "No run configuration at ${leaf.containingFile.name}:${leaf.textOffset} " +
+                "(${leaf.node.elementType}, parent ${leaf.parent}, valid=${leaf.isValid}), " +
+                "producers=${producers.map { it.javaClass.simpleName }}"
+        }
+        return matches.single().configuration as HglRunConfiguration
     }
 
     /** Types into the configuration's editor, [selector] first and then [extraRoot], and applies it. */
