@@ -962,8 +962,8 @@ out that revision, provisions the SDK named by its `HGRAPH_TAG` and builds
 for the two compiler suites. The `compiler-integration` step unpacks the
 compiler and SDK once. Both IDEs point `HGL_NATIVE_CACHE` at
 `build/integration/native`. Before either integration suite starts, Gradle
-builds the starter once to prepare the normal runtime and precompiled header in
-that cache. The compiler prepares other toolchain and flag sets under a lock.
+builds the starter once per profile in separate output directories. Release
+and Debug each need their own runtime and precompiled header in that cache.
 Console tests watch JSON phase progress and report bounded output after 150 seconds
 without progress or exit. The integration task timeout bounds the whole suite.
 
