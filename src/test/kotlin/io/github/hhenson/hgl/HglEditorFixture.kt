@@ -39,9 +39,10 @@ abstract class HglEditorFixture : BasePlatformTestCase() {
         val producers = RunConfigurationProducer.getProducers(project).filterIsInstance<HglRunProducer<*>>()
         val matches = producers.mapNotNull { it.createConfigurationFromContext(context) }
         check(matches.isNotEmpty()) {
-            "No run configuration at ${leaf.containingFile.name}:${leaf.textOffset} " +
-                "(${leaf.node.elementType}, parent ${leaf.parent}, valid=${leaf.isValid}), " +
-                "producers=${producers.map { it.javaClass.simpleName }}"
+            val location = if (leaf.isValid) {
+                "${leaf.containingFile.name}:${leaf.textOffset} (${leaf.node.elementType}, parent ${leaf.parent})"
+            } else "invalid PSI leaf"
+            "No run configuration at $location, producers=${producers.map { it.javaClass.simpleName }}"
         }
         return matches.single().configuration as HglRunConfiguration
     }

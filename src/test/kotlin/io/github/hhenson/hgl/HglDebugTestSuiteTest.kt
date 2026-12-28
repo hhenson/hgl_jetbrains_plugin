@@ -779,9 +779,9 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
             }
         })
         fun awaitOutcome(message: String) {
-            PlatformTestUtil.tryWaitWithEventsDispatching({ message in messages }, 15) {}
-            // The last dispatch can deliver the notification as the platform reports timeout.
-            assertTrue("Missing outcome: $message. Received: $messages", message in messages)
+            PlatformTestUtil.waitWithEventsDispatching({
+                "Missing outcome: $message. Received: $messages"
+            }, { message in messages }, 15)
         }
         val executor = DefaultDebugExecutor.getDebugExecutorInstance()
         val config = HglScopedTestConfiguration(project, HglScopedTestType()).apply {
