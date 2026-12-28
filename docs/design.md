@@ -924,9 +924,12 @@ LLDB. Older SDKs show an availability message in the tab.
 
 For a usable plan, LLDB starts each executable with the supplied arguments
 and environment. Debug launches omit integration test deadlines. The IDE
-reads the module’s results file at exit. Terminal outcomes allow the next
-launch, including after an assertion failure. A partial record ends the
-group. The temporary build lives until the group finishes.
+reads the module’s results file at exit. Once every test has an outcome,
+the next module runs even after a failure. A trace `difference` counts as
+a failure. An unknown outcome for a valid test number reports the original
+line as a failure. A missing outcome stops the group. Neither `start` nor
+run records (`eval`, `cell`, `ended`, `broke`) count as outcomes.
+The temporary build lives until the group finishes.
 
 ## Validation
 
