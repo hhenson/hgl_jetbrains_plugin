@@ -5,7 +5,9 @@ import com.google.gson.JsonParser
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.process.CapturingProcessAdapter
+import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessOutput
+import com.intellij.execution.process.ProcessOutputType
 import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.openapi.components.service
@@ -20,6 +22,7 @@ import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
@@ -35,6 +38,9 @@ import io.github.hhenson.hgl.run.HglRunIntegrationTestsAction
 import io.github.hhenson.hgl.run.HglTestSettings
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /** Opt in with HGL_TEST_CLI and the native hgraph SDK. */
 class HglCompilerRunTest : HglImportFixture() {
@@ -613,11 +619,32 @@ class HglCompilerRunTest : HglImportFixture() {
         val handler = result.processHandler!!
         try {
             val output = ProcessOutput()
-            handler.addProcessListener(CapturingProcessAdapter(output))
+            val exit = CompletableFuture<Int>()
+            val progress = AtomicInteger()
+            val status = AtomicReference("")
+            handler.addProcessListener(object : CapturingProcessAdapter(output) {
+                override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
+                    super.onTextAvailable(event, outputType)
+                    if (outputType == ProcessOutputType.SYSTEM) status.set(event.text)
+                    else progress.incrementAndGet()
+                }
+
+                override fun processTerminated(event: ProcessEvent) {
+                    exit.complete(event.exitCode)
+                }
+            })
             handler.startNotify()
-            PlatformTestUtil.waitWithEventsDispatching("hgl timed out", { handler.isProcessTerminated }, 150)
+            // Compiler output renews the hang guard. IDE status messages alone cannot renew it.
+            val stallSeconds = 150
+            while (!exit.isDone) {
+                val seen = progress.get()
+                PlatformTestUtil.waitWithEventsDispatching({
+                    "hgl made no progress for $stallSeconds seconds in ${configuration.name}\n" +
+                        "${status.get()}\nstdout:\n${output.stdout.takeLast(8000)}\nstderr:\n${output.stderr.takeLast(8000)}"
+                }, { exit.isDone || progress.get() != seen }, stallSeconds)
+            }
+            output.exitCode = exit.join()
             inspect?.invoke(result.executionConsole as SMTRunnerConsoleView, output)
-            output.exitCode = handler.exitCode!!
             return output
         } finally {
             if (!handler.isProcessTerminated) handler.destroyProcess()
