@@ -1,3 +1,37 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
+
+abstract class HglIntegrationRuntime : BuildService<HglIntegrationRuntime.Parameters> {
+    interface Parameters : BuildServiceParameters {
+        val compiler: Property<String>
+        val environment: MapProperty<String, String>
+        val sources: DirectoryProperty
+        val output: DirectoryProperty
+    }
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    // Both IDE tasks can start together. They share the result of the same build.
+    private val prepared by lazy {
+        runCatching {
+            execOperations.exec {
+                environment(parameters.environment.get())
+                commandLine(
+                    parameters.compiler.get(), "build", "--target", "hgraph",
+                    "--out", parameters.output.get().asFile, "--", parameters.sources.get().asFile,
+                )
+            }
+        }
+    }
+
+    fun prepare() {
+        prepared.getOrThrow()
+    }
+}
+
 // The two normal tasks never run a compiler suite, even on a builder with the SDK.
 val integration = listOf("integrationTestCLion", "integrationTestRustRover")
 val processTests = listOf(
@@ -47,21 +81,30 @@ if (budget < 28) {
     tasks.named("testRustRover") { mustRunAfter("test") }
     tasks.named("integrationTestRustRover") { mustRunAfter("integrationTestCLion") }
 }
-val nativeCache = layout.buildDirectory.dir("integration/native").get().asFile.absolutePath
+val nativeEnvironment = mapOf(
+    "HGL_NATIVE_CACHE" to layout.buildDirectory.dir("integration/native").get().asFile.absolutePath,
+    "CMAKE_BUILD_PARALLEL_LEVEL" to "2",
+)
+val integrationRuntime = gradle.sharedServices.registerIfAbsent("hglIntegrationRuntime", HglIntegrationRuntime::class) {
+    parameters.compiler.set(providers.environmentVariable("HGL_TEST_CLI"))
+    parameters.environment.set(nativeEnvironment)
+    parameters.sources.set(layout.projectDirectory.dir("src/main/resources/projectTemplates/hello/src"))
+    parameters.output.set(layout.buildDirectory.dir("integration/starter"))
+}
 tasks.withType<Test>().configureEach {
     val runsCompiler = name in integration
     if (runsCompiler) {
         mustRunAfter("test", "testRustRover")
         include(processTests.map { "**/$it.class" })
-        // The compiler locks and builds the SDK runtime and PCH once per toolchain.
-        // Project files, executables and debug sessions stay private to each test.
-        environment("HGL_NATIVE_CACHE", nativeCache)
-        environment("CMAKE_BUILD_PARALLEL_LEVEL", "2")
+        environment(nativeEnvironment)
+        val runtime = integrationRuntime
+        usesService(runtime)
         outputs.upToDateWhen { false }
         doFirst {
             for (key in listOf("HGL_TEST_CLI", "HGL_HGRAPH_SDK", "HGL_HGRAPH_DEPS")) {
                 require(!environment[key]?.toString().isNullOrBlank()) { "$name requires $key" }
             }
+            runtime.get().prepare()
         }
     } else {
         exclude(processTests.map { "**/$it.class" })

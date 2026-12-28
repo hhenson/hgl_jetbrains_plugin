@@ -35,7 +35,7 @@ private data class SourceLocation(val path: String, val line: String, val column
 private val encodedLocation = Regex("""^(.*):(\d+):(\d+)$""")
 private val renderedHeading = Regex("""^(error|warning|note|help|bug)(\[[^\]]*])?:""")
 private val renderedPrimary = Regex("""^\s*┌─ (.*):(\d+):(\d+)\s*$""")
-private const val STDERR_LIMIT = 16000
+internal const val HGL_CONSOLE_DIAGNOSTIC_LIMIT = 16000
 
 /**
  * Finds the primary location of the first error the compiler renders on stderr, one line at a time
@@ -56,7 +56,7 @@ private class RenderedErrorLocation {
         for (part in text.splitToSequence('\n').withIndex()) {
             if (part.index > 0) endLine()
             if (scan == Scan.DONE) continue
-            val room = STDERR_LIMIT - line.length
+            val room = HGL_CONSOLE_DIAGNOSTIC_LIMIT - line.length
             if (part.value.length > room) overflow = true
             line.append(part.value, 0, minOf(part.value.length, room))
         }
@@ -177,7 +177,9 @@ internal class HglTestEvents(framework: String, properties: TestConsolePropertie
         fireOnUncapturedOutput(text, outputType)
         if (ProcessOutputType.isStderr(outputType)) {
             stderr.append(text)
-            if (stderr.length > STDERR_LIMIT) stderr.delete(0, stderr.length - STDERR_LIMIT)
+            if (stderr.length > HGL_CONSOLE_DIAGNOSTIC_LIMIT) {
+                stderr.delete(0, stderr.length - HGL_CONSOLE_DIAGNOSTIC_LIMIT)
+            }
             renderedLocation.feed(text)
         }
         if (!ProcessOutputType.isStdout(outputType)) return

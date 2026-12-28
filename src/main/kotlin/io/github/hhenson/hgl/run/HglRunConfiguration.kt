@@ -17,6 +17,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.NotNullLazyValue
 import io.github.hhenson.hgl.HglIcons
 import io.github.hhenson.hgl.project.HglBuild
@@ -30,6 +31,8 @@ private const val DOTTED_PATH = "$IDENTIFIER(?:\\.$IDENTIFIER)*"
 // The CLI prints these identities for examples owned by declarations, members and unit headers.
 private const val EXAMPLE_OWNER = "(?:$DOTTED_PATH|\\[(?:module|declaration|part $IDENTIFIER)\\])"
 private const val EXAMPLE = "$EXAMPLE_OWNER(?:~[1-9][0-9]*)?#example-[1-9][0-9]*"
+
+internal val HGL_RUN_PROGRESS = Key.create<String>("hgl.run.progress")
 
 abstract class HglRunType(
     id: String, name: String, description: String,
@@ -228,6 +231,7 @@ internal fun hglRunState(
 
     override fun startProcess(): KillableColoredProcessHandler {
         val command = commandLine()
+        environment.getUserData(HGL_RUN_PROGRESS)?.let { command.withEnvironment("HGL_PROGRESS", it) }
         addedRoot()?.let { HglExtraRootNotice.show(configuration.project, it) }
         // Launch the file the version probe runs, not whatever PATH finds next.
         command.exePath = HglCompilerVersion.locate(command).path
