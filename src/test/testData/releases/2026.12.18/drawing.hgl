@@ -1,0 +1,12 @@
+module drawing
+
+use shapes::{Round, Square, name_of}
+
+fn label(round: atomic<Round>) -> str => name_of(round)
+
+test shape_names {
+    let disk = Round(name: "disk", radius: 2)
+    let tile = Square(name: "tile", side: 3)
+    assert eval label([disk]) == ["disk"]
+    assert eval name_of([disk, tile]) == ["disk", "tile"]
+}

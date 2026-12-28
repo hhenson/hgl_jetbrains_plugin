@@ -1,0 +1,17 @@
+module checks
+
+# expect-error(type, "slice.step")
+fn stuck(xs: list<i64>) -> list<i64> => xs[::0]
+# expect-error(type, "type.mismatch")
+fn maybe(xs: list<i64>, k: i64?) -> list<i64> => xs[::k]
+
+# expect-error(type, "generic.kind_conflict")
+const fn conflict<U>() -> i64 requires type(U) == any && U in {i64, f64} => 1
+
+operator pick<A>(xs: A) -> i64
+impl const fn pick<T>(xs: list<T>, extra: T) -> i64 => 1
+# expect-error(operator, "operator.no_candidate")
+const fn missing(xs: list<i64?>) -> i64 => pick(xs)
+
+# expect-error(type, "type.mismatch")
+const fn call_value(x: any) -> i64 => x()

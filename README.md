@@ -4,12 +4,18 @@ Review HGL code in CLion and RustRover with one plugin. The plugin provides
 highlighting, folding, documentation, a structure view, completion and
 navigation for `.hgl` files. Run a named test or application from its gutter icon.
 The editor highlights and completes all five service interface kinds, including
-`publish`. Compiler 2026.12.16 checks all five and runs them on hgraph.
+`publish`. Compiler 2026.12.18 checks all five and runs them on hgraph.
+The editor also completes `dispatch` and `mesh` declarations, `x as S` casts
+and `with key { ... }` clauses. Compiler 2026.12.18 checks `dispatch` with
+an atomic abstract struct as selector, but the hgraph target cannot emit
+the call yet. The compiler rejects `mesh`, expression casts and key clauses.
 Use **Go to Declaration** on fields such as `quotes[-1].bid` and **Rename**
-on the bounds of a slice such as `x[a:b:c]`. Compiler 2026.12.16 supports
-slices of tuples, positional packs and fixed lists with a fixed-size result.
-It still rejects slices of strings and bytes. Completion offers `is_contiguous` on byte
-buffers and, with the Core source in the project, `used_bytes` and
+on the bounds of a slice such as `x[a:b:c]`. Compiler 2026.12.18 supports
+slices of tuples, positional packs and fixed lists. You can now also slice
+live strings, bytes and lists on hgraph. In `prices[::step]`, a new `step`
+selects from the latest list even when `prices` hasn't changed.
+Completion offers `is_contiguous` on byte buffers and, with the Core source
+in the project, `used_bytes` and
 `kept_bytes` after `inject buffer_pool`.
 Click **Implemented by** beside an operator to browse overloads by signature,
 including those added by other modules that import it. Click **Implements**
@@ -53,11 +59,12 @@ conformance fixtures. Their merged revisions are pinned under `spec/`. CI pins t
 | --- | --- |
 | hgl_spec | `5f14367558c582418bae39235a6864af74f18e56` |
 | hgl_core | `3a89eaca2e4d0144519ee09e9b4742615a435665` |
-| hgl-compiler (`tools/test-compiler.pin`) | `f0532956a52b976a8b1057940b81f6c107e3d841`, release 2026.12.16 |
+| hgl-compiler (`tools/test-compiler.pin`) | `16160e181a092fa4a8fb3921a13e54fc422b2924`, release 2026.12.18 |
 | hgraph SDK (the compiler's `HGRAPH_TAG`) | 0.9.41 |
 
 Build, Run and Test pass `--target hgraph`, so use compiler 2026.12.2 or later.
-The plugin and compiler 2026.12.16 use the same hgl_spec and hgl_core revisions.
+Compiler 2026.12.18 uses hgl_spec `ab30b024` and bundles hgl_core `7dbfd453`.
+The IDE reports **Core skew** because the editor still uses the revisions above.
 Build probes the compiler first and stops before launching one older than
 2026.12.2, naming the version to install. Run and Test probe while the compiler
 runs and report a version problem only if the run fails. A failure under any

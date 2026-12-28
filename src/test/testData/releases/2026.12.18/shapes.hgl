@@ -1,0 +1,9 @@
+module shapes
+
+export abstract struct Shape { name: str }
+export struct Round : Shape { radius: i64 }
+export struct Square : Shape { side: i64 }
+
+export fn name_of(shape: atomic<Shape>) -> str {
+    when { return shape.name }
+}
