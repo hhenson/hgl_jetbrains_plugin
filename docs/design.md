@@ -510,6 +510,8 @@ an import names. Hover keeps `expect` lines with the signature (SDOC-4).
 At hgl_spec `2b742c9`, `dispatch` and `mesh` start declarations before a name
 at file scope or in a named test (LEX-10). Both use operator PSI for their
 signatures and `impl fn` candidates, with an optional default body (GEN-39/40).
+A block or arrow attaches across at most one logical break. Completion shares
+the file and named-test declaration checks with live templates.
 A mesh shares the single key parameter of a `subscribe`. Key parts belong to
 the type in key positions and generic arguments (TYPE-25). Their braces keep
 field paths and commas together during generic call lookahead.
@@ -619,7 +621,7 @@ declared parameter kind.
 When the call supplies the kind, a visible value takes precedence (GEN-14).
 The compiler diagnoses reserved type declarations and candidate result guarantees (GEN-6).
 In a control header, a symbol operator can carry its brace options directly.
-The parser applies CTRL-9 to named calls and to options on `eval` and `run`.
+The parser applies CTRL-9 to named calls, key parts and options on `eval` and `run`.
 
 ### Source checks
 

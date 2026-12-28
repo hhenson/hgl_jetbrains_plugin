@@ -235,6 +235,14 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         IElementType token = b.getTokenType();
         if (precedingBreaks(b, true) == 0) return false;
         if (token == HglTypes.AT) return annotatedDeclarationAhead(b);
+        if (isIdentifierWithText(b, HglTypes.DISPATCH_KW) || isIdentifierWithText(b, HglTypes.MESH_KW)) {
+            // Match kwBeforeIdent: a comment break separates the name from the preceding statement.
+            RawCursor cursor = new RawCursor(b, CommentBreaks.AS_NEWLINE);
+            cursor.next();
+            if (cursor.type() != HglTypes.IDENTIFIER || cursor.isMembership(cursor.offset())) return false;
+            cursor.next();
+            return cursor.type() == HglTypes.LT || cursor.type() == HglTypes.LPAREN || cursor.type() == HglTypes.LBRACE;
+        }
         return namedDeclarationAt(b, new RawCursor(b, CommentBreaks.SKIP));
     }
 
@@ -285,12 +293,6 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (DECLARATION_KEYWORDS.contains(token)) return token != HglTypes.AT;
         if (token == HglTypes.IDENTIFIER) {
             String text = rawText(b, cursor.offset());
-            if (text.equals(HglTypes.DISPATCH_KW.toString()) || text.equals(HglTypes.MESH_KW.toString())) {
-                cursor.next();
-                if (cursor.type() != HglTypes.IDENTIFIER || cursor.isMembership(cursor.offset())) return false;
-                cursor.next();
-                return cursor.type() == HglTypes.LT || cursor.type() == HglTypes.LPAREN || cursor.type() == HglTypes.LBRACE;
-            }
             if (text.equals(HglTypes.FEED_KW.toString()) || text.equals(HglTypes.SUBSCRIBE_KW.toString()) ||
                     text.equals(HglTypes.CHANNEL_KW.toString()) || text.equals(HglTypes.PUBLISH_KW.toString())) {
                 return serviceOrAdaptorAhead(b, cursor, HglTypes.LPAREN, false);
@@ -1084,7 +1086,9 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (kind == HglTypes.NEWLINE) {
                 if (known == null) known = knownGeneric(b, qualifier, name);
                 if (known) continue;
-                if (GROUPED_BREAK_AFTER.contains(previous) || cursor.isMembership(previousAt)) continue;
+                // LEX-9: row.as ends an operand, while the cast operator still needs a type.
+                boolean memberAs = selector == HglTypes.DOT && previous == HglTypes.AS_KW;
+                if ((!memberAs && GROUPED_BREAK_AFTER.contains(previous)) || cursor.isMembership(previousAt)) continue;
                 int nextAt = cursor.pastNewlines();
                 if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt)) || cursor.keyPartsAt(nextAt)) continue;
                 if (!cursor.isMembership(nextAt)) return false;

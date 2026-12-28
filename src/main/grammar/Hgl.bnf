@@ -293,8 +293,10 @@ struct_member ::= member_name (COLON nls type (EQ nls expr)? | EQ nls expr) {pin
 // GEN-39, GEN-40: all three own impl fn candidates. Only dispatch and mesh have default bodies.
 operator_decl ::= EXPORT_KW? (operator_body | dispatch_decl | mesh_decl)
 private operator_body ::= OPERATOR_KW ident generic_parameters? configuration_parameters? function_signature opt_requires operator_properties* {pin=1}
-private dispatch_decl ::= <<kwBeforeIdent "DISPATCH_KW">> ident generic_parameters? configuration_parameters? function_signature opt_requires function_body? {pin=1}
-private mesh_decl ::= <<kwBeforeIdent "MESH_KW">> ident generic_parameters? configuration_parameters? key_signature opt_requires function_body? {pin=1}
+private dispatch_decl ::= <<kwBeforeIdent "DISPATCH_KW">> ident generic_parameters? configuration_parameters? function_signature opt_requires default_body? {pin=1}
+private mesh_decl ::= <<kwBeforeIdent "MESH_KW">> ident generic_parameters? configuration_parameters? key_signature opt_requires default_body? {pin=1}
+// LEX-5: a detached block can start the next statement of a named test.
+private default_body ::= continuation_gap (fat_arrow_body | block)
 operator_properties ::= nls <<typeKw "PROPERTIES_KW">> LT nls <<list_of grouped_type>> nls GT nls
                         LBRACE nls <<list_of operator_property>> nls RBRACE {pin=2}
 operator_property ::= ident (EQ grouped_expr)?
@@ -493,7 +495,7 @@ key_result ::= RESULT_KW <<adjacent>> LT nls key_type comma_sep key_type nls GT 
 key_argument ::= (key_atomic QUESTION? | type_body) key_parts? {elementType=type name="type"}
 key_atomic ::= ATOMIC_KW <<adjacent>> LT nls (key_payload | grouped_type) nls GT {pin=1 elementType=atomic_type}
 key_payload ::= key_holder QUESTION? {elementType=type}
-key_parts ::= nls <<kw "WITH_KW">> nls <<kw "KEY_KW">> nls LBRACE nls <<list_of key_part>> nls RBRACE {pin=6}
+key_parts ::= nls <<kw "WITH_KW">> nls <<kw "KEY_KW">> nls <<braceInsideExpression>> LBRACE nls <<list_of key_part>> nls RBRACE {pin=7}
 key_part ::= <<kw "TYPE_KW">> | DOT nls member_name (nls DOT nls member_name)*
 
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}

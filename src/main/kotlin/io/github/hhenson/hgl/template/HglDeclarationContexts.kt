@@ -47,21 +47,23 @@ abstract class HglDeclarationContext(name: String) : TemplateContextType(name) {
 
 /** The top level of a module or an application (UNIT-2, UNIT-14). */
 class HglTopLevelContext : HglDeclarationContext("HGL: top level") {
-    override fun accepts(word: PsiElement): Boolean {
-        val item = unparsedItem(word)
-        val file = item.parent as? HglFile ?: return false
-        if (file.moduleDecl == null && file.applicationDecl == null && isHeaderNext(word)) return false
-        return item.siblings(forward = true, withSelf = false).none { it is HglUseDecl } &&
-            item.siblings(forward = false, withSelf = false)
-                .none { it is HglInjectDecl || it is HglStoreCall || it is HglBindStatement || it is HglRunStatement } &&
-            !continuesPreviousItem(item)
-    }
+    override fun accepts(word: PsiElement): Boolean = isTopLevelDeclaration(word)
+}
 
-    private fun isHeaderNext(word: PsiElement): Boolean {
-        val next = generateSequence(PsiTreeUtil.nextLeaf(word)) { PsiTreeUtil.nextLeaf(it) }
-            .firstOrNull { !isTrivia(it) && it.elementType != HglTypes.NEWLINE }
-        return next != null && (next.elementType == HglTypes.MODULE_KW || next.textMatches("application"))
-    }
+private fun isTopLevelDeclaration(word: PsiElement): Boolean {
+    val item = unparsedItem(word)
+    val file = item.parent as? HglFile ?: return false
+    if (file.moduleDecl == null && file.applicationDecl == null && isHeaderNext(word)) return false
+    return item.siblings(forward = true, withSelf = false).none { it is HglUseDecl } &&
+        item.siblings(forward = false, withSelf = false)
+            .none { it is HglInjectDecl || it is HglStoreCall || it is HglBindStatement || it is HglRunStatement } &&
+        !continuesPreviousItem(item)
+}
+
+private fun isHeaderNext(word: PsiElement): Boolean {
+    val next = generateSequence(PsiTreeUtil.nextLeaf(word)) { PsiTreeUtil.nextLeaf(it) }
+        .firstOrNull { !isTrivia(it) && it.elementType != HglTypes.NEWLINE }
+    return next != null && (next.elementType == HglTypes.MODULE_KW || next.textMatches("application"))
 }
 
 /** An unnamed `test { ... }` context, which admits functions, types and named tests (TST-1). */
@@ -74,16 +76,25 @@ class HglTestContextContext : HglDeclarationContext("HGL: test context") {
 
 /** The declarations that begin a named test, before its statements (TST-1). */
 class HglNamedTestContext : HglDeclarationContext("HGL: named test") {
-    override fun accepts(word: PsiElement): Boolean {
-        val statement = PsiTreeUtil.getParentOfType(word, HglExpressionStmt::class.java) ?: return false
-        val block = statement.parent as? HglBlock ?: return false
-        return block.parent is HglTestDecl && statement.textRange == word.textRange &&
-            statement.siblings(forward = false, withSelf = false).all { it.firstChild == null || isTestDeclaration(it) }
-    }
+    override fun accepts(word: PsiElement): Boolean = isNamedTestDeclaration(word)
+}
 
-    private fun isTestDeclaration(element: PsiElement): Boolean =
-        element is HglFunctionDecl || element is HglConstantDecl || element is HglStructDecl ||
-            element is HglEnumDecl || element is HglOperatorDecl || element is HglAdaptorDecl || element is PsiComment
+private fun isNamedTestDeclaration(word: PsiElement): Boolean {
+    val statement = PsiTreeUtil.getParentOfType(word, HglExpressionStmt::class.java) ?: return false
+    val block = statement.parent as? HglBlock ?: return false
+    return block.parent is HglTestDecl && statement.textRange == word.textRange &&
+        statement.siblings(forward = false, withSelf = false).all { it.firstChild == null || isTestDeclaration(it) }
+}
+
+private fun isTestDeclaration(element: PsiElement): Boolean =
+    element is HglFunctionDecl || element is HglConstantDecl || element is HglStructDecl ||
+        element is HglEnumDecl || element is HglOperatorDecl || element is HglAdaptorDecl || element is PsiComment
+
+/** Keyword completion can follow an export or the opening brace of a named test. */
+internal fun allowsDispatchOrMesh(word: PsiElement): Boolean {
+    if (isNamedTestDeclaration(word)) return true
+    val head = PsiTreeUtil.prevCodeLeaf(word)?.takeIf { it.elementType == HglTypes.EXPORT_KW } ?: word
+    return reachesLineEdge(head, PsiTreeUtil::prevLeaf) && isTopLevelDeclaration(head)
 }
 
 private fun isAloneOnLine(word: PsiElement): Boolean = reachesLineEdge(word, PsiTreeUtil::prevLeaf) &&

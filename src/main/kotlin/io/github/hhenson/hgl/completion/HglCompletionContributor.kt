@@ -79,6 +79,7 @@ import io.github.hhenson.hgl.reference.optionLabels
 import io.github.hhenson.hgl.reference.readPayload
 import io.github.hhenson.hgl.reference.rowType
 import io.github.hhenson.hgl.structure.HglPresentation
+import io.github.hhenson.hgl.template.allowsDispatchOrMesh
 
 /**
  * Keyword and call argument label completion. Names in scope come from the qualified-name
@@ -421,12 +422,12 @@ class HglCompletionContributor : CompletionContributor() {
         // A partially typed suffix has no key_parts PSI until the opening brace is present.
         private fun followsKeyType(leaf: PsiElement?): Boolean {
             if (leaf == null) return false
-            val type = leaf.parentOfType<HglType>() ?: run {
-                val argument = leaf.parentOfType<HglGenericArgument>() ?: return false
-                return argument.textRange.endOffset == leaf.textRange.endOffset &&
-                    argument.firstChild is HglReferenceExpr
-            }
-            if (type.textRange.endOffset != leaf.textRange.endOffset || type.node.findChildByType(HglTypes.KEY_PARTS) != null) return false
+            // In Box<Leg ...>, bare Leg is a reference until its suffix is complete.
+            val type = generateSequence(leaf.parent) { it.parent }
+                .firstOrNull { it is HglType || it is HglGenericArgument } ?: return false
+            if (type.textRange.endOffset != leaf.textRange.endOffset) return false
+            if (type is HglGenericArgument) return type.firstChild is HglReferenceExpr
+            if (type.node.findChildByType(HglTypes.KEY_PARTS) != null) return false
             var child: PsiElement = type
             var atomic = false
             while (true) {
@@ -523,23 +524,29 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                     val expression = position.parentOfType<HglReferenceExpr>()
                     val assertion = expression?.parent as? HglAssertStmt
-                    val declarations = if (block?.parent is HglTestDecl) listOf("dispatch", "mesh") else emptyList()
+                    val statements = if (previousLeaf != null &&
+                        previousLeaf.parentOfType<HglExpr>()?.textRange?.endOffset == previousLeaf.textRange.endOffset
+                    ) STATEMENT_KEYWORDS + "as" else STATEMENT_KEYWORDS
                     when {
                         assertion != null && assertion.expr == expression ->
                             EXPRESSION_STARTERS + "const" + harness + "raises"
                         expression?.parent is HglExpressionStmt ->
-                            STATEMENT_KEYWORDS + EXPRESSION_STARTERS + "const" + harness + declarations
+                            statements + EXPRESSION_STARTERS + "const" + harness + choiceKeywords(position)
                         expression != null -> EXPRESSION_STARTERS + harness
-                        else -> STATEMENT_KEYWORDS + EXPRESSION_KEYWORDS + TYPE_KEYWORDS + harness + declarations
+                        else -> statements + EXPRESSION_KEYWORDS + TYPE_KEYWORDS + harness
                     }
                 }
                 inStruct -> TYPE_KEYWORDS
                 (position.containingFile as? HglFile)?.applicationDecl != null ->
-                    listOf("use", "errors", "inject", "bind", "run", "eval", "dispatch", "mesh", "feed", "subscribe", "request", "channel", "publish", "adaptor")
-                position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS
+                    listOf("use", "errors", "inject", "bind", "run", "eval", "feed", "subscribe", "request", "channel", "publish", "adaptor") +
+                        choiceKeywords(position)
+                position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS + choiceKeywords(position)
                 else -> emptyList()
             }
         }
+
+        private fun choiceKeywords(position: PsiElement): List<String> =
+            if (allowsDispatchOrMesh(position)) listOf("dispatch", "mesh") else emptyList()
 
         private fun isOperatorRequirementArgumentStart(call: HglConstraintCall, position: PsiElement): Boolean {
             val previous = PsiTreeUtil.prevCodeLeaf(position)?.node?.elementType
@@ -561,11 +568,11 @@ class HglCompletionContributor : CompletionContributor() {
         val DECLARATION_KEYWORDS = listOf(
             "application", "integration_test", "module", "part", "use", "as", "export", "abstract", "impl", "instantiate", "operator", "fn",
             "const", "struct", "enum", "errors", "requires", "expect", "test", "native", "type", "properties", "each", "in", "is", "without",
-            "dispatch", "mesh", "feed", "subscribe", "request", "channel", "publish", "adaptor", "serves",
+            "feed", "subscribe", "request", "channel", "publish", "adaptor", "serves",
         )
         val STATEMENT_KEYWORDS = listOf(
             "let", "var", "state", "cache", "inject", "return", "if", "else", "start", "when", "stop",
-            "for", "while", "yield", "in", "is", "as", "assert", "switch", "case", "default",
+            "for", "while", "yield", "in", "is", "assert", "switch", "case", "default",
         )
         private val PRIMARY_KEYWORDS = listOf("fn", "true", "false", "null", "delta", "type")
         private val EXPRESSION_STARTERS = PRIMARY_KEYWORDS + listOf("if", "error")

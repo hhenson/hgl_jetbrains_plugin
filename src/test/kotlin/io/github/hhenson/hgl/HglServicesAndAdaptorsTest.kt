@@ -81,17 +81,37 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
             .mapNotNull { it.forcedTextAttributesKey }
     }
 
-    fun testDispatchMeshAndKeyCompletion() {
+    fun testDispatchAndMeshCompleteOnlyInDeclarationPositions() {
         fun complete(body: String) = completionsOf("choice.hgl", "module choice\n$body")
+        assertContainsElements(complete("<caret>"), "dispatch", "mesh")
         assertContainsElements(complete("export <caret>"), "dispatch", "mesh")
         assertContainsElements(complete("test local { <caret> }"), "dispatch", "mesh")
+        assertContainsElements(complete("test t { const n: i64 = 1\n <caret> }"), "dispatch", "mesh")
+        assertDoesntContain(complete("test t { assert true\n <caret> }"), "dispatch", "mesh")
+        assertDoesntContain(complete("test t { bind stub\n <caret> }"), "dispatch", "mesh")
+        assertDoesntContain(complete("test { <caret> }"), "dispatch", "mesh")
         assertDoesntContain(complete("fn ordinary() { <caret> }"), "dispatch", "mesh")
+        assertContainsElements(completionsOf("app.hgl", "application demo\n<caret>\nrun f()"), "dispatch", "mesh")
+        assertDoesntContain(completionsOf("app.hgl", "application demo\nrun f()\n<caret>"), "dispatch", "mesh")
         assertContainsElements(complete("mesh echo(id: str) -> result<str, error> { return <caret> }"), "id")
+    }
+
+    fun testKeyCompletionInsideGenericArgumentsAndParameters() {
+        fun complete(body: String) = completionsOf("choice.hgl", "module choice\n$body")
+        assertContainsElements(complete("fn f(x: Box<Leg wi<caret>>) {}"), "with")
+        assertContainsElements(complete("fn f(x: Box<Leg with k<caret>>) {}"), "key")
         assertContainsElements(complete("fn f(x: set<Leg wi<caret>>) {}"), "with")
         assertContainsElements(complete("mesh m(x: atomic<Leg> with k<caret>) -> result<str, error>"), "key")
         assertContainsElements(complete("fn f(x: set<Leg with key {ty<caret>}>) {}"), "type")
         assertDoesntContain(complete("fn f(x: list<Leg wi<caret>>) {}"), "with")
+    }
+
+    fun testCastCompletionNeedsALeftOperand() {
+        fun complete(body: String) = completionsOf("choice.hgl", "module choice\n$body")
+        assertDoesntContain(complete("fn f() { <caret> }"), "as")
+        assertDoesntContain(complete("fn f() { return <caret> }"), "as")
         assertContainsElements(complete("fn f(x: Instrument) { return x <caret> }"), "as", "is")
+        assertContainsElements(complete("fn f(x: Instrument) { return x.id a<caret> }"), "as")
     }
 
     fun testContextualDispatchMeshAndKeyHighlighting() {
