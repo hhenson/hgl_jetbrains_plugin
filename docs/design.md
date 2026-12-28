@@ -924,9 +924,12 @@ LLDB. Older SDKs show an availability message in the tab.
 
 For a usable plan, LLDB starts each executable with the supplied arguments
 and environment. Debug launches omit integration test deadlines. The IDE
-reads the module’s results file at exit. Terminal outcomes allow the next
-launch, including after an assertion failure. A partial record ends the
-group. The temporary build lives until the group finishes.
+reads the module’s results file at exit. Once every test has an outcome,
+the next module runs even after a failure. A trace `difference` counts as
+a failure. An unknown outcome for a valid test number reports the original
+line as a failure. A missing outcome stops the group. Neither `start` nor
+run records (`eval`, `cell`, `ended`, `broke`) count as outcomes.
+The temporary build lives until the group finishes.
 
 ## Validation
 
@@ -962,8 +965,8 @@ out that revision, provisions the SDK named by its `HGRAPH_TAG` and builds
 for the two compiler suites. The `compiler-integration` step unpacks the
 compiler and SDK once. Both IDEs point `HGL_NATIVE_CACHE` at
 `build/integration/native`. Before either integration suite starts, Gradle
-builds the starter once to prepare the normal runtime and precompiled header in
-that cache. The compiler prepares other toolchain and flag sets under a lock.
+builds the starter once per profile in separate output directories. Release
+and Debug each need their own runtime and precompiled header in that cache.
 Console tests watch JSON phase progress and report bounded output after 150 seconds
 without progress or exit. The integration task timeout bounds the whole suite.
 
