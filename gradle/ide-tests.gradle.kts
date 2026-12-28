@@ -14,16 +14,22 @@ abstract class HglIntegrationRuntime : BuildService<HglIntegrationRuntime.Parame
     @get:Inject
     abstract val execOperations: ExecOperations
 
-    // Both IDE tasks can start together. They share the result of the same build.
+    // Run and Debug use different native cache keys. Both IDEs wait for the same pair,
+    // even when the two test tasks start together.
     private val prepared by lazy {
         runCatching {
-            execOperations.exec {
-                environment(parameters.environment.get())
-                commandLine(
-                    parameters.compiler.get(), "build", "--target", "hgraph",
-                    "--out", parameters.output.get().asFile, "--", parameters.sources.get().asFile,
-                )
-            }
+            buildStarter(debug = false)
+            buildStarter(debug = true)
+        }
+    }
+
+    private fun buildStarter(debug: Boolean) {
+        val output = parameters.output.get().dir(if (debug) "debug" else "release")
+        execOperations.exec {
+            environment(parameters.environment.get())
+            commandLine(parameters.compiler.get(), "build", "--target", "hgraph")
+            if (debug) args("--debug")
+            args("--out", output.asFile, "--", parameters.sources.get().asFile)
         }
     }
 

@@ -109,11 +109,14 @@ internal class HglDebugResults(tests: List<String>, lines: List<String>) {
             val i = fields.getOrNull(1)?.toIntOrNull() ?: continue
             if (i !in tests.indices) continue
             when (fields[0]) {
+                "", "start", "eval", "cell", "ended", "broke" -> continue
                 "passed" -> outcomes[i] = ""
-                "failed", "unloaded" -> {
+                "failed", "difference", "unloaded" -> {
                     val detail = unescape(fields.getOrElse(2) { "" })
                     outcomes[i] = "${tests[i]}: ${fields[0]} $detail".trimEnd()
                 }
+                // Keep a newer host's outcome visible without guessing its format.
+                else -> outcomes[i] = "${tests[i]}: $line"
             }
         }
     }

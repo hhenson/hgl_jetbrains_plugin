@@ -159,4 +159,26 @@ class HglDebugPlanTest : TestCase() {
         assertTrue(unloaded.complete)
         assertEquals(listOf("prices::b: unloaded missing"), unloaded.failures)
     }
+
+    fun testTraceDifferenceFailsTheCaseAndAdvancesTheGroup() {
+        val detail = "the traces differ at 0s from the start: the eval has 7, and the trace written out has 99"
+        val results = HglDebugResults(listOf("alpha::sample"), listOf("start 0", "difference 0 5 $detail"))
+        assertTrue(results.complete)
+        assertEquals(listOf("alpha::sample: difference 5 $detail"), results.failures)
+    }
+
+    fun testUnknownOutcomeReportsTheOriginalLineForItsCase() {
+        val line = "mismatch 1 5 first\\nsecond  "
+        val results = HglDebugResults(listOf("alpha::a", "alpha::b"), listOf("passed 0", "start 1", line))
+        assertTrue(results.complete)
+        assertEquals(listOf("alpha::b: $line"), results.failures)
+    }
+
+    fun testRunRecordsAndInvalidTestNumbersDoNotCompleteACase() {
+        val lines = listOf("start 0", "eval 0 4", "cell 0 0 7 ", "ended 0", "broke 0 -",
+            "mismatch -1", "mismatch 1", "mismatch x", " 0")
+        val results = HglDebugResults(listOf("alpha::sample"), lines)
+        assertFalse(results.complete)
+        assertTrue(results.failures.isEmpty())
+    }
 }

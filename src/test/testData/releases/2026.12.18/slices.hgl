@@ -1,0 +1,14 @@
+module slices
+
+fn header(data: bytes) -> bytes => data[:4]
+fn tail(text: str) -> str => text[-2:]
+fn sample(prices: list<i64>, step: i64) -> list<i64> => prices[::step]
+
+test live_slices {
+    let packet = convert<bytes>("HGL1body")
+    assert eval header([packet]) == [convert<bytes>("HGL1")]
+    assert eval tail(["ABC", "D"]) == ["BC", "D"]
+    assert eval sample([[1, 2, 3, 4, 5], _, _], [_, 2, -1])
+        == [_, [1, 3, 5], [5, 4, 3, 2, 1]]
+    assert raises("numeric.out_of_range") { eval sample([[1, 2]], [0]) }
+}

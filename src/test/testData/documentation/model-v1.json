@@ -237,6 +237,28 @@
           "documentation": null
         },
         {
+          "name": "slice_natives",
+          "source": {
+            "module": "core",
+            "part": "slice_natives",
+            "file": "<core>/native/slices.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
+          "name": "slices",
+          "source": {
+            "module": "core",
+            "part": "slices",
+            "file": "<core>/core/slices.hgl",
+            "line": 1,
+            "column": 8
+          },
+          "documentation": null
+        },
+        {
           "name": "tenors",
           "source": {
             "module": "core",
@@ -1221,7 +1243,242 @@
                 "module": "core",
                 "part": "graph_formatting",
                 "file": "<core>/core/formatting.hgl",
-                "line": 201,
+                "line": 182,
+                "column": 9
+              },
+              "documentation": {
+                "text": "Format a text once at graph start without inputs or a trigger.\n\nGive `sample` or `require_valid` to select this candidate, even at its\ndefault. `{engine_time}` gives the start time of this graph.\n\nType Args:\n    As: The empty pack of positional input types.\n    Ks: The empty pack of named input types.\n\nArgs:\n    fmt_str: The constant format string.\n    args: No positional inputs.\n    kwargs: No named inputs.\n\nOptions:\n    - `require_valid`: Defaults to true. Either setting admits the text.\n    - `not_valid`: Defaults to `\"<not valid>\"`. There are no missing inputs.\n    - `ticked`: Defaults to `\"*\"`. There are no inputs to mark.\n    - `sample`: Defaults to 1. A larger value skips the only text.\n\nReturns:\n    The formatted string.\n\nRaises:\n    - `numeric.out_of_range`: A sample below 1 fails the node at start.\n\nTicks:\n    Once at graph start if `sample` is 1.\n\nValidity:\n    There are no inputs to wait for.\n\nExamples:\n    ~~~hgl\n    fn opened() -> str => format{sample: 1}(\"open {engine_time:%H:%M}\")\n    assert eval{start: @2026-01-05T09:30:00Z} opened() == [\"open 09:30\"]\n    ~~~\n\nRules:\n    FMT-6, FMT-8, FMT-9, TIME-7, TIME-8",
+                "summary": "Format a text once at graph start without inputs or a trigger.",
+                "sections": [
+                  {
+                    "heading": null,
+                    "recognized": false,
+                    "text": "Give `sample` or `require_valid` to select this candidate, even at its\ndefault. `{engine_time}` gives the start time of this graph.",
+                    "entries": []
+                  },
+                  {
+                    "heading": "Type Args:",
+                    "recognized": true,
+                    "text": "As: The empty pack of positional input types.\nKs: The empty pack of named input types.",
+                    "entries": [
+                      {
+                        "key": "As",
+                        "text": "The empty pack of positional input types."
+                      },
+                      {
+                        "key": "Ks",
+                        "text": "The empty pack of named input types."
+                      }
+                    ]
+                  },
+                  {
+                    "heading": "Args:",
+                    "recognized": true,
+                    "text": "fmt_str: The constant format string.\nargs: No positional inputs.\nkwargs: No named inputs.",
+                    "entries": [
+                      {
+                        "key": "fmt_str",
+                        "text": "The constant format string."
+                      },
+                      {
+                        "key": "args",
+                        "text": "No positional inputs."
+                      },
+                      {
+                        "key": "kwargs",
+                        "text": "No named inputs."
+                      }
+                    ]
+                  },
+                  {
+                    "heading": "Options:",
+                    "recognized": true,
+                    "text": "- `require_valid`: Defaults to true. Either setting admits the text.\n- `not_valid`: Defaults to `\"<not valid>\"`. There are no missing inputs.\n- `ticked`: Defaults to `\"*\"`. There are no inputs to mark.\n- `sample`: Defaults to 1. A larger value skips the only text.",
+                    "entries": []
+                  },
+                  {
+                    "heading": "Returns:",
+                    "recognized": true,
+                    "text": "The formatted string.",
+                    "entries": []
+                  },
+                  {
+                    "heading": "Raises:",
+                    "recognized": true,
+                    "text": "- `numeric.out_of_range`: A sample below 1 fails the node at start.",
+                    "entries": []
+                  },
+                  {
+                    "heading": "Ticks:",
+                    "recognized": true,
+                    "text": "Once at graph start if `sample` is 1.",
+                    "entries": []
+                  },
+                  {
+                    "heading": "Validity:",
+                    "recognized": true,
+                    "text": "There are no inputs to wait for.",
+                    "entries": []
+                  },
+                  {
+                    "heading": "Examples:",
+                    "recognized": true,
+                    "text": "~~~hgl\nfn opened() -> str => format{sample: 1}(\"open {engine_time:%H:%M}\")\nassert eval{start: @2026-01-05T09:30:00Z} opened() == [\"open 09:30\"]\n~~~",
+                    "entries": []
+                  },
+                  {
+                    "heading": "Rules:",
+                    "recognized": true,
+                    "text": "FMT-6, FMT-8, FMT-9, TIME-7, TIME-8",
+                    "entries": []
+                  }
+                ],
+                "examples": [
+                  {
+                    "code": "fn opened() -> str => format{sample: 1}(\"open {engine_time:%H:%M}\")\nassert eval{start: @2026-01-05T09:30:00Z} opened() == [\"open 09:30\"]\n",
+                    "position": 1,
+                    "runnable": true
+                  }
+                ]
+              },
+              "genericParameters": [
+                {
+                  "name": "As",
+                  "kind": "pack",
+                  "type": null,
+                  "bounds": {
+                    "minimum": 0,
+                    "maximum": null
+                  },
+                  "written": "...As",
+                  "default": null
+                },
+                {
+                  "name": "Ks",
+                  "kind": "pack",
+                  "type": null,
+                  "bounds": {
+                    "minimum": 0,
+                    "maximum": null
+                  },
+                  "written": "...Ks",
+                  "default": null
+                }
+              ],
+              "configurationParameters": [
+                {
+                  "name": "require_valid",
+                  "type": "bool",
+                  "written": "const require_valid: bool = true",
+                  "constant": true,
+                  "var": false,
+                  "reference": false,
+                  "pack": null,
+                  "bounds": null,
+                  "default": "true"
+                },
+                {
+                  "name": "not_valid",
+                  "type": "str",
+                  "written": "const not_valid: str = \"<not valid>\"",
+                  "constant": true,
+                  "var": false,
+                  "reference": false,
+                  "pack": null,
+                  "bounds": null,
+                  "default": "\"<not valid>\""
+                },
+                {
+                  "name": "ticked",
+                  "type": "str",
+                  "written": "const ticked: str = \"*\"",
+                  "constant": true,
+                  "var": false,
+                  "reference": false,
+                  "pack": null,
+                  "bounds": null,
+                  "default": "\"*\""
+                },
+                {
+                  "name": "sample",
+                  "type": "i64",
+                  "written": "const sample: i64 = 1",
+                  "constant": true,
+                  "var": false,
+                  "reference": false,
+                  "pack": null,
+                  "bounds": null,
+                  "default": "1"
+                }
+              ],
+              "parameters": [
+                {
+                  "name": "fmt_str",
+                  "type": "str",
+                  "written": "const fmt_str: str",
+                  "constant": true,
+                  "var": false,
+                  "reference": false,
+                  "pack": null,
+                  "bounds": null,
+                  "default": null
+                },
+                {
+                  "name": "args",
+                  "type": "As",
+                  "written": "args: ...As{0}",
+                  "constant": false,
+                  "var": false,
+                  "reference": false,
+                  "pack": "positional",
+                  "bounds": {
+                    "minimum": 0,
+                    "maximum": 0
+                  },
+                  "default": null
+                },
+                {
+                  "name": "kwargs",
+                  "type": "Ks",
+                  "written": "kwargs: ...{Ks}{0}",
+                  "constant": false,
+                  "var": false,
+                  "reference": false,
+                  "pack": "named",
+                  "bounds": {
+                    "minimum": 0,
+                    "maximum": 0
+                  },
+                  "default": null
+                }
+              ],
+              "result": {
+                "type": "str",
+                "written": "-> str",
+                "reference": false
+              },
+              "requires": null,
+              "expects": [],
+              "properties": [],
+              "parents": [],
+              "type": null,
+              "default": null,
+              "value": null,
+              "abstractStruct": false,
+              "members": [],
+              "candidates": []
+            },
+            {
+              "kind": "candidate",
+              "name": "format",
+              "canonicalName": "core::format",
+              "role": "temporal",
+              "exported": false,
+              "source": {
+                "module": "core",
+                "part": "graph_formatting",
+                "file": "<core>/core/formatting.hgl",
+                "line": 258,
                 "column": 9
               },
               "documentation": {

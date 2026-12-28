@@ -8,10 +8,11 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
-import com.intellij.psi.PsiManager
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildFile
@@ -42,7 +43,14 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
     }
 
     private fun leaf(file: VirtualFile, marker: String): PsiElement {
-        val psi = PsiManager.getInstance(project).findFile(file)!!
+        myFixture.configureFromExistingVirtualFile(file)
+        return highlightedLeaf(marker)
+    }
+
+    private fun highlightedLeaf(marker: String): PsiElement {
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        myFixture.doHighlighting()
+        val psi = myFixture.file
         return psi.findElementAt(psi.text.indexOf(marker))!!
     }
 
@@ -206,9 +214,11 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
     fun testAnUnsavedHeaderIsReadFromTheEditor() {
         val file = source("examples/demo/live.hgl", "module wrong")
         roots("src")
-        val document = com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(file)!!
+        myFixture.configureFromExistingVirtualFile(file)
+        val document = myFixture.editor.document
         com.intellij.openapi.application.runWriteAction { document.setText("module demo.live\ntest edited { assert true }") }
-        val configuration = runConfigurationAt(leaf(file, "edited"))
+        val configuration = runConfigurationAt(highlightedLeaf("edited"))
+        assertTrue(FileDocumentManager.getInstance().isDocumentUnsaved(document))
         assertEquals("examples", configuration.extraRoot)
     }
 

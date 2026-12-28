@@ -1,0 +1,11 @@
+module ticks
+
+fn price(value: i64, open: bool) -> i64 {
+    when modified(value) && valid(value, open) {
+        if open { return value }
+    }
+}
+
+test market_hours {
+    assert eval price([5, _, 7], [false, true, _]) == [_, _, 7]
+}

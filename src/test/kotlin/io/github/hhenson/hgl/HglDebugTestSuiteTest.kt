@@ -773,10 +773,16 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
         val messages = CopyOnWriteArrayList<String>()
         project.messageBus.connect(testRootDisposable).subscribe(Notifications.TOPIC, object : Notifications {
             override fun notify(notification: Notification) {
+                if (notification.groupId != "HGL compiler") return
                 messages.add(notification.title.ifEmpty { notification.content })
                 println("HGL_DEBUG_SUITE ${messages.last()} ${notification.content}")
             }
         })
+        fun awaitOutcome(message: String) {
+            PlatformTestUtil.waitWithEventsDispatching({
+                "Missing outcome: $message. Received: $messages"
+            }, { message in messages }, 15)
+        }
         val executor = DefaultDebugExecutor.getDebugExecutorInstance()
         val config = HglScopedTestConfiguration(project, HglScopedTestType()).apply {
             name = "All HGL Tests"
@@ -805,21 +811,16 @@ class HglDebugTestSuiteTest : HglEditorFixture() {
                 session.resume()
                 PlatformTestUtil.waitWithEventsDispatching("Module did not finish", { session.isStopped }, 30)
                 val message = if (i == 0) "HGL test failures in alpha" else "Passed executable HGL tests in beta"
-                PlatformTestUtil.waitWithEventsDispatching("Missing outcome: $message", { message in messages }, 15)
+                awaitOutcome(message)
                 RunContentManager.getInstance(project).removeRunContent(executor, session.runContentDescriptor)
             }
-            PlatformTestUtil.waitWithEventsDispatching("Missing module outcomes $messages", {
-                "HGL test failures in alpha" in messages && "Passed executable HGL tests in beta" in messages
-            }, 15)
 
             messages.clear()
             WriteCommandAction.runWriteCommandAction(project) { breaks.forEach { it.isEnabled = true } }
             start()
             val first = at(0)
             first.stop()
-            PlatformTestUtil.waitWithEventsDispatching("Stop did not cancel the group", {
-                "HGL test debugging stopped in alpha" in messages
-            }, 15)
+            awaitOutcome("HGL test debugging stopped in alpha")
             assertTrue(manager.debugSessions.all { it.isStopped })
             RunContentManager.getInstance(project).removeRunContent(executor, first.runContentDescriptor)
         } finally {
