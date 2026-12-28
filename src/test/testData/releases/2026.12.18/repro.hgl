@@ -1,0 +1,13 @@
+module repro
+
+fn after_block(cond: bool, x: i64, y: i64) -> i64 {
+    let z = {
+        if cond { return y }
+        x
+    }
+    return z + 1
+}
+
+test continuing_arm_runs_outer_graph {
+    assert eval after_block([true, false], [10, 20], [99, 99]) == [99, 21]
+}
