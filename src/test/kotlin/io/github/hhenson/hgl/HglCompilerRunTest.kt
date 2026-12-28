@@ -4,7 +4,7 @@ import com.intellij.execution.ExecutionException
 import com.google.gson.JsonParser
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.executors.DefaultRunExecutor
-import com.intellij.execution.process.CapturingProcessAdapter
+import com.intellij.execution.process.NopProcessHandler
 import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessOutput
 import com.intellij.execution.process.ProcessOutputType
@@ -22,12 +22,13 @@ import io.github.hhenson.hgl.project.HglCompilationDatabaseImporter
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.testFramework.LightProjectDescriptor
 import com.intellij.testFramework.PlatformTestUtil
+import io.github.hhenson.hgl.run.HGL_CONSOLE_DIAGNOSTIC_LIMIT
+import io.github.hhenson.hgl.run.HGL_RUN_PROGRESS
 import io.github.hhenson.hgl.run.HglProjectTargets
 import com.intellij.execution.RunManager
 import io.github.hhenson.hgl.run.HglRunGutter
@@ -38,15 +39,83 @@ import io.github.hhenson.hgl.run.HglRunIntegrationTestsAction
 import io.github.hhenson.hgl.run.HglTestSettings
 import java.io.File
 import java.nio.file.Files
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 /** Opt in with HGL_TEST_CLI and the native hgraph SDK. */
 class HglCompilerRunTest : HglImportFixture() {
     // A reused light project can refer to a previous test's deleted process working directory.
     private val descriptor = LightProjectDescriptor()
     override fun getProjectDescriptor() = descriptor
+
+    fun testConsoleWatchRejectsTimerChatter() {
+        val process = NopProcessHandler()
+        val capture = HglCompilerConsoleCapture()
+        val phase = """{"version":1,"event":"phase","phase":"compiling","step":"advance","done":0,"elapsed":10}"""
+        capture.onTextAvailable(ProcessEvent(process, "$phase\n"), ProcessOutputType.STDERR)
+        var waits = 0
+        val failure = org.junit.Assert.assertThrows(AssertionError::class.java) {
+            capture.awaitExit("stalled Ninja") { ready, seconds ->
+                assertEquals(150, seconds)
+                if (++waits == 2) {
+                    val repeatedPhase = phase.replace("\"elapsed\":10", "\"elapsed\":20")
+                    val chatter = "hgl: compiling... 0 of 9 units (20s)\n$repeatedPhase\n"
+                    capture.onTextAvailable(ProcessEvent(process, chatter), ProcessOutputType.STDERR)
+                    capture.onTextAvailable(ProcessEvent(process, "hgl is still running: ninja"), ProcessOutputType.SYSTEM)
+                }
+                ready.asBoolean
+            }
+        }
+        assertEquals(2, waits)
+        assertTrue(failure.message.orEmpty().contains("no progress for 150 seconds in stalled Ninja"))
+        assertTrue(failure.message.orEmpty().contains("0 of 9 units"))
+        assertTrue(failure.message.orEmpty().contains("hgl is still running: ninja"))
+    }
+
+    fun testConsoleWatchRechecksProgressAndExitAtDeadline() {
+        val process = NopProcessHandler()
+        val capture = HglCompilerConsoleCapture()
+        var waits = 0
+        val output = capture.awaitExit("deadline") { ready, _ ->
+            assertFalse(ready.asBoolean)
+            when (++waits) {
+                1 -> {
+                    val first = """{"version":1,"event":"phase","phase":"compiling","step":"advance","done":"""
+                    capture.onTextAvailable(ProcessEvent(process, first), ProcessOutputType.STDERR)
+                    assertFalse(ready.asBoolean)
+                    capture.onTextAvailable(ProcessEvent(process, "1}\n"), ProcessOutputType.STDERR)
+                }
+                2 -> capture.processTerminated(ProcessEvent(process, 3))
+                else -> fail("Progress and exit should take two waits")
+            }
+            false
+        }
+        assertEquals(2, waits)
+        assertEquals(3, output.exitCode)
+    }
+
+    fun testConsoleWatchBoundsOutputAndRejectsTruncatedStdout() {
+        val process = NopProcessHandler()
+        val capture = HglCompilerConsoleCapture()
+        val excess = "x".repeat(2 * HGL_CONSOLE_DIAGNOSTIC_LIMIT)
+        capture.onTextAvailable(ProcessEvent(process, "first case\n$excess"), ProcessOutputType.STDOUT)
+        capture.onTextAvailable(ProcessEvent(process, "\nextra case\n"), ProcessOutputType.STDOUT)
+        capture.onTextAvailable(ProcessEvent(process, "first diagnostic\n$excess"), ProcessOutputType.STDERR)
+        capture.onTextAvailable(ProcessEvent(process, "\nlast diagnostic\n"), ProcessOutputType.STDERR)
+        capture.processTerminated(ProcessEvent(process, 0))
+        val failure = org.junit.Assert.assertThrows(AssertionError::class.java) {
+            capture.awaitExit("large output") { ready, _ -> ready.asBoolean }
+        }
+        val message = failure.message.orEmpty()
+        assertTrue(message.contains("stdout exceeded $HGL_CONSOLE_DIAGNOSTIC_LIMIT characters"))
+        val stdout = message.substringAfter("stdout:\n").substringBefore("\nstderr:\n")
+        val stderr = message.substringAfter("stderr:\n")
+        val truncation = "[earlier output truncated]\n"
+        for ((tail, lastLine) in listOf(stdout to "extra case\n", stderr to "last diagnostic\n")) {
+            assertTrue(tail.startsWith(truncation))
+            val retained = tail.removePrefix(truncation)
+            assertEquals(HGL_CONSOLE_DIAGNOSTIC_LIMIT, retained.length)
+            assertTrue(retained.endsWith(lastLine))
+        }
+    }
 
     fun testRunConsoleExecutesOnlyTheSelectedCase() {
         val source = """
@@ -615,35 +684,14 @@ class HglCompilerRunTest : HglImportFixture() {
     ): ProcessOutput {
         val executor = DefaultRunExecutor.getRunExecutorInstance()
         val environment = ExecutionEnvironmentBuilder.create(executor, configuration).build()
+        environment.putUserData(HGL_RUN_PROGRESS, "json")
         val result = configuration.getState(executor, environment)!!.execute(executor, environment.runner)!!
         val handler = result.processHandler!!
         try {
-            val output = ProcessOutput()
-            val exit = CompletableFuture<Int>()
-            val progress = AtomicInteger()
-            val status = AtomicReference("")
-            handler.addProcessListener(object : CapturingProcessAdapter(output) {
-                override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
-                    super.onTextAvailable(event, outputType)
-                    if (outputType == ProcessOutputType.SYSTEM) status.set(event.text)
-                    else progress.incrementAndGet()
-                }
-
-                override fun processTerminated(event: ProcessEvent) {
-                    exit.complete(event.exitCode)
-                }
-            })
+            val capture = HglCompilerConsoleCapture()
+            handler.addProcessListener(capture)
             handler.startNotify()
-            // Compiler output renews the hang guard. IDE status messages alone cannot renew it.
-            val stallSeconds = 150
-            while (!exit.isDone) {
-                val seen = progress.get()
-                PlatformTestUtil.waitWithEventsDispatching({
-                    "hgl made no progress for $stallSeconds seconds in ${configuration.name}\n" +
-                        "${status.get()}\nstdout:\n${output.stdout.takeLast(8000)}\nstderr:\n${output.stderr.takeLast(8000)}"
-                }, { exit.isDone || progress.get() != seen }, stallSeconds)
-            }
-            output.exitCode = exit.join()
+            val output = capture.awaitExit(configuration.name)
             inspect?.invoke(result.executionConsole as SMTRunnerConsoleView, output)
             return output
         } finally {

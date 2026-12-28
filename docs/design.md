@@ -953,8 +953,8 @@ compiler and SDK once. Both IDEs point `HGL_NATIVE_CACHE` at
 `build/integration/native`. Before either integration suite starts, Gradle
 builds the starter once to prepare the normal runtime and precompiled header in
 that cache. The compiler prepares other toolchain and flag sets under a lock.
-Console tests wait for process exit and report recent output after 150 seconds
-without compiler output. The integration task timeout bounds the whole suite.
+Console tests watch JSON phase progress and report bounded output after 150 seconds
+without progress or exit. The integration task timeout bounds the whole suite.
 
 The tester uses `--configuration-cache --parallel -PhglTestMemoryGiB=28`
 to run both IDEs in a pair together. Smaller or unspecified budgets order
