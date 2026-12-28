@@ -410,6 +410,7 @@ class HglCompletionContributor : CompletionContributor() {
                 when (parent) {
                     is HglBlock -> return false
                     is HglFunctionDecl -> return child == parent.expr
+                    is HglOperatorDecl -> return child is HglExpr
                     is HglFnExpr -> return child == parent.expr
                     is io.github.hhenson.hgl.psi.HglGenericParameter -> return child is HglExpr
                 }
@@ -417,7 +418,43 @@ class HglCompletionContributor : CompletionContributor() {
             }
         }
 
+        // A partially typed suffix has no key_parts PSI until the opening brace is present.
+        private fun followsKeyType(leaf: PsiElement?): Boolean {
+            if (leaf == null) return false
+            val type = leaf.parentOfType<HglType>() ?: run {
+                val argument = leaf.parentOfType<HglGenericArgument>() ?: return false
+                return argument.textRange.endOffset == leaf.textRange.endOffset &&
+                    argument.firstChild is HglReferenceExpr
+            }
+            if (type.textRange.endOffset != leaf.textRange.endOffset || type.node.findChildByType(HglTypes.KEY_PARTS) != null) return false
+            var child: PsiElement = type
+            var atomic = false
+            while (true) {
+                val parent = child.parent ?: return false
+                when (parent.node.elementType) {
+                    HglTypes.SET_TYPE, HglTypes.GENERIC_ARGUMENT -> return true
+                    HglTypes.DICT_TYPE -> if (parent.node.findChildByType(HglTypes.TYPE) == child.node) return true
+                    HglTypes.PARAMETER -> {
+                        if (child != type && !atomic) return false
+                        val owner = parent.parent?.parent?.node ?: return false
+                        return owner.findChildByType(HglTypes.SUBSCRIBE_KW) != null || owner.findChildByType(HglTypes.MESH_KW) != null
+                    }
+                    HglTypes.ATOMIC_TYPE -> {
+                        if (child == type) return false
+                        atomic = true
+                    }
+                    HglTypes.TYPE, HglTypes.TUPLE_TYPE, HglTypes.LIST_TYPE, HglTypes.RESULT_TYPE -> Unit
+                    else -> return false
+                }
+                child = parent
+            }
+        }
+
         private fun contextKeywords(position: PsiElement, previousLeaf: PsiElement?, previous: IElementType?): List<String> {
+            if (previousLeaf?.text == "with" && followsKeyType(PsiTreeUtil.prevCodeLeaf(previousLeaf))) return listOf("key")
+            if (followsKeyType(previousLeaf)) return listOf("with")
+            if (previousLeaf?.parent?.node?.elementType == HglTypes.KEY_PARTS &&
+                (previous == HglTypes.LBRACE || previous == HglTypes.COMMA)) return listOf("type")
             if (previous == HglTypes.ABSTRACT_KW &&
                 PsiTreeUtil.prevVisibleLeaf(previousLeaf!!)?.node?.elementType == HglTypes.IN_KW
             ) return listOf("struct")
@@ -486,18 +523,19 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                     val expression = position.parentOfType<HglReferenceExpr>()
                     val assertion = expression?.parent as? HglAssertStmt
+                    val declarations = if (block?.parent is HglTestDecl) listOf("dispatch", "mesh") else emptyList()
                     when {
                         assertion != null && assertion.expr == expression ->
                             EXPRESSION_STARTERS + "const" + harness + "raises"
                         expression?.parent is HglExpressionStmt ->
-                            STATEMENT_KEYWORDS + EXPRESSION_STARTERS + "const" + harness
+                            STATEMENT_KEYWORDS + EXPRESSION_STARTERS + "const" + harness + declarations
                         expression != null -> EXPRESSION_STARTERS + harness
-                        else -> STATEMENT_KEYWORDS + EXPRESSION_KEYWORDS + TYPE_KEYWORDS + harness
+                        else -> STATEMENT_KEYWORDS + EXPRESSION_KEYWORDS + TYPE_KEYWORDS + harness + declarations
                     }
                 }
                 inStruct -> TYPE_KEYWORDS
                 (position.containingFile as? HglFile)?.applicationDecl != null ->
-                    listOf("use", "errors", "inject", "bind", "run", "eval", "feed", "subscribe", "request", "channel", "publish", "adaptor")
+                    listOf("use", "errors", "inject", "bind", "run", "eval", "dispatch", "mesh", "feed", "subscribe", "request", "channel", "publish", "adaptor")
                 position.containingFile is HglFile -> DECLARATION_KEYWORDS + TYPE_KEYWORDS
                 else -> emptyList()
             }
@@ -523,11 +561,11 @@ class HglCompletionContributor : CompletionContributor() {
         val DECLARATION_KEYWORDS = listOf(
             "application", "integration_test", "module", "part", "use", "as", "export", "abstract", "impl", "instantiate", "operator", "fn",
             "const", "struct", "enum", "errors", "requires", "expect", "test", "native", "type", "properties", "each", "in", "is", "without",
-            "feed", "subscribe", "request", "channel", "publish", "adaptor", "serves",
+            "dispatch", "mesh", "feed", "subscribe", "request", "channel", "publish", "adaptor", "serves",
         )
         val STATEMENT_KEYWORDS = listOf(
             "let", "var", "state", "cache", "inject", "return", "if", "else", "start", "when", "stop",
-            "for", "while", "yield", "in", "is", "assert", "switch", "case", "default",
+            "for", "while", "yield", "in", "is", "as", "assert", "switch", "case", "default",
         )
         private val PRIMARY_KEYWORDS = listOf("fn", "true", "false", "null", "delta", "type")
         private val EXPRESSION_STARTERS = PRIMARY_KEYWORDS + listOf("if", "error")

@@ -259,14 +259,16 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         else myFixture.checkResult("module sample\n" + client("N: <caret>"))
     }
 
-    /** EXPR-34: types, and no other keywords, complete after `is`. */
+    /** EXPR-34: types, and no other keywords, complete after `is` and `as`. */
     fun testTypeTestCompletesTypes() {
-        val names = completions("""
-            struct Round { radius: f64 }
-            const fn f(shape: Round) -> bool => shape is <caret>
-        """)
-        assertContainsElements(names, "Round", "i64")
-        assertDoesntContain(names, "application", "true", "let")
+        for (op in listOf("is", "as")) {
+            val names = completions("""
+                struct Round { radius: f64 }
+                const fn f(shape: Round) => shape $op <caret>
+            """)
+            assertContainsElements(names, "Round", "i64")
+            assertDoesntContain(names, "application", "true", "let")
+        }
     }
 
     fun testCompoundAssignmentOptionsCompleteInsertAndNavigateForAllSixIdentities() {

@@ -11,6 +11,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import io.github.hhenson.hgl.documentation.HglDocumentationTargetProvider
 import io.github.hhenson.hgl.editor.HglFoldingBuilder
 import io.github.hhenson.hgl.highlighting.HglColors
+import io.github.hhenson.hgl.highlighting.HglSyntaxHighlighter
 import io.github.hhenson.hgl.psi.HglAdaptorDecl
 import io.github.hhenson.hgl.psi.HglAssignmentTail
 import io.github.hhenson.hgl.psi.HglExpressionStmt
@@ -78,6 +79,44 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         return highlights
             .filter { it.startOffset == offset && it.endOffset == offset + length }
             .mapNotNull { it.forcedTextAttributesKey }
+    }
+
+    fun testDispatchMeshAndKeyCompletion() {
+        fun complete(body: String) = completionsOf("choice.hgl", "module choice\n$body")
+        assertContainsElements(complete("export <caret>"), "dispatch", "mesh")
+        assertContainsElements(complete("test local { <caret> }"), "dispatch", "mesh")
+        assertDoesntContain(complete("fn ordinary() { <caret> }"), "dispatch", "mesh")
+        assertContainsElements(complete("mesh echo(id: str) -> result<str, error> { return <caret> }"), "id")
+        assertContainsElements(complete("fn f(x: set<Leg wi<caret>>) {}"), "with")
+        assertContainsElements(complete("mesh m(x: atomic<Leg> with k<caret>) -> result<str, error>"), "key")
+        assertContainsElements(complete("fn f(x: set<Leg with key {ty<caret>}>) {}"), "type")
+        assertDoesntContain(complete("fn f(x: list<Leg wi<caret>>) {}"), "with")
+        assertContainsElements(complete("fn f(x: Instrument) { return x <caret> }"), "as", "is")
+    }
+
+    fun testContextualDispatchMeshAndKeyHighlighting() {
+        val source = """
+            module choice
+            use instruments as lib
+            dispatch worth(x: atomic<Instrument>) -> f64
+            mesh price(x: atomic<Instrument> with key {type, .type}) -> result<f64, error>
+            fn cast(x: Instrument) -> lib::Share? => x as lib::Share
+            fn ordinary(dispatch: i64, mesh: i64, with: i64, key: i64) => dispatch + mesh + with + key
+        """.trimIndent()
+        myFixture.configureByText("choice.hgl", source)
+        assertNoErrors(myFixture.file)
+        for (word in listOf("dispatch", "mesh", "with", "key", "type")) {
+            assertContainsElements(coloursAt(source, source.indexOf(word), word.length), HglColors.CONTEXTUAL_KEYWORD)
+            assertDoesntContain(coloursAt(source, source.lastIndexOf(word), word.length), HglColors.CONTEXTUAL_KEYWORD)
+        }
+        for (word in listOf("worth", "price")) {
+            assertContainsElements(coloursAt(source, source.indexOf(word), word.length), HglColors.OPERATOR_DECLARATION)
+        }
+        for (offset in listOf(source.indexOf(" as "), source.lastIndexOf(" as "))) {
+            val token = myFixture.file.findElementAt(offset + 1)!!.node.elementType
+            assertContainsElements(HglSyntaxHighlighter().getTokenHighlights(token).toList(), HglColors.KEYWORD)
+        }
+        assertContainsElements(coloursAt(source, source.lastIndexOf("Share"), 5), HglColors.STRUCT_REFERENCE)
     }
 
     fun testStructureViewForInterfacesAdaptorsAndBinds() {

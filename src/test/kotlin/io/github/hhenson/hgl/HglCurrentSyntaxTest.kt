@@ -26,10 +26,12 @@ import io.github.hhenson.hgl.psi.HglFnExpr
 import io.github.hhenson.hgl.psi.HglFunctionDecl
 import io.github.hhenson.hgl.psi.HglFunctionReference
 import io.github.hhenson.hgl.psi.HglIndexExpr
+import io.github.hhenson.hgl.psi.HglKeyParts
 import io.github.hhenson.hgl.psi.HglLocalDecl
 import io.github.hhenson.hgl.psi.HglNamedType
 import io.github.hhenson.hgl.psi.HglNativeProperty
 import io.github.hhenson.hgl.psi.HglOperatorConfiguration
+import io.github.hhenson.hgl.psi.HglOperatorDecl
 import io.github.hhenson.hgl.psi.HglRaisesAssertion
 import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglReturnStmt
@@ -42,6 +44,7 @@ import io.github.hhenson.hgl.psi.HglTypeTestExpr
 import io.github.hhenson.hgl.psi.HglTypes
 import io.github.hhenson.hgl.psi.HglUnaryExpr
 import io.github.hhenson.hgl.psi.HglUnclosedApplicationExpr
+import io.github.hhenson.hgl.psi.HglUseAlias
 import io.github.hhenson.hgl.psi.HglWarningAnnotation
 
 /** Regressions for current HGL forms absent from the original plugin. */
@@ -1579,6 +1582,91 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java).map { it.name })
         for (constraint in listOf("eq_{abs}(T, T)", "eq_{abs: }(T, T)", "eq_{}(T, T)", "eq_{abs: f64} (T, T)", "eq_{abs: {i64, f64}}(T, T)")) {
             rejected("const fn f<T>(x: T) -> bool requires $constraint => true")
+        }
+    }
+
+    fun testDispatchAndMeshDefaultsAndCandidates() {
+        val file = accepted("""
+            module examples.choice
+            export dispatch worth(what: atomic<Instrument>, spot: f64) -> f64
+            impl fn worth(what: atomic<Share>, spot: f64) -> f64 => spot
+            export mesh price<T>{scale: i64}(id: str) -> result<T, error> requires T in {f64, i64}
+            impl fn price{scale: i64}(id: str) -> result<f64, error> { return ok(1.0) }
+            test local {
+                dispatch label<T>{fallback: T}(what: atomic<Instrument>) -> T requires T in {str, i64} { return fallback }
+                mesh echo(id: str) -> result<str, error>
+                { return ok(id) }
+                assert true
+            }
+        """)
+        val choices = PsiTreeUtil.findChildrenOfType(file, HglOperatorDecl::class.java)
+        assertEquals(listOf("worth", "price", "label", "echo"), choices.map { it.name })
+        assertEquals(listOf(false, false, true, true), choices.map { it.node.findChildByType(HglTypes.BLOCK) != null })
+        val implementations = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java)
+        assertEquals(listOf("worth", "price"), implementations.filter { it.implKw != null }.map { it.name })
+        rejected("mesh missing() -> result<i64, error>")
+        rejected("mesh many(a: str, b: str) -> result<i64, error>")
+        rejected("mesh missing(id: str)")
+    }
+
+    fun testChoiceAndKeyWordsRemainNames() {
+        val file = accepted("""
+            module names
+            use choices::{dispatch, mesh}
+            fn with(key: i64) -> i64 {
+                let dispatch = mesh(key)
+                return dispatch + key
+            }
+            test ordinary {
+                dispatch(1)
+                mesh{scale: 1}("a")
+                assert with(2) == 3
+            }
+        """)
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, HglOperatorDecl::class.java))
+        assertEmpty(PsiTreeUtil.findChildrenOfType(file, HglKeyParts::class.java))
+    }
+
+    fun testKeyPartsInKeysAndGenericArguments() {
+        val file = accepted("""
+            module examples.keys
+            subscribe marks(key: atomic<Option> with key {.id}) -> f64
+            mesh price(k: atomic<tuple<str, Leg with key {.what.id}>>) -> result<f64, error>
+            fn seen(s: set<Instrument with key {type, .type, .if,}>) {}
+            fn book(d: dict<tuple<str, Option? with key {.id}>, f64>) {}
+            fn copy(s: set<Leg>) => members<Leg with key {type, .what.id}>(s)
+            fn nested(s: set<result<Leg with key {.id}, dict<str, Leg with key {.what.id}>>>) {}
+            instantiate members<list<Leg with key {.what.id}>>
+        """)
+        assertEquals(8, PsiTreeUtil.findChildrenOfType(file, HglKeyParts::class.java).size)
+        assertEquals("members<Leg with key {type, .what.id}>(s)",
+            PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).single().text)
+        for (type in listOf("Leg with key {.id}", "list<tuple<str, Leg with key {.id}>>",
+            "dict<str, Leg with key {.id}>", "set<Leg with key {}>", "set<Leg with key {id}>",
+            "set<Leg with key {.what.}>", "set<Leg with other {.id}>")) {
+            rejected("fn bad(s: $type) {}")
+        }
+        rejected("impl fn price(k: atomic<Leg> with key {.id}) -> result<str, error> => ok(k.id)")
+        rejected("mesh price(k: atomic<Leg with key {.id}>) -> result<str, error>")
+    }
+
+    fun testCastUsesATypeAtComparisonPrecedenceAndKeepsUseAliases() {
+        val file = accepted("""
+            module examples.casts
+            use instruments as lib
+            fn cast(x: Instrument) -> Share? => x as Share
+            fn check(x: Instrument) -> bool => x is Share && x as lib::Share != null
+            fn split(x: Instrument) => x
+                as
+                lib::Box<i64>
+            fn fields(x: Item) => x.as
+        """)
+        assertEquals("lib", PsiTreeUtil.findChildrenOfType(file, HglUseAlias::class.java).single().name)
+        val tests = PsiTreeUtil.findChildrenOfType(file, HglTypeTestExpr::class.java)
+        assertEquals(listOf("Share", "Share", "lib::Share", "lib::Box<i64>"), tests.map { it.type?.text })
+        assertTrue(tests.elementAt(2).parent is HglEqualityExpr)
+        for (cast in listOf("x as", "x as 1", "x as Share.id", "x as Share()", "x as Share + 1")) {
+            rejected("fn bad(x: Instrument) => $cast")
         }
     }
 

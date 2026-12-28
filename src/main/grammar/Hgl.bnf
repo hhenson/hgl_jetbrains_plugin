@@ -128,6 +128,10 @@
     STRIP_NULL_KW='strip_null'
     ERRORS_KW='errors'
     EXPECT_KW='expect'
+    DISPATCH_KW='dispatch'
+    MESH_KW='mesh'
+    WITH_KW='with'
+    KEY_KW='key'
     FEED_KW='feed'
     SUBSCRIBE_KW='subscribe'
     REQUEST_KW='request'
@@ -194,7 +198,7 @@ private declaration_body ::= <<declarationScope documented_declaration>> &(NEWLI
 // after recovery has advanced, so a broken declaration never swallows the next one.
 private line_recover ::= !(NEWLINE | USE_KW | FN_KW | OPERATOR_KW | INSTANTIATE_KW | STRUCT_KW | ENUM_KW
                           | TEST_KW | EXPORT_KW | IMPL_KW | ABSTRACT_KW | MODULE_KW
-                          | <<isConstDecl>> | <<isKw "NATIVE_KW">> | <<isServiceOrAdaptorDecl>> | <<isBindStart>>
+                          | <<isConstDecl>> | <<isKw "NATIVE_KW">> | <<isContextualDecl>> | <<isBindStart>>
                           | <<afterFileRecoveryCommentBreak>>)
 
 private nls ::= NEWLINE*
@@ -286,7 +290,11 @@ private struct_member_body ::= <<documented struct_member>> &(NEWLINE | RBRACE |
 private struct_member_recover ::= !<<afterCommentBreakOnLine>> statement_recover
 struct_member ::= member_name (COLON nls type (EQ nls expr)? | EQ nls expr) {pin=1}
 
-operator_decl ::= EXPORT_KW? OPERATOR_KW ident generic_parameters? configuration_parameters? function_signature opt_requires operator_properties* {pin=2}
+// GEN-39, GEN-40: all three own impl fn candidates. Only dispatch and mesh have default bodies.
+operator_decl ::= EXPORT_KW? (operator_body | dispatch_decl | mesh_decl)
+private operator_body ::= OPERATOR_KW ident generic_parameters? configuration_parameters? function_signature opt_requires operator_properties* {pin=1}
+private dispatch_decl ::= <<kwBeforeIdent "DISPATCH_KW">> ident generic_parameters? configuration_parameters? function_signature opt_requires function_body? {pin=1}
+private mesh_decl ::= <<kwBeforeIdent "MESH_KW">> ident generic_parameters? configuration_parameters? key_signature opt_requires function_body? {pin=1}
 operator_properties ::= nls <<typeKw "PROPERTIES_KW">> LT nls <<list_of grouped_type>> nls GT nls
                         LBRACE nls <<list_of operator_property>> nls RBRACE {pin=2}
 operator_property ::= ident (EQ grouped_expr)?
@@ -310,13 +318,15 @@ native_hook ::= (START_KW | WHEN_KW | STOP_KW) SEMICOLON {pin=1}
 // Services and adaptors (SVC-2, SVC-10, SVC-11, SVC-30).
 interface_decl ::= EXPORT_KW? (feed_body | subscribe_body | request_body | channel_body | publish_body)
 private feed_body ::= <<kwBeforeIdent "FEED_KW">> ident generic_parameters? feed_signature opt_requires {pin=1}
-private subscribe_body ::= <<kwBeforeIdent "SUBSCRIBE_KW">> ident generic_parameters? single_param_signature opt_requires {pin=1}
+private subscribe_body ::= <<kwBeforeIdent "SUBSCRIBE_KW">> ident generic_parameters? key_signature opt_requires {pin=1}
 private request_body ::= <<kwBeforeIdent "REQUEST_KW">> ident generic_parameters? configuration_parameters single_param_signature opt_requires {pin=1}
 private channel_body ::= <<kwBeforeIdent "CHANNEL_KW">> ident generic_parameters? channel_signature opt_requires {pin=1}
 // SVC-50: one parameter, no result type and no configuration parameters.
 private publish_body ::= <<kwBeforeIdent "PUBLISH_KW">> ident generic_parameters? publish_signature opt_requires {pin=1}
 feed_signature ::= <<adjacent>> LPAREN nls RPAREN arrow_op type {pin=2 elementType=function_signature}
 single_param_signature ::= <<adjacent>> LPAREN nls interface_parameter nls RPAREN arrow_op type {pin=2 elementType=function_signature}
+key_signature ::= <<adjacent>> LPAREN nls key_parameter nls RPAREN arrow_op type <<bindParameters>> {pin=2 elementType=function_signature}
+key_parameter ::= ident <<parameterName>> COLON nls key_argument {pin=3 elementType=parameter}
 publish_signature ::= <<adjacent>> LPAREN nls interface_parameter nls RPAREN {pin=2 elementType=function_signature}
 channel_signature ::= <<adjacent>> LPAREN nls interface_parameter? nls RPAREN (arrow_op type)? {pin=2 elementType=function_signature}
 interface_parameter ::= ident COLON nls type {pin=2 elementType=parameter}
@@ -456,8 +466,8 @@ private tuple_member ::= type_expansion | grouped_type
 type_expansion ::= ELLIPSIS grouped_type {pin=1}
 list_type ::= LIST_KW <<adjacent>> LT nls grouped_type (comma_sep list_size nls)? GT {pin=1}
 list_size ::= <<kw "UNBOUNDED_KW">> | <<inGroup size_expression>>
-set_type ::= SET_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
-dict_type ::= DICT_KW <<adjacent>> LT nls grouped_type comma_sep grouped_type nls GT {pin=1}
+set_type ::= SET_KW <<adjacent>> LT nls key_type nls GT {pin=1}
+dict_type ::= DICT_KW <<adjacent>> LT nls key_type comma_sep grouped_type nls GT {pin=1}
 rolling_type ::= ROLLING_WINDOW_KW <<adjacent>> LT nls grouped_type comma_sep <<inGroup size_expression>> (comma_sep <<inGroup size_expression>>)? nls GT {pin=1}
 atomic_type ::= ATOMIC_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
 endpoint_type ::= ENDPOINT_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
@@ -469,11 +479,29 @@ error_type ::= ERROR_KW
 delta_type ::= DELTA_KW <<adjacent>> LT nls grouped_type nls GT {pin=1}
 named_type ::= qualified_name generic_arguments?
 
+// TYPE-25: only these holders pass a key position down to their children.
+// Keep the ordinary type PSI so a key still exposes its declared fields and arguments.
+key_type ::= <<inGroup key_type_body>> {elementType=type name="type"}
+private key_type_body ::= (key_holder QUESTION? | type_body) key_parts?
+private key_holder ::= key_tuple | key_list | key_dict | key_result
+private key_position ::= type_expansion | key_type
+key_tuple ::= TUPLE_KW <<adjacent>> LT nls <<list_of key_position>>? nls GT {pin=1 elementType=tuple_type}
+key_list ::= LIST_KW <<adjacent>> LT nls key_type (comma_sep list_size)? nls GT {pin=1 elementType=list_type}
+key_dict ::= DICT_KW <<adjacent>> LT nls key_type comma_sep key_type nls GT {pin=1 elementType=dict_type}
+key_result ::= RESULT_KW <<adjacent>> LT nls key_type comma_sep key_type nls GT {pin=1 elementType=result_type}
+// SVC-42, MESH-1: parts follow atomic<S> itself, or a position within its holder.
+key_argument ::= (key_atomic QUESTION? | type_body) key_parts? {elementType=type name="type"}
+key_atomic ::= ATOMIC_KW <<adjacent>> LT nls (key_payload | grouped_type) nls GT {pin=1 elementType=atomic_type}
+key_payload ::= key_holder QUESTION? {elementType=type}
+key_parts ::= nls <<kw "WITH_KW">> nls <<kw "KEY_KW">> nls LBRACE nls <<list_of key_part>> nls RBRACE {pin=6}
+key_part ::= <<kw "TYPE_KW">> | DOT nls member_name (nls DOT nls member_name)*
+
 generic_arguments ::= <<adjacent>> LT nls <<list_of generic_argument>> nls GT {pin=2}
 generic_argument ::= type_expansion | generic_argument_type | <<genericValue>>
-// GEN-14a: keep a bare Ps[arg] as an index until its binding is known. A trailing '?' makes it a type.
-private generic_argument_type ::= (&(IDENTIFIER (LT | nls COLONCOLON | QUESTION) | pack_member_shape QUESTION) grouped_type
-                                  | strip_null_type QUESTION? | container_type QUESTION? | scalar_type QUESTION?)
+// GEN-14a: keep a bare Ps[arg] as an index until its binding is known. A suffix makes it a type.
+private type_suffix ::= QUESTION | nls <<isKw "WITH_KW">>
+private generic_argument_type ::= (&(IDENTIFIER (LT | nls COLONCOLON | type_suffix) | pack_member_shape type_suffix) key_type
+                                  | (strip_null_type | key_holder | container_type | scalar_type) QUESTION? key_parts?)
                                   &(nls (COMMA | GT))
 
 // A size expression is parsed at additive precedence and above, so a `>`
@@ -575,7 +603,7 @@ equality_expr ::= expr equality_op expr
 comparison_expr ::= expr comparison_op expr
 // EXPR-34: the right side is a type, so nothing that binds tighter goes on from it.
 type_test_expr ::= expr type_test
-private type_test ::= continuation_gap IS_KW continuation_gap type !(nls operand_goes_on | call_options? <<adjacent>> LPAREN) {pin=2}
+private type_test ::= continuation_gap (IS_KW | AS_KW) continuation_gap type !(nls operand_goes_on | call_options? <<adjacent>> LPAREN) {pin=2}
 add_expr ::= expr add_op expr
 mul_expr ::= expr mul_op expr
 unary_expr ::= <<unaryExpression>>

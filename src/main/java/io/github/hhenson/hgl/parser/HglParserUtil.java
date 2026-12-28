@@ -50,17 +50,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             HglTypes.SIGNAL_KW, HglTypes.DELTA_KW, HglTypes.ERROR_KW,
             // GEN-10 expansions and GEN-14 constant expressions other than a closing `>`.
             HglTypes.ELLIPSIS, HglTypes.LE, HglTypes.GE, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.SPACESHIP,
-            HglTypes.ANDAND, HglTypes.OROR, HglTypes.BANG, HglTypes.IS_KW);
+            HglTypes.ANDAND, HglTypes.OROR, HglTypes.BANG, HglTypes.IS_KW, HglTypes.AS_KW);
 
     private static final TokenSet GENERIC_TYPE_NAMES = TokenSet.create(
             HglTypes.IDENTIFIER, HglTypes.TUPLE_KW, HglTypes.LIST_KW, HglTypes.SET_KW, HglTypes.DICT_KW,
             HglTypes.ROLLING_WINDOW_KW, HglTypes.ATOMIC_KW, HglTypes.ENDPOINT_KW, HglTypes.RESULT_KW, HglTypes.DELTA_KW);
 
-    /** The binary operators of the expression group and `is`; each takes a line break on either side (the *_op rules, type_test). */
+    /** Expression operators that take a line break on either side (the *_op rules, type_test). */
     private static final TokenSet BINARY_OPERATORS = TokenSet.create(
             HglTypes.OROR, HglTypes.ANDAND, HglTypes.EQEQ, HglTypes.NEQ, HglTypes.LT, HglTypes.LE, HglTypes.GE,
             HglTypes.SPACESHIP, HglTypes.PLUS, HglTypes.MINUS, HglTypes.STAR, HglTypes.SLASH, HglTypes.FLOOR_SLASH,
-            HglTypes.PERCENT, HglTypes.IS_KW);
+            HglTypes.PERCENT, HglTypes.IS_KW, HglTypes.AS_KW);
 
     /**
      * LEX-5: inside an angle list a line break after these leaves the argument incomplete: a binary
@@ -116,6 +116,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             Map.entry("INTEGRATION_TEST_KW", HglTypes.INTEGRATION_TEST_KW), Map.entry("TIMEOUT_KW", HglTypes.TIMEOUT_KW),
             Map.entry("SUPPRESS_WARNING_KW", HglTypes.SUPPRESS_WARNING_KW), Map.entry("STRIP_NULL_KW", HglTypes.STRIP_NULL_KW),
             Map.entry("ERRORS_KW", HglTypes.ERRORS_KW), Map.entry("EXPECT_KW", HglTypes.EXPECT_KW),
+            Map.entry("DISPATCH_KW", HglTypes.DISPATCH_KW), Map.entry("MESH_KW", HglTypes.MESH_KW),
+            Map.entry("WITH_KW", HglTypes.WITH_KW), Map.entry("KEY_KW", HglTypes.KEY_KW),
             Map.entry("FEED_KW", HglTypes.FEED_KW), Map.entry("SUBSCRIBE_KW", HglTypes.SUBSCRIBE_KW),
             Map.entry("REQUEST_KW", HglTypes.REQUEST_KW), Map.entry("CHANNEL_KW", HglTypes.CHANNEL_KW),
             Map.entry("PUBLISH_KW", HglTypes.PUBLISH_KW),
@@ -161,7 +163,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return remapAndAdvance(b, keyword);
     }
 
-    /** LEX-10, SVC-2: consume a service or adaptor keyword only when a name follows on the same line. */
+    /** LEX-10: consume a declaration keyword only when a name follows on the same line. */
     public static boolean kwBeforeIdent(PsiBuilder b, int level, String keywordToken) {
         IElementType keyword = keywordType(keywordToken);
         if (!isIdentifierWithText(b, keyword)) return false;
@@ -171,9 +173,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return remapAndAdvance(b, keyword);
     }
 
-    /** Predicate for top-level recovery: `feed`, `subscribe`, `request`, `channel`, `publish`, or `adaptor` followed by a name. */
-    public static boolean isServiceOrAdaptorDecl(PsiBuilder b, int level) {
+    /** Predicate for top-level recovery at a contextual declaration followed by a name. */
+    public static boolean isContextualDecl(PsiBuilder b, int level) {
         if (!isIdentifierWithText(b, HglTypes.FEED_KW) && !isIdentifierWithText(b, HglTypes.SUBSCRIBE_KW) &&
+                !isIdentifierWithText(b, HglTypes.DISPATCH_KW) && !isIdentifierWithText(b, HglTypes.MESH_KW) &&
                 !isIdentifierWithText(b, HglTypes.REQUEST_KW) && !isIdentifierWithText(b, HglTypes.CHANNEL_KW) &&
                 !isIdentifierWithText(b, HglTypes.PUBLISH_KW) &&
                 !isIdentifierWithText(b, HglTypes.ADAPTOR_KW)) return false;
@@ -282,6 +285,12 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         if (DECLARATION_KEYWORDS.contains(token)) return token != HglTypes.AT;
         if (token == HglTypes.IDENTIFIER) {
             String text = rawText(b, cursor.offset());
+            if (text.equals(HglTypes.DISPATCH_KW.toString()) || text.equals(HglTypes.MESH_KW.toString())) {
+                cursor.next();
+                if (cursor.type() != HglTypes.IDENTIFIER || cursor.isMembership(cursor.offset())) return false;
+                cursor.next();
+                return cursor.type() == HglTypes.LT || cursor.type() == HglTypes.LPAREN || cursor.type() == HglTypes.LBRACE;
+            }
             if (text.equals(HglTypes.FEED_KW.toString()) || text.equals(HglTypes.SUBSCRIBE_KW.toString()) ||
                     text.equals(HglTypes.CHANNEL_KW.toString()) || text.equals(HglTypes.PUBLISH_KW.toString())) {
                 return serviceOrAdaptorAhead(b, cursor, HglTypes.LPAREN, false);
@@ -894,7 +903,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * matching {@code >} must be one a generic-argument list can contain, a
      * nested {@code <} must touch a name that can take generic arguments (bare or
      * {@code ::}-qualified, not a dot-selected member), a
-     * parenthesised or bracketed group is skipped by balance, a newline is admitted
+     * parenthesised or bracketed group or key parts are skipped by balance, a newline is admitted
      * as the list's grouped layout admits it (LEX-5): after {@code <}, {@code ,},
      * prefix {@code !} or a binary operator, or before {@code >}, {@code ,},
      * {@code .} or a binary operator, or on either side of an {@code in} that
@@ -1053,8 +1062,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         Boolean known = null;
         for (cursor.next(); cursor.type() != null; cursor.next()) {
             IElementType kind = cursor.type();
+            if (cursor.keyPartsAt(cursor.offset())) {
+                // TYPE-25: commas in a key belong to the parts, never to the angle list.
+                cursor.nextNameToken(true);
+                cursor.nextNameToken(true);
+                if (!cursor.skipGroup(HglTypes.RBRACE)) break;
+                previous = HglTypes.RBRACE;
+                previousAt = cursor.offset();
+                continue;
+            }
             if (kind == HglTypes.LBRACKET) {
-                if (!cursor.skipBrackets()) break;
+                if (!cursor.skipGroup(HglTypes.RBRACKET)) break;
                 kind = HglTypes.RBRACKET;
             } else if (kind == HglTypes.RBRACKET) break;
             if (parens > 0) {
@@ -1068,7 +1086,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
                 if (known) continue;
                 if (GROUPED_BREAK_AFTER.contains(previous) || cursor.isMembership(previousAt)) continue;
                 int nextAt = cursor.pastNewlines();
-                if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt))) continue;
+                if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt)) || cursor.keyPartsAt(nextAt)) continue;
                 if (!cursor.isMembership(nextAt)) return false;
                 // `in(` or `in[` starting a line can also begin a statement that calls or indexes a
                 // name `in` (LEX-5, LEX-27); prefer it unless a list is certain: an enclosing group, a
@@ -1353,10 +1371,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             } while (TRIVIA.contains(type()));
         }
 
-        /** GEN-14c: a bracket group can contain a full expression, including blocks and comparisons. */
-        boolean skipBrackets() {
+        boolean keyPartsAt(int at) {
+            if (typeAt(at) != HglTypes.IDENTIFIER || !rawText(builder, at).equals("with")) return false;
+            int key = skipLayout(at, 1);
+            return typeAt(key) == HglTypes.IDENTIFIER && rawText(builder, key).equals("key") &&
+                    typeAt(skipLayout(key, 1)) == HglTypes.LBRACE;
+        }
+
+        /** GEN-14c: skip a whole group, including any nested blocks and comparisons. */
+        boolean skipGroup(IElementType close) {
             ArrayDeque<IElementType> expected = new ArrayDeque<>();
-            expected.push(HglTypes.RBRACKET);
+            expected.push(close);
             for (next(); type() != null; next()) {
                 IElementType token = type();
                 if (token == HglTypes.LBRACKET) expected.push(HglTypes.RBRACKET);
