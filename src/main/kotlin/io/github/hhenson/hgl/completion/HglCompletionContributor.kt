@@ -316,6 +316,21 @@ class HglCompletionContributor : CompletionContributor() {
             return null
         }
 
+        private fun previousCodeLeafOnLogicalLine(element: PsiElement): PsiElement? {
+            var leaf = PsiTreeUtil.prevLeaf(element)
+            while (leaf != null) {
+                val type = leaf.node.elementType
+                if (type == HglTypes.NEWLINE) return null
+                if (leaf is PsiComment) {
+                    if (leaf.textContains('\n') || leaf.textContains('\r')) return null
+                } else if (type != TokenType.WHITE_SPACE && leaf.textLength != 0) {
+                    return leaf
+                }
+                leaf = PsiTreeUtil.prevLeaf(leaf)
+            }
+            return null
+        }
+
         /** Returns true when the existing colon makes this a label-only position. */
         private fun addCallLabels(position: PsiElement, result: CompletionResultSet): Boolean {
             val argument = position.parentOfType<HglArgument>() ?: return false
@@ -524,8 +539,9 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                     val expression = position.parentOfType<HglReferenceExpr>()
                     val assertion = expression?.parent as? HglAssertStmt
-                    val statements = if (previousLeaf != null &&
-                        previousLeaf.parentOfType<HglExpr>()?.textRange?.endOffset == previousLeaf.textRange.endOffset
+                    val operandEnd = previousCodeLeafOnLogicalLine(position)
+                    val statements = if (operandEnd != null &&
+                        operandEnd.parentOfType<HglExpr>()?.textRange?.endOffset == operandEnd.textRange.endOffset
                     ) STATEMENT_KEYWORDS + "as" else STATEMENT_KEYWORDS
                     when {
                         assertion != null && assertion.expr == expression ->
