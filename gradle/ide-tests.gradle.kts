@@ -41,6 +41,7 @@ abstract class HglIntegrationRuntime : BuildService<HglIntegrationRuntime.Parame
 // The two normal tasks never run a compiler suite, even on a builder with the SDK.
 val integration = listOf("integrationTestCLion", "integrationTestRustRover")
 val processTests = listOf(
+    "HglLldbTest",
     "HglCompilerRunTest", "HglCheckOnSaveTest", "HglDebugApplicationTest", "HglDebugTestSuiteTest",
     "HglCompilerProcessTest", // fake compiler, real processes
 )
