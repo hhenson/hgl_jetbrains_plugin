@@ -300,18 +300,21 @@ class HglCompletionContributor : CompletionContributor() {
         }
 
         /** The first token after [element] on its logical line (LEX-5/21), or null at a break or a closing brace. */
-        private fun sameLineFollower(element: PsiElement): PsiElement? {
-            var leaf = PsiTreeUtil.nextLeaf(element)
+        private fun sameLineFollower(element: PsiElement): PsiElement? =
+            codeLeafOnLogicalLine(element, PsiTreeUtil::nextLeaf)?.takeIf { it.node.elementType != HglTypes.RBRACE }
+
+        private fun codeLeafOnLogicalLine(element: PsiElement, step: (PsiElement) -> PsiElement?): PsiElement? {
+            var leaf = step(element)
             while (leaf != null) {
                 val type = leaf.node.elementType
-                if (type == HglTypes.NEWLINE || type == HglTypes.RBRACE) return null
+                if (type == HglTypes.NEWLINE) return null
                 // LEX-26: a `\` continuation is whitespace and keeps the line; a comment's break ends it (LEX-21).
                 if (leaf is PsiComment) {
                     if (leaf.textContains('\n') || leaf.textContains('\r')) return null
                 } else if (type != TokenType.WHITE_SPACE && leaf.textLength != 0) {
                     return leaf
                 }
-                leaf = PsiTreeUtil.nextLeaf(leaf)
+                leaf = step(leaf)
             }
             return null
         }
@@ -524,8 +527,9 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                     val expression = position.parentOfType<HglReferenceExpr>()
                     val assertion = expression?.parent as? HglAssertStmt
-                    val statements = if (previousLeaf != null &&
-                        previousLeaf.parentOfType<HglExpr>()?.textRange?.endOffset == previousLeaf.textRange.endOffset
+                    val operandEnd = codeLeafOnLogicalLine(position, PsiTreeUtil::prevLeaf)
+                    val statements = if (operandEnd != null &&
+                        operandEnd.parentOfType<HglExpr>()?.textRange?.endOffset == operandEnd.textRange.endOffset
                     ) STATEMENT_KEYWORDS + "as" else STATEMENT_KEYWORDS
                     when {
                         assertion != null && assertion.expr == expression ->
