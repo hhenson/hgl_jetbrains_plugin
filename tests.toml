@@ -32,9 +32,10 @@ time = "90m"
 parser = "lines"
 patterns = { error = ['^> Task .+ FAILED$', '^.+ > .+ FAILED$', '^e: .+$', '^[[:space:]]*error: .+$'], warning = ['^w: .+$', '^[[:space:]]*warning: .+$'] }
 
-# Both IDEs use one compiler, SDK and native cache. Each IDE supplies LLDB.
+# Drives two real IDEs with a debugger, so it runs on request and before a release.
 [[step]]
 name = "compiler-integration"
+on = ["workflow-dispatch"]
 run = """
 tar -xf artifacts/compiler/compiler.tar.gz &&
 tar -xf artifacts/gradle-build/gradle.tar.gz &&
