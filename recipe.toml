@@ -227,7 +227,17 @@ mkdir -p -- "$HOME"
 "$JAVA_HOME/bin/java" -version
 cd gradle-tree
 # Configuration cache allows independent tasks of one project to run together.
-exec ./gradlew --no-daemon --configuration-cache --parallel -PhglTestMemoryGiB=28 -I "$root/test.gradle" "$@"
+status=0
+./gradlew --no-daemon --configuration-cache --parallel -PhglTestMemoryGiB=28 -I "$root/test.gradle" "$@" || status=$?
+# Keep the direct LLDB result visible even when only the IDE session times out.
+if [ "$1" = integrationTest ]; then
+  for report in build/test-results/integrationTest*/TEST-*.HglLldbTest.xml; do
+    [ -f "$report" ] || continue
+    echo "$report"
+    grep -o 'LLDB XDG_RUNTIME_DIR=[a-z]* exit=-*[0-9]* timeout=[a-z]* hit=[a-z]*' "$report" || true
+  done
+fi
+exit "$status"
 EOF
 chmod 755 -- "$pack/gradle-test"
 # .gradle holds Gradle's record of this host. .intellijPlatform goes along: the sandboxes
