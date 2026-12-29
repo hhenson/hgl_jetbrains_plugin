@@ -5,11 +5,19 @@
 #
 # A step may write its build directory and its scratch, not the checkout, and it reads
 # little of the account's home. So a step that writes in the source works in a clone in
-# the build directory, Gradle's home is there too, and the JDK is the builder's
-# `java` SDK (HGL_SDK_JAVA), which the builder lets a step read.
+# the build directory, Gradle's home is there too, and the JDK is the source `jdk` below,
+# so no host needs one installed.
 repo = "hgl_jetbrains_plugin"
 unit = "repository"
 env = { CXX = "g++-15" }
+
+# Temurin 25, the JDK that builds the plugin and that the tests run on. The builder checks
+# and unpacks it before the steps. A new release changes the directory in JAVA_HOME of
+# gradle-build and verifier-integration too.
+[[source]]
+name = "jdk"
+url = "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz"
+sha256 = "760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0"
 
 # The compiler at tools/test-compiler.pin, its two submodules, the hgl_spec that its hgl_core
 # has as a submodule, and hgraph at its HGRAPH_TAG.
@@ -147,7 +155,7 @@ git clone --quiet --shared "$HGL_AI_SRC" "$tree"
 for module in spec/hgl_spec spec/hgl_core; do
   git clone --quiet --shared "$HGL_AI_SRC/$module" "$tree/$module"
 done
-JAVA_HOME="$HGL_SDK_JAVA"
+JAVA_HOME="$HGL_AI_SOURCE_JDK/jdk-25.0.5.1+2"
 export JAVA_HOME
 version="$("$JAVA_HOME/bin/java" -version 2>&1 | head -n 1)"
 echo "$version"
@@ -240,7 +248,7 @@ memcap_gb = 28
 time = "90m"
 parser = "lines"
 patterns = { error = ['^> Task .+ FAILED$', '^.+ > .+ FAILED$', '^e: .+$', '^[[:space:]]*error: .+$'], warning = ['^w: .+$', '^[[:space:]]*warning: .+$'] }
-needs = ["tool:git", "sdk:java"]
+needs = ["tool:git", "source:jdk"]
 artifacts = ["$HGL_AI_BUILD_DIR/gradle.tar.gz", "$HGL_AI_BUILD_DIR/jdk.tar.gz"]
 
 # Reads the source alone: asks Gradle about the build's own settings, and checks the
@@ -250,7 +258,7 @@ artifacts = ["$HGL_AI_BUILD_DIR/gradle.tar.gz", "$HGL_AI_BUILD_DIR/jdk.tar.gz"]
 name = "verifier-integration"
 run = '''
 set -eu
-JAVA_HOME="$HGL_SDK_JAVA"
+JAVA_HOME="$HGL_AI_SOURCE_JDK/jdk-25.0.5.1+2"
 export JAVA_HOME
 version="$("$JAVA_HOME/bin/java" -version 2>&1 | head -n 1)"
 echo "$version"
@@ -280,4 +288,4 @@ paths = [
 memcap_gb = 8
 time = "5m"
 parser = "lines"
-needs = ["tool:python3", "sdk:java", "step:gradle-build"]
+needs = ["tool:python3", "source:jdk", "step:gradle-build"]
