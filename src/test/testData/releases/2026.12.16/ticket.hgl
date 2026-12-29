@@ -73,10 +73,7 @@ test values_from_the_caller {
 
 /** Publish the price unless muted. */
 fn unmuted(muted: bool, price: i64) -> i64 {
-    switch muted {
-        case true: return
-        default: return price
-    }
+    switch muted { case true: return default: return price }
 }
 
 test a_muted_price {

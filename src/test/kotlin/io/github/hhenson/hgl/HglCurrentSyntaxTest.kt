@@ -548,6 +548,35 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         }
     }
 
+    fun testSwitchLabelsAfterSameLineReturns() {
+        val file = accepted("""
+            module demo
+            fn f(x: i64) { switch x { case 1: return case 2: return default: return x } }
+        """.trimIndent())
+        val switch = PsiTreeUtil.findChildOfType(file, HglSwitchStmt::class.java)!!
+        assertEquals(listOf("case 1: return", "case 2: return"), switch.switchCaseList.map { it.text })
+        assertEquals("default: return x", switch.switchDefault?.text)
+    }
+
+    fun testSwitchLabelBoundaryPreservesContextualNamesAndStatementSeparators() {
+        val file = accepted("""
+            module demo
+            fn f(x: i64, case: i64, default: i64) {
+                switch x {
+                    case 1: return case
+                    default: return default
+                }
+            }
+            fn g(case: i64) { return case }
+        """.trimIndent())
+        val returns = PsiTreeUtil.findChildrenOfType(file, HglReturnStmt::class.java)
+        assertEquals(listOf("return case", "return default", "return case"), returns.map { it.text })
+
+        rejected("fn f() { switch x { case 1: return step() other() default: return } }")
+        rejected("fn f() { switch x { case 1: when x { return default: return } } }")
+        rejected("fn f() { return case 1: return }")
+    }
+
     fun testReservedSwitchAndRaisesAsMemberNamesAndLabels() {
         for (word in listOf("switch", "raises")) {
             accepted("""

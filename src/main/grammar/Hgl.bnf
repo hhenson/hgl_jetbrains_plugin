@@ -519,10 +519,10 @@ private block_items ::= block_item*
 block ::= LBRACE <<inBlock block_items>> RBRACE {pin=1}
 private block_item ::= !RBRACE (NEWLINE | <<openBlockItem>> (statement_item <<closeBlockItem>> | <<abandonBlockItem>>))
 private statement_item ::= !(NEWLINE | RBRACE | <<blockDeclarationAhead>>) statement_body {pin=1 recoverWhile=block_line_recover}
-private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>>) {pin=1}
+private statement_body ::= statement &(NEWLINE | RBRACE | <<afterCommentBreak>> | switch_arm_end) {pin=1}
 // A line break that the next line's leading operator continues does not end recovery (LEX-5).
 // An ungrouped `in` after a comment break can start the next statement as a name.
-private statement_recover ::= !(<<lineEnds>> | RBRACE | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
+private statement_recover ::= !(<<lineEnds>> | RBRACE | switch_arm_end | LET_KW | VAR_KW | STATE_KW | CACHE_KW | INJECT_KW
                                | START_KW | STOP_KW | WHEN_KW | FOR_KW | WHILE_KW | YIELD_KW
                                | RETURN_KW | ASSERT_KW | SWITCH_KW | (<<isKw "IN_KW">> <<afterCommentBreak>>))
 
@@ -555,7 +555,7 @@ iterable ::= (<<sizeExpr>> RANGE nls <<sizeExpr>>) | expr
 // SOURCE-1: an omitted condition is an unbounded loop; yield schedules a value.
 while_stmt ::= WHILE_KW (!LBRACE <<header expr>>)? body_gap block {pin=1}
 yield_stmt ::= YIELD_KW expr COLON nls expr {pin=1}
-return_stmt ::= RETURN_KW expr? {pin=1}
+return_stmt ::= RETURN_KW (!switch_arm_end expr)? {pin=1}
 assert_stmt ::= ASSERT_KW continuation_gap (raises_assertion | expr) {pin=1}
 raises_assertion ::= RAISES_KW <<adjacent>> LPAREN nls grouped_expr nls RPAREN body_gap block {pin=1}
 expression_stmt ::= expr assignment_tail?
@@ -710,6 +710,8 @@ private symbol_options ::= &(LBRACE nls member_name COLON) operator_configuratio
 operator_configuration ::= &(LBRACE nls member_name (COLON | COMMA | RBRACE LPAREN)) LBRACE nls <<list_of named_argument>> nls RBRACE {pin=2}
 warning_annotation ::= AT <<kw "SUPPRESS_WARNING_KW">> <<adjacent>> LPAREN nls STRING_LITERAL nls RPAREN NEWLINE+ {pin=2}
 switch_stmt ::= SWITCH_KW continuation_gap <<header expr>> body_gap LBRACE nls switch_case* switch_default? RBRACE {pin=1}
-switch_case ::= <<kw "CASE_KW">> expr COLON nls switch_body {pin=1}
-switch_default ::= <<kw "DEFAULT_KW">> COLON nls switch_body {pin=1}
-private switch_body ::= (!(RBRACE | <<isKw "CASE_KW">> | <<isKw "DEFAULT_KW">>) block_item)*
+switch_case ::= <<kw "CASE_KW">> expr COLON nls <<inSwitchArm switch_body>> {pin=1}
+switch_default ::= <<kw "DEFAULT_KW">> COLON nls <<inSwitchArm switch_body>> {pin=1}
+private switch_body ::= (!switch_arm_end block_item)*
+private switch_arm_end ::= <<switchLabelAhead switch_label>>
+private switch_label ::= (<<kw "CASE_KW">> expr | <<kw "DEFAULT_KW">>) COLON
