@@ -325,8 +325,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     private static boolean serviceOrAdaptorAhead(PsiBuilder b, RawCursor cursor, IElementType opener, boolean adaptor) {
-        cursor.next();
-        if (cursor.type() != HglTypes.IDENTIFIER || cursor.isMembership(cursor.offset())) return false;
+        // Match kwBeforeIdent at the boundary between the keyword and the declaration name.
+        if (cursor.next(CommentBreaks.AS_NEWLINE) != HglTypes.IDENTIFIER || cursor.isMembership(cursor.offset())) return false;
         cursor.next();
         IElementType next = cursor.type();
         if (next == HglTypes.LT || next == opener) return true;
@@ -1086,9 +1086,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             if (kind == HglTypes.NEWLINE) {
                 if (known == null) known = knownGeneric(b, qualifier, name);
                 if (known) continue;
-                // LEX-9: row.as ends an operand, while the cast operator still needs a type.
-                boolean memberAs = selector == HglTypes.DOT && previous == HglTypes.AS_KW;
-                if ((!memberAs && GROUPED_BREAK_AFTER.contains(previous)) || cursor.isMembership(previousAt)) continue;
+                // LEX-9: a selected word ends an operand, while a type test or cast still needs a type.
+                boolean selectedTypeWord = selector == HglTypes.DOT &&
+                        (previous == HglTypes.AS_KW || previous == HglTypes.IS_KW);
+                if ((!selectedTypeWord && GROUPED_BREAK_AFTER.contains(previous)) || cursor.isMembership(previousAt)) continue;
                 int nextAt = cursor.pastNewlines();
                 if (GROUPED_BREAK_BEFORE.contains(cursor.typeAt(nextAt)) || cursor.keyPartsAt(nextAt)) continue;
                 if (!cursor.isMembership(nextAt)) return false;
@@ -1359,8 +1360,12 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         }
 
         IElementType type() {
+            return type(commentBreaks);
+        }
+
+        private IElementType type(CommentBreaks breaks) {
             IElementType kind = builder.rawLookup(offset);
-            if (commentBreaks == CommentBreaks.AS_NEWLINE && commentBreak(builder, offset, kind)) return HglTypes.NEWLINE;
+            if (breaks == CommentBreaks.AS_NEWLINE && commentBreak(builder, offset, kind)) return HglTypes.NEWLINE;
             return kind;
         }
 
@@ -1369,10 +1374,17 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         }
 
         void next() {
+            next(commentBreaks);
+        }
+
+        IElementType next(CommentBreaks breaks) {
+            IElementType token;
             do {
                 offset++;
                 if ((offset & 255) == 0) com.intellij.openapi.progress.ProgressManager.checkCanceled();
-            } while (TRIVIA.contains(type()));
+                token = type(breaks);
+            } while (TRIVIA.contains(token));
+            return token;
         }
 
         boolean keyPartsAt(int at) {
