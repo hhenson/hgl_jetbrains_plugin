@@ -4,6 +4,7 @@
 # Linux and on macOS, under bash 3.2 or later.
 #
 # Usage: tools/build_test_compiler.sh [DEST]
+#        tools/build_test_compiler.sh --prepare-sdk BUILD_DIR COMPILER_GIT
 #
 #   DEST  where the compiler is checked out. Default: build/test-compiler
 #         under this repository. An existing checkout is moved to the pin.
@@ -49,7 +50,43 @@ absolute() {
     esac
 }
 
+# The recipe owns both prefixes. An interrupted provision can leave either
+# prefix behind, but the provisioner writes the SDK stamp last.
+prepare_sdk() (
+    local build_dir=$1 compiler_git=$2
+    local sdk=$build_dir/sdk deps=$build_dir/deps
+    if [[ ! -e $sdk && ! -L $sdk && ! -e $deps && ! -L $deps ]]; then
+        return 0
+    fi
+
+    local tag commit work reader=crates/hgl_build_tool/src
+    tag=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_TAG")
+    commit=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_COMMIT")
+    work=$(mktemp -d "$build_dir/sdk-check.XXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+    mkdir -- "$work/bin"
+    git --git-dir="$compiler_git" show "$pin:$reader/sdk_stamp.rs" > "$work/sdk_stamp.rs"
+    git --git-dir="$compiler_git" show "$pin:$reader/bin/hgl_sdk_stamp.rs" > "$work/bin/hgl_sdk_stamp.rs"
+    rustc --edition=2021 "$work/bin/hgl_sdk_stamp.rs" -o "$work/check"
+
+    if [[ ! -L $sdk && ! -L $deps && -f $sdk/hgl-sdk.txt && -x $deps/bin/cmake ]] &&
+        "$work/check" "$sdk/hgl-sdk.txt" "$tag" "$commit" "${HGL_HGRAPH_BUILD_TYPE:-Release}" \
+            "$deps" "${HGL_HGRAPH_INSTALL_RPATH:-}" >/dev/null 2>&1; then
+        return 0
+    fi
+    say "discarding incomplete or incompatible cached SDK and dependencies in $build_dir"
+    rm -rf -- "$sdk" "$deps"
+)
+
 main() {
+    if [[ ${1:-} == --prepare-sdk ]]; then
+        if [[ $# -ne 3 || $2 != /* || $2 == / ]]; then
+            say "usage: $0 --prepare-sdk ABSOLUTE_BUILD_DIR COMPILER_GIT"
+            exit 2
+        fi
+        prepare_sdk "$2" "$3"
+        return
+    fi
     [[ $# -le 1 ]] || {
         echo "usage: $0 [DEST]" >&2
         exit 1

@@ -82,14 +82,39 @@ export HGL_HGRAPH_SOURCE
 rm -rf -- "$HGL_HGRAPH_SOURCE"
 git clone --quiet "$HGL_AI_GIT_HGRAPH" "$HGL_HGRAPH_SOURCE"
 git -C "$HGL_HGRAPH_SOURCE" tag "$(git --git-dir="$HGL_AI_GIT_COMPILER" show HEAD:HGRAPH_TAG)"
+# The SDK stamp records the absolute dependency prefix from provisioning.
+# A warm slot mounted at another path needs a new SDK and dependency prefix.
+export HGL_HGRAPH_INSTALL_RPATH='$ORIGIN/../../deps/lib'
+tools/build_test_compiler.sh --prepare-sdk "$HGL_AI_BUILD_DIR" "$HGL_AI_GIT_COMPILER"
 # The script prints one line, HGL_TEST_CLI=<path>; its progress goes to stderr.
 # Keep hgl where refresh_doc_fixture.py expects it: <checkout>/target/debug/hgl.
 line=$(CARGO_TARGET_DIR="$dest/target" HGL_HGRAPH_SDK="$sdk" HGL_HGRAPH_DEPS="$deps" \
-  HGL_HGRAPH_INSTALL_RPATH='$ORIGIN/../../deps/lib' tools/build_test_compiler.sh "$dest")
+  tools/build_test_compiler.sh "$dest")
 [ "$line" = "HGL_TEST_CLI=$dest/target/debug/hgl" ] || {
   echo "compiler: tools/build_test_compiler.sh printed another HGL_TEST_CLI path: $line" >&2; exit 1
 }
 [ -x "$deps/bin/cmake" ] || { echo "compiler: no cmake in $deps" >&2; exit 1; }
+# Exercise warm-slot decisions with the installed stamp in an isolated prefix.
+(
+  trial=$(mktemp -d "$HGL_AI_BUILD_DIR/sdk-trial.XXXXXX")
+  trap 'rm -rf -- "$trial"' EXIT
+  mkdir -p -- "$trial/sdk" "$trial/deps/bin"
+  touch -- "$trial/deps/bin/cmake"
+  chmod +x -- "$trial/deps/bin/cmake"
+  stamp="$trial/sdk/hgl-sdk.txt"
+  sed '/^dependencies=/d' "$sdk/hgl-sdk.txt" > "$stamp"
+  printf 'dependencies=%s\n' "$trial/deps" >> "$stamp"
+  tools/build_test_compiler.sh --prepare-sdk "$trial" "$HGL_AI_GIT_COMPILER"
+  [ -f "$stamp" ] && [ -x "$trial/deps/bin/cmake" ] || {
+    echo "compiler: SDK preflight did not keep the matching prefixes" >&2; exit 1
+  }
+  sed '/^dependencies=/d' "$sdk/hgl-sdk.txt" > "$stamp"
+  printf 'dependencies=%s\n' "$deps" >> "$stamp"
+  tools/build_test_compiler.sh --prepare-sdk "$trial" "$HGL_AI_GIT_COMPILER"
+  [ ! -e "$trial/sdk" ] && [ ! -e "$trial/deps" ] || {
+    echo "compiler: SDK preflight did not clear the mismatched prefixes" >&2; exit 1
+  }
+)
 # What the step documentation-fixture of tests.toml runs, with its files of the source.
 rm -rf -- "$pack"
 mkdir -p -- "$pack/documentation/tools" "$pack/documentation/src/test/testData"
