@@ -396,6 +396,9 @@ An unclosed function body stops before a following declaration instead of consum
 it as a statement, preserving test-local and file ownership. When recognizing the
 next declaration’s prefix, recovery skips comments between tokens as the declaration grammar does.
 Contextual names are remapped only where the grammar consumes their spelling.
+A switch label can end a statement in the current arm on the same line.
+The return rule checks for a complete label before reading an optional value.
+Nested blocks use the ordinary statement boundary.
 Generic-call look-ahead preserves an application-shaped tree for editor use;
 semantic disambiguation belongs to the compiler.
 Look-ahead counts a nested `<` when it touches a name that can take generic

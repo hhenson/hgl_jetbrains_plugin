@@ -59,19 +59,23 @@ prepare_sdk() (
         return 0
     fi
 
-    local tag commit work reader=crates/hgl_build_tool/src
+    local tag commit work reader=crates/hgl_build_tool
     tag=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_TAG")
     commit=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_COMMIT")
     work=$(mktemp -d "$build_dir/sdk-check.XXXXXX")
     trap 'rm -rf -- "$work"' EXIT
-    mkdir -- "$work/bin"
-    git --git-dir="$compiler_git" show "$pin:$reader/sdk_stamp.rs" > "$work/sdk_stamp.rs"
-    git --git-dir="$compiler_git" show "$pin:$reader/bin/hgl_sdk_stamp.rs" > "$work/bin/hgl_sdk_stamp.rs"
-    rustc --edition=2021 "$work/bin/hgl_sdk_stamp.rs" -o "$work/check"
+    git --git-dir="$compiler_git" archive "$pin" HGRAPH_TAG HGRAPH_COMMIT runtime/hgraph \
+        "$reader/check-sdk-stamp" "$reader/src/sdk_stamp.rs" "$reader/src/bin/hgl_sdk_stamp.rs" |
+        tar -xf - -C "$work"
 
-    if [[ ! -L $sdk && ! -L $deps && -f $sdk/hgl-sdk.txt && -x $deps/bin/cmake ]] &&
-        "$work/check" "$sdk/hgl-sdk.txt" "$tag" "$commit" "${HGL_HGRAPH_BUILD_TYPE:-Release}" \
-            "$deps" "${HGL_HGRAPH_INSTALL_RPATH:-}" >/dev/null 2>&1; then
+    # Configure the actual runtime to check its CMake packages and imported libraries.
+    if [[ ! -L $sdk && ! -L $deps && -f $sdk/hgl-sdk.txt &&
+          -x $deps/bin/cmake && -x $deps/bin/ninja ]] &&
+        sh "$work/$reader/check-sdk-stamp" "$sdk/hgl-sdk.txt" "$tag" "$commit" \
+            "${HGL_HGRAPH_BUILD_TYPE:-Release}" "$deps" "${HGL_HGRAPH_INSTALL_RPATH:-}" >/dev/null 2>&1 &&
+        "$deps/bin/cmake" -S "$work/runtime/hgraph" -B "$work/runtime-build" -G Ninja \
+            "-DCMAKE_MAKE_PROGRAM=$deps/bin/ninja" "-DCMAKE_BUILD_TYPE=${HGL_HGRAPH_BUILD_TYPE:-Release}" \
+            "-DHGL_HGRAPH_SDK=$sdk" "-DHGL_HGRAPH_DEPS=$deps" -DBUILD_TESTING=OFF >/dev/null 2>&1; then
         return 0
     fi
     say "discarding incomplete or incompatible cached SDK and dependencies in $build_dir"

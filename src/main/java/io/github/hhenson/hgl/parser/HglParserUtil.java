@@ -442,8 +442,31 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         return withLayout(b, level, parser, true);
     }
 
+    private static final Key<Boolean> SWITCH_ARM = Key.create("hgl.switch.arm");
+
     public static boolean inBlock(PsiBuilder b, int level, Parser parser) {
-        return scope(b, level, (builder, l) -> withLayout(builder, l, parser, false));
+        return withSwitchArm(b, level, (builder, l) -> scope(builder, l,
+                (block, depth) -> withLayout(block, depth, parser, false)), false);
+    }
+
+    public static boolean inSwitchArm(PsiBuilder b, int level, Parser parser) {
+        return withSwitchArm(b, level, parser, true);
+    }
+
+    private static boolean withSwitchArm(PsiBuilder b, int level, Parser parser, boolean inArm) {
+        Boolean previous = b.getUserData(SWITCH_ARM);
+        b.putUserData(SWITCH_ARM, inArm);
+        try {
+            return parser.parse(b, level);
+        } finally {
+            b.putUserData(SWITCH_ARM, previous);
+        }
+    }
+
+    public static boolean switchLabelAhead(PsiBuilder b, int level, Parser label) {
+        return Boolean.TRUE.equals(b.getUserData(SWITCH_ARM)) &&
+                (isIdentifierWithText(b, HglTypes.CASE_KW) || isIdentifierWithText(b, HglTypes.DEFAULT_KW)) &&
+                probe(b, level, label);
     }
 
     private static boolean withLayout(PsiBuilder b, int level, Parser parser, boolean grouped) {
