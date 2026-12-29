@@ -36,6 +36,8 @@ patterns = { error = ['^> Task .+ FAILED$', '^.+ > .+ FAILED$', '^e: .+$', '^[[:
 [[step]]
 name = "compiler-integration"
 on = ["workflow-dispatch"]
+# LLDB opens /dev/ptmx for the debugged program's standard streams.
+terminal = true
 run = """
 tar -xf artifacts/compiler/compiler.tar.gz &&
 tar -xf artifacts/gradle-build/gradle.tar.gz &&

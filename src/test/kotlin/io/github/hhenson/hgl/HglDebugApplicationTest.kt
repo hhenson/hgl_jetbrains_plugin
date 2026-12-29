@@ -28,23 +28,8 @@ class HglDebugApplicationTest : HglEditorFixture() {
     fun testDebugApplicationStopsOnHglAndPublishesBothTicks() {
         // LLDB resolves native frames on the other engine threads at a breakpoint.
         VfsRootAccess.allowRootAccess(testRootDisposable, "/usr/include")
-        val source = """
-            module demo.source
-            fn ticks() -> i64 {
-                yield 1s: 1
-                yield 1s: 2
-            }
-            fn watch(value: i64) -> i64 {
-                when {
-                    return value
-                }
-            }
-            export fn stream() -> i64 => watch(ticks())
-        """.trimIndent()
-        val line = source.lines().indexOfFirst { "return value" in it }
         val dir = Files.createDirectory(Path.of(project.basePath!!, "debug sources"))
-        Files.writeString(dir.resolve("nodes.hgl"), source)
-        Files.writeString(dir.resolve("entry.hgl"), "application demo.backtest\nuse demo.source::{stream}\neval stream()\n")
+        val line = writeDebugApplication(dir)
         val root = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(dir)!!
         PsiTestUtil.addContentRoot(module, root)
         val nodes = root.findChild("nodes.hgl")!!
@@ -95,4 +80,25 @@ class HglDebugApplicationTest : HglEditorFixture() {
             settings.loadState(before)
         }
     }
+}
+
+/** Return the zero-based breakpoint line in nodes.hgl. */
+internal fun writeDebugApplication(dir: Path): Int {
+    val source = """
+        module demo.source
+        fn ticks() -> i64 {
+            yield 1s: 1
+            yield 1s: 2
+        }
+        fn watch(value: i64) -> i64 {
+            when {
+                return value
+            }
+        }
+        export fn stream() -> i64 => watch(ticks())
+    """.trimIndent()
+    val line = source.lines().indexOfFirst { "return value" in it }
+    Files.writeString(dir.resolve("nodes.hgl"), source)
+    Files.writeString(dir.resolve("entry.hgl"), "application demo.backtest\nuse demo.source::{stream}\neval stream()\n")
+    return line
 }
