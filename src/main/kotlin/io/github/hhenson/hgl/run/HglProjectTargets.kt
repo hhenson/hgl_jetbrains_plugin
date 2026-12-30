@@ -31,6 +31,7 @@ import io.github.hhenson.hgl.HglFileType
 import io.github.hhenson.hgl.project.HglBuildFile
 import io.github.hhenson.hgl.reference.HglModuleIndex
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -68,6 +69,11 @@ internal class HglProjectTargets(private val project: Project, private val corou
 
     @get:TestOnly
     val isCurrent get() = catalogVersion == changes.value
+
+    @get:TestOnly
+    @set:TestOnly
+    @Volatile
+    var refreshGate: Deferred<Unit>? = null
 
     /** Discovery cycles that could not read the build settings. */
     @get:TestOnly
@@ -112,7 +118,8 @@ internal class HglProjectTargets(private val project: Project, private val corou
             var caseRoots = emptyList<Path>()
             var installed = false
             changes.collect { revision ->
-                delay(150)
+                val gate = refreshGate
+                if (gate == null) delay(150) else gate.await()
                 // A project closed in the meantime has no run configurations to keep.
                 if (project.isDisposed) return@collect
                 val (full, paths) = synchronized(edited) {
