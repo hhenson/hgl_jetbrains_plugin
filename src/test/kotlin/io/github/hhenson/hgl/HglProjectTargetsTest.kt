@@ -137,7 +137,7 @@ class HglProjectTargetsTest : HglEditorFixture() {
             known(added)
             release()
             PlatformTestUtil.waitWithEventsDispatching("Targets were not refreshed", { targets.isCurrent }, 10)
-            // Reproduce the old stale assertion with refresh forced to finish first.
+            // The original stale assertion must throw once the edited revision is current.
             assertThrows(AssertionError::class.java) { assertFalse(targets.isCurrent) }
             assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
         }
