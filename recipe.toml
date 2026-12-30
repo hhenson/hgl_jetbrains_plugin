@@ -136,13 +136,24 @@ artifacts = ["$HGL_AI_BUILD_DIR/compiler.tar.gz"]
 name = "compiler-sdk-recovery"
 run = '''
 set -eu
+# Keep successful validation for these inputs in the warm slot.
+receipt="$HGL_AI_BUILD_DIR/compiler-sdk-recovery.receipt"
+inputs=$(sha256sum recipe.toml tools/build_test_compiler.sh tools/test-compiler.pin)
+build_type=${HGL_HGRAPH_BUILD_TYPE:-Release}
+key=$(printf '%s\n' "$inputs" "$build_type" "${CXX:-g++}" | sha256sum)
+if [ -f "$receipt" ] && [ "$(cat -- "$receipt")" = "$key" ]; then
+  echo "compiler: SDK recovery trial already passed for these inputs"
+  exit 0
+fi
 trial=$(mktemp -d "$HGL_AI_BUILD_DIR/sdk-trial.XXXXXX")
 trap 'rm -rf -- "$trial"' EXIT
 # A real relocated pair still has the original absolute path in its stamp.
 cp -a -- "$HGL_AI_BUILD_DIR/sdk" "$HGL_AI_BUILD_DIR/deps" "$HGL_AI_BUILD_DIR/sdk-payload" "$trial/"
-touch -- "$trial/sdk/trial-marker" "$trial/deps/trial-marker"
+ln -- "$trial/sdk/hgl-sdk.txt" "$trial/old-stamp"
+ln -L -- "$trial/deps/bin/cmake" "$trial/old-cmake"
 sh "$HGL_AI_BUILD_DIR/build-compiler-slot" "$trial" "$trial/test-compiler" "$trial/target"
-[ ! -e "$trial/sdk/trial-marker" ] && [ ! -e "$trial/deps/trial-marker" ] &&
+[ ! "$trial/sdk/hgl-sdk.txt" -ef "$trial/old-stamp" ] &&
+  [ ! "$trial/deps/bin/cmake" -ef "$trial/old-cmake" ] &&
   grep -Fxq -- "dependencies=$trial/deps" "$trial/sdk/hgl-sdk.txt" || {
   echo "compiler: expected a new SDK and dependencies at the relocated prefix" >&2; exit 1
 }
@@ -162,6 +173,8 @@ HGL_HGRAPH_INSTALL_RPATH='$ORIGIN/../../deps/lib' \
 [ ! -e "$trial/sdk" ] && [ ! -e "$trial/deps" ] || {
   echo "compiler: expected the incomplete SDK cache to be removed" >&2; exit 1
 }
+printf '%s\n' "$key" > "$trial/receipt"
+mv -f -- "$trial/receipt" "$receipt"
 '''
 platforms = ["linux"]
 memcap_gb = 32

@@ -75,7 +75,7 @@ prepare_sdk() (
         return 0
     fi
 
-    if [[ ! -L $sdk && ! -L $deps && -f $sdk/hgl-sdk.txt && -f $manifest &&
+    if [[ ! -L $sdk && ! -L $deps && -f $sdk/hgl-sdk.txt &&
           -x $deps/bin/cmake && -x $deps/bin/ninja ]]; then
         local tag commit work status=0 reader=crates/hgl_build_tool
         tag=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_TAG")
@@ -92,8 +92,22 @@ prepare_sdk() (
         sh "$work/$reader/check-sdk-stamp" "$sdk/hgl-sdk.txt" "$tag" "$commit" \
             "${HGL_HGRAPH_BUILD_TYPE:-Release}" "$deps" "${HGL_HGRAPH_INSTALL_RPATH:-}" 2>"$work/stamp-error" || status=$?
         if [[ $status -eq 0 ]]; then
-            sdk_manifest "$build_dir" > "$work/payload"
-            cmp -s -- "$manifest" "$work/payload" || status=$?
+            if [[ -f $manifest ]]; then
+                sdk_manifest "$build_dir" > "$work/payload"
+                cmp -s -- "$manifest" "$work/payload" || status=$?
+            else
+                # Enroll a legacy pair only after checking it against the pinned runtime.
+                git --git-dir="$compiler_git" archive "$pin" HGRAPH_TAG HGRAPH_COMMIT runtime/hgraph |
+                    tar -xf - -C "$work"
+                if "$deps/bin/cmake" -S "$work/runtime/hgraph" -B "$work/runtime-build" -G Ninja \
+                    "-DCMAKE_MAKE_PROGRAM=$deps/bin/ninja" "-DCMAKE_BUILD_TYPE=${HGL_HGRAPH_BUILD_TYPE:-Release}" \
+                    "-DHGL_HGRAPH_SDK=$sdk" "-DHGL_HGRAPH_DEPS=$deps" -DBUILD_TESTING=OFF >"$work/runtime-log" 2>&1 &&
+                    "$deps/bin/cmake" --build "$work/runtime-build" --target hglrt \
+                        --parallel "${HGL_BUILD_JOBS:-4}" >>"$work/runtime-log" 2>&1; then
+                    return 0
+                fi
+                status=1
+            fi
             [[ $status -ne 0 ]] || return 0
         fi
         if [[ $status -ne 1 ]]; then
