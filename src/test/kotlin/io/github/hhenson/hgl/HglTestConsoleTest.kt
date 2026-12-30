@@ -15,7 +15,6 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.vfs.LocalFileSystem
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.search.GlobalSearchScope
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
@@ -33,7 +32,7 @@ class HglTestConsoleTest : HglEditorFixture() {
 
     private fun results(
         chunks: List<String>, code: Int, stderr: String = "", stderrChunk: Int = Int.MAX_VALUE,
-        configuration: RunConfiguration? = null, check: (List<SMTestProxy>) -> Unit) {
+        configuration: RunConfiguration? = null, expectedExit: Int = code, check: (List<SMTestProxy>) -> Unit) {
         val config = configuration ?: run {
             myFixture.configureByText("suite.hgl", "module suite\ntest <caret>selected { assert true }")
             runConfigurationAt(myFixture.file.findElementAt(myFixture.caretOffset)!!)
@@ -52,7 +51,7 @@ class HglTestConsoleTest : HglEditorFixture() {
             process.finish(code)
             val root = console.resultsViewer.testsRootNode
             dispatchUntil { exitCode.get() != null && root.isFinal }
-            assertEquals(code, exitCode.get())
+            assertEquals(expectedExit, exitCode.get())
             check(root.children)
         } finally {
             Disposer.dispose(console)
@@ -70,41 +69,21 @@ class HglTestConsoleTest : HglEditorFixture() {
 
     /** The gate's half of HglCompilerRunTest.testRunConsoleExecutesOnlyTheSelectedCase, which runs the real compiler. */
     fun testGutterRunSelectsOneCaseAndShowsItsResult() {
-        val source = """
-            module checkout.suite part checks
-            test ordinary { assert true }
-            integration_test live { assert true }
-            test broken { assert false }
-        """.trimIndent()
-        val root = File(project.basePath!!, "scripted case with spaces").apply { mkdirs() }
-        val checks = root.resolve("checks.hgl").apply { writeText(source) }
         // Stands for the compiler: the selector it is given decides what it prints and its exit code.
         val script = mapOf(
             "checkout.suite::ordinary" to ("passed   executable  checkout.suite::ordinary\n" to 0),
             "checkout.suite::live" to ("passed   executable  checkout.suite::live\n" to 0),
             "checkout.suite::broken" to ("FAILED   executable  checkout.suite::broken\n    assertion failed\n" to 1),
         )
-        val settings = project.service<HglTestSettings>()
-        val before = settings.state
-        try {
-            settings.loadState(HglTestSettings.Options("hgl", root.path))
-            val file = VfsUtil.findFileByIoFile(checks, true)!!
-            myFixture.configureFromExistingVirtualFile(file)
-            for (case in listOf("ordinary", "live", "broken")) {
-                val configuration = runConfigurationAt(highlightedLeaf("$case {"))
-                val arguments = configuration.commandLine().parametersList.list
-                assertEquals(listOf("test", "--test", "checkout.suite::$case", "--target", "hgraph",
-                    "--test-path", file.path, "--", root.path), arguments)
-                val (output, code) = script.getValue(arguments[arguments.indexOf("--test") + 1])
-                results(listOf(output), code, configuration = configuration) { cases ->
-                    val result = cases.single()
-                    assertEquals("checkout.suite::$case", result.name)
-                    assertEquals(case != "broken", result.isPassed)
-                    assertEquals(case == "broken", result.isDefect)
-                }
+        forEachSelectedCase("scripted case with spaces", "hgl") { case, configuration ->
+            val arguments = configuration.commandLine().parametersList.list
+            val file = myFixture.file.virtualFile
+            assertEquals(listOf("test", "--test", case.selector, "--target", "hgraph",
+                "--test-path", file.path, "--", file.parent.path), arguments)
+            val (output, code) = script.getValue(arguments[arguments.indexOf("--test") + 1])
+            results(listOf(output), code, configuration = configuration, expectedExit = case.exitCode) {
+                assertSelectedCase(case, it)
             }
-        } finally {
-            settings.loadState(before)
         }
     }
 

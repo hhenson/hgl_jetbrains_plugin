@@ -4,8 +4,11 @@ import com.intellij.codeInsight.CodeInsightSettings
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.RunConfigurationProducer
+import com.intellij.execution.testframework.sm.runner.SMTestProxy
+import com.intellij.openapi.components.service
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiElement
 import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.PlatformTestUtil
@@ -13,6 +16,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.run.HglRunConfiguration
 import io.github.hhenson.hgl.run.HglRunProducer
+import io.github.hhenson.hgl.run.HglTestSettings
 import java.io.File
 import javax.swing.JTextField
 
@@ -67,6 +71,42 @@ abstract class HglEditorFixture : BasePlatformTestCase() {
             "No run configuration at $location, producers=${producers.map { it.javaClass.simpleName }}"
         }
         return matches.single().configuration as HglRunConfiguration
+    }
+
+    /** A case of one module part, and how a run that selects it ends. */
+    protected data class SelectedCase(val name: String, val passed: Boolean, val exitCode: Int) {
+        val selector get() = "checkout.suite::$name"
+    }
+
+    /** Writes the module part to [folder] and gives [run] the gutter configuration of each of its cases. */
+    protected fun forEachSelectedCase(folder: String, compiler: String, run: (SelectedCase, HglRunConfiguration) -> Unit) {
+        val root = File(project.basePath!!, folder).apply { mkdirs() }
+        val checks = root.resolve("checks.hgl")
+        checks.writeText("""
+            module checkout.suite part checks
+            test ordinary { assert true }
+            integration_test live { assert true }
+            test broken { assert false }
+        """.trimIndent())
+        val settings = project.service<HglTestSettings>()
+        val before = settings.state
+        try {
+            settings.loadState(HglTestSettings.Options(compiler, root.path))
+            myFixture.configureFromExistingVirtualFile(VfsUtil.findFileByIoFile(checks, true)!!)
+            for (case in listOf(SelectedCase("ordinary", true, 0), SelectedCase("live", true, 0), SelectedCase("broken", false, 1))) {
+                run(case, runConfigurationAt(highlightedLeaf("${case.name} {")))
+            }
+        } finally {
+            settings.loadState(before)
+        }
+    }
+
+    /** The results tree holds [case] alone, with its outcome. */
+    protected fun assertSelectedCase(case: SelectedCase, results: List<SMTestProxy>) {
+        val result = results.single()
+        assertEquals(case.selector, result.name)
+        assertEquals(case.passed, result.isPassed)
+        assertEquals(!case.passed, result.isDefect)
     }
 
     /** Types into the configuration's editor, [selector] first and then [extraRoot], and applies it. */
