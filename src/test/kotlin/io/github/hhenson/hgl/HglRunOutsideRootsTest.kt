@@ -12,7 +12,6 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
-import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.LightProjectDescriptor
 import io.github.hhenson.hgl.project.HglBuild
 import io.github.hhenson.hgl.project.HglBuildFile
@@ -45,13 +44,6 @@ class HglRunOutsideRootsTest : HglEditorFixture() {
     private fun leaf(file: VirtualFile, marker: String): PsiElement {
         myFixture.configureFromExistingVirtualFile(file)
         return highlightedLeaf(marker)
-    }
-
-    private fun highlightedLeaf(marker: String): PsiElement {
-        IndexingTestUtil.waitUntilIndexesAreReady(project)
-        myFixture.doHighlighting()
-        val psi = myFixture.file
-        return psi.findElementAt(psi.text.indexOf(marker))!!
     }
 
     private fun restored(configuration: HglRunConfiguration): HglRunConfiguration {
