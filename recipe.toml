@@ -175,6 +175,9 @@ fi
   echo "compiler: expected the legacy prefixes to survive a probe setup error" >&2; exit 1
 }
 mv -- "$trial/recorded-payload" "$trial/sdk-payload"
+# Save the payload under the same prefix for the separate legacy damage check.
+mkdir -- "$trial/recorded"
+cp -al -- "$trial/sdk" "$trial/deps" "$trial/recorded/"
 header="$trial/sdk/include/hgraph/runtime/executor.h"
 [ -f "$header" ]
 rm -- "$header"
@@ -182,6 +185,16 @@ HGL_HGRAPH_INSTALL_RPATH='$ORIGIN/../../deps/lib' \
   tools/build_test_compiler.sh --prepare-sdk "$trial" "$HGL_AI_GIT_COMPILER"
 [ ! -e "$trial/sdk" ] && [ ! -e "$trial/deps" ] || {
   echo "compiler: expected the incomplete SDK cache to be removed" >&2; exit 1
+}
+mv -- "$trial/recorded/sdk" "$trial/recorded/deps" "$trial/"
+library=$(sed -n 's|^.*_cmake_import_check_files_for_hgraph::runtime "\${_IMPORT_PREFIX}/\([^"]*\)".*$|\1|p' \
+  "$trial"/sdk/lib/cmake/hgraph/*-*.cmake)
+[ -f "$trial/sdk/$library" ]
+rm -- "$trial/sdk/$library"
+HGL_HGRAPH_INSTALL_RPATH='$ORIGIN/../../deps/lib' \
+  tools/build_test_compiler.sh --prepare-sdk "$trial" "$HGL_AI_GIT_COMPILER"
+[ ! -e "$trial/sdk" ] && [ ! -e "$trial/deps" ] || {
+  echo "compiler: expected the legacy cache with a missing imported library to be removed" >&2; exit 1
 }
 printf '%s\n' "$key" > "$trial/receipt"
 mv -f -- "$trial/receipt" "$receipt"

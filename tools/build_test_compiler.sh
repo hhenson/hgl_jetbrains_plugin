@@ -68,6 +68,34 @@ record_sdk() (
     mv -f -- "$work" "$build_dir/sdk-payload"
 )
 
+# CMake's generated package exports identify the actual missing imported file.
+missing_sdk_import() {
+    local sdk deps path
+    sdk=$(cd -- "$1" && pwd -P) || return 1
+    deps=$(cd -- "$2" && pwd -P) || return 1
+    while IFS= read -r path; do
+        case $path in
+            "$sdk"/lib/*|"$deps"/lib/*)
+                if [[ -x ${path%/*} && ! -e $path ]]; then
+                    return 0
+                fi ;;
+        esac
+    done < <(awk '
+        /The imported target .* references the file$/ { reading = 1; path = ""; next }
+        reading && /^[[:space:]]*".*"[[:space:]]*$/ {
+            path = $0
+            sub(/^[[:space:]]*"/, "", path)
+            sub(/"[[:space:]]*$/, "", path)
+            next
+        }
+        reading && /^[[:space:]]*but this file does not exist\./ {
+            if (path != "") print path
+            reading = 0
+        }
+    ' "$3")
+    return 1
+}
+
 prepare_sdk() (
     local build_dir=$1 compiler_git=$2
     local sdk=$build_dir/sdk deps=$build_dir/deps manifest=$build_dir/sdk-payload
@@ -111,12 +139,16 @@ prepare_sdk() (
                     "-DCMAKE_MAKE_PROGRAM=$deps/bin/ninja" "-DCMAKE_BUILD_TYPE=${HGL_HGRAPH_BUILD_TYPE:-Release}" \
                     "-DHGL_HGRAPH_SDK=$sdk" "-DHGL_HGRAPH_DEPS=$deps" -DBUILD_TESTING=OFF >"$work/runtime-log" 2>&1 &&
                     "$deps/bin/cmake" --build "$work/runtime-build" --target hglrt \
-                        --parallel "${HGL_BUILD_JOBS:-4}" >>"$work/runtime-log" 2>&1; then
+                        --parallel "$jobs" >>"$work/runtime-log" 2>&1; then
                     return 0
                 fi
-                cat -- "$work/runtime-log" >&2
-                say "could not validate the legacy SDK in $build_dir; cached prefixes were kept"
-                exit 2
+                if missing_sdk_import "$sdk" "$deps" "$work/runtime-log"; then
+                    status=1
+                else
+                    cat -- "$work/runtime-log" >&2
+                    say "could not validate the legacy SDK in $build_dir; cached prefixes were kept"
+                    exit 2
+                fi
             fi
             [[ $status -ne 0 ]] || return 0
         fi
