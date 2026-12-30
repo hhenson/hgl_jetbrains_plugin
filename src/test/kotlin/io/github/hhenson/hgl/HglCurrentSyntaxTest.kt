@@ -1656,12 +1656,14 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         }
     }
 
-    fun testDispatchAndMeshBeforeCommentBreakRemainStatements() {
-        for (name in listOf("dispatch", "mesh")) {
-            val file = accepted("module demo\nfn f($name: i64) {\n$name /* line\nbreak */ next()\n}")
-            val block = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single().block!!
-            assertEquals(listOf(name, "next()"), PsiTreeUtil.getChildrenOfTypeAsList(block, HglExpressionStmt::class.java).map { it.text })
-            assertEmpty(PsiTreeUtil.findChildrenOfType(file, HglOperatorDecl::class.java))
+    fun testContextualDeclarationWordsBeforeLogicalBreakRemainStatements() {
+        for (name in listOf("dispatch", "mesh", "feed", "subscribe", "channel", "publish")) {
+            for (gap in listOf("\n", " /* line\nbreak */ ")) {
+                val file = accepted("module demo\nfn f($name: i64) {\n$name${gap}next()\n}")
+                val block = PsiTreeUtil.findChildrenOfType(file, HglFunctionDecl::class.java).single().block!!
+                assertEquals(listOf(name, "next()"),
+                    PsiTreeUtil.getChildrenOfTypeAsList(block, HglExpressionStmt::class.java).map { it.text })
+            }
         }
     }
 
@@ -1715,13 +1717,32 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         accepted("module demo\nfn f() { if flags[$call] {} }")
     }
 
-    fun testGenericLookaheadDistinguishesMemberAsFromCast() {
-        for (gap in listOf("\n", " /* line\nbreak */ ")) {
-            val file = accepted("module demo\nfn compare(x: i64, y: i64, z: i64, row: Row) {\n" +
-                "let a = x<row.as${gap}z>(y)\nlet b = check<row as${gap}Share>(y)\n}")
-            assertEquals(listOf("x<row.as", "z>(y)"), PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java).map { it.text })
-            val call = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).single()
-            assertEquals("row as${gap}Share", PsiTreeUtil.findChildrenOfType(call, HglTypeTestExpr::class.java).single().text)
+    fun testGenericLookaheadDistinguishesMembersFromTypeOperators() {
+        for (word in listOf("as", "is")) {
+            for (gap in listOf("\n", " /* line\nbreak */ ")) {
+                val file = accepted("module demo\nfn compare(x: i64, y: i64, z: i64, row: Row) {\n" +
+                    "let a = x<row.$word${gap}z>(y)\nlet b = check<row $word${gap}Share>(y)\n}")
+                val comparisons = PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java)
+                assertEquals(listOf("x<row.$word", "z>(y)"), comparisons.map { it.text })
+                val call = PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).single()
+                assertEquals("row $word${gap}Share",
+                    PsiTreeUtil.findChildrenOfType(call, HglTypeTestExpr::class.java).single().text)
+            }
+        }
+    }
+
+    fun testFunctionArrowBodyHonorsLogicalBreaks() {
+        val header = "fn f() -> i64"
+        for (gap in listOf(" ", "\n", " /* line\nbreak */ ")) {
+            val declaration = "$header$gap=> 1"
+            val file = accepted("module demo\n$declaration")
+            assertEquals(declaration, PsiTreeUtil.getChildOfType(file, HglFunctionDecl::class.java)?.text)
+        }
+        for (gap in listOf("\n\n", " /* line\nbreak */\n", " /* one\nbreak */ /* another\nbreak */ ")) {
+            val file = createPsiFile("detached_arrow.hgl", "module demo\n$header$gap=> 1\nfn next() {}")
+            val functions = PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java)
+            assertEquals(listOf(header, "fn next() {}"), functions.map { it.text.trimEnd() })
+            assertTrue(layoutErrors(file).isNotEmpty())
         }
     }
 

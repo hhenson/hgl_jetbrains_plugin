@@ -296,7 +296,7 @@ private operator_body ::= OPERATOR_KW ident generic_parameters? configuration_pa
 private dispatch_decl ::= <<kwBeforeIdent "DISPATCH_KW">> ident generic_parameters? configuration_parameters? function_signature opt_requires default_body? {pin=1}
 private mesh_decl ::= <<kwBeforeIdent "MESH_KW">> ident generic_parameters? configuration_parameters? key_signature opt_requires default_body? {pin=1}
 // LEX-5: a detached block can start the next statement of a named test.
-private default_body ::= continuation_gap (fat_arrow_body | block)
+private default_body ::= fat_arrow_body | body_gap block
 operator_properties ::= nls <<typeKw "PROPERTIES_KW">> LT nls <<list_of grouped_type>> nls GT nls
                         LBRACE nls <<list_of operator_property>> nls RBRACE {pin=2}
 operator_property ::= ident (EQ grouped_expr)?
@@ -392,7 +392,7 @@ private pack_exclusions ::= nls <<kw "WITHOUT_KW">> nls simple_name (comma_sep s
 pack_cardinality ::= <<adjacent>> LBRACE nls INT_LITERAL nls (COLON nls (INT_LITERAL | STAR) nls)? RBRACE {pin=2}
 
 private arrow_op ::= nls ARROW nls
-private fat_arrow_op ::= nls FAT_ARROW nls
+private fat_arrow_op ::= continuation_gap FAT_ARROW nls
 
 private opt_requires ::= (continuation_gap requires_clause)?
 // LEX-5: a guard attaches, and its condition follows `expect`, across one logical break.
