@@ -95,8 +95,16 @@ prepare_sdk() (
             if [[ -f $manifest ]]; then
                 sdk_manifest "$build_dir" > "$work/payload"
                 cmp -s -- "$manifest" "$work/payload" || status=$?
+            elif [[ ! -f $sdk/include/hgraph/runtime/executor.h || ! -d $sdk/lib/cmake/hgraph ||
+                    ! -d $deps/lib/cmake/fmt || ! -d $deps/lib/cmake/spdlog || ! -d $deps/lib/cmake/simdjson ]]; then
+                status=1
             else
                 # Enroll a legacy pair only after checking it against the pinned runtime.
+                local jobs=${HGL_BUILD_JOBS:-4}
+                if [[ ! $jobs =~ ^[1-9][0-9]*$ ]]; then
+                    say "HGL_BUILD_JOBS must be a positive integer to validate the cached SDK"
+                    exit 2
+                fi
                 git --git-dir="$compiler_git" archive "$pin" HGRAPH_TAG HGRAPH_COMMIT runtime/hgraph |
                     tar -xf - -C "$work"
                 if "$deps/bin/cmake" -S "$work/runtime/hgraph" -B "$work/runtime-build" -G Ninja \
@@ -106,7 +114,9 @@ prepare_sdk() (
                         --parallel "${HGL_BUILD_JOBS:-4}" >>"$work/runtime-log" 2>&1; then
                     return 0
                 fi
-                status=1
+                cat -- "$work/runtime-log" >&2
+                say "could not validate the legacy SDK in $build_dir; cached prefixes were kept"
+                exit 2
             fi
             [[ $status -ne 0 ]] || return 0
         fi

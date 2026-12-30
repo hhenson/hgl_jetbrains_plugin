@@ -165,6 +165,16 @@ sh "$HGL_AI_BUILD_DIR/build-compiler-slot" "$trial" "$trial/test-compiler" "$tri
   [ "$(stat -c %i -- "$trial/deps")" = "$deps_inode" ] || {
   echo "compiler: expected the valid replacement prefixes to be reused" >&2; exit 1
 }
+mv -- "$trial/sdk-payload" "$trial/recorded-payload"
+if HGL_BUILD_JOBS=invalid HGL_HGRAPH_INSTALL_RPATH='$ORIGIN/../../deps/lib' \
+    tools/build_test_compiler.sh --prepare-sdk "$trial" "$HGL_AI_GIT_COMPILER"; then
+  echo "compiler: expected invalid probe settings to fail validation" >&2; exit 1
+fi
+[ "$trial/sdk/hgl-sdk.txt" -ef "$trial/replacement-stamp" ] &&
+  [ "$(stat -c %i -- "$trial/deps")" = "$deps_inode" ] || {
+  echo "compiler: expected the legacy prefixes to survive a probe setup error" >&2; exit 1
+}
+mv -- "$trial/recorded-payload" "$trial/sdk-payload"
 header="$trial/sdk/include/hgraph/runtime/executor.h"
 [ -f "$header" ]
 rm -- "$header"
