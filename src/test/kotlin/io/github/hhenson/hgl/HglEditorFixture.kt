@@ -7,6 +7,8 @@ import com.intellij.execution.actions.RunConfigurationProducer
 import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiElement
+import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.util.ui.UIUtil
 import io.github.hhenson.hgl.run.HglRunConfiguration
@@ -32,6 +34,26 @@ abstract class HglEditorFixture : BasePlatformTestCase() {
                 return count >= 0 && present && holiday
             }
         """.trimIndent()
+    }
+
+    /** The leaf at [marker] in the open file, once the indexes are ready and highlighting has finished. */
+    protected fun highlightedLeaf(marker: String): PsiElement {
+        IndexingTestUtil.waitUntilIndexesAreReady(project)
+        myFixture.doHighlighting()
+        val psi = myFixture.file
+        return psi.findElementAt(psi.text.indexOf(marker))!!
+    }
+
+    /**
+     * Delivers events until [ready]. Use it for a state that a completion event always brings: it has no
+     * deadline, so a busy server cannot fail it, and the Gradle test timeout bounds a hang.
+     */
+    protected fun dispatchUntil(ready: () -> Boolean) {
+        while (true) {
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+            if (ready()) return
+            Thread.sleep(5)
+        }
     }
 
     protected fun runConfigurationAt(leaf: PsiElement): HglRunConfiguration {
