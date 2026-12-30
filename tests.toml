@@ -2,8 +2,7 @@
 # a build's artifacts by a host without the checkout. recipe.toml packs all that they read
 # but the two IDEs and the plugin verifier, which Gradle downloads: an IDE is larger than
 # a step's artifacts may be. The tester runs packed programs alone, so the scripts of these
-# steps are in recipe.toml. v2 does not read this file. Written from revision 800014 of
-# the recipe on v2's hub.
+# steps are in recipe.toml.
 repo = "hgl_jetbrains_plugin"
 unit = "repository"
 env = { CXX = "g++-15" }

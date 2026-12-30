@@ -131,10 +131,4 @@ tasks.register("integrationTest") {
 
 tasks.named("verifyPlugin") {
     mustRunAfter("test", "testRustRover", *integration.toTypedArray())
-    // The v2 hub's combined gate (revision 800014) still asks only for verification
-    // and the normal tasks. Preserve its process coverage until the recipe migrates.
-    if (providers.environmentVariable("HGL_AI_BUILD_DIR").isPresent &&
-        providers.environmentVariable("HGL_TEST_CLI").isPresent) {
-        dependsOn("integrationTest")
-    }
 }
