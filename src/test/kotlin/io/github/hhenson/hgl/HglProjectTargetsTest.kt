@@ -18,12 +18,25 @@ import io.github.hhenson.hgl.run.HglProjectTargets
 import io.github.hhenson.hgl.run.HglRunTestsAction
 import io.github.hhenson.hgl.run.HglScopedTestConfiguration
 import io.github.hhenson.hgl.run.HglScopedTestType
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertThrows
 import java.nio.file.Files
 import java.nio.file.Path
 
 class HglProjectTargetsTest : HglEditorFixture() {
     private val descriptor = LightProjectDescriptor()
     override fun getProjectDescriptor() = descriptor
+
+    private fun withRefreshGate(targets: HglProjectTargets, action: (release: () -> Unit) -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        targets.refreshGate = gate
+        try {
+            action { gate.complete(Unit) }
+        } finally {
+            targets.refreshGate = null
+            gate.complete(Unit)
+        }
+    }
 
     fun testDiscoveryTracksDeclarationsAndPreservesUserConfigurations() {
         val base = Path.of(project.basePath!!)
@@ -39,20 +52,25 @@ class HglProjectTargetsTest : HglEditorFixture() {
         val targets = project.service<HglProjectTargets>()
         targets.start()
         fun named(name: String) = manager.allSettings.find { it.name == name }
-        PlatformTestUtil.waitWithEventsDispatching("Module was not discovered", { named("prices — Tests") != null }, 10)
-        val previous = named("prices — Tests")!!.configuration as HglScopedTestConfiguration
         val file = VfsUtil.findFileByIoFile(source.toFile(), true)!!
-        WriteCommandAction.runWriteCommandAction(project) { VfsUtil.saveText(file, "application demo.feed") }
-        // Save then immediately Run, before the asynchronous catalog refresh.
-        try {
-            previous.commandLine()
-            fail("A renamed module must not run its former source")
-        } catch (error: RuntimeConfigurationError) {
-            assertTrue(error.message.orEmpty().contains("prices"))
-        }
-        PlatformTestUtil.waitWithEventsDispatching("Renamed declaration still listed", {
-            named("demo.feed") != null && named("prices — Tests") == null
+        PlatformTestUtil.waitWithEventsDispatching("Module was not discovered", {
+            named("prices — Tests") != null && targets.isCurrent
         }, 10)
+        val previous = named("prices — Tests")!!.configuration as HglScopedTestConfiguration
+        withRefreshGate(targets) { release ->
+            WriteCommandAction.runWriteCommandAction(project) { VfsUtil.saveText(file, "application demo.feed") }
+            assertFalse("The save must invalidate target discovery", targets.isCurrent)
+            try {
+                previous.commandLine()
+                fail("A renamed module must not run its former source")
+            } catch (error: RuntimeConfigurationError) {
+                assertTrue(error.message.orEmpty().contains("prices"))
+            }
+            release()
+            PlatformTestUtil.waitWithEventsDispatching("Renamed declaration still listed", {
+                named("demo.feed") != null && named("prices — Tests") == null && targets.isCurrent
+            }, 10)
+        }
         assertSame(mine, named("My tests"))
         try {
             previous.commandLine()
@@ -89,7 +107,7 @@ class HglProjectTargetsTest : HglEditorFixture() {
         val excluded = part("excluded/rates.hgl", "two")
         val baseDirectory = known(base)
         val excludedDirectory = known(excluded.parent)
-        known(indexed)
+        val indexedFile = known(indexed)
         known(excluded)
         ModuleRootModificationUtil.updateModel(module) {
             it.addContentEntry(baseDirectory).addExcludeFolder(excludedDirectory)
@@ -104,20 +122,25 @@ class HglProjectTargetsTest : HglEditorFixture() {
         fun testPaths() = configuration.commandLine().parametersList.list.zipWithNext()
             .filter { it.first == "--test-path" }.map { it.second }.toSet()
 
-        WriteCommandAction.runWriteCommandAction(project) {
-            VfsUtil.saveText(known(indexed), "module rates\ntest changed { assert true }")
-        }
-        // Parts written outside the IDE are on disk only until the next VFS refresh.
-        val added = part("indexed/new/rates.hgl", "three")
-        part("excluded/new/rates.hgl", "four")
-        assertFalse(targets.isCurrent)
-        // A Run builds its command on the UI thread; the source tree may not be walked there (filesUnder checks).
-        assertTrue(ApplicationManager.getApplication().isDispatchThread)
-        assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
+        withRefreshGate(targets) { release ->
+            WriteCommandAction.runWriteCommandAction(project) {
+                VfsUtil.saveText(indexedFile, "module rates\ntest changed { assert true }")
+            }
+            assertFalse("The save must invalidate target discovery", targets.isCurrent)
+            // Parts written outside the IDE are on disk only until the next VFS refresh.
+            val added = part("indexed/new/rates.hgl", "three")
+            part("excluded/new/rates.hgl", "four")
+            // A Run builds its command on the UI thread; filesUnder checks that the walk leaves it.
+            assertTrue(ApplicationManager.getApplication().isDispatchThread)
+            assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
 
-        known(added)
-        PlatformTestUtil.waitWithEventsDispatching("Targets were not refreshed", { targets.isCurrent }, 10)
-        assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
+            known(added)
+            release()
+            PlatformTestUtil.waitWithEventsDispatching("Targets were not refreshed", { targets.isCurrent }, 10)
+            // The original stale assertion must throw once the edited revision is current.
+            assertThrows(AssertionError::class.java) { assertFalse(targets.isCurrent) }
+            assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
+        }
     }
 
     fun testModuleSuiteBeforeRefreshKeepsPartFiles() {
