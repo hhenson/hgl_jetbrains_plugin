@@ -196,7 +196,9 @@ compiler and every process saved when Stop began, so tools started meanwhile end
 too. `HglProcessWatchTest` checks these rules on a scripted clock.
 `HglCompilerProcessTest` drives fake compilers through FIFOs and waits for their
 output, progress and exit events. They run until killed, so it runs only in the
-compiler-backed tier (`integrationTest`).
+compiler-backed tier (`integrationTest`). `HglTestConsoleTest` checks a gutter run's
+selected case, result and exit code on a scripted process, with no deadline;
+`HglCompilerRunTest` runs the same cases with the compiler in that tier.
 
 The IDE resolves the configured compiler once, to the first executable file on
 `PATH`, and runs that file for both `hgl --version` and the build, run or test.

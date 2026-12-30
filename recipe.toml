@@ -1,7 +1,5 @@
 # How hgl_jetbrains_plugin is built on v3 (hgl-ai's file.builder.recipe.v1). The
-# repository is one unit, `repository`; its release tests are in tests.toml. v2 does
-# not read this file. Written from revision 800014 of the recipe on v2's hub: a later
-# change there belongs here or in tests.toml too.
+# repository is one unit, `repository`; its release tests are in tests.toml.
 #
 # A step may write its build directory and its scratch, not the checkout, and it reads
 # little of the account's home. So a step that writes in the source works in a clone in
@@ -378,7 +376,7 @@ paths = [
   "gradlew",
   "gradle/wrapper/**",
   "tools/integration/**",
-  "recipes/hgl_jetbrains_plugin.toml",
+  "recipe.toml",
   ".github/workflows/ci.yml",
 ]
 memcap_gb = 8

@@ -4,6 +4,8 @@ import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.RunConfiguration
 import com.intellij.execution.executors.DefaultRunExecutor
 import com.intellij.execution.process.NopProcessHandler
+import com.intellij.execution.process.ProcessEvent
+import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessOutputTypes
 import com.intellij.execution.testframework.sm.SMTestRunnerConnectionUtil
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
@@ -15,6 +17,7 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.search.GlobalSearchScope
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import com.intellij.openapi.util.Disposer
 import com.intellij.testFramework.PlatformTestUtil
 import io.github.hhenson.hgl.run.HglScopedTestType
@@ -29,13 +32,17 @@ class HglTestConsoleTest : HglEditorFixture() {
 
     private fun results(
         chunks: List<String>, code: Int, stderr: String = "", stderrChunk: Int = Int.MAX_VALUE,
-        configuration: RunConfiguration? = null, check: (List<SMTestProxy>) -> Unit) {
+        configuration: RunConfiguration? = null, expectedExit: Int = code, check: (List<SMTestProxy>) -> Unit) {
         val config = configuration ?: run {
             myFixture.configureByText("suite.hgl", "module suite\ntest <caret>selected { assert true }")
             runConfigurationAt(myFixture.file.findElementAt(myFixture.caretOffset)!!)
         }
         val console = SMTestRunnerConnectionUtil.createConsole(HglTestConsole(config, DefaultRunExecutor.getRunExecutorInstance()))
         val process = Process()
+        val exitCode = AtomicReference<Int?>()
+        process.addProcessListener(object : ProcessListener {
+            override fun processTerminated(event: ProcessEvent) = exitCode.set(event.exitCode)
+        })
         try {
             console.attachToProcess(process)
             process.startNotify()
@@ -43,7 +50,8 @@ class HglTestConsoleTest : HglEditorFixture() {
             for (chunk in chunks) process.notifyTextAvailable(chunk, ProcessOutputTypes.STDOUT)
             process.finish(code)
             val root = console.resultsViewer.testsRootNode
-            PlatformTestUtil.waitWithEventsDispatching("test results not delivered", { root.isFinal }, 10)
+            dispatchUntil { exitCode.get() != null && root.isFinal }
+            assertEquals(expectedExit, exitCode.get())
             check(root.children)
         } finally {
             Disposer.dispose(console)
@@ -57,6 +65,26 @@ class HglTestConsoleTest : HglEditorFixture() {
         val actions = DefaultActionGroup()
         properties.appendAdditionalActions(actions, JPanel(), properties)
         assertTrue(actions.getChildren(null).any { it.templatePresentation.text == "Configure HGL Test Roots…" })
+    }
+
+    /** The gate's half of HglCompilerRunTest.testRunConsoleExecutesOnlyTheSelectedCase, which runs the real compiler. */
+    fun testGutterRunSelectsOneCaseAndShowsItsResult() {
+        // Stands for the compiler: the selector it is given decides what it prints and its exit code.
+        val script = mapOf(
+            "checkout.suite::ordinary" to ("passed   executable  checkout.suite::ordinary\n" to 0),
+            "checkout.suite::live" to ("passed   executable  checkout.suite::live\n" to 0),
+            "checkout.suite::broken" to ("FAILED   executable  checkout.suite::broken\n    assertion failed\n" to 1),
+        )
+        forEachSelectedCase("scripted case with spaces", "hgl") { case, configuration ->
+            val arguments = configuration.commandLine().parametersList.list
+            val file = myFixture.file.virtualFile
+            assertEquals(listOf("test", "--test", case.selector, "--target", "hgraph",
+                "--test-path", file.path, "--", file.parent.path), arguments)
+            val (output, code) = script.getValue(arguments[arguments.indexOf("--test") + 1])
+            results(listOf(output), code, configuration = configuration, expectedExit = case.exitCode) {
+                assertSelectedCase(case, it)
+            }
+        }
     }
 
     fun testPassFailAndSkipWithChunkedOutputAndRejectionCases() {

@@ -118,39 +118,20 @@ class HglCompilerRunTest : HglImportFixture() {
     }
 
     fun testRunConsoleExecutesOnlyTheSelectedCase() {
-        val source = """
-            module checkout.suite part checks
-            test ordinary { assert true }
-            integration_test live { assert true }
-            test broken { assert false }
-        """.trimIndent()
-        val root = File(project.basePath!!, "case with spaces").apply { mkdirs() }
-        val checks = root.resolve("checks.hgl").apply { writeText(source) }
-        root.resolve("other.hgl").writeText("module other\ntest ordinary { assert false }\nintegration_test live { assert false }\n")
-        val settings = project.service<HglTestSettings>()
-        val before = settings.state
-        try {
-            settings.loadState(HglTestSettings.Options(System.getenv("HGL_TEST_CLI"), root.path))
-            myFixture.configureFromExistingVirtualFile(VfsUtil.findFileByIoFile(checks, true)!!)
-            for (case in listOf("ordinary", "live", "broken")) {
-                val leaf = myFixture.file.findElementAt(source.indexOf(" $case {") + 1)!!
-                val output = runInConsole(runConfigurationAt(leaf)) { view, _ ->
-                    val root = view.resultsViewer.testsRootNode
-                    PlatformTestUtil.waitWithEventsDispatching("missing test result", { root.isFinal && root.children.isNotEmpty() }, 10)
-                    val result = root.children.single()
-                    assertEquals("checkout.suite::$case", result.name)
-                    assertEquals(case != "broken", result.isPassed)
-                    assertEquals(case == "broken", result.isDefect)
-                }
-                val expected = if (case == "broken") "failed" else "passed"
-                val cases = output.stdout.lines().filter { "executable " in it && "::" in it }
-                assertSize(1, cases)
-                assertTrue(output.stdout + output.stderr, cases.single().contains("checkout.suite::$case"))
-                assertTrue(output.stdout, cases.single().trimStart().startsWith(expected, ignoreCase = true))
-                assertEquals(output.stdout + output.stderr, case != "broken", output.exitCode == 0)
+        val folder = "case with spaces"
+        File(project.basePath!!, folder).apply { mkdirs() }.resolve("other.hgl")
+            .writeText("module other\ntest ordinary { assert false }\nintegration_test live { assert false }\n")
+        forEachSelectedCase(folder, System.getenv("HGL_TEST_CLI")) { case, configuration ->
+            val output = runInConsole(configuration) { view, _ ->
+                val root = view.resultsViewer.testsRootNode
+                dispatchUntil { root.isFinal }
+                assertSelectedCase(case, root.children)
             }
-        } finally {
-            settings.loadState(before)
+            val cases = output.stdout.lines().filter { "executable " in it && "::" in it }
+            assertSize(1, cases)
+            assertTrue(output.stdout + output.stderr, cases.single().contains(case.selector))
+            assertTrue(output.stdout, cases.single().trimStart().startsWith(if (case.passed) "passed" else "failed", ignoreCase = true))
+            assertEquals(output.stdout + output.stderr, case.exitCode, output.exitCode)
         }
     }
 
