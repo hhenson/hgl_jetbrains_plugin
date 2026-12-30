@@ -19,6 +19,7 @@ import io.github.hhenson.hgl.run.HglRunTestsAction
 import io.github.hhenson.hgl.run.HglScopedTestConfiguration
 import io.github.hhenson.hgl.run.HglScopedTestType
 import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertThrows
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -136,6 +137,8 @@ class HglProjectTargetsTest : HglEditorFixture() {
             known(added)
             release()
             PlatformTestUtil.waitWithEventsDispatching("Targets were not refreshed", { targets.isCurrent }, 10)
+            // Reproduce the old stale assertion with refresh forced to finish first.
+            assertThrows(AssertionError::class.java) { assertFalse(targets.isCurrent) }
             assertEquals(setOf(indexed.toString(), added.toString()), testPaths())
         }
     }
