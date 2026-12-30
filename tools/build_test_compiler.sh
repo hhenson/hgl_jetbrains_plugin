@@ -5,6 +5,7 @@
 #
 # Usage: tools/build_test_compiler.sh [DEST]
 #        tools/build_test_compiler.sh --prepare-sdk BUILD_DIR COMPILER_GIT
+#        tools/build_test_compiler.sh --record-sdk BUILD_DIR
 #
 #   DEST  where the compiler is checked out. Default: build/test-compiler
 #         under this repository. An existing checkout is moved to the pin.
@@ -50,39 +51,68 @@ absolute() {
     esac
 }
 
-# The recipe owns both prefixes. An interrupted provision can leave either
-# prefix behind, but the provisioner writes the SDK stamp last.
+# Inventory the whole installed payload, including modes and symlink targets.
+sdk_manifest() (
+    cd -- "$1"
+    export LC_ALL=C
+    find sdk deps -print0 | sort -z | xargs -0 -r stat --printf '%f %N\0' --
+    find sdk deps -type f -print0 | sort -z | xargs -0 -r sha256sum --
+)
+
+record_sdk() (
+    local build_dir=$1 work
+    [[ ! -f $build_dir/sdk-payload ]] || return 0
+    work=$(mktemp "$build_dir/sdk-payload.XXXXXX")
+    trap 'rm -f -- "$work"' EXIT
+    sdk_manifest "$build_dir" > "$work"
+    mv -f -- "$work" "$build_dir/sdk-payload"
+)
+
 prepare_sdk() (
     local build_dir=$1 compiler_git=$2
-    local sdk=$build_dir/sdk deps=$build_dir/deps
-    if [[ ! -e $sdk && ! -L $sdk && ! -e $deps && ! -L $deps ]]; then
+    local sdk=$build_dir/sdk deps=$build_dir/deps manifest=$build_dir/sdk-payload
+    if [[ ! -e $sdk && ! -L $sdk && ! -e $deps && ! -L $deps && ! -e $manifest && ! -L $manifest ]]; then
         return 0
     fi
 
-    local tag commit work reader=crates/hgl_build_tool
-    tag=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_TAG")
-    commit=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_COMMIT")
-    work=$(mktemp -d "$build_dir/sdk-check.XXXXXX")
-    trap 'rm -rf -- "$work"' EXIT
-    git --git-dir="$compiler_git" archive "$pin" HGRAPH_TAG HGRAPH_COMMIT runtime/hgraph \
-        "$reader/check-sdk-stamp" "$reader/src/sdk_stamp.rs" "$reader/src/bin/hgl_sdk_stamp.rs" |
-        tar -xf - -C "$work"
+    if [[ ! -L $sdk && ! -L $deps && -f $sdk/hgl-sdk.txt && -f $manifest &&
+          -x $deps/bin/cmake && -x $deps/bin/ninja ]]; then
+        local tag commit work status=0 reader=crates/hgl_build_tool
+        tag=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_TAG")
+        commit=$(git --git-dir="$compiler_git" show "$pin:HGRAPH_COMMIT")
+        work=$(mktemp -d "$build_dir/sdk-check.XXXXXX")
+        trap 'rm -rf -- "$work"' EXIT
+        git --git-dir="$compiler_git" archive "$pin" "$reader/check-sdk-stamp" \
+            "$reader/src/sdk_stamp.rs" "$reader/src/bin/hgl_sdk_stamp.rs" | tar -xf - -C "$work"
 
-    # Configure the actual runtime to check its CMake packages and imported libraries.
-    if [[ ! -L $sdk && ! -L $deps && -f $sdk/hgl-sdk.txt &&
-          -x $deps/bin/cmake && -x $deps/bin/ninja ]] &&
+        # Set up the pinned launcher's packed layout before evaluating the cache.
+        mkdir -p -- "$work/target/debug"
+        rustc --edition=2021 "$work/$reader/src/bin/hgl_sdk_stamp.rs" -o "$work/target/debug/hgl_sdk_stamp"
+        printf '%s\n' '{}' > "$work/target/debug/programs.json"
         sh "$work/$reader/check-sdk-stamp" "$sdk/hgl-sdk.txt" "$tag" "$commit" \
-            "${HGL_HGRAPH_BUILD_TYPE:-Release}" "$deps" "${HGL_HGRAPH_INSTALL_RPATH:-}" >/dev/null 2>&1 &&
-        "$deps/bin/cmake" -S "$work/runtime/hgraph" -B "$work/runtime-build" -G Ninja \
-            "-DCMAKE_MAKE_PROGRAM=$deps/bin/ninja" "-DCMAKE_BUILD_TYPE=${HGL_HGRAPH_BUILD_TYPE:-Release}" \
-            "-DHGL_HGRAPH_SDK=$sdk" "-DHGL_HGRAPH_DEPS=$deps" -DBUILD_TESTING=OFF >/dev/null 2>&1; then
-        return 0
+            "${HGL_HGRAPH_BUILD_TYPE:-Release}" "$deps" "${HGL_HGRAPH_INSTALL_RPATH:-}" 2>"$work/stamp-error" || status=$?
+        if [[ $status -eq 0 ]]; then
+            sdk_manifest "$build_dir" > "$work/payload"
+            cmp -s -- "$manifest" "$work/payload" || status=$?
+            [[ $status -ne 0 ]] || return 0
+        fi
+        if [[ $status -ne 1 ]]; then
+            cat -- "$work/stamp-error" >&2
+            say "could not validate cached SDK in $build_dir"
+            exit "$status"
+        fi
     fi
     say "discarding incomplete or incompatible cached SDK and dependencies in $build_dir"
+    rm -f -- "$manifest"
     rm -rf -- "$sdk" "$deps"
 )
 
 main() {
+    if [[ ${1:-} == --record-sdk ]]; then
+        [[ $# -eq 2 && $2 == /* && $2 != / ]] || exit 2
+        record_sdk "$2"
+        return
+    fi
     if [[ ${1:-} == --prepare-sdk ]]; then
         if [[ $# -ne 3 || $2 != /* || $2 == / ]]; then
             say "usage: $0 --prepare-sdk ABSOLUTE_BUILD_DIR COMPILER_GIT"
