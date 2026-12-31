@@ -946,7 +946,9 @@ rule priority because complementing the complete clock prefixes exhausted a
 Run the lexer, parser, formatter, catalogue and product-independent checks
 once in `test` (CLion). The restart check scans each whole example once,
 restarting at every token with its original state and comparing that token
-and its successor through EOF. Run editor tests, including typing, reformat
+and its successor through EOF. `gradle/ide-tests.gradle.kts` lists what runs once
+and what needs the compiler. `HglTestTiersTest` checks that each listed test exists
+and that no lexer or parser class runs twice. Run editor tests, including typing, reformat
 actions and highlighting, in both `test` and `testRustRover`. Build the
 distribution once, then pass that ZIP to Plugin Verifier for both products.
 Each checkout gives the verifier a home under `build/pluginVerifier/home`, independent
