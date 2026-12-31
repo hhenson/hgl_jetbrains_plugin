@@ -19,7 +19,6 @@ import io.github.hhenson.hgl.psi.HglConfigurationParameters
 import io.github.hhenson.hgl.psi.HglConstraintCall
 import io.github.hhenson.hgl.psi.HglConstraintOperand
 import io.github.hhenson.hgl.psi.HglConstraintOption
-import io.github.hhenson.hgl.psi.HglConstraintRequirement
 import io.github.hhenson.hgl.psi.HglConstraintTerm
 import io.github.hhenson.hgl.psi.HglElementFactory
 import io.github.hhenson.hgl.psi.HglExpressionStmt
@@ -210,10 +209,9 @@ private fun HglNamedElement.givenTypes(positional: Int, supplied: Set<String>, r
     } + listOfNotNull(PsiTreeUtil.getChildOfType(signature, HglType::class.java).takeIf { result })
 }
 
-/** GEN-16a: `-> R` follows the call or the parentheses around it. */
+/** GEN-16a: the result arrow belongs to the call inside the group. */
 private fun HglConstraintCall.asksResult(): Boolean =
-    generateSequence(parent?.parent as? HglConstraintTerm) { it.parent?.parent?.parent as? HglConstraintTerm }
-        .any { PsiTreeUtil.getChildOfType(it, HglConstraintRequirement::class.java) != null }
+    (parent?.parent as? HglConstraintTerm)?.constraintRequirement != null
 
 internal class HglRequirementOptionReference(element: HglConstraintOption, private val call: HglConstraintCall) :
     PsiPolyVariantReferenceBase<HglConstraintOption>(element, element.memberName.textRangeInParent) {
