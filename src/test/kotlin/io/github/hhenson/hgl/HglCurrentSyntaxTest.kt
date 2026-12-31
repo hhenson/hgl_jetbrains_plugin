@@ -845,6 +845,26 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("const fn gap() -> i64 => Box<i64> (value: 1).value")
     }
 
+    fun testBracedGenericArgumentsInCallsAndReferences() {
+        val argument = "if true { 1 } else { 2 }"
+        val file = accepted("""
+            module examples.braced_arguments
+            struct Grid<const K: i64> { cell: i64 }
+            const fn make() -> Grid<1> => Grid<$argument>(cell: 3)
+            fn pass() {
+                use_it(lib::choose<$argument>, recent<$argument>{path: "venue.b"})
+                use_it(recent<$argument>{path: "venue.b"}("ABC"))
+                use_it(Grid<{ 1 }>(cell: 3))
+            }
+        """)
+        assertEquals(listOf("Grid<$argument>(cell: 3)", """recent<$argument>{path: "venue.b"}("ABC")""",
+            "Grid<{ 1 }>(cell: 3)"), PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map { it.text })
+        assertEquals("lib::choose<$argument>", PsiTreeUtil.findChildrenOfType(file, HglFunctionReference::class.java).single().text)
+        assertEquals("""recent<$argument>{path: "venue.b"}""",
+            PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceReference::class.java).single().text)
+        rejected("const fn gap() => Grid<$argument> (cell: 3)")
+    }
+
     fun testGenericArgumentComparisonAndNestedTypePsi() {
         val file = accepted("""
             module examples.generic_argument_comparisons
@@ -1543,6 +1563,12 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "i64 == Ts[0]",
             "(Ts[0]) == i64",
             "Ts[0] in {i64, f64}",
+            "T in\n    struct",
+            "Ts[0] in\n    abstract struct",
+            "Ts[0] in /* break\n */ enum",
+            "each T in types(Ts) { T\n in {i64, f64} }",
+            "each T in types(Ts) { T\n\n in\n\n struct }",
+            "(Ts[0] /* break\n */ in {i64, f64})",
             "Ts[n] == i64",
             "Ts[0 + 1] == i64 && n == 1",
             "(n + 1) * 2 == 4",
@@ -1572,6 +1598,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java).map { it.name })
         }
         for (constraint in listOf(
+            "Ts[0]\n in {i64, f64}",
+            "Ts[0] in\n\n struct",
             "any T in types(Ts)\n\n    { T == i64 }",
             "any T in (types(Ts) { T == i64 }",
             "Ts [0] == i64",

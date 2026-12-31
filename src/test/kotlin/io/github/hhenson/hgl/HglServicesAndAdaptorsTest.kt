@@ -106,12 +106,13 @@ class HglServicesAndAdaptorsTest : HglEditorFixture() {
         assertDoesntContain(complete("fn f(x: list<Leg wi<caret>>) {}"), "with")
     }
 
-    fun testCastCompletionNeedsALeftOperand() {
+    fun testCastAndTypeTestCompletionNeedALeftOperand() {
         fun complete(body: String) = completionsOf("choice.hgl", "module choice\n$body")
-        assertDoesntContain(complete("fn f() { <caret> }"), "as")
-        assertDoesntContain(complete("fn f() { return <caret> }"), "as")
+        assertDoesntContain(complete("const fn f() { <caret> }"), "as", "is")
+        assertDoesntContain(complete("fn f() { return <caret> }"), "as", "is")
         assertDoesntContain(complete("fn f() { return /* note */ a<caret> }"), "as")
         assertContainsElements(complete("fn f(x: Instrument) { return x <caret> }"), "as", "is")
+        assertContainsElements(complete("fn f(x: Instrument) { return x i<caret> }"), "is")
         assertContainsElements(complete("fn f(x: Instrument) { return x.id a<caret> }"), "as")
         assertContainsElements(complete("fn f(x: Instrument) { return x /* note */ a<caret> }"), "as")
         assertDoesntContain(complete("fn f(x: Instrument) { return x\na<caret> }"), "as")

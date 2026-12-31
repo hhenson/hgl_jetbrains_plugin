@@ -418,10 +418,13 @@ constraint_term ::= <<scope constraint_each>>
                   | &lone_operand constraint_operand
                   | constraint_operand <<relationExpected>>
 private constraint_comparison ::= constraint_relation | continuation_gap &(EQEQ | NEQ | IS_KW) constraint_relation
+                                | <<grouped>> nls &<<isKw "IN_KW">> constraint_relation
 private lone_operand ::= (constraint_call | ident) !(operand_goes_on | <<adjacent>> LT | QUESTION | name_separator)
 constraint_requirement ::= ARROW continuation_gap type {pin=1}
 constraint_relation ::= (EQEQ | NEQ | IS_KW) operand_gap constraint_operand
-                      | <<kw "IN_KW">> (ABSTRACT_KW STRUCT_KW | STRUCT_KW | ENUM_KW | operand_gap constraint_operand)
+                      | <<membershipIn>> continuation_gap (membership_category | !<<namedDeclarationAhead>> constraint_operand)
+// A category may start the next line. Leave a named declaration there for recovery.
+private membership_category ::= (ABSTRACT_KW? STRUCT_KW | ENUM_KW) !ident
 // LEX-5: the operand may start the next line; a declaration there is no operand, so an unfinished relation leaves it whole.
 private operand_gap ::= continuation_gap !<<namedDeclarationAhead>>
 constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> operand_gap constraint_operand body_gap LBRACE <<bindParameters>> nls grouped_constraint nls RBRACE {pin=1}
@@ -676,12 +679,11 @@ key_membership_expr ::= simple_name <<membershipIn>> &<<textIs "arg_keys">> qual
 block_expr ::= &LBRACE <<braceInsideExpression>> block
 reference_expr ::= &IDENTIFIER qualified_name
 
-// `name<...>(...)` is an applied struct constructor only when the token
-// look-ahead says so (looks_like_applied_constructor in the compiler).
-applied_constructor_expr ::= <<appliedConstructorAhead>> qualified_name generic_arguments call_suffix {pin=1}
+// The look-ahead can try an unpinned list when an argument is itself an expression with blocks.
+private applied_arguments_test ::= qualified_name <<adjacent>> LT nls <<list_of generic_argument>> nls GT
+applied_constructor_expr ::= <<appliedConstructorAhead applied_arguments_test>> qualified_name generic_arguments call_suffix {pin=1}
 // EXPR-34: a struct with its generic arguments is an operand only to the left of `is`.
-applied_type_expr ::= <<appliedTypeAhead applied_type_test>> named_type {pin=1}
-private applied_type_test ::= qualified_name <<adjacent>> LT nls <<list_of generic_argument>> nls GT nls IS_KW
+applied_type_expr ::= <<appliedTypeAhead applied_arguments_test>> named_type {pin=1}
 // GEN-14: after a name the file declares generic, `<` opens generic arguments even where the list
 // never closes. That is generic.invalid_application, a type-phase rejection the compiler reports,
 // so the tree records the open list without a parse error.
@@ -692,8 +694,8 @@ delta_expr ::= DELTA_KW LT nls grouped_type nls GT arguments {pin=1}
 arguments ::= <<adjacent>> LPAREN nls <<list_of argument>>? nls RPAREN {pin=2}
 argument ::= &(member_name nls COLON) named_argument | ELLIPSIS grouped_expr | argument_value
 private argument_value ::= interface_reference | function_reference | grouped_expr
-interface_reference ::= <<interfaceReferenceAhead>> qualified_name generic_arguments? operator_configuration {pin=1}
-function_reference ::= <<functionReferenceAhead>> qualified_name generic_arguments
+interface_reference ::= <<interfaceReferenceAhead applied_arguments_test>> qualified_name generic_arguments? operator_configuration {pin=1}
+function_reference ::= <<functionReferenceAhead applied_arguments_test>> qualified_name generic_arguments
 named_argument ::= member_name nls COLON nls argument_value {pin=1}
 
 // TYPE-7, CTRL-6, NATIVE-1, EXPR-10 and ERR-8.
