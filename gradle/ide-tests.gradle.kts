@@ -47,8 +47,9 @@ val processTests = listOf(
 )
 val once = listOf(
     "HglLexerTest", "HglParserTest", "HglCurrentSyntaxTest", "HglExamplesParsingTest",
-    "HglSourceChecksTest", "HglFormatterTest", "ScopeFramesTest", "HglProcessWatchTest",
-    "HglDebugPlanTest", "HglDapTranslatorTest", "HglHoverTest",
+    "HglGroupedLayoutTest", "HglSourceChecksTest", "HglFormatterTest", "ScopeFramesTest",
+    "HglProcessWatchTest", "HglDebugPlanTest", "HglDapTranslatorTest", "HglHoverTest",
+    "HglTestTiersTest",
 )
 // Product-independent checks in classes that also exercise editor or platform APIs.
 val onceMethods = listOf(
@@ -75,7 +76,7 @@ val onceMethods = listOf(
 // These checks read source text directly. A source edit can leave the bytecode unchanged.
 tasks.named<Test>("test") {
     val parser = "src/main/java/io/github/hhenson/hgl/parser"
-    inputs.files("$parser/HglSourceChecks.java", "$parser/HglParserUtil.java")
+    inputs.files("$parser/HglSourceChecks.java", "$parser/HglParserUtil.java", "gradle/ide-tests.gradle.kts")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree("src/test") { include("**/*.kt", "**/*.java") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
