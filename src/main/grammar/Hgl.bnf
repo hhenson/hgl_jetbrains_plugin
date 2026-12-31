@@ -423,8 +423,9 @@ private lone_operand ::= (constraint_call | ident) !(operand_goes_on | <<adjacen
 constraint_requirement ::= ARROW continuation_gap type {pin=1}
 constraint_relation ::= (EQEQ | NEQ | IS_KW) operand_gap constraint_operand
                       | <<membershipIn>> continuation_gap (membership_category | !<<namedDeclarationAhead>> constraint_operand)
-// A category may start the next line. Leave a named declaration there for recovery.
-private membership_category ::= (ABSTRACT_KW? STRUCT_KW | ENUM_KW) !ident
+// Only a named declaration on the next line blocks a category. A same-line `expect` is still an identifier.
+private membership_category ::= !(<<namedDeclarationAhead>> category_keyword ident) category_keyword
+private category_keyword ::= ABSTRACT_KW? STRUCT_KW | ENUM_KW
 // LEX-5: the operand may start the next line; a declaration there is no operand, so an unfinished relation leaves it whole.
 private operand_gap ::= continuation_gap !<<namedDeclarationAhead>>
 constraint_each ::= (<<kw "EACH_KW">> | ANY_KW) for_binding <<kw "IN_KW">> operand_gap constraint_operand body_gap LBRACE <<bindParameters>> nls grouped_constraint nls RBRACE {pin=1}

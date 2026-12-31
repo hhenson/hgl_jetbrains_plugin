@@ -1063,7 +1063,10 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     private static boolean followsList(RawCursor cursor, Application application) {
         if (application == Application.INTERFACE_REFERENCE) return optionsEndArgument(cursor);
         IElementType next = cursor.type();
-        if (application == Application.CALL) return next == HglTypes.LPAREN || next == HglTypes.LBRACE;
+        // LEX-27: the builder skips trivia, but the opening parenthesis must touch the closing angle.
+        if (application == Application.CALL) {
+            return next == HglTypes.LBRACE || (next == HglTypes.LPAREN && cursor.rawPrevious() == HglTypes.GT);
+        }
         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
         if (application == Application.TYPE_TEST) return next == HglTypes.IS_KW;
         return application == Application.REFERENCE && (next == HglTypes.COMMA || next == HglTypes.RPAREN);

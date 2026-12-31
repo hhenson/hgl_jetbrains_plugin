@@ -495,9 +495,13 @@ class HglCompletionContributor : CompletionContributor() {
                     else -> CONSTRAINT_OPERAND_KEYWORDS
                 }
             }
+            val operandEnd = codeLeafOnLogicalLine(position, PsiTreeUtil::prevLeaf)
+            val typeTests = if (operandEnd != null &&
+                operandEnd.parentOfType<HglExpr>()?.textRange?.endOffset == operandEnd.textRange.endOffset
+            ) listOf("as", "is") else emptyList()
             if (inArrowExpression(position)) {
                 val test = position.parentOfType<HglTestDecl>()
-                return when {
+                return typeTests + when {
                     test == null -> EXPRESSION_STARTERS
                     test.testKw != null -> EXPRESSION_STARTERS + "eval"
                     else -> EXPRESSION_STARTERS + listOf("eval", "run")
@@ -527,10 +531,7 @@ class HglCompletionContributor : CompletionContributor() {
                     }
                     val expression = position.parentOfType<HglReferenceExpr>()
                     val assertion = expression?.parent as? HglAssertStmt
-                    val operandEnd = codeLeafOnLogicalLine(position, PsiTreeUtil::prevLeaf)
-                    val statements = if (operandEnd != null &&
-                        operandEnd.parentOfType<HglExpr>()?.textRange?.endOffset == operandEnd.textRange.endOffset
-                    ) STATEMENT_KEYWORDS + listOf("as", "is") else STATEMENT_KEYWORDS
+                    val statements = STATEMENT_KEYWORDS + typeTests
                     when {
                         assertion != null && assertion.expr == expression ->
                             EXPRESSION_STARTERS + "const" + harness + "raises"

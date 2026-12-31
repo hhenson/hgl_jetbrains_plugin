@@ -490,7 +490,8 @@ operand (EXPR-34). A `use` alias keeps its own PSI. Only `is` admits a type on t
 left. Trying a whole argument list where a `>` stands before an `is` tells
 `Grid<if a { 1 } else { 2 }> is S` from a comparison. The editor does not follow what the
 test proves: members of `x` stay those of its declared type.
-Completion offers `is` and `as` after an operand on the same logical line.
+In blocks and arrow bodies, completion offers `is` and `as` after an operand
+on the same logical line.
 Constraint membership admits `abstract struct` as well as `struct` and `enum`.
 One break may follow `in` before a category or operand. Inside a grouped
 constraint, breaks on either side of `in` are ignored (LEX-5).
