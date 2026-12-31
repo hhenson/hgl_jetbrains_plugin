@@ -944,9 +944,10 @@ rule priority because complementing the complete clock prefixes exhausted a
 4 GiB heap during NFA construction.
 
 Run the lexer, parser, formatter, catalogue and product-independent checks
-once in `test` (CLion). The restart check scans each whole example once,
-restarting at every token with its original state and comparing that token
-and its successor through EOF. `gradle/ide-tests.gradle.kts` lists what runs once
+once in `test` (CLion). The restart check scans each example once. It restarts
+at the first and last token of each file and at the first occurrence across
+the corpus of each lexer state and adjacent token type pair. It compares
+the token and its successor, including EOF. `gradle/ide-tests.gradle.kts` lists what runs once
 and what needs the compiler. `HglTestTiersTest` checks that each listed test exists
 and that no lexer or parser class runs twice. Run editor tests, including typing, reformat
 actions and highlighting, in both `test` and `testRustRover`. Build the
