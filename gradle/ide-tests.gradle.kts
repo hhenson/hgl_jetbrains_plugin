@@ -79,6 +79,11 @@ tasks.named<Test>("test") {
     systemProperty("hglProcessTests", processTests.joinToString(","))
     systemProperty("hglOnceTests", once.joinToString(","))
     systemProperty("hglOnceMethods", onceMethods.joinToString(","))
+    // Set at execution: the paths are absolute, and the classes are an input already.
+    doFirst {
+        val test = this as Test
+        test.systemProperty("hglTestClasses", test.testClassesDirs.asPath)
+    }
     val parser = "src/main/java/io/github/hhenson/hgl/parser"
     inputs.files("$parser/HglSourceChecks.java", "$parser/HglParserUtil.java")
         .withPathSensitivity(PathSensitivity.RELATIVE)

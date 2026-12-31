@@ -2,7 +2,6 @@ package io.github.hhenson.hgl
 
 import com.intellij.testFramework.LexerTestCase
 import com.intellij.testFramework.ParsingTestCase
-import com.intellij.util.PathUtil
 import junit.framework.TestCase
 import java.io.File
 import java.lang.reflect.Modifier
@@ -11,18 +10,19 @@ import java.lang.reflect.Modifier
 class HglTestTiersTest : TestCase() {
     // Gradle selects a class by its simple name in any package.
     private val classes: Map<String, List<Class<*>>> by lazy {
-        val root = File(PathUtil.getJarPathForClass(javaClass))
-        assertTrue("not a directory of classes: $root", root.isDirectory)
-        root.walkTopDown().filter { it.isFile && it.extension == "class" && '$' !in it.name }
-            .map { it.relativeTo(root).invariantSeparatorsPath.removeSuffix(".class").replace('/', '.') }
-            .filter { it.startsWith("io.github.hhenson.hgl.") }
+        property("hglTestClasses").split(File.pathSeparatorChar).map(::File).flatMap { root ->
+            root.walkTopDown().filter { it.isFile && it.extension == "class" && '$' !in it.name }
+                .map { it.relativeTo(root).invariantSeparatorsPath.removeSuffix(".class").replace('/', '.') }.toList()
+        }.distinct()
             .map { Class.forName(it, false, javaClass.classLoader) }
             .groupBy { it.simpleName }
     }
 
+    private fun property(name: String) =
+        requireNotNull(System.getProperty(name)) { "Gradle's test task sets $name" }
+
     private fun listed(name: String): List<String> {
-        val value = requireNotNull(System.getProperty(name)) { "Gradle's test task sets $name" }
-        return value.split(',').filter { it.isNotEmpty() }.also { assertFalse(name, it.isEmpty()) }
+        return property(name).split(',').filter { it.isNotEmpty() }.also { assertFalse(name, it.isEmpty()) }
     }
 
     /** The methods that JUnit 3 runs. */
