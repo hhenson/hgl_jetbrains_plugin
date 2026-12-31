@@ -47,8 +47,9 @@ val processTests = listOf(
 )
 val once = listOf(
     "HglLexerTest", "HglParserTest", "HglCurrentSyntaxTest", "HglExamplesParsingTest",
-    "HglSourceChecksTest", "HglFormatterTest", "ScopeFramesTest", "HglProcessWatchTest",
-    "HglDebugPlanTest", "HglDapTranslatorTest", "HglHoverTest",
+    "HglGroupedLayoutTest", "HglSourceChecksTest", "HglFormatterTest", "ScopeFramesTest",
+    "HglProcessWatchTest", "HglDebugPlanTest", "HglDapTranslatorTest", "HglHoverTest",
+    "HglTestTiersTest",
 )
 // Product-independent checks in classes that also exercise editor or platform APIs.
 val onceMethods = listOf(
@@ -74,6 +75,15 @@ val onceMethods = listOf(
 
 // These checks read source text directly. A source edit can leave the bytecode unchanged.
 tasks.named<Test>("test") {
+    // HglTestTiersTest checks the same values that select the tests below.
+    systemProperty("hglProcessTests", processTests.joinToString(","))
+    systemProperty("hglOnceTests", once.joinToString(","))
+    systemProperty("hglOnceMethods", onceMethods.joinToString(","))
+    // Set at execution: the paths are absolute, and the classes are an input already.
+    doFirst {
+        val test = this as Test
+        test.systemProperty("hglTestClasses", test.testClassesDirs.asPath)
+    }
     val parser = "src/main/java/io/github/hhenson/hgl/parser"
     inputs.files("$parser/HglSourceChecks.java", "$parser/HglParserUtil.java")
         .withPathSensitivity(PathSensitivity.RELATIVE)
