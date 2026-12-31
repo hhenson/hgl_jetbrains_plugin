@@ -87,7 +87,7 @@ class HglLexerTest : LexerTestCase() {
     }
 
     fun testRestartDetectsAFaultBeyond4096() {
-        val text = " ".repeat(4093) + "offset late"
+        val text = " ".repeat(4093) + "offset late+tail"
         val late = text.indexOf("late")
         val broken = object : DelegateLexer(createLexer()) {
             override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
