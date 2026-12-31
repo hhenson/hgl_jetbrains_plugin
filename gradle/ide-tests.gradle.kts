@@ -75,8 +75,12 @@ val onceMethods = listOf(
 
 // These checks read source text directly. A source edit can leave the bytecode unchanged.
 tasks.named<Test>("test") {
+    // HglTestTiersTest checks the same values that select the tests below.
+    systemProperty("hglProcessTests", processTests.joinToString(","))
+    systemProperty("hglOnceTests", once.joinToString(","))
+    systemProperty("hglOnceMethods", onceMethods.joinToString(","))
     val parser = "src/main/java/io/github/hhenson/hgl/parser"
-    inputs.files("$parser/HglSourceChecks.java", "$parser/HglParserUtil.java", "gradle/ide-tests.gradle.kts")
+    inputs.files("$parser/HglSourceChecks.java", "$parser/HglParserUtil.java")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree("src/test") { include("**/*.kt", "**/*.java") })
         .withPathSensitivity(PathSensitivity.RELATIVE)
