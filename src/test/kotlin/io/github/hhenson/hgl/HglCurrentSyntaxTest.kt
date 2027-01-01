@@ -222,13 +222,23 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
 
     fun testCategoryBeforeExpectAndDeclarationRecovery() {
         for (category in listOf("struct", "abstract struct", "enum")) {
+            for (gap in listOf(" ", "\n    ", " /* break\n */ ")) {
+                val source = "module demo.categories\n" +
+                    "const fn f<T>(value: T) -> bool requires T in$gap$category expect true raises \"bad\" => true"
+                val file = accepted(source)
+                val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+                assertEquals("T in$gap$category", function.requiresClause?.constraint?.text)
+                assertEquals("true", function.expectClauseList.single().expr?.text)
+            }
+        }
+        for (condition in listOf("{ true }", "value is Shape", "check(value)")) {
             val file = accepted("""
                 module demo.categories
-                const fn f<T>(value: T) -> bool requires T in $category expect true raises "bad" => true
+                const fn f<T>(value: T) -> bool requires T in
+                    struct expect $condition raises "bad" => true
             """)
             val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
-            assertEquals("T in $category", function.requiresClause?.constraint?.text)
-            assertEquals("true", function.expectClauseList.single().expr?.text)
+            assertEquals(condition, function.expectClauseList.single().expr?.text)
         }
         val broken = createPsiFile("recovery.hgl", """
             module demo.categories

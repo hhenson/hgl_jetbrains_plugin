@@ -1194,7 +1194,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * bindings (an anonymous function's parameters) out, and the enclosing rule does not take over the
      * errors the probe met, which would silence its own.
      */
-    private static boolean probe(PsiBuilder b, int level, Parser parser) {
+    public static boolean probe(PsiBuilder b, int level, Parser parser) {
         Boolean speculative = b.getUserData(SPECULATIVE);
         Frame enclosing = ErrorState.get(b).currentFrame;
         int errorAt = enclosing == null ? -1 : enclosing.errorReportedAt;
