@@ -242,6 +242,8 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         val result = "(x: i64) -> list<i64, n>"
         assertEquals(first, targets("const n: i64", result, "!(n == 2)", asked))
         assertEquals(both, targets("const n: i64", result, "!(n == 2)", "$asked -> list<i64, 3>"))
+        assertEquals(first, targets("const n: i64", result, "!(n == 2)", "($asked)"))
+        assertEquals(both, targets("const n: i64", result, "!(n == 2)", "($asked -> list<i64, 3>)"))
     }
 
     /** GEN-13a: a bare generic used as a list's size is a value, so a requirement can name it. */

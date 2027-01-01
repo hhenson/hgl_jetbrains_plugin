@@ -482,6 +482,7 @@ directly follows its `}`; any other brace opens the body. The labels resolve and
 the options that the operator and its candidates declare, and resolve only to candidates whose
 mandatory options are all written. A generic value is mandatory unless a type given binds it, or an
 equality or `any` that stands as a positive conjunct of the candidate's `requires` (GEN-2, GEN-3c).
+The result type counts when the call's own term has an arrow, as in `(leaf(T) -> str)` (GEN-16a).
 The test `x is S` and nullable cast `x as S` share comparison precedence and a type
 operand (EXPR-34). A `use` alias keeps its own PSI. Only `is` admits a type on the
 left. Trying a whole argument list where a `>` stands before an `is` tells
