@@ -41,6 +41,9 @@ class HglDebugSequenceTest : HglFakeCompilerFixture() {
     private val launched = CopyOnWriteArrayList<String>()
     private val notices = CopyOnWriteArrayList<Pair<String, String>>()
 
+    // The compiler is a shell script.
+    override fun shouldRunTest() = !SystemInfo.isWindows && super.shouldRunTest()
+
     fun testCompleteRecordsStartTheNextModule() {
         debug("start 0\npassed 0\n".toByteArray())
         assertEquals(listOf("alpha", "beta"), launched.toList())
@@ -66,13 +69,12 @@ class HglDebugSequenceTest : HglFakeCompilerFixture() {
     fun testCutUtf8TailKeepsTheEarlierFailureInTheNotice() {
         val bytes = "failed 0 5 first\nfailed 1 6 \u00e9".toByteArray()
         val detail = assertStopped(bytes.copyOf(bytes.size - 1), alphaTests = 2)
-        if (!SystemInfo.isWindows) assertEquals("alpha::t0: failed 5 first", detail)
+        assertEquals("alpha::t0: failed 5 first", detail)
     }
 
     /** Returns the notice's text. */
     private fun assertStopped(alpha: ByteArray?, alphaTests: Int = 1): String {
         debug(alpha, alphaTests)
-        if (SystemInfo.isWindows) return ""
         assertEquals(listOf("HGL test debugging stopped in alpha"), notices.map { it.first })
         assertEquals(listOf("alpha"), launched.toList())
         return notices.single().second
@@ -80,7 +82,6 @@ class HglDebugSequenceTest : HglFakeCompilerFixture() {
 
     /** Debugs alpha, whose host leaves [alpha] in its results file, with beta queued. Ends when the group does. */
     private fun debug(alpha: ByteArray?, alphaTests: Int = 1) {
-        if (SystemInfo.isWindows) return
         base.resolve("src").mkdirs()
         val launches = listOf("alpha" to alphaTests, "beta" to 1).map { (module, count) ->
             mapOf("module" to module, "executable" to module, "arguments" to emptyList<String>(),
