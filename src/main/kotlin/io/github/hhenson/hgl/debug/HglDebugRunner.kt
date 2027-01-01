@@ -123,8 +123,8 @@ class HglDebugRunner : AsyncProgramRunner<RunnerSettings>() {
                         return
                     }
                     AppExecutorUtil.getAppExecutorService().execute {
-                        val lines = try { Files.readAllLines(file) } catch (_: IOException) { emptyList() }
-                        val outcomes = HglDebugResults(current.tests, lines)
+                        val bytes = try { Files.readAllBytes(file) } catch (_: IOException) { ByteArray(0) }
+                        val outcomes = HglDebugResults.read(current.tests, bytes)
                         ApplicationManager.getApplication().invokeLater {
                             if (environment.project.isDisposed) clean(sequence.workspace)
                             else finished(environment, sequence, outcomes)

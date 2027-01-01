@@ -937,13 +937,14 @@ frame changes. The view discards superseded replies and checks the snapshot
 before displaying a linked node. Its reply and navigation tests run without
 LLDB. Older SDKs show an availability message in the tab.
 
-For a usable plan, LLDB starts each executable with the supplied arguments
-and environment. Debug launches omit integration test deadlines. The IDE
-reads the module’s results file at exit. Once every test has an outcome,
-the next module runs even after a failure. A trace `difference` counts as
-a failure. An unknown outcome for a valid test number reports the original
-line as a failure. A missing outcome stops the group. Neither `start` nor
-run records (`eval`, `cell`, `ended`, `broke`) count as outcomes.
+For a usable plan, LLDB starts each executable with the supplied arguments and
+environment. Debug launches omit integration test deadlines. The IDE reads the
+module’s results file at exit. It ignores a last line without a newline and
+records whose test number is not an unsigned decimal. Once every test has an
+outcome, the next module runs even after a failure. A trace `difference`
+counts as a failure. An unknown outcome for a valid test number reports the
+original line as a failure. A missing outcome stops the group. Neither `start`
+nor run records (`eval`, `cell`, `ended`, `broke`) count as outcomes.
 The temporary build lives until the group finishes.
 
 ## Validation

@@ -106,7 +106,8 @@ internal class HglDebugResults(tests: List<String>, lines: List<String>) {
     init {
         for (line in lines) {
             val fields = line.split(' ', limit = 3)
-            val i = fields.getOrNull(1)?.toIntOrNull() ?: continue
+            // toIntOrNull alone also accepts -0 and non-ASCII digits.
+            val i = fields.getOrNull(1)?.takeIf(INDEX::matches)?.toIntOrNull() ?: continue
             if (i !in tests.indices) continue
             when (fields[0]) {
                 "", "start", "eval", "cell", "ended", "broke" -> continue
@@ -136,4 +137,15 @@ internal class HglDebugResults(tests: List<String>, lines: List<String>) {
 
     val complete get() = outcomes.all { it != null }
     val failures get() = outcomes.filterNotNull().filter(String::isNotEmpty)
+
+    companion object {
+        private val INDEX = Regex("\\+?[0-9]+")
+
+        /** Reads newline-terminated records. An unfinished last record is dropped before decoding. */
+        fun read(tests: List<String>, bytes: ByteArray): HglDebugResults {
+            val complete = String(bytes, 0, bytes.lastIndexOf('\n'.code.toByte()) + 1, Charsets.UTF_8)
+            // The host escapes carriage returns, so a raw one before the newline is a CRLF ending.
+            return HglDebugResults(tests, complete.split('\n').map { it.removeSuffix("\r") })
+        }
+    }
 }
