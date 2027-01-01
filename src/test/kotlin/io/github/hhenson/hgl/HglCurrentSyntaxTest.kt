@@ -36,6 +36,7 @@ import io.github.hhenson.hgl.psi.HglRaisesAssertion
 import io.github.hhenson.hgl.psi.HglRequiresClause
 import io.github.hhenson.hgl.psi.HglReturnStmt
 import io.github.hhenson.hgl.psi.HglOrExpr
+import io.github.hhenson.hgl.psi.HglStructDecl
 import io.github.hhenson.hgl.psi.HglStructMember
 import io.github.hhenson.hgl.psi.HglSwitchStmt
 import io.github.hhenson.hgl.psi.HglTestDecl
@@ -217,6 +218,35 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             }
         }
         accepted("module demo\nconst fn f<T>(value: T) -> T requires T is i64 => value")
+    }
+
+    fun testCategoryBeforeExpectAndDeclarationRecovery() {
+        for (category in listOf("struct", "abstract struct", "enum")) {
+            for (gap in listOf(" ", "\n    ", " /* break\n */ ")) {
+                val source = "module demo.categories\n" +
+                    "const fn f<T>(value: T) -> bool requires T in$gap$category expect true raises \"bad\" => true"
+                val file = accepted(source)
+                val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+                assertEquals("T in$gap$category", function.requiresClause?.constraint?.text)
+                assertEquals("true", function.expectClauseList.single().expr?.text)
+            }
+        }
+        for (condition in listOf("{ true }", "value is Shape", "check(value)")) {
+            val file = accepted("""
+                module demo.categories
+                const fn f<T>(value: T) -> bool requires T in
+                    struct expect $condition raises "bad" => true
+            """)
+            val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+            assertEquals(condition, function.expectClauseList.single().expr?.text)
+        }
+        val broken = createPsiFile("recovery.hgl", """
+            module demo.categories
+            const fn f<T>(value: T) -> bool requires T in
+            struct expect { value: i64 }
+        """.trimIndent())
+        assertNotNull(PsiTreeUtil.findChildOfType(broken, PsiErrorElement::class.java))
+        assertEquals("expect", PsiTreeUtil.findChildOfType(broken, HglStructDecl::class.java)?.name)
     }
 
     fun testLoopMadeListInAConstantArgument() {
@@ -843,6 +873,37 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         // LEX-27, asked twice of a constructor: no gap before `<` or before `(`.
         rejected("const fn gap() -> i64 => Box <i64>(value: 1).value")
         rejected("const fn gap() -> i64 => Box<i64> (value: 1).value")
+    }
+
+    fun testBracedGenericArgumentsInCallsAndReferences() {
+        val argument = "if true { 1 } else { 2 }"
+        val file = accepted("""
+            module examples.braced_arguments
+            struct Grid<const K: i64> { cell: i64 }
+            const fn make() -> Grid<1> => Grid<$argument>(cell: 3)
+            fn pass() {
+                use_it(lib::choose<$argument>, recent<$argument>{path: "venue.b"})
+                use_it(recent<$argument>{path: "venue.b"}("ABC"))
+                use_it(Grid<{ 1 }>(cell: 3))
+            }
+        """)
+        assertEquals(listOf("Grid<$argument>(cell: 3)", """recent<$argument>{path: "venue.b"}("ABC")""",
+            "Grid<{ 1 }>(cell: 3)"), PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map { it.text })
+        assertEquals("lib::choose<$argument>", PsiTreeUtil.findChildrenOfType(file, HglFunctionReference::class.java).single().text)
+        assertEquals("""recent<$argument>{path: "venue.b"}""",
+            PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceReference::class.java).single().text)
+        rejected("const fn gap() => Grid<$argument> (cell: 3)")
+    }
+
+    fun testBracedArgumentWithGapBeforeParenthesisIsAComparison() {
+        for (gap in listOf(" ", "/* comment */")) {
+            val expression = "x<{ 1 }>${gap}(y)"
+            val file = accepted("module demo\nconst fn compare(x: i64, y: i64) -> bool => $expression")
+            assertNull(PsiTreeUtil.findChildOfType(file, HglAppliedConstructorExpr::class.java))
+            val function = PsiTreeUtil.findChildOfType(file, HglFunctionDecl::class.java)!!
+            assertTrue(function.expr is HglComparisonExpr)
+            assertEquals(expression, function.expr?.text)
+        }
     }
 
     fun testGenericArgumentComparisonAndNestedTypePsi() {
@@ -1543,6 +1604,12 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
             "i64 == Ts[0]",
             "(Ts[0]) == i64",
             "Ts[0] in {i64, f64}",
+            "T in\n    struct",
+            "Ts[0] in\n    abstract struct",
+            "Ts[0] in /* break\n */ enum",
+            "each T in types(Ts) { T\n in {i64, f64} }",
+            "each T in types(Ts) { T\n\n in\n\n struct }",
+            "(Ts[0] /* break\n */ in {i64, f64})",
             "Ts[n] == i64",
             "Ts[0 + 1] == i64 && n == 1",
             "(n + 1) * 2 == 4",
@@ -1572,6 +1639,8 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
                 PsiTreeUtil.getChildrenOfTypeAsList(file, HglFunctionDecl::class.java).map { it.name })
         }
         for (constraint in listOf(
+            "Ts[0]\n in {i64, f64}",
+            "Ts[0] in\n\n struct",
             "any T in types(Ts)\n\n    { T == i64 }",
             "any T in (types(Ts) { T == i64 }",
             "Ts [0] == i64",

@@ -463,6 +463,9 @@ falls back to the statement boundary: `lib::flagged<1` + `in[2]>()` reads as two
 statements, as `x<y` + `in[z]>(y)` does.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
+call or callable reference with a braced argument uses the same speculative
+list parse as a type test. The token after the list distinguishes a call,
+a function reference and a configured interface reference. A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,
 whose name resolves to the pack (GEN-10). `x in c` is a comparison. Outside a
 group, a logical break before `in`, including one inside a comment, ends
@@ -488,7 +491,11 @@ operand (EXPR-34). A `use` alias keeps its own PSI. Only `is` admits a type on t
 left. Trying a whole argument list where a `>` stands before an `is` tells
 `Grid<if a { 1 } else { 2 }> is S` from a comparison. The editor does not follow what the
 test proves: members of `x` stay those of its declared type.
+In blocks and arrow bodies, completion offers `is` and `as` after an operand
+on the same logical line.
 Constraint membership admits `abstract struct` as well as `struct` and `enum`.
+One break may follow `in` before a category or operand. Inside a grouped
+constraint, breaks on either side of `in` are ignored (LEX-5).
 Constraint-call operands may carry `var` or `const`. Compound assignments may
 carry operator configuration after the compound token; plain `=` may not.
 `error(...)` is the only scalar-keyword expression constructor: `bytes` and
@@ -500,7 +507,9 @@ it remains an ordinary identifier and the compiler diagnoses misuse.
 children without becoming named symbols, and documentation comments before codes
 fold and highlight like enum-member comments. Functions and `impl` candidates
 admit `expect` clauses after `requires` (FN-20); `expect` is contextual only at
-the head of a clause. A clause attaches, and its condition follows `expect`,
+the head of a clause. After a break in `T in\nstruct expect`, the parser checks
+for a guard through `raises` before treating `expect` as a declaration name.
+A clause attaches, and its condition follows `expect`,
 across one logical break, a multiline comment counting as one (LEX-5); two
 separate. A `requires` clause and its constraint follow the same rule.
 After a bare `expect` and its break, a line that begins a declaration

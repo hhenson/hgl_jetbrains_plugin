@@ -714,7 +714,13 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertCompoundOptionTargets(body("n: 1, data: two, mo<caret>de: true", "-="), listOf(defaulted))
     }
 
-    fun testCompoundAssignmentRechecksNestedListExtentsAfterBindingsResolve() {
+    fun testCompoundAssignmentRechecksNestedListExtentsAfterBindingsResolve() =
+        checkNestedListExtents("requires N == 2")
+
+    fun testCompoundAssignmentBindsGroupedLeftOperand() =
+        checkNestedListExtents("requires (N) == 2")
+
+    private fun checkNestedListExtents(equality: String) {
         myFixture.addFileToProject("core.hgl", """
             module core
             export struct Meter { value: i64 }
@@ -726,7 +732,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
                 equality: Mode for the equality-resolved extent.
             */
             impl const fn iadd_<const N: i64>(var lhs: Meter, rhs: Meter, data: list<list<i64, N + 1>>?, equality: bool = false)
-                requires N == 2 {}
+                $equality {}
             /** Unresolved nested extent.
             Args:
                 unresolved: Mode for the unresolved extent.
@@ -751,7 +757,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         """.trimIndent()
 
         for ((operator, option, header) in listOf(
-            Triple("+=", "equality", "requires N == 2"),
+            Triple("+=", "equality", equality),
             Triple("-=", "defaulted", "const N: i64 = 2"),
             Triple("*=", "later", "size: list<i64, N>?"),
         )) {
@@ -775,7 +781,7 @@ class HglRequirementAndAssignmentTest : HglEditorFixture() {
         assertCompoundOptionTargets(body("+=", "data: three, N: UNKNOWN, <caret>unresolved: true"), unresolved)
         assertContainsElements(completions(body("+=", "data: three, N: UNKNOWN, <caret>")), "unresolved")
 
-        val unknown = listOf("requires N == 2" to "Mode for the equality-resolved extent.")
+        val unknown = listOf(equality to "Mode for the equality-resolved extent.")
         assertCompoundOptionTargets(body("+=", "data: opaque, N: 2, <caret>equality: true"), unknown)
         assertContainsElements(completions(body("+=", "data: opaque, N: 2, <caret>")), "equality")
     }
