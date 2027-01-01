@@ -939,12 +939,13 @@ LLDB. Older SDKs show an availability message in the tab.
 
 For a usable plan, LLDB starts each executable with the supplied arguments and
 environment. Debug launches omit integration test deadlines. The IDE reads the
-module’s results file at exit. It ignores a last line without a newline and
-records whose test number is not an unsigned decimal. Once every test has an
-outcome, the next module runs even after a failure. A trace `difference`
-counts as a failure. An unknown outcome for a valid test number reports the
-original line as a failure. A missing outcome stops the group. Neither `start`
-nor run records (`eval`, `cell`, `ended`, `broke`) count as outcomes.
+module’s results file at exit. It ignores a last line without a newline,
+records that are not valid UTF-8 and records whose test number is not an
+unsigned decimal. Once every test has an outcome, the next module runs even
+after a failure. A trace `difference` counts as a failure. An unknown outcome
+for a valid test number reports the original line as a failure. A missing
+outcome stops the group. Neither `start` nor run records (`eval`, `cell`,
+`ended`, `broke`) count as outcomes.
 The temporary build lives until the group finishes.
 
 ## Validation
@@ -972,6 +973,10 @@ with `python3 -m unittest discover -s tools/integration -p 'test_*.py'`. Ordinar
 tool unit discovery does not include it.
 These checks validate editor integration. Execution conformance runs through
 the compiler and runtime.
+
+`HglDebugSequenceTest` runs the debug runner across two modules in both IDEs
+with a scripted compiler and debug adapter. It needs no compiler or LLDB, so
+it is in the two normal tasks.
 
 A separate JVM loads the packaged plugin using each IDE’s boot classpath and
 resolves its debugger extensions with their installed plugin class loaders.

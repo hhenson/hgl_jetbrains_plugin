@@ -141,11 +141,19 @@ internal class HglDebugResults(tests: List<String>, lines: List<String>) {
     companion object {
         private val INDEX = Regex("\\+?[0-9]+")
 
-        /** Reads newline-terminated records. An unfinished last record is dropped before decoding. */
+        /** Reads newline-terminated records. Drops an unfinished last record and any that is not valid UTF-8. */
         fun read(tests: List<String>, bytes: ByteArray): HglDebugResults {
-            val complete = String(bytes, 0, bytes.lastIndexOf('\n'.code.toByte()) + 1, Charsets.UTF_8)
-            // The host escapes carriage returns, so a raw one before the newline is a CRLF ending.
-            return HglDebugResults(tests, complete.split('\n').map { it.removeSuffix("\r") })
+            val lines = mutableListOf<String>()
+            var start = 0
+            for (end in bytes.indices) {
+                if (bytes[end] != '\n'.code.toByte()) continue
+                try {
+                    // The host escapes carriage returns, so a raw one before the newline is a CRLF ending.
+                    lines.add(bytes.decodeToString(start, end, throwOnInvalidSequence = true).removeSuffix("\r"))
+                } catch (_: CharacterCodingException) { }
+                start = end + 1
+            }
+            return HglDebugResults(tests, lines)
         }
     }
 }

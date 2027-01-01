@@ -198,6 +198,18 @@ class HglDebugPlanTest : TestCase() {
         assertEquals(listOf("alpha::a: failed 5 caf\u00e9"), results.failures)
     }
 
+    fun testInvalidUtf8RecordIsIgnoredOnItsOwn() {
+        fun read(vararg records: ByteArray) =
+            HglDebugResults.read(listOf("alpha::a", "alpha::b"), records.fold(ByteArray(0), ByteArray::plus))
+        val invalid = "passed 1 ".toByteArray() + 0xff.toByte() + '\n'.code.toByte()
+        val failed = "failed 0 5 first\n".toByteArray()
+        for (results in listOf(read(failed, invalid), read(invalid, failed))) {
+            assertFalse(results.complete)
+            assertEquals(listOf("alpha::a: failed 5 first"), results.failures)
+        }
+        assertTrue(read(failed, invalid, "passed 1\n".toByteArray()).complete)
+    }
+
     fun testMalformedIndicesAreIgnoredForEveryOutcome() {
         for (index in listOf("-0", "", "0x0", "\u0660", "4294967296")) {
             for (outcome in listOf("passed", "failed", "mismatch")) {
