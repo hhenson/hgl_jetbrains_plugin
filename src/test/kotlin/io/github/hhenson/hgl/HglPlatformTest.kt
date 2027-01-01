@@ -660,6 +660,14 @@ class HglPlatformTest : HglEditorFixture() {
         assertContainsElements(names, "true", "truth")
     }
 
+    fun testArrowTypeTestCompletionNeedsALeftOperand() {
+        val signature = "const fn f(x: Instrument) -> bool => "
+        assertContainsElements(completionsInModule(signature + "x i<caret>"), "is")
+        assertContainsElements(completionsInModule(signature + "x <caret>"), "is", "as")
+        assertDoesntContain(completionsInModule(signature + "<caret>"), "is", "as")
+        assertDoesntContain(completionsInModule(signature + "x + <caret>"), "is", "as")
+    }
+
     fun testArrowCompletionInsideImplementationAndAnonymousFunction() {
         val operand = completionsInModule("impl fn echo(input: i64) -> i64 => # on the next line\n input + <caret>")
         assertContainsElements(operand, "if", "null", "input", "type")
