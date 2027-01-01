@@ -215,6 +215,11 @@ class HglCallbackArgumentsTest : HglEditorFixture() {
         val names = complete(header + "l::pick<i64>{strict: true, <caret>}(1)")
         assertContainsElements(names, "limit", "key")
         assertDoesntContain(names, "strict", "value", "T")
+        for (options in listOf("{li<caret>}", "{strict: true, li<caret>}")) {
+            val offered = complete(header + "l::pick<{ 1 }>$options(1)")
+            // A single match is inserted at once.
+            assertTrue("$options: $offered", "limit" in offered || "limit" in myFixture.file.text)
+        }
         configure(header + """l::pick{ke<caret>y: "code"}(1)""")
         assertEquals("key", (myFixture.elementAtCaret as HglGenericParameter).name)
         assertDoesntContain(complete(header + "l::pick{limit: 1}(<caret>)"), "limit", "strict")

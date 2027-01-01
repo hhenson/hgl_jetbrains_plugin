@@ -464,8 +464,11 @@ statements, as `x<y` + `in[z]>(y)` does.
 A value generic argument is a constant expression; at the list's own level
 `>` closes it, and parentheses, brackets and braces lift that (GEN-14c). A
 call or callable reference with a braced argument uses the same speculative
-list parse as a type test. The token after the list distinguishes a call,
-a function reference and a configured interface reference. A
+list parse as a type test. What follows the list distinguishes a call,
+a function reference and a configured interface reference. A brace there is
+configuration where it starts with a label and a `(` touches its `}`, or, for an
+interface reference, the argument ends after it. Otherwise ordinary expression
+parsing applies: `x<{ 1 }> { 2 }` compares with a block (EXPR-10, LEX-27). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,
 whose name resolves to the pack (GEN-10). `x in c` is a comparison. Outside a
 group, a logical break before `in`, including one inside a comment, ends
