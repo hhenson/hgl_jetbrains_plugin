@@ -906,6 +906,52 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         }
     }
 
+    fun testBlockAfterBracedArgumentIsAComparisonOperand() {
+        for (expression in listOf("x<{ 1 }> { 2 }", "x<{ 1 }>{ 2 }", "x<{ 1 }> { y }", "x<{ 1 }> { f(y) }", "x<y> { 2 }")) {
+            for (source in listOf("fn compare(x: i64, y: i64) -> bool => $expression",
+                "fn compare(x: i64, y: i64) -> bool { return $expression }",
+                "fn compare(x: i64, y: i64) => use_it($expression, $expression)")) {
+                val file = accepted("module demo\n$source")
+                assertNull(source, PsiTreeUtil.findChildOfType(file, HglAppliedConstructorExpr::class.java))
+                assertNull(source, PsiTreeUtil.findChildOfType(file, io.github.hhenson.hgl.psi.HglInterfaceReference::class.java))
+                val comparisons = PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java).map { it.text }
+                assertTrue("$source: $comparisons", expression in comparisons)
+            }
+        }
+    }
+
+    fun testConfigurationAfterBracedArgument() {
+        val file = accepted("""
+            module examples.braced_configuration
+            fn pass() {
+                use_it(Grid<{ 1 }>{mode: true}(cell: 3))
+                use_it(Grid<{ 1 }> {mode: if true { 1 } else { 2 }}(cell: 4))
+                use_it(recent<{ 1 }>{path: "a"}, 1)
+                use_it(source: recent<{ 1 }> {path: "b"})
+            }
+        """)
+        assertEquals(listOf("Grid<{ 1 }>{mode: true}(cell: 3)", "Grid<{ 1 }> {mode: if true { 1 } else { 2 }}(cell: 4)"),
+            PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map { it.text })
+        assertEquals(listOf("""recent<{ 1 }>{path: "a"}""", """recent<{ 1 }> {path: "b"}"""),
+            PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceReference::class.java).map { it.text })
+        rejected("const fn gap() => Grid<{ 1 }>{mode: true} (cell: 3)")
+    }
+
+    /** LEX-5/21: a break inside a comment is ignored within a configuration. */
+    fun testCommentBreakInConfigurationAfterGenericArguments() {
+        val note = "/* note\n */"
+        for (arguments in listOf("{ 1 }", "1")) {
+            for (options in listOf("{mode $note: true}", "{$note mode: true}", "{mode: true $note}")) {
+                val call = "Grid<$arguments>$options(cell: 3)"
+                assertEquals(call, PsiTreeUtil.findChildOfType(accepted("module demo\nfn pass() => $call"),
+                    HglAppliedConstructorExpr::class.java)?.text)
+                val reference = "recent<$arguments>$options"
+                assertEquals(reference, PsiTreeUtil.findChildOfType(accepted("module demo\nfn pass() => use_it($reference)"),
+                    io.github.hhenson.hgl.psi.HglInterfaceReference::class.java)?.text)
+            }
+        }
+    }
+
     fun testGenericArgumentComparisonAndNestedTypePsi() {
         val file = accepted("""
             module examples.generic_argument_comparisons
