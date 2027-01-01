@@ -62,15 +62,32 @@ class HglLexerTest : LexerTestCase() {
         }
     }
 
-    fun testRestartOnEveryTokenOfEveryExample() {
+    fun testRestartContextsAcrossEveryExample() {
         val roots = listOf("spec", "core").map { File("src/test/testData/parser/$it") }
         val files = roots.flatMap { root -> root.walkTopDown().filter { it.isFile && it.extension == "hgl" }.toList() }
         assertTrue("no example modules found", files.isNotEmpty())
-        for (file in files) checkRestarts(file.path, file.readText())
+        val seen = mutableSetOf<RestartContext>()
+        for (file in files.sorted()) checkRestarts(file.path, file.readText(), seen)
+    }
+
+    fun testRestartSkipsRepeatedContextsButChecksEachFileBoundary() {
+        val offsets = mutableListOf<Int>()
+        val recording = object : DelegateLexer(createLexer()) {
+            override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
+                offsets.add(startOffset)
+                super.start(buffer, startOffset, endOffset, initialState)
+            }
+        }
+        val seen = mutableSetOf<RestartContext>()
+        checkRestarts("first", "a b c", seen, recording)
+        assertEquals(listOf(0, 1, 4), offsets)
+        offsets.clear()
+        checkRestarts("second", "d e+f", seen, recording)
+        assertEquals(listOf(0, 2, 3, 4), offsets)
     }
 
     fun testRestartDetectsAFaultBeyond4096() {
-        val text = " ".repeat(4093) + "offset late"
+        val text = " ".repeat(4093) + "offset late+tail"
         val late = text.indexOf("late")
         val broken = object : DelegateLexer(createLexer()) {
             override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
@@ -79,30 +96,39 @@ class HglLexerTest : LexerTestCase() {
             }
         }
         val error = org.junit.Assert.assertThrows(AssertionError::class.java) {
-            checkRestarts("sample", text, broken)
+            checkRestarts("sample", text, mutableSetOf(), broken)
         }
         assertTrue(error.message.orEmpty().contains("sample:$late"))
     }
 
     private data class Token(val type: IElementType?, val start: Int, val end: Int, val state: Int)
+    private data class RestartContext(val state: Int, val type: IElementType?, val nextType: IElementType?)
 
     private fun Lexer.token() = Token(tokenType, tokenStart, tokenEnd, state)
 
-    // Keep the reference cursor moving forward once. Each restart reads just the
-    // original token and its successor (including the final EOF boundary).
-    private fun checkRestarts(path: String, text: String, restarted: Lexer = createLexer()) {
+    private fun checkRestarts(
+        path: String,
+        text: String,
+        seen: MutableSet<RestartContext>,
+        restarted: Lexer = createLexer(),
+    ) {
         val reference = createLexer()
         reference.start(text)
-        while (reference.tokenType != null) {
-            val token = reference.token()
-            val where = "$path:${token.start}"
-            restarted.start(text, token.start, text.length, token.state)
-            assertEquals(where, token, restarted.token())
+        var token = reference.token()
+        while (token.type != null) {
             reference.advance()
-            restarted.advance()
-            assertEquals(where, reference.token(), restarted.token())
+            val next = reference.token()
+            val firstOccurrence = seen.add(RestartContext(token.state, token.type, next.type))
+            if (firstOccurrence || token.start == 0 || next.type == null) {
+                val where = "$path:${token.start}"
+                restarted.start(text, token.start, text.length, token.state)
+                assertEquals(where, token, restarted.token())
+                restarted.advance()
+                assertEquals(where, next, restarted.token())
+            }
+            token = next
         }
-        assertEquals(path, text.length, reference.tokenStart)
+        assertEquals(path, text.length, token.start)
     }
 
     /** LEX-9/10: changes to the pinned reserved words must change the editor. */
