@@ -937,6 +937,21 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         rejected("const fn gap() => Grid<{ 1 }>{mode: true} (cell: 3)")
     }
 
+    /** LEX-5/21: a break inside a comment is ignored within a configuration. */
+    fun testCommentBreakInConfigurationAfterGenericArguments() {
+        val note = "/* note\n */"
+        for (arguments in listOf("{ 1 }", "1")) {
+            for (options in listOf("{mode $note: true}", "{$note mode: true}", "{mode: true $note}")) {
+                val call = "Grid<$arguments>$options(cell: 3)"
+                assertEquals(call, PsiTreeUtil.findChildOfType(accepted("module demo\nfn pass() => $call"),
+                    HglAppliedConstructorExpr::class.java)?.text)
+                val reference = "recent<$arguments>$options"
+                assertEquals(reference, PsiTreeUtil.findChildOfType(accepted("module demo\nfn pass() => use_it($reference)"),
+                    io.github.hhenson.hgl.psi.HglInterfaceReference::class.java)?.text)
+            }
+        }
+    }
+
     fun testGenericArgumentComparisonAndNestedTypePsi() {
         val file = accepted("""
             module examples.generic_argument_comparisons

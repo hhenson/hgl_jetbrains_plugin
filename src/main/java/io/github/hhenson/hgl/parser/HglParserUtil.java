@@ -991,11 +991,12 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
 
     /**
      * The closing brace of the configuration at {@code cursor}, or null where the brace opens a block or
-     * never closes. The label test is operator_configuration's own. Leaves {@code cursor} in place.
+     * never closes. The label test is operator_configuration's own, which skips comments. Leaves
+     * {@code cursor} in place.
      */
     private static RawCursor configurationEnd(RawCursor cursor) {
         if (cursor.type() != HglTypes.LBRACE) return null;
-        RawCursor end = cursor.copy();
+        RawCursor end = cursor.copy(CommentBreaks.SKIP);
         do {
             end.next();
         } while (end.type() == HglTypes.NEWLINE);
@@ -1406,8 +1407,8 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
             this.commentBreaks = commentBreaks;
         }
 
-        RawCursor copy() {
-            RawCursor copy = new RawCursor(builder, commentBreaks);
+        RawCursor copy(CommentBreaks breaks) {
+            RawCursor copy = new RawCursor(builder, breaks);
             copy.offset = offset;
             return copy;
         }

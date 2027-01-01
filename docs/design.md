@@ -467,8 +467,8 @@ call or callable reference with a braced argument uses the same speculative
 list parse as a type test. What follows the list distinguishes a call,
 a function reference and a configured interface reference. A brace there is
 configuration where it starts with a label and a `(` touches its `}`, or, for an
-interface reference, the argument ends after it. Any other brace is a block
-operand of `>`, as in `x<{ 1 }> { 2 }` (EXPR-10, LEX-27). A
+interface reference, the argument ends after it. Otherwise ordinary expression
+parsing applies: `x<{ 1 }> { 2 }` compares with a block (EXPR-10, LEX-27). A
 tuple member or generic argument may be a type pack's expansion, `...Ts`,
 whose name resolves to the pack (GEN-10). `x in c` is a comparison. Outside a
 group, a logical break before `in`, including one inside a comment, ends
