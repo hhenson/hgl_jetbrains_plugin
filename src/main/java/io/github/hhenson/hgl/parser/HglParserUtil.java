@@ -936,7 +936,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
      * indexing a name {@code in} (LEX-5) unless a list is already certain. After
      * a visible generic name (GEN-14, {@link #knownGeneric}) the
      * {@code <} opens a list and every break in it continues it. And
-     * the closing delimiter precedes call arguments or configuration, or ends a callable argument.
+     * the closing delimiter precedes call arguments, with or without configuration, or ends a callable argument.
      * Consumes nothing.
      */
     public static boolean appliedConstructorAhead(PsiBuilder b, int level, Parser list) {
@@ -975,23 +975,40 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
     }
 
     private static boolean optionsEndArgument(RawCursor cursor) {
-        if (cursor.type() != HglTypes.LBRACE) return false;
+        RawCursor end = configurationEnd(cursor);
+        if (end == null) return false;
+        end.next();
+        IElementType next = end.type();
+        if (next == HglTypes.NEWLINE) next = end.peekPastNewlines();
+        return next == HglTypes.COMMA || next == HglTypes.RPAREN;
+    }
+
+    /** EXPR-10, LEX-27: a call's parenthesis touches the closing brace of its configuration. */
+    private static boolean optionsPrecedeArguments(RawCursor cursor) {
+        RawCursor end = configurationEnd(cursor);
+        return end != null && end.followedBy(HglTypes.LPAREN);
+    }
+
+    /**
+     * The closing brace of the configuration at {@code cursor}, or null where the brace opens a block or
+     * never closes. The label test is operator_configuration's own. Leaves {@code cursor} in place.
+     */
+    private static RawCursor configurationEnd(RawCursor cursor) {
+        if (cursor.type() != HglTypes.LBRACE) return null;
+        RawCursor end = cursor.copy();
+        do {
+            end.next();
+        } while (end.type() == HglTypes.NEWLINE);
+        if (end.type() != HglTypes.IDENTIFIER && !HglTokenSets.KEYWORDS.contains(end.type())) return null;
+        end.next();
+        if (end.type() == HglTypes.RBRACE) return end.followedBy(HglTypes.LPAREN) ? end : null;
+        if (end.type() != HglTypes.COLON && end.type() != HglTypes.COMMA) return null;
         int depth = 1;
-        for (cursor.next(); cursor.type() != null; cursor.next()) {
-            IElementType kind = cursor.type();
-            if (kind == HglTypes.LBRACE) {
-                depth++;
-            } else if (kind == HglTypes.RBRACE) {
-                depth--;
-                if (depth == 0) {
-                    cursor.next();
-                    IElementType next = cursor.type();
-                    if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
-                    return next == HglTypes.COMMA || next == HglTypes.RPAREN;
-                }
-            }
+        for (end.next(); end.type() != null; end.next()) {
+            if (end.type() == HglTypes.LBRACE) depth++;
+            else if (end.type() == HglTypes.RBRACE && --depth == 0) return end;
         }
-        return false;
+        return null;
     }
 
     /**
@@ -1065,7 +1082,7 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         IElementType next = cursor.type();
         // LEX-27: the builder skips trivia, but the opening parenthesis must touch the closing angle.
         if (application == Application.CALL) {
-            return next == HglTypes.LBRACE || (next == HglTypes.LPAREN && cursor.rawPrevious() == HglTypes.GT);
+            return next == HglTypes.LPAREN ? cursor.rawPrevious() == HglTypes.GT : optionsPrecedeArguments(cursor);
         }
         if (next == HglTypes.NEWLINE) next = cursor.peekPastNewlines();
         if (application == Application.TYPE_TEST) return next == HglTypes.IS_KW;
@@ -1387,6 +1404,12 @@ public final class HglParserUtil extends GeneratedParserUtilBase {
         RawCursor(PsiBuilder builder, CommentBreaks commentBreaks) {
             this.builder = builder;
             this.commentBreaks = commentBreaks;
+        }
+
+        RawCursor copy() {
+            RawCursor copy = new RawCursor(builder, commentBreaks);
+            copy.offset = offset;
+            return copy;
         }
 
         boolean followedBy(IElementType token) {

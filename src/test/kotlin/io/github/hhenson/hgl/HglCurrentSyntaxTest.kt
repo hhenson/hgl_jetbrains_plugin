@@ -906,6 +906,37 @@ class HglCurrentSyntaxTest : ParsingTestCase("parser", "hgl", HglParserDefinitio
         }
     }
 
+    fun testBlockAfterBracedArgumentIsAComparisonOperand() {
+        for (expression in listOf("x<{ 1 }> { 2 }", "x<{ 1 }>{ 2 }", "x<{ 1 }> { y }", "x<{ 1 }> { f(y) }", "x<y> { 2 }")) {
+            for (source in listOf("fn compare(x: i64, y: i64) -> bool => $expression",
+                "fn compare(x: i64, y: i64) -> bool { return $expression }",
+                "fn compare(x: i64, y: i64) => use_it($expression, $expression)")) {
+                val file = accepted("module demo\n$source")
+                assertNull(source, PsiTreeUtil.findChildOfType(file, HglAppliedConstructorExpr::class.java))
+                assertNull(source, PsiTreeUtil.findChildOfType(file, io.github.hhenson.hgl.psi.HglInterfaceReference::class.java))
+                val comparisons = PsiTreeUtil.findChildrenOfType(file, HglComparisonExpr::class.java).map { it.text }
+                assertTrue("$source: $comparisons", expression in comparisons)
+            }
+        }
+    }
+
+    fun testConfigurationAfterBracedArgument() {
+        val file = accepted("""
+            module examples.braced_configuration
+            fn pass() {
+                use_it(Grid<{ 1 }>{mode: true}(cell: 3))
+                use_it(Grid<{ 1 }> {mode: if true { 1 } else { 2 }}(cell: 4))
+                use_it(recent<{ 1 }>{path: "a"}, 1)
+                use_it(source: recent<{ 1 }> {path: "b"})
+            }
+        """)
+        assertEquals(listOf("Grid<{ 1 }>{mode: true}(cell: 3)", "Grid<{ 1 }> {mode: if true { 1 } else { 2 }}(cell: 4)"),
+            PsiTreeUtil.findChildrenOfType(file, HglAppliedConstructorExpr::class.java).map { it.text })
+        assertEquals(listOf("""recent<{ 1 }>{path: "a"}""", """recent<{ 1 }> {path: "b"}"""),
+            PsiTreeUtil.findChildrenOfType(file, io.github.hhenson.hgl.psi.HglInterfaceReference::class.java).map { it.text })
+        rejected("const fn gap() => Grid<{ 1 }>{mode: true} (cell: 3)")
+    }
+
     fun testGenericArgumentComparisonAndNestedTypePsi() {
         val file = accepted("""
             module examples.generic_argument_comparisons
