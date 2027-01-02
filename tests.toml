@@ -20,6 +20,7 @@ needs = ["tool:python3", "tool:git"]
 # The editor suites and verifier share one ZIP. No compiler artifact is needed.
 [[step]]
 name = "gradle"
+on = ["main", "nightly", "release", "workflow-dispatch"]
 run = """
 tar -xf artifacts/gradle-build/gradle.tar.gz &&
 tar -xf artifacts/gradle-build/jdk.tar.gz &&
